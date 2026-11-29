@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { CommandCenter } from "@/components/CommandCenter";
 import { TaisExecutiveScreen } from "@/components/TaisExecutiveScreen";
+import { StoreNetworkOverview } from "@/components/StoreNetworkOverview";
 import { useSession } from "@/lib/use-session";
 
 export default function DashboardHome() {
@@ -21,6 +22,7 @@ export default function DashboardHome() {
           {new Date().toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}
         </p>
         <TaisExecutiveScreen onStatus={setTaisApplicable} />
+        <StoreNetworkOverview />
         {taisApplicable === false && (
           <p className="text-sm text-abys-muted">
             Bu kurum için ABYS başlangıç ayarları tamamlanmamış.{" "}
@@ -34,5 +36,5 @@ export default function DashboardHome() {
     );
   }
 
-  return <CommandCenter />;
+  return <><CommandCenter /><div className="px-4 sm:px-6 lg:px-10 pb-10"><StoreNetworkOverview /></div></>;
 }

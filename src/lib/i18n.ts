@@ -1437,6 +1437,38 @@ export type ShellKey =
   | "organization.kind.group"
   | "organization.kind.company"
   | "organization.kind.branch"
+  | "storeOverview.heading"
+  | "storeOverview.eyebrow"
+  | "storeOverview.locationsListed"
+  | "storeOverview.locationsTitle"
+  | "storeOverview.selected"
+  | "storeOverview.store"
+  | "storeOverview.noCode"
+  | "storeOverview.code"
+  | "storeOverview.noParent"
+  | "storeOverview.recordedWorkload"
+  | "storeOverview.selectHint"
+  | "storeOverview.tableTitle"
+  | "storeOverview.tableDescription"
+  | "storeOverview.description"
+  | "storeOverview.count"
+  | "storeOverview.signals"
+  | "storeOverview.decisions"
+  | "storeOverview.actions"
+  | "storeOverview.overdue"
+  | "storeOverview.parent"
+  | "storeOverview.nameCode"
+  | "storeOverview.country"
+  | "storeOverview.currency"
+  | "storeOverview.detail"
+  | "storeOverview.select"
+  | "storeOverview.loading"
+  | "storeOverview.empty"
+  | "storeOverview.forbidden"
+  | "storeOverview.sessionRequired"
+  | "storeOverview.migration"
+  | "storeOverview.error"
+  | "storeOverview.retry"
   | "options.eyebrow"
   | "options.title"
   | "options.titleAccent"
@@ -4411,6 +4443,38 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "organization.kind.group": { tr: "Holding", en: "Group" },
   "organization.kind.company": { tr: "Şirket", en: "Company" },
   "organization.kind.branch": { tr: "Şube", en: "Branch" },
+  "storeOverview.heading": { tr: "Mağaza ağı", en: "Store network" },
+  "storeOverview.eyebrow": { tr: "KURUMSAL GÖRÜNÜM", en: "ORGANIZATION OVERVIEW" },
+  "storeOverview.locationsListed": { tr: "mağaza listelendi", en: "locations listed" },
+  "storeOverview.locationsTitle": { tr: "Mağazalarınız", en: "Your locations" },
+  "storeOverview.selected": { tr: "SEÇİLİ MAĞAZA", en: "SELECTED LOCATION" },
+  "storeOverview.store": { tr: "Mağaza", en: "Store" },
+  "storeOverview.noCode": { tr: "Kod tanımlanmamış", en: "No code assigned" },
+  "storeOverview.code": { tr: "Mağaza kodu", en: "Store code" },
+  "storeOverview.noParent": { tr: "Üst şirket bilgisi yok", en: "No parent company" },
+  "storeOverview.recordedWorkload": { tr: "KAYITLI İŞ YÜKÜ", en: "RECORDED WORKLOAD" },
+  "storeOverview.selectHint": { tr: "Ayrıntılarını görüntülemek için bir mağaza seçin.", en: "Select a location to view its details." },
+  "storeOverview.tableTitle": { tr: "Mağaza karşılaştırması", en: "Location comparison" },
+  "storeOverview.tableDescription": { tr: "Erişiminiz olan tüm mağazaların kayıtlı durumları.", en: "Recorded status for every location you can access." },
+  "storeOverview.description": { tr: "Tüm mağazalarınızı ve kayıtlı açık iş yükünü birlikte görüntüleyin.", en: "View all your stores and their recorded open workload together." },
+  "storeOverview.count": { tr: "Mağaza sayısı", en: "Stores" },
+  "storeOverview.signals": { tr: "Açık risk/sinyal", en: "Open risks/signals" },
+  "storeOverview.decisions": { tr: "Açık karar", en: "Open decisions" },
+  "storeOverview.actions": { tr: "Açık aksiyon", en: "Open actions" },
+  "storeOverview.overdue": { tr: "Gecikmiş aksiyon", en: "Overdue actions" },
+  "storeOverview.parent": { tr: "Şirket / üst birim", en: "Company / parent" },
+  "storeOverview.nameCode": { tr: "Mağaza / kod", en: "Store / code" },
+  "storeOverview.country": { tr: "Ülke", en: "Country" },
+  "storeOverview.currency": { tr: "Para birimi", en: "Currency" },
+  "storeOverview.detail": { tr: "Seçili mağaza ayrıntıları", en: "Selected store details" },
+  "storeOverview.select": { tr: "Mağazayı seç", en: "Select store" },
+  "storeOverview.loading": { tr: "Mağaza ağı yükleniyor…", en: "Loading store network…" },
+  "storeOverview.empty": { tr: "Gösterilecek mağaza veya şirket bulunamadı.", en: "No stores or companies to display." },
+  "storeOverview.forbidden": { tr: "Mağaza ağına erişim için gerekli izniniz yok.", en: "You do not have permission to view the store network." },
+  "storeOverview.sessionRequired": { tr: "Mağaza ağı için oturum açmanız gerekiyor.", en: "Sign in to view the store network." },
+  "storeOverview.migration": { tr: "Şube hiyerarşisi Migration 18 onayı bekliyor. Onaylanana kadar mağaza ağı kullanılamıyor.", en: "The branch hierarchy is awaiting Migration 18 approval. The store network is unavailable until it is approved." },
+  "storeOverview.error": { tr: "Mağaza ağı yüklenemedi. Yeniden deneyin.", en: "The store network could not be loaded. Try again." },
+  "storeOverview.retry": { tr: "Yeniden dene", en: "Retry" },
   "options.eyebrow": { tr: "KARAR SEÇENEKLERİ", en: "DECISION OPTIONS" },
   "options.title": { tr: "Hangi seçenek,", en: "Which option," },
   "options.titleAccent": { tr: "hangi ödünleşimle?", en: "at what trade-off?" },
