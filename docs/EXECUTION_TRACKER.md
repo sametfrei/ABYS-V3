@@ -41,15 +41,26 @@
 | 21 | P1 | Oturum güvenliği | ✅ İncelendi: httpOnly, sameSite=lax, secure, 12 saat sunucu TTL |
 | 23 | P2 | AI mimarisi sağlayıcıdan bağımsız | ✅ `chat-completions.ts` çekirdek + profil; EVREN yalnızca profil; yeni `AI_POLICY=OPENAI_COMPATIBLE` (model zorunlu, uydurulmaz) |
 | 24 | P1 | Erişilemeyen yerel AI "yapılandırılmış" görünüyordu | ✅ Ollama yoklaması (1,5 sn, 30 sn önbellek); Komuta Merkezi `ai_unreachable` bildirimi |
+| 25 | P1 | Dosya içe aktarma (CSV/TSV/XLSX/XLS/JSON) aynı kanonik hattan | ✅ `file-import` konnektörü + `POST /api/connectors/[id]/import` + arayüz; tarayıcıda uçtan uca doğrulandı |
+| 26 | P0 | Disk doldu (ENOSPC): test PGlite dizinleri temizlenmiyordu | ✅ ~15.000 eski test dizini (~130 GB) silindi (yalnızca `abys-…-<pid>-<uuid>`, >30 dk; `abys-evren-preview` korundu); vitest global teardown eklendi |
+| 27 | — | İşlem varlığı "akış serisi" denemesi | ↩️ Geri alındı: mevcut tasarım kararı (sipariş başına ayrı seri, yapay aykırılık önleme) korunur; zaman serisi ölçülen varlığın kimliğiyle kurulur |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
+
+## Açık işler (kalan kapsam)
+
+- P2: KPI tanımı olmayan dosya/konnektör serilerinde sinyal "sınıflandırılmamış" kalır (tasarım gereği; onaylı tanım
+  ister). Arayüzde KPI tanımı önerisi akışı incelenebilir.
+- P2: Sektör profili otomatik taslağı mevcut (`draft-business-profile`); kapsam doğrulaması yapılmadı.
+- P3: Komuta Merkezi kartının üst boşluğu, Operasyon sayfası metinlerinin i18n.ts'e taşınması.
+- Kullanıcı kararı bekleyen: yürütme niyetinde hazırlayan ≠ onaylayan (dört göz); Migration 18 onayı; üretim dağıtımı.
 
 ## Kabul senaryoları
 
 | # | Senaryo | Durum | Kanıt |
 |---|---------|-------|-------|
-| 1 | Geçerli veri → KPI → sinyal → Komuta Merkezi | ✅ | `tests/kpi-values.test.ts`, `tests/connectors.test.ts` (REST senkron → KPI/olay → sinyal/vaka → tahmin) |
-| 2 | Geçersiz veri karantina, geçerli kayıt kullanılabilir | ✅ (mevcut) | `tests/connectors.test.ts` sözleşme ihlali → `data_quality_issues` |
+| 1 | Geçerli veri → KPI → sinyal → Komuta Merkezi | ✅ (+ dosya yükleme, tarayıcıda) | `tests/kpi-values.test.ts`, `tests/connectors.test.ts` (REST senkron → KPI/olay → sinyal/vaka → tahmin) |
+| 2 | Geçersiz veri karantina, geçerli kayıt kullanılabilir | ✅ | `tests/connectors.test.ts`; `tests/file-connector.test.ts` (kimliksiz/bozuk tarihli satır → karantina, 11 geçerli satır → KPI/sinyal) |
 | 3 | Gerçek AI sağlayıcı isteği | ✅ Uçtan uca | CLI: `ABYS_LIVE_AI_TEST=1 … -t generateBriefing` (2 sentetik istek). Uygulama: 2026-11-30 20:21 `POST /api/operations/ai-test` → 200 `ok`, evren/deepseek-v4.1-flash, `model_runs` kaydı, Operasyon durumu `ok` (1 sentetik istek, atılabilir DB, anahtar loglarda yok) |
 | 4 | AI erişilemez → sistem çalışır, durum dürüst | ✅ | `tests/operations-status.test.ts` (kapalı port → 502, model_runs başarısız, durum `down`) |
 | 5 | Karar öner → onay → takip → sonuç | ✅ (mevcut) | `tests/decision-ledger.test.ts`, karar yaşam döngüsü testleri |
@@ -73,12 +84,16 @@
 - `65e24de` feat(ai): kurum başına AI hız sınırı
 - `adcfc53` refactor(ai): sağlayıcıdan bağımsız OpenAI uyumlu çekirdek
 - `c62e33d` fix(ai): erişilemeyen yerel AI dürüst raporlanır
+- `001de25` fix(operations): erişilemeyen AI etiketi + tüm sağlayıcılar
+- `ccd1143` fix(test): test DB temizliği (global teardown)
+- `191fb90` feat(connectors): dosya içe aktarma konnektörü
+- `723f3fa` feat(connectors): dosya konnektörü arayüzü
 - `6075486` test(smoke): smoke betiği güncel sözleşmeyle hizalandı + operasyon kontrolleri
 - Push: bkz. git log; CI `8708c23` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
 ## Son doğrulama
 
-- 2026-11-30 20:42 — vitest 141 dosya / 1232 geçti / 15 atlandı; tsc 0; eslint 0; next build 0 (`c62e33d`).
+- 2026-11-30 21:20 — vitest 143 dosya / 1243 geçti / 15 atlandı; tsc 0; eslint 0; next build 0; tarayıcıda dosya yükleme akışı doğrulandı.
 
 ## Commit edilmemiş değişiklikler
 
@@ -86,7 +101,7 @@
 
 ## Sıradaki ilk işlem
 
-- Son push'un CI sonucunu doğrula. Sonra: P3 arayüz cilası, kalan denetim kalemleri. EVREN'e canlı istek YOK.
+- `723f3fa` CI sonucunu doğrula. Sonra: kalan P2/P3 (bkz. açık işler).
 
 ## AI sağlayıcı durumu (dürüst beyan)
 
