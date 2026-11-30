@@ -11,6 +11,7 @@ export interface NavItemDefinition {
 
 export const DASHBOARD_NAV: NavItemDefinition[] = [
   { href: "/dashboard", labelKey: "nav.dashboard" },
+  { href: "/dashboard/operations", labelKey: "nav.operations" },
   { href: "/dashboard/organization", labelKey: "nav.organization" },
   { href: "/dashboard/decision-ledger", labelKey: "nav.decisionLedger" },
   { href: "/dashboard/forecast", labelKey: "nav.forecast" },

@@ -23,6 +23,7 @@ import {
 
 const ICONS: Record<string, (props: { className?: string }) => React.ReactElement> = {
   "/dashboard": DashboardIcon,
+  "/dashboard/operations": SettingsIcon,
   "/dashboard/organization": AdvisorsIcon,
   "/dashboard/decision-ledger": DecisionsIcon,
   "/dashboard/forecast": ScenarioIcon,
