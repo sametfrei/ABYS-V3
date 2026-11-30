@@ -33,6 +33,12 @@
 | 13 | P0 | AI prompt-injection sınırı tüm sağlayıcılarda | ✅ `fenceUntrusted` + `UNTRUSTED_DATA_RULE` |
 | 14 | P1 | Oturumsuz dış çağrı ucu (`/api/market-pulse`) | ✅ Oturum zorunlu |
 | 15 | P1 | Komuta Merkezi veri durumu bildirimleri | ✅ boş/bayat/başarısız senkron/hat/karantina/AI |
+| 16 | P1 | Fırsatlar Komuta Merkezi'ne ulaşmıyordu | ✅ `opportunities {total, top}` + ayrı blok |
+| 17 | P2 | Tahmin yetersiz veride eksik gözlem sayısı | ✅ `insufficiency {have, need, missing}` |
+| 18 | P1 | Oturumlu AI çağrılarına kurum başına hız sınırı | ✅ `ABYS_AI_RATE_PER_MINUTE` (varsayılan 30) |
+| 19 | P2 | AI kanıt güvenilirliği (olgu/tahmin ayrımı) | ✅ Mevcuttu: `verified/estimated/unknown` + `verifyDecisionCases` düşürmesi |
+| 20 | P1 | Yürütme yönetişimi (AI otonom yürütmez) | ✅ İncelendi: onaylı niyet + hedef allowlist + idempotency. Öneri (ürün kararı): hazırlayan ≠ onaylayan |
+| 21 | P1 | Oturum güvenliği | ✅ İncelendi: httpOnly, sameSite=lax, secure, 12 saat sunucu TTL |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
 ## Kabul senaryoları
@@ -59,11 +65,14 @@
 - `fe34f4d` fix(ai): prompt-injection sınırı tüm sağlayıcılarda
 - `28e59ff` fix(api): market-pulse oturum zorunlu
 - `8283eb6` feat(command-center): veri durumu bildirimleri
-- Push: `origin/main` = `8283eb6`; CI `f9dcbfd` başarılı.
+- `651bad3` feat(command-center): fırsatlar
+- `a872662` feat(forecast): eksik gözlem sayısı
+- `65e24de` feat(ai): kurum başına AI hız sınırı
+- Push: `origin/main` = `65e24de`; CI `f0bbfb4` başarılı.
 
 ## Son doğrulama
 
-- 2026-11-30 19:39 — vitest 139 dosya / 1218 geçti / 15 atlandı (canlı EVREN kapılı); tsc 0; eslint 0; next build 0.
+- 2026-11-30 20:15 — vitest 140 dosya / 1223 geçti / 15 atlandı (canlı EVREN kapılı); tsc 0; eslint 0; next build 0.
 
 ## Commit edilmemiş değişiklikler
 
@@ -71,7 +80,7 @@
 
 ## Sıradaki ilk işlem
 
-- `8283eb6` CI sonucunu doğrula. Sonra: AI çıktılarının kanıt/olgu-yorum ayrımı (P2), uygulama içi AI testi başarı yolunun canlı doğrulanması (kullanıcı uygulamayı EVREN anahtarıyla başlatınca).
+- `65e24de` CI sonucunu doğrula. Sonra: uygulama içi AI testi başarı yolunun canlı doğrulanması (uygulama EVREN anahtarıyla çalışırken), tarayıcı smoke testi (`npm run smoke:browser`, sunucu gerekir), P3 arayüz cilası.
 
 ## Riskler ve engeller
 
