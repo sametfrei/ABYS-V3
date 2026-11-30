@@ -25,20 +25,26 @@
 | 4 | P1 | Gerçek sistem durumu API'si (DB, AI, konnektör, DQ) | ✅ `GET /api/operations/status` |
 | 5 | P1 | AI gerçek bağlantı testi | ✅ `POST /api/operations/ai-test` (sentetik veri, rate limit, audit) |
 | 6 | P1 | Tüm AI çağrılarını (hata dahil) model_runs'a kaydet | ✅ `withModelRunLogging`; ingest/briefing/assess-risk/analyze/decision-cases |
-| 7 | P1 | Command Center toplam/KPI tutarlılığı | ⏳ İnceleniyor |
-| 8 | P1 | Agent oturum durumu gerçek süreçlerden | ⏳ İncelenecek |
-| 9 | P1 | MKK eksik kimlik / dış hata güvenliği | ⏳ İncelenecek |
-| 10 | P1 | Senkron sonrası otomatik zekâ hattı (KPI→sinyal→vaka) | ⏳ İncelenecek |
+| 7 | P1 | Command Center toplam/KPI tutarlılığı | ✅ İncelendi: durum/vade filtreleri konsolidasyonla aynı; hata bulunmadı |
+| 8 | P1 | Agent oturum durumu gerçek süreçlerden | ✅ İncelendi: 'working' yalnızca canlı süreç + 90 sn etkinlikle; sınırlama: kimlik argümanı olmayan süreç yanlış-negatif |
+| 9 | P1 | MKK eksik kimlik / dış hata güvenliği | ✅ network/timeout sınıflandırma, Retry-After ≤120 sn, benchmark girdi kontrolü |
+| 10 | P1 | Senkron sonrası otomatik zekâ hattı (KPI→sinyal→vaka) | ✅ Mevcuttu; aşama sonucu kalıcı (migration 47), KPI girişi de tetikliyor, toplu KPI yazımı atomik |
 | 11 | P2 | Uçtan uca kabul senaryoları 1–7 testleri | ⏳ |
 | 12 | P3 | Dokümantasyon güncellemeleri | ⏳ |
 
 ## Tamamlanan işler / commit'ler
 
-- (bu oturumdaki commit'ler aşağıya eklenir)
+- `9acbdc5` fix(auth): 12 karakter parola
+- `00815cf` test(ai): canlı EVREN testi kapılı
+- `3419bb1` feat(operations): gerçek sistem durumu + AI bağlantı testi + model_runs kaydı
+- `eb0d710` docs: yürütme kaydı
+- `ecc9ccf` fix(mkk): ağ/zaman aşımı sınıflandırma, Retry-After sınırı
+- `139fbd8` feat(pipeline): zekâ aşama sonucu kalıcı (migration 47)
+- `3f778e9` feat(pipeline): KPI girişi hattı tetikler; toplu yazım atomik
 
 ## Son doğrulama
 
-- 2026-11-30 17:56 — `tests/operations-status.test.ts` 14/14, parola 8/8, canlı EVREN testi atlandı (beklenen).
+- 2026-11-30 19:31 — vitest 137 dosya / 1210 geçti / 15 atlandı (canlı EVREN dahil, beklenen); tsc 0; eslint 0.
 
 ## Commit edilmemiş değişiklikler
 
@@ -46,7 +52,7 @@
 
 ## Sıradaki ilk işlem
 
-- Command Center rotasındaki toplam sayıların tutarlılığını incele (`src/app/api/command-center/route.ts`).
+- Production build + push + CI doğrulaması; ardından güvenlik taraması (AI prompt-injection sınırı, API rate limit) ve Senaryo 2/7 testleri.
 
 ## Riskler ve engeller
 
