@@ -6,8 +6,8 @@ import {
 } from "@/lib/password-policy";
 
 describe("parola politikası", () => {
-  it("minimum uzunluk 8, maksimum 200'dür", () => {
-    expect(MIN_PASSWORD_LENGTH).toBe(8);
+  it("minimum uzunluk 12, maksimum 200'dür", () => {
+    expect(MIN_PASSWORD_LENGTH).toBe(12);
     expect(MAX_PASSWORD_LENGTH).toBe(200);
   });
 
@@ -15,19 +15,14 @@ describe("parola politikası", () => {
     expect(passwordSchema.safeParse("").success).toBe(false);
   });
 
-  it("8 karakterden kısa parolayı reddeder", () => {
-    expect(passwordSchema.safeParse("a".repeat(MIN_PASSWORD_LENGTH - 1)).success).toBe(false);
-  });
-
-  it("tam 8 karakterli parolayı kabul eder", () => {
-    expect(passwordSchema.safeParse("a".repeat(MIN_PASSWORD_LENGTH)).success).toBe(true);
-  });
-
-  it("12 karakter sınırını artık zorunlu tutmaz", () => {
-    // 8-11 arası parolalar yeni politikaya göre geçerli olmalı.
-    for (let len = MIN_PASSWORD_LENGTH; len < 12; len++) {
-      expect(passwordSchema.safeParse("a".repeat(len)).success).toBe(true);
+  it("8–11 karakterli parolaları reddeder", () => {
+    for (let len = 8; len < MIN_PASSWORD_LENGTH; len++) {
+      expect(passwordSchema.safeParse("a".repeat(len)).success).toBe(false);
     }
+  });
+
+  it("tam 12 karakterli parolayı kabul eder", () => {
+    expect(passwordSchema.safeParse("a".repeat(MIN_PASSWORD_LENGTH)).success).toBe(true);
   });
 
   it("tam 200 karakterli parolayı kabul eder", () => {
@@ -39,9 +34,9 @@ describe("parola politikası", () => {
   });
 
   it("baştaki/sondaki boşlukları korur (trim yapmaz)", () => {
-    const result = passwordSchema.safeParse(" abc12345 ");
+    const result = passwordSchema.safeParse(" abc123456789 ");
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data).toBe(" abc12345 ");
+    if (result.success) expect(result.data).toBe(" abc123456789 ");
   });
 
   it("hata mesajı güncel minimumu içerir", () => {
