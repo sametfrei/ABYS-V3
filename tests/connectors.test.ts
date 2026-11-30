@@ -1141,8 +1141,8 @@ describe("Konnektör API'si", () => {
     expect(repeatedBody.intelligence.status).toBe("success");
     expect(repeatedBody.intelligence.decisionCases.generated).toBe(0);
 
-    const pipeline = vi.spyOn(kpiIntelligence, "runKpiIntelligencePipeline");
-    pipeline.mockRejectedValueOnce(new Error("pipeline unavailable"));
+    const pipeline = vi.spyOn(kpiIntelligence, "runKpiIntelligenceSafely");
+    pipeline.mockResolvedValueOnce({ status: "failed", stage: "decision_cases", error: "pipeline unavailable" });
     const degraded = await syncRoute.POST(new Request("http://localhost", { method: "POST" }), {
       params: Promise.resolve({ id: promotedConfigId }),
     });
@@ -1155,7 +1155,7 @@ describe("Konnektör API'si", () => {
     expect(degradedBody.status).toBe("success");
     expect(degradedBody.intelligence).toEqual({
       status: "failed",
-      stage: "unknown",
+      stage: "decision_cases",
       error: "pipeline unavailable",
     });
     expect(degradedBody.warnings.join(" ")).toContain("pipeline unavailable");
@@ -1166,7 +1166,7 @@ describe("Konnektör API'si", () => {
     const { listSyncRuns } = await import("../src/lib/db/repos/connectors");
     const history = await listSyncRuns(ORG_A, promotedConfigId, 3);
     expect(history.map((run) => run.intelligenceStatus)).toEqual(["failed", "success", "success"]);
-    expect(history[0]?.intelligenceDetail).toMatchObject({ status: "failed", stage: "unknown" });
+    expect(history[0]?.intelligenceDetail).toMatchObject({ status: "failed", stage: "decision_cases" });
     expect(history[0]?.status).toBe("success");
 
     const runs = await runsRoute.GET(new Request("http://localhost"), {

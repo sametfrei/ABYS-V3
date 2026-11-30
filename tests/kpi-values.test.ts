@@ -34,6 +34,7 @@ const { createSession, hashPassword } = await import("../src/lib/auth/core");
 const { SESSION_COOKIE } = await import("../src/lib/auth/core");
 const kpiRoute = await import("../src/app/api/kpi-values/route");
 const { GET: forecastGET } = await import("../src/app/api/forecast/route");
+const { GET: commandCenterGET } = await import("../src/app/api/command-center/route");
 
 const ORG_A = "org-kv-a";
 const ORG_B = "org-kv-b";
@@ -168,5 +169,64 @@ describe("KPI değer girişi ve tahmin entegrasyonu", () => {
     const res = await kpiRoute.GET(kpiReq("GET"));
     const body = (await res.json()) as { labels: unknown[] };
     expect(body.labels).toHaveLength(0);
+  });
+
+  it("KPI girişi zekâ hattını tetikler: sinyal → karar vakası → Komuta Merkezi (idempotent, org kapsamlı)", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, dataA);
+    const values = [100, 102, 98, 101, 99, 100, 103, 97, 100, 101, 260];
+    const entries = values.map((value, i) => ({
+      value,
+      observedAt: new Date(Date.UTC(2026, 1, i + 1)).toISOString(),
+    }));
+    const post = await kpiRoute.POST(kpiReq("POST", { label: "Günlük iade adedi", entries }));
+    const postText = await post.text();
+    expect(post.status, postText).toBe(200);
+    const body = JSON.parse(postText) as {
+      written: number;
+      intelligence: { status: string; signals?: { generated: number }; decisionCases?: { generated: number } };
+    };
+    expect(body.written).toBe(values.length);
+    expect(body.intelligence.status).toBe("success");
+    expect(body.intelligence.signals?.generated).toBeGreaterThanOrEqual(1);
+
+    const db = getDb();
+    const signals = await db.query<{ org_id: string; title: string }>(
+      "SELECT org_id, title FROM signals WHERE title LIKE '%Günlük iade adedi%'"
+    );
+    expect(signals.rows.length).toBeGreaterThanOrEqual(1);
+    expect(signals.rows.every((row) => row.org_id === ORG_A)).toBe(true);
+
+    // Aynı veri yeniden işlendiğinde çift sinyal üretilmez.
+    const again = await kpiRoute.POST(
+      kpiReq("POST", { label: "Başka metrik", entries: [{ value: 1, observedAt: "2026-03-01T00:00:00Z" }] })
+    );
+    const againBody = (await again.json()) as { intelligence: { status: string; signals?: { generated: number; existing: number } } };
+    expect(againBody.intelligence.status).toBe("success");
+    expect(againBody.intelligence.signals?.generated).toBe(0);
+    expect(againBody.intelligence.signals?.existing).toBeGreaterThanOrEqual(1);
+
+    // Komuta Merkezi aynı sinyali sayar; diğer kurum görmez.
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const ccA = (await (await commandCenterGET()).json()) as { signals: { total: number } };
+    expect(ccA.signals.total).toBeGreaterThanOrEqual(1);
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoB);
+    const ccB = (await (await commandCenterGET()).json()) as { signals: { total: number } };
+    expect(ccB.signals.total).toBe(0);
+  });
+
+  it("toplu KPI girişi atomiktir: veritabanı bir satırı reddederse hiçbiri yazılmaz", async () => {
+    const { recordKpiValues } = await import("../src/lib/db/repos/kpi-values");
+    await expect(
+      recordKpiValues(ORG_A, [
+        { label: "Atomik seri", value: 1, observedAt: "2026-04-01T00:00:00Z", period: null },
+        // Route doğrulamasını atlayan bozuk zaman damgası: Postgres reddeder.
+        { label: "Atomik seri", value: 2, observedAt: "bozuk-zaman", period: null },
+      ])
+    ).rejects.toThrow();
+    const count = await getDb().query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM kpi_values WHERE org_id = $1 AND label = 'Atomik seri'",
+      [ORG_A]
+    );
+    expect(count.rows[0]?.n).toBe(0);
   });
 });

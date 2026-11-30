@@ -46,3 +46,48 @@ export async function runKpiIntelligencePipeline(orgId: string, actor: string) {
   }
   return { signals, decisionCases };
 }
+
+export type KpiIntelligenceResult =
+  | {
+      status: "success";
+      signals: { generated: number; existing: number; scannedLabels: number };
+      decisionCases: { generated: number; existing: number; scannedSignals: number; skipped: number };
+    }
+  | { status: "skipped"; reason: "no_kpi_observations" }
+  | { status: "failed"; stage: KpiIntelligenceStage | "unknown"; error: string };
+
+/**
+ * Veri girişi sonrası (konnektör senkronu, manuel/toplu KPI girişi) ortak
+ * zekâ hattı çağrısı. Asla fırlatmaz: hata aşama bilgisiyle sonuç olarak
+ * döner; daha önce commit edilmiş kaynak veri etkilenmez.
+ */
+export async function runKpiIntelligenceSafely(
+  orgId: string,
+  actor: string,
+  newObservationCount: number
+): Promise<KpiIntelligenceResult> {
+  if (newObservationCount <= 0) return { status: "skipped", reason: "no_kpi_observations" };
+  try {
+    const result = await runKpiIntelligencePipeline(orgId, actor);
+    return {
+      status: "success",
+      signals: {
+        generated: result.signals.generated,
+        existing: result.signals.existing,
+        scannedLabels: result.signals.scannedLabels,
+      },
+      decisionCases: {
+        generated: result.decisionCases.generated,
+        existing: result.decisionCases.existing,
+        scannedSignals: result.decisionCases.scannedSignals,
+        skipped: result.decisionCases.skipped,
+      },
+    };
+  } catch (error) {
+    return {
+      status: "failed",
+      stage: error instanceof KpiIntelligenceStageError ? error.stage : "unknown",
+      error: error instanceof Error && error.message.trim() ? error.message : "Bilinmeyen hata",
+    };
+  }
+}

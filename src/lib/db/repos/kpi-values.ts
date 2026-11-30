@@ -66,31 +66,34 @@ export async function recordKpiValues(
 ): Promise<number> {
   if (entries.length === 0) return 0;
   const datasetId = await getManualDatasetId(orgId);
-  const db = getDb();
-  const definitions = await listKpiDefinitionSnapshots(db, orgId);
-  for (const entry of entries) {
-    const definition = definitions.get(entry.label);
-    await db.query(
-      `INSERT INTO kpi_values
-         (id, org_id, dataset_id, label, value, created_at,
-          definition_id, definition_hash, definition_version, period)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [
-        randomBytes(8).toString("hex"),
-        orgId,
-        datasetId,
-        entry.label,
-        String(entry.value),
-        entry.observedAt,
-        definition?.id ?? null,
-        definition?.formulaHash ?? null,
-        definition?.sourceRef ?? null,
-        // Tanımın update_frequency değeri raporlama sıklığıdır; gözlem dönemi
-        // yalnızca çağıran açıkça verdiyse yazılır.
-        entry.period ?? null,
-      ]
-    );
-  }
+  // Toplu giriş atomiktir: bir satır başarısız olursa hiçbiri yazılmaz
+  // (yarım seri anomali/tahmin hesaplarını bozardı).
+  await getDb().transaction(async (db) => {
+    const definitions = await listKpiDefinitionSnapshots(db, orgId);
+    for (const entry of entries) {
+      const definition = definitions.get(entry.label);
+      await db.query(
+        `INSERT INTO kpi_values
+           (id, org_id, dataset_id, label, value, created_at,
+            definition_id, definition_hash, definition_version, period)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          randomBytes(8).toString("hex"),
+          orgId,
+          datasetId,
+          entry.label,
+          String(entry.value),
+          entry.observedAt,
+          definition?.id ?? null,
+          definition?.formulaHash ?? null,
+          definition?.sourceRef ?? null,
+          // Tanımın update_frequency değeri raporlama sıklığıdır; gözlem dönemi
+          // yalnızca çağıran açıkça verdiyse yazılır.
+          entry.period ?? null,
+        ]
+      );
+    }
+  });
   return entries.length;
 }
 

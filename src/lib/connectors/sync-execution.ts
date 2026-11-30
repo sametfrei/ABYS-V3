@@ -16,16 +16,9 @@ import {
 import { commitConnectorSync } from "@/lib/db/repos/connector-sync";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { recordSyncIntelligence } from "@/lib/db/repos/connectors";
-import { KpiIntelligenceStageError, runKpiIntelligencePipeline, type KpiIntelligenceStage } from "./kpi-intelligence";
+import { runKpiIntelligenceSafely, type KpiIntelligenceResult } from "./kpi-intelligence";
 
-export type ConnectorIntelligenceResult =
-  | {
-      status: "success";
-      signals: { generated: number; existing: number; scannedLabels: number };
-      decisionCases: { generated: number; existing: number; scannedSignals: number; skipped: number };
-    }
-  | { status: "skipped"; reason: "no_kpi_observations" }
-  | { status: "failed"; stage: KpiIntelligenceStage | "unknown"; error: string };
+export type ConnectorIntelligenceResult = KpiIntelligenceResult;
 
 export interface ConnectorSyncExecutionResult {
   runId: string;
@@ -123,32 +116,15 @@ export async function executeConnectorSync(params: {
     });
 
     const warnings = [...committed.warnings];
-    let intelligence: ConnectorIntelligenceResult;
-    if (committed.promotion.kpiObservationCount === 0) {
-      intelligence = { status: "skipped", reason: "no_kpi_observations" };
-    } else {
-      try {
-        const result = await runKpiIntelligencePipeline(configRow.orgId, actor);
-        intelligence = {
-          status: "success",
-          signals: {
-            generated: result.signals.generated,
-            existing: result.signals.existing,
-            scannedLabels: result.signals.scannedLabels,
-          },
-          decisionCases: {
-            generated: result.decisionCases.generated,
-            existing: result.decisionCases.existing,
-            scannedSignals: result.decisionCases.scannedSignals,
-            skipped: result.decisionCases.skipped,
-          },
-        };
-      } catch (intelligenceErr) {
-        const error = intelligenceErr instanceof Error ? intelligenceErr.message : "Bilinmeyen hata";
-        const stage = intelligenceErr instanceof KpiIntelligenceStageError ? intelligenceErr.stage : "unknown";
-        intelligence = { status: "failed", stage, error };
-        warnings.push(`Kaynak senkronu tamamlandı ancak KPI zekâ hattı (${stage}) başarısız: ${error}`);
-      }
+    const intelligence = await runKpiIntelligenceSafely(
+      configRow.orgId,
+      actor,
+      committed.promotion.kpiObservationCount
+    );
+    if (intelligence.status === "failed") {
+      warnings.push(
+        `Kaynak senkronu tamamlandı ancak KPI zekâ hattı (${intelligence.stage}) başarısız: ${intelligence.error}`
+      );
     }
     // Zekâ hattı sonucu çalıştırma kaydına yazılır: zamanlanmış senkronda da
     // hangi aşamanın başarısız olduğu kalıcı olarak görülebilir. Kaynak verisi

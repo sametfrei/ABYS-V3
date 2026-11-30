@@ -13,6 +13,7 @@ import {
 import { listKpiLabels } from "@/lib/db/repos/forecast";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedError } from "@/lib/api-i18n";
+import { runKpiIntelligenceSafely } from "@/lib/connectors/kpi-intelligence";
 
 const labelSchema = z.string().trim().min(1).max(120);
 const observedAtSchema = z
@@ -87,7 +88,11 @@ export async function POST(req: NextRequest) {
     detail: JSON.stringify({ label, count: written }),
   });
 
-  return NextResponse.json({ label, written });
+  // Yeni gözlem aynı zekâ hattını tetikler (konnektör senkronuyla aynı yol):
+  // KPI aykırılık sinyali → karar vakası taslağı. Hata kaydı bozmaz.
+  const intelligence = await runKpiIntelligenceSafely(session.orgId, session.displayName, written);
+
+  return NextResponse.json({ label, written, intelligence });
 }
 
 export async function DELETE(req: NextRequest) {
