@@ -1,3 +1,4 @@
+import { fenceUntrusted } from "./untrusted";
 import type {
   AnalyzeCasesParams,
   AssessedSeverity,
@@ -60,7 +61,7 @@ KURALLAR:
 
 OPERASYONEL VERİ:
 """
-${data}
+${fenceUntrusted(data)}
 """`;
 }
 
@@ -225,7 +226,7 @@ KURALLAR:
 
 OPERASYONEL VERİ:
 """
-${data}
+${fenceUntrusted(data)}
 """`;
 }
 
@@ -271,7 +272,7 @@ KURALLAR:
 
 OPERASYONEL VERİ (referans için):
 """
-${data}
+${fenceUntrusted(data)}
 """`;
 }
 

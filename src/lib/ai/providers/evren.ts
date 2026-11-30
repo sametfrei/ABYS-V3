@@ -1,3 +1,4 @@
+import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
 import type {
   AiProvider,
   Briefing,
@@ -165,7 +166,7 @@ async function complete({
   const model = modelName();
   const max_tokens = tokenBudget(maxTokens);
   const messages = [
-    { role: "system", content: ABYS_SYSTEM_PROMPT },
+    { role: "system", content: `${ABYS_SYSTEM_PROMPT}\n\n${UNTRUSTED_DATA_RULE}` },
     { role: "user", content: appendSchemaInstruction(prompt, schema) },
   ];
 
@@ -377,7 +378,7 @@ Rol odağı: ${params.roleFocus}
 
 Girdi senaryosu:
 """
-${params.scenario}
+${fenceUntrusted(params.scenario)}
 """
 
 Tam olarak şu alanları üret:
@@ -399,7 +400,7 @@ Yönetici rolü: ${params.roleLabel} (odak: ${params.roleFocus})
 
 GERÇEK RİSK BULGULARI:
 """
-${params.realFindings}
+${fenceUntrusted(params.realFindings)}
 """
 
 Bu role güne başlarken okuyacağı 3–4 cümlelik sakin, somut ve yönetici odaklı bir brifing yaz. En kritik 1–2 noktayı öne çıkar. Yalnızca verilen bulgulara dayan; sayı veya olay uydurma. Sadece brifing metnini döndür.`
@@ -439,7 +440,7 @@ Aşağıdaki serbest metinden yalnızca açıkça bulunan somut yapılandırılm
 
 METİN:
 """
-${params.rawText}
+${fenceUntrusted(params.rawText)}
 """`;
   return parseJson<ExtractDataResult>(
     await complete({ prompt, schema: extractSchema, schemaName: "abys_extract_data", maxTokens: 4096 })
@@ -480,7 +481,7 @@ ${categories}
 
 Gerçek operasyonel veri:
 """
-${params.data}
+${fenceUntrusted(params.data)}
 """
 
 Yukarıdaki HER risk kategorisi için bir değerlendirme üret. severity yalnızca critical, warning, info veya healthy olabilir. Açıklamada yalnızca verilen veriye referans ver. İlgili veri yoksa severity=info seç ve veri eksikliğini açıkça belirt. Uydurma sayı üretme. Her kategori için tek somut öneri yaz.`;
@@ -514,7 +515,7 @@ ${domainKnowledge || "Ek referans bilgisi sağlanmadı."}
 
 OPERASYONEL VERİ:
 """
-${data}
+${fenceUntrusted(data)}
 """
 
 SADECE options ve recommendedOptionRank içeren JSON üret.

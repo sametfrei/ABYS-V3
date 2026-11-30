@@ -1,3 +1,4 @@
+import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
 import type {
   AiProvider,
   Briefing,
@@ -53,7 +54,10 @@ async function chat({ prompt, schema, maxTokens }: ChatOptions): Promise<string>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         model: MODEL(),
-        messages: [{ role: "user", content: prompt }],
+        messages: [
+          { role: "system", content: UNTRUSTED_DATA_RULE },
+          { role: "user", content: prompt },
+        ],
         stream: true,
         format: schema,
         // think:false ZORUNLU — qwen3 bir "thinking" modelidir ve varsayılan
@@ -241,7 +245,7 @@ Genel geçer laf kalabalığı yapma, girdide verilen bilgiye sadık kal. Türk�
 
 Senaryo:
 """
-${scenario}
+${fenceUntrusted(scenario)}
 """`;
 
   const text = await chat({ prompt, schema: briefingSchema, maxTokens: 600 });
@@ -259,7 +263,7 @@ Rol: ${roleLabel} (odak: ${roleFocus})
 
 Aşağıda şirketin GERÇEK, güncel risk değerlendirmesi var:
 """
-${realFindings}
+${fenceUntrusted(realFindings)}
 """
 
 Bu role, güne başlarken okuyacağı 3-4 cümlelik sakin ve somut bir günlük brifing yaz. Yukarıdaki gerçek bulgulara dayan, en kritik 1-2 noktayı öne çıkar, uydurma sayı ekleme. Sadece brifing metnini yaz, başka hiçbir şey ekleme. Türkçe yaz.`
@@ -301,7 +305,7 @@ Aşağıdaki serbest metni (rapor, e-posta, tutanak, tablo dökümü vb. olabili
 
 Metin:
 """
-${rawText}
+${fenceUntrusted(rawText)}
 """`;
 
   const text = await chat({ prompt, schema: extractSchema, maxTokens: 2048 });
@@ -345,7 +349,7 @@ Aşağıda gerçek, güncel operasyonel veri var. Bu veriye dayanarak YUKARIDAK�
 
 Veri:
 """
-${data}
+${fenceUntrusted(data)}
 """`;
 
   const text = await chat({ prompt, schema: assessRiskSchema, maxTokens: 2048 });

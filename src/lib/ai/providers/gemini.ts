@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from "@google/genai";
+import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
 import type {
   AiProvider,
   Briefing,
@@ -42,7 +43,11 @@ async function generateContentSafe(
 ) {
   let result;
   try {
-    result = await ai.models.generateContent(args);
+    // Ortak prompt-injection kuralı her çağrıya sistem talimatı olarak eklenir.
+    result = await ai.models.generateContent({
+      ...args,
+      config: { ...(args.config ?? {}), systemInstruction: UNTRUSTED_DATA_RULE },
+    });
   } catch (err) {
     throw friendlyError(err);
   }
@@ -79,7 +84,7 @@ Genel geçer laf kalabalığı yapma, girdide verilen bilgiye sadık kal, varsay
 
 Senaryo:
 """
-${scenario}
+${fenceUntrusted(scenario)}
 """`;
 
   const ai = getClient();
@@ -107,7 +112,7 @@ Rol: ${roleLabel} (odak: ${roleFocus})
 
 Aşağıda şirketin GERÇEK, güncel risk değerlendirmesi var:
 """
-${realFindings}
+${fenceUntrusted(realFindings)}
 """
 
 Bu role, güne başlarken okuyacağı 3-4 cümlelik sakin ve somut bir günlük brifing yaz. Yukarıdaki gerçek bulgulara dayan, en kritik 1-2 noktayı öne çıkar, uydurma sayı ekleme — sadece verilen bulgulara sadık kal. Türkçe yaz.`
@@ -159,7 +164,7 @@ Aşağıdaki serbest metni (rapor, e-posta, tutanak, tablo dökümü vb. olabili
 
 Metin:
 """
-${rawText}
+${fenceUntrusted(rawText)}
 """`;
 
   const ai = getClient();
@@ -213,7 +218,7 @@ Aşağıda gerçek, güncel operasyonel veri var (CRM/sistem export'undan). Bu v
 
 Veri:
 """
-${data}
+${fenceUntrusted(data)}
 """`;
 
   const ai = getClient();
