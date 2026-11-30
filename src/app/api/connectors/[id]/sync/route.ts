@@ -36,6 +36,12 @@ export async function POST(
 
   const adapter = getAdapter(configRow.connectorId);
   if (!adapter) return localizedError(req, "api.connectors.adapterNotFound", 400);
+  if (configRow.config.kind === "file") {
+    return NextResponse.json(
+      { error: "Dosya konnektörü dosya yüklemesiyle çalışır: POST /api/connectors/[id]/import (multipart, alan adı 'file')." },
+      { status: 400 }
+    );
+  }
 
   let runId: string;
   try {

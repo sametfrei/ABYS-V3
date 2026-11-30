@@ -251,9 +251,12 @@ async function queryRows(
   return queryMssql(config, ctx, connectionString, statement);
 }
 
-function mapRows(
-  config: SqlConnectorConfig,
-  rows: SourceRow[]
+/** Satır tabanlı kaynaklar (SQL, dosya) için ortak eşleme ve sözleşme doğrulaması. */
+export type RowMappingConfig = Pick<SqlConnectorConfig, "entity" | "idField" | "updatedAtField" | "fieldMap">;
+
+export function mapRows(
+  config: RowMappingConfig,
+  rows: Record<string, unknown>[]
 ): Pick<SyncOutcome, "records" | "skipped" | "rejected" | "checkpoint"> {
   const records: CanonicalRecord[] = [];
   const rejected: SyncOutcome["rejected"] = [];

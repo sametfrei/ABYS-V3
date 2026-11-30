@@ -89,10 +89,28 @@ const sqlConfigSchema = z.object({
   maxRows: z.number().int().positive().max(5000).optional(),
 });
 
+const fileConfigSchema = z.object({
+  kind: z.literal("file"),
+  entity: z.enum([
+    "customer", "supplier", "employee", "product", "order", "invoice",
+    "payment", "account", "project", "inventory", "event",
+  ]),
+  idField: z.string().trim().min(1).max(300),
+  updatedAtField: z.string().trim().max(300).optional(),
+  fieldMap: z.record(z.string().max(100), z.string().max(300)),
+  kpiFieldMap: z.record(z.string().max(100), z.string().trim().min(1).max(100)).optional(),
+  computedKpiMap: z.record(z.string().max(120), z.string().trim().min(1).max(100)).optional(),
+  kpiObservedAtField: z.string().trim().max(100).optional(),
+  eventTypeField: z.string().trim().max(100).optional(),
+  eventSubjectField: z.string().trim().max(100).optional(),
+  eventTimeField: z.string().trim().max(100).optional(),
+  maxRows: z.number().int().positive().max(20_000).optional(),
+});
+
 const postSchema = z.object({
   connectorId: z.string().trim().min(1).max(100),
   name: z.string().trim().min(1).max(200),
-  config: z.union([restConfigSchema, sqlConfigSchema]),
+  config: z.union([restConfigSchema, sqlConfigSchema, fileConfigSchema]),
   scheduleIntervalMinutes: z.number().int().min(5).max(525_600).nullable().optional(),
 });
 
@@ -149,6 +167,13 @@ export async function POST(req: NextRequest) {
     return localizedErrorWith(req, "api.connectors.invalidConfig", 400, {
       details: errors.join("; "),
     });
+  }
+
+  if (parsed.data.config.kind === "file" && parsed.data.scheduleIntervalMinutes) {
+    return NextResponse.json(
+      { error: "Dosya içe aktarma konnektörü zamanlanamaz; her yükleme bir senkron çalıştırmasıdır." },
+      { status: 400 }
+    );
   }
 
   const id = await createConnectorConfig({

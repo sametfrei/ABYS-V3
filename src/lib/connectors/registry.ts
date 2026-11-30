@@ -1,6 +1,7 @@
 import type { ConnectorAdapter, ConnectorDefinition } from "./types";
 import { restAdapter } from "./rest-adapter";
 import { mysqlAdapter, sqlAdapter, sqlServerAdapter } from "./sql-adapter";
+import { fileAdapter } from "./file-adapter";
 
 /**
  * Konnektör kayıt defteri.
@@ -36,6 +37,15 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     authType: "bearer_token",
     entities: [...VENDOR_ENTITIES, "account", "event"],
     note: "Sayfalama, alan eşlemesi, artımlı checkpoint ve yeniden deneme desteklenir.",
+  },
+  {
+    id: "file-import",
+    label: "Dosya içe aktarma (CSV / Excel / JSON)",
+    category: "generic",
+    status: "ready",
+    authType: "none",
+    entities: [...VENDOR_ENTITIES, "account", "event"],
+    note: "Yüklenen dosya alan eşlemesi, sözleşme doğrulaması, karantina, idempotent yazım ve KPI/zekâ hattından geçer. Zamanlanamaz; her yükleme bir senkron çalıştırmasıdır.",
   },
   {
     id: "postgresql",
@@ -172,6 +182,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
 
 const ADAPTERS: Record<string, ConnectorAdapter> = {
   "rest-generic": restAdapter,
+  "file-import": fileAdapter,
   postgresql: sqlAdapter,
   sqlserver: sqlServerAdapter,
   mysql: mysqlAdapter,

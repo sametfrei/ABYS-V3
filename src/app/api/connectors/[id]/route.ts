@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { setConnectorSchedule } from "@/lib/db/repos/connectors";
+import { getConnectorConfig, setConnectorSchedule } from "@/lib/db/repos/connectors";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedError } from "@/lib/api-i18n";
 
@@ -28,6 +28,16 @@ export async function PATCH(
   const parsed = await parseBody(req, patchSchema);
   if (!parsed.ok) return parsed.response;
   const { id } = await params;
+  if (parsed.data.scheduleIntervalMinutes !== null) {
+    const existing = await getConnectorConfig(session.orgId, id);
+    if (existing?.config.kind === "file") {
+      // Dosya konnektörünün çekeceği uzak kaynak yoktur; zamanlama anlamsızdır.
+      return NextResponse.json(
+        { error: "Dosya içe aktarma konnektörü zamanlanamaz; her yükleme bir senkron çalıştırmasıdır." },
+        { status: 400 }
+      );
+    }
+  }
   const updated = await setConnectorSchedule({
     orgId: session.orgId,
     configId: id,

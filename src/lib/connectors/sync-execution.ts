@@ -73,6 +73,8 @@ export async function executeConnectorSync(params: {
   runId: string;
   actor: string;
   trigger: ConnectorSyncTrigger;
+  /** Dosya konnektörü: yüklenen dosyanın satırları (ağ çağrısı yerine). */
+  inlineRows?: Record<string, unknown>[];
 }): Promise<ConnectorSyncExecutionResult> {
   const { configRow, runId, actor, trigger } = params;
   const checkpoint = await getLastCheckpoint(configRow.orgId, configRow.id);
@@ -82,6 +84,7 @@ export async function executeConnectorSync(params: {
     if (!adapter) throw new Error("Adaptör bulunamadı.");
 
     const ctx = createConnectorSyncContext(configRow, checkpoint);
+    if (params.inlineRows) ctx.inlineRows = params.inlineRows;
 
     const outcome = await adapter.sync(configRow.config, ctx);
     const partition = partitionCanonicalRecords(outcome.records);

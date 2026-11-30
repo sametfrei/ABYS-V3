@@ -132,7 +132,27 @@ export interface SqlConnectorConfig {
   maxRows?: number;
 }
 
-export type ConnectorConfig = RestConnectorConfig | SqlConnectorConfig;
+/**
+ * Dosya içe aktarma (CSV / TSV / XLSX / XLS / JSON). Veri ağdan çekilmez;
+ * yalnızca kullanıcı yüklemesiyle gelir ve diğer konnektörlerle aynı kanonik
+ * hattan (doğrulama → karantina → idempotent yazım → KPI → zekâ) geçer.
+ */
+export interface FileConnectorConfig {
+  kind: "file";
+  entity: CanonicalEntity;
+  idField: string;
+  updatedAtField?: string;
+  fieldMap: FieldMapping;
+  kpiFieldMap?: Record<string, string>;
+  computedKpiMap?: Record<string, string>;
+  kpiObservedAtField?: string;
+  eventTypeField?: string;
+  eventSubjectField?: string;
+  eventTimeField?: string;
+  maxRows?: number;
+}
+
+export type ConnectorConfig = RestConnectorConfig | SqlConnectorConfig | FileConnectorConfig;
 
 export interface SyncContext {
   orgId: string;
@@ -146,6 +166,8 @@ export interface SyncContext {
   resolveSecret: (envVarName: string) => string | undefined;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
+  /** Dosya konnektörü: yüklenen dosyadan ayrıştırılmış satırlar (ağ çağrısı yok). */
+  inlineRows?: Record<string, unknown>[];
 }
 
 export interface SyncPage {
