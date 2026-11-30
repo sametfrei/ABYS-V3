@@ -50,8 +50,10 @@ const nextConfig: NextConfig = {
     // tabanını gereksiz büyütüyordu; talep üzerine yükleme yeterli.
     preloadEntriesOnStart: false,
   },
-  // Güvenli varsayılan başlıklar. CSP bilinçli olarak eklenmedi: Next.js
-  // inline runtime script'leriyle çakışmadan ayrı bir nonce stratejisi gerekir.
+  // Güvenli varsayılan başlıklar. CSP yalnızca script/stil kısıtlamayan
+  // yönergelerle eklenir (base etiketi enjeksiyonu, eklenti gömme ve
+  // çerçeveleme engellenir). script-src için Next.js inline runtime
+  // script'leriyle uyumlu ayrı bir nonce stratejisi gerekir (açık iş).
   async headers() {
     return [
       {
@@ -59,6 +61,10 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+          },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
