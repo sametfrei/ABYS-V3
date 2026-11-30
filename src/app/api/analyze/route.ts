@@ -6,6 +6,7 @@ import { getRole } from "@/lib/roles";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { enforceAiRate } from "@/lib/ai/rate";
 import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
@@ -44,6 +45,11 @@ export async function POST(req: NextRequest) {
     }
   } else if (!hasPermission(session.role, "view_decisions")) {
     return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+  }
+  if (session) {
+    // Oturumlu AI çağrıları kurum başına dakikalık sınıra tabidir (maliyet/kota koruması).
+    const limited = enforceAiRate(session.orgId, "analyze");
+    if (limited) return limited;
   }
   const parsed = await parseBody(req, analyzeBodySchema);
   if (!parsed.ok) return parsed.response;

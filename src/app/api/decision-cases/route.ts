@@ -8,6 +8,7 @@ import { buildKnowledgeBlock } from "@/lib/domain-knowledge";
 import { verifyDecisionCases } from "@/lib/ai/verify-cases";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { enforceAiRate } from "@/lib/ai/rate";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { SESSION_COOKIE } from "@/lib/auth/core";
@@ -114,6 +115,11 @@ export async function POST(req: NextRequest) {
     // Oturum varsa yetki SUNUCUDA denetlenir (denetçi analiz çalıştıramaz).
   } else if (!hasPermission(session.role, "run_analysis")) {
     return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
+  }
+  if (session) {
+    // Oturumlu AI çağrıları kurum başına dakikalık sınıra tabidir (maliyet/kota koruması).
+    const limited = enforceAiRate(session.orgId, "decision-cases");
+    if (limited) return limited;
   }
 
   // Oturum varsa hafıza SUNUCUDAKİ gerçek kararlar+sonuçlardan kurulur
