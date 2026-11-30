@@ -58,6 +58,29 @@
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
+## Yetenek sınıflandırması (nihai rapor taslağı, 2026-11-30 23:40)
+
+| Yetenek | Sınıf | Kanıt / not |
+|---|---|---|
+| Konnektör çerçevesi: REST, SQL (PG/MSSQL/MySQL), dosya (CSV/TSV/XLSX/XLS/JSON) | IMPLEMENTED AND VERIFIED | `connectors`, `sql-connector`, `file-connector` testleri; tarayıcıda yükleme + konnektör smoke 19/19 |
+| OData (sunucu sayfalaması) | IMPLEMENTED AND VERIFIED (sahte sunucuyla) | `next_link` testleri; canlı SAP/Dynamics/IFS ortamı yok → NOT LIVE-CONFIGURED |
+| Eşleme onayı, doğrulama, karantina, idempotent yazım, geçmiş, soy | IMPLEMENTED AND VERIFIED | connectors/canonical testleri; uyarı kanıtında kaynak + kayıt |
+| Manuel + zamanlanmış senkron | IMPLEMENTED AND VERIFIED | zamanlayıcı testleri; uygulama içi zamanlayıcı canlı sunucuda; üretimde tetikleyici seçimi yapılandırma gerektirir |
+| Kanonik model + senkron sonrası otomatik zekâ hattı (aşama raporlu) | IMPLEMENTED AND VERIFIED | migration 47, kpi-intelligence testleri |
+| KPI motoru (dürüstlük, tanım yönetişimi, tanımsız metrik akışı) | IMPLEMENTED AND VERIFIED | kpi-values uçtan uca: tanımsız → tanım → doğrula → onayla → risk/kritik |
+| Aykırılık / risk / fırsat motoru | IMPLEMENTED AND VERIFIED | median/MAD; fırsat yalnızca tanımlı hedef aşımında |
+| Karar defteri, karar → aksiyon → sonuç → kalibrasyon | IMPLEMENTED AND VERIFIED | decision-ledger ve yaşam döngüsü testleri |
+| Komuta Merkezi (30 sn netlik, veri durumu bildirimleri, fırsatlar) | IMPLEMENTED AND VERIFIED | command-center testleri, tarayıcı smoke |
+| Operasyon gözlemi (DB, AI, konnektör, karantina, hat, zamanlayıcı) | IMPLEMENTED AND VERIFIED | operations-status testleri; sabit başarı durumu yok |
+| AI sağlayıcı soyutlaması (OpenAI uyumlu çekirdek, EVREN/Gemini/Ollama profilleri) | IMPLEMENTED AND VERIFIED (sahte fetch) | Gerçek uçtan uca istek bir kez EVREN ile doğrulandı (2026-11-30 20:21) |
+| Bu makinede kullanılabilir AI sağlayıcısı | NOT LIVE-CONFIGURED | Ollama kapalı; GEMINI/AI_OPENAI_* tanımsız; EVREN kullanıcı talimatıyla çağrılmıyor. Arayüz "erişilemiyor" der |
+| Güvenlik: tenant izolasyonu, RBAC, prompt-injection sınırı, AI/giriş hız sınırı, SSRF, nonce CSP | IMPLEMENTED AND VERIFIED | ilgili testler + canlı CSP taraması (0 ihlal) |
+| Rol/kurum tarayıcı smoke'u | PARTIAL | Birim/API testleri geçiyor; tarayıcı betiği `/private/tmp` DB koşulu nedeniyle çalıştırılmadı |
+| Dört göz (hazırlayan ≠ onaylayan) | NOT IMPLEMENTED — kullanıcı kararı bekliyor | Yürütme niyeti ve KPI tanım onayı için öneri hazır |
+| Migration 18 (organizasyon hiyerarşisi) | BLOCKED — açık insan onayı gerekli | `ABYS_MIGRATION_18_APPROVED` |
+| Üretim dağıtımı | BLOCKED — açık insan onayı gerekli | CI imajı GHCR'a yayınlanıyor; dağıtım yapılmadı |
+| Sektör paketleri | PARTIAL (kapsam bilinçli) | Paket: finance/manufacturing/retail (+technology); diğer 7 ürün sektörü taslak profil yolunda |
+
 ## Açık işler (kalan kapsam)
 
 - Bilinen sınırlama (ürün kararı): gerçekçi veride paket güveni nadiren 65'i geçer; paket onayı çoğunlukla
