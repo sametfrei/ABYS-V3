@@ -61,3 +61,42 @@ One row per company, metric and standalone quarter:
 - Forecasting and KPI outcome tests pass.
 - No real-company benchmark has been run or claimed.
 - Data acquisition is blocked pending authorized MKK/KAP distribution access or a licensed provider.
+
+
+## MKK VYK API connection check
+
+A minimal authenticated client is available at `src/lib/integrations/mkk/client.ts`.
+The local check command is `npm run mkk:check` and requires these variables in the
+ignored, permission-restricted `.env.local` file:
+
+- `MKK_API_EMAIL` (MKK Portal hesabına giriş yaptığın e-posta adresi; Basic Auth kullanıcı alanında kullanılır)
+- `MKK_API_PASSWORD`
+- `MKK_API_BASE_URL` (optional; defaults to the MKK VYK development gateway)
+
+The client uses HTTP Basic Auth as described by the supplied OpenAPI contract.
+Requests are serialized at 10/minute initially. A 429 response switches the
+client instance to 6/minute and honours `Retry-After` (or waits one minute if
+the server omits it). This is a conservative client policy, not a claim that
+the portal guarantees either quota.
+
+The connection check calls only `/members` and `/lastDisclosureIndex`; it
+does not persist API responses or financial disclosures. Do not ingest or
+retain filing contents, or use them in a commercial benchmark, until the
+portal's grant and applicable data-use terms explicitly permit that use.
+
+
+## Public-market proxy benchmark (2026-11-29)
+
+A first empirical smoke benchmark was run using publicly retrievable Yahoo Finance chart data via `yfinance` (`auto_adjust=true`) for the ten planned BIST tickers. This is **quarter-end adjusted share price**, not company financial statements, revenue, earnings, cash flow, or a financial-statement forecast. It is a limited proxy test of the existing ABYS forecasting function. Publicly viewable data is not automatically open-licensed; review Yahoo Finance terms before redistribution or commercial use.
+
+- Symbols: THYAO, TUPRS, FROTO, BIMAS, MGROS, TCELL, ASELS, SISE, EREGL, TOASO.
+- Source window: 2023-12-01 through 2026-09-30 daily adjusted close, sampled at each quarter end.
+- Training: 2024-Q1 through 2025-Q4 (8 observations per ticker).
+- Holdout: 2026-Q1 through 2026-Q3 (3 observations per ticker).
+- Forecast: one frozen 3-step forecast per ticker using `src/lib/forecasting.ts`; no holdout values enter training.
+- Evaluation: MAE, RMSE and MAPE in share-price terms; compare MAE against a last-observation naive baseline.
+- Result: 10/10 tickers evaluated; selected ABYS forecast beat the naive baseline on 8/10; unweighted mean ticker MAPE 16.67%.
+- Data files are local and ignored under `.data/benchmark-public/`; they are not committed.
+- Reproduction: download quarterly observations with `yfinance`, then run `scripts/run-public-market-proxy-benchmark.ts`.
+
+This result must not be presented as evidence that ABYS predicts company fundamentals. It is an initial, deliberately limited market-price proxy test. A proper fundamental benchmark still requires comparable, verified quarterly financial statement series and documented data-use rights.
