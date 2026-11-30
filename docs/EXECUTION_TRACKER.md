@@ -160,8 +160,7 @@
 
 ## Sıradaki ilk işlem
 
-- EVREN entegrasyonu push + CI doğrulaması. Giriş hesabı (abys@ceo) için kullanıcı yanıtı bekleniyor
-  (3100'deki çalışan sunucunun DB'si; zayıf parola istisnası).
+- EVREN entegrasyonu tamam (CI `12cd13a` ✅). Kalanlar kullanıcı kararına bağlı (aşağıda).
 - Kod kapsamı tamam; CI `341b54c` yeşil. Kalanlar kullanıcı kararına bağlı (dört göz, Migration 18, üretim
   dağıtımı, AI sağlayıcı yapılandırması). Karar gelince ilgili dilimi uygula; yoksa nihai raporu süre sonunda tamamla.
   Sık push ara koşuları iptal ettiği için push'lar CI tamamlandıktan sonra toplu yapılır.
@@ -181,6 +180,11 @@
 
 ## Kullanıcı kararları
 
+- 2026-12-01: Yerel giriş hesabı `abys@ceo` (rol CEO, kurum "ABYS", code `abys`) yerel `.data/abys-db`'de
+  oluşturuldu. Kullanıcı onayıyla **parola politikası istisnası** (12 karakterin altında; yalnızca bu yerel
+  hesap, sunucu 127.0.0.1). Parola repoya yazılmadı; denetim kaydı `local_account_created`. Öncesinde DB
+  boştu (kurum/kullanıcı yok); 3100 durdurulmadan önce yedek alındı (oturum scratchpad'i). 3100 güncel kodla,
+  `AI_POLICY=EVREN_ONLY`, `qwen3.8-flash-next` ile yeniden başlatıldı (log: `.data/abys-next-3100.log`).
 - 2026-12-01: EVREN bu görev kapsamında açıkça izinli (kredi tasarrufu kurallarıyla). Önceki "EVREN'e istek
   gönderme" talimatı bu görev için geçersiz.
 
@@ -206,5 +210,7 @@
   izolasyonu birim/API testleriyle kapsanıyor; kullanıcı isterse bu smoke ayrıca çalıştırılabilir.
 - CI eşzamanlılık: her push önceki koşuyu iptal eder; `ebd4814`…`ee29c27` ara koşuları bu nedenle "cancelled"
   (başarısız değil). Son başarılı tam koşu: `c052791`.
-- Port 3100'de kullanıcıya ait, ~2 gündür çalışan eski bir `next-server` var; dokunulmadı (eski kodu sunuyor).
+- Port 3100: 2026-12-01'de kullanıcı onayıyla eski sürüm (6ff1d91) durduruldu, güncel kodla EVREN etkin yeniden
+  başlatıldı. Bu sunucuda AI çağrıları EVREN kredisi tüketir; ücretsiz dönem `free_until: 2026-12-01`.
+- `abys@ceo` hesabı zayıf parolalıdır: yalnızca yerel kullanım; paylaşılan/üretim ortamına taşınmamalı.
 - Migration 18, üretim dağıtımı ve canlı müşteri verisi işlemleri açık insan onayı ister.
