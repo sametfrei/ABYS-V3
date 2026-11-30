@@ -51,6 +51,11 @@ Dış gözlem verisi `external_context_sources` ve `external_context_observation
 
 `/api/kpi-definitions` tenant oturumuyla tanımları listeler/yazar; `/validate` `validate_kpi_definition` izniyle formül/birim/eşik/hedef yapısal tutarlılığını kontrol eder; `/approve` yalnızca `approve_kpi_definition` izniyle doğrulanmış revision için insan onayı alır. Migration 41 eski tanımları revision 1 olarak arşivler. Tanım revizyonları DB trigger'ıyla append-only kaydedilir; onay, en son revision hash/revision, aktör, rol, izin ve audit-event kimliğine aynı transaction içinde bağlanır. İçerik alanlarından biri değişince BEFORE UPDATE trigger onay/doğrulama durumunu `calculable` durumuna çeker; AFTER UPDATE trigger yeni revision yazar. Yapısal doğrulama formülü çalıştırmaz; çalıştırılabilirlik/gerçek veri doğrulaması ayrı kalır. `evaluateAgainstThresholds`, anomaly classification ve KPI outcome evidence yalnızca `approved` tanımları kullanır. Düzenleme onay durumunu `calculable`'a çeker.
 
+Tanımsız metrik akışı: onaylı tanımı olmayan metrikteki aykırılık `unclassified` kalır (risk/fırsat denmez).
+Komuta Merkezi `dataStatus.undefinedKpis` ile bunu bildirir ve `/dashboard/kpi?define=<metrik>` formuna götürür
+(oluşturma `edit_kpi`, doğrulama `validate_kpi_definition`, onay `approve_kpi_definition`). Gözlem, yazıldığı
+andaki tanım sürümüyle damgalanır; onaydan önce yazılmış gözlemler sessizce yeniden etiketlenmez.
+
 ### Veri girişi → zekâ hattı ve operasyon gözlemi
 
 - Konnektör senkronu (manuel ve zamanlanmış aynı yol, `src/lib/connectors/sync-execution.ts`) ve
@@ -65,6 +70,11 @@ Dış gözlem verisi `external_context_sources` ve `external_context_observation
   `withModelRunLogging` (`src/lib/ai/instrumented.ts`) ile `model_runs`'a yazılır.
 - Komuta Merkezi `dataStatus` döndürür; boş/bayat (≥7 gün) veri, başarısız senkron/hat, karantina ve
   AI yokluğu yöneticiye bildirim olarak gösterilir.
+- Zamanlanmış senkron tetikleyicisi: `ABYS_INPROCESS_SCHEDULER=1` (`src/instrumentation.ts` →
+  `src/lib/connectors/inprocess-scheduler.ts`, çakışmasız periyodik tik) veya dış cron +
+  `ABYS_SCHEDULER_TOKEN`. Operasyon durumu modu raporlar; tetikleyicisiz zamanlanmış konnektör "Kısmi".
+- REST adaptörü sayfalama: `none` | `page` | `cursor` | `next_link` (OData `@odata.nextLink` / `d.__next`;
+  aynı köken zorunlu, her sayfa SSRF denetimi). Dosya konnektörü (CSV/TSV/XLSX/XLS/JSON) aynı kanonik hattan geçer.
 - Prompt-injection sınırı: içe aktarılan veri `"""` blokları içinde `fenceUntrusted` ile nötrleştirilir;
   `UNTRUSTED_DATA_RULE` tüm sağlayıcılara sistem talimatı olarak gider (`src/lib/ai/untrusted.ts`).
 
@@ -79,13 +89,20 @@ Dış gözlem verisi `external_context_sources` ve `external_context_observation
 - Tenant izolasyonu: her iş tablosunda `org_id`; `org_id` oturumdan gelir, istek gövdesinden asla.
 - Denetim: `src/lib/db/repos/audit.ts` tek yazma yolu; sha256 hash zinciri `GET /api/audit?verify=1`;
   zincir sonrası NULL hash kurcalama sayılır.
+- HTTP güvenlik başlıkları: taban CSP + X-Frame-Options/nosniff (`next.config.ts`, tüm yanıtlar). Sayfalarda
+  `src/proxy.ts` her istekte nonce üretir: `script-src 'self' 'nonce-…' 'strict-dynamic'`, `object-src 'none'`,
+  `frame-ancestors 'none'`, `form-action 'self'`. Nonce yalnızca istek anında render edilen sayfaya
+  eklenebildiğinden kök layout `connection()` ile tüm sayfaları dinamik yapar.
 - Sağlık: `GET /api/health` veritabanı erişimini kontrol eder (Docker healthcheck).
 - Oturumsuz demo uçları varsayılan kapalıdır; `ABYS_PUBLIC_DEMO=1` ile IP hız sınırlı mod açılır
   (`src/lib/public-demo.ts`, `src/lib/rate-limit.ts`).
 
 ## AI politikası
 
-- `AI_POLICY`: `LOCAL_ONLY` | `CLOUD_ALLOWED` | `CLOUD_ONLY` | `DEMO_DETERMINISTIC` (`.env.example:9`).
+- `AI_POLICY`: `LOCAL_ONLY` | `CLOUD_ALLOWED` | `CLOUD_ONLY` | `EVREN_ONLY` | `OPENAI_COMPATIBLE` |
+  `DEMO_DETERMINISTIC`. OpenAI uyumlu çekirdek `src/lib/ai/providers/chat-completions.ts`; EVREN ve
+  `OPENAI_COMPATIBLE` bunun yapılandırma profilleridir (model adı uydurulmaz). Yerel Ollama erişilemezse
+  AI "yapılandırılmış" gösterilmez; kurum başına dakikalık AI hız sınırı `ABYS_AI_RATE_PER_MINUTE`.
 - Sağlayıcı yönlendirmesi `src/lib/ai/provider.ts`; Ollama/Gemini/deterministik sağlayıcılar `src/lib/ai/providers/`.
 - **Modeller sayı üretmez.** Sayısal iddialar kodda hesaplanır ve `src/lib/ai/verify-cases.ts` ile doğrulanır.
 - Sağlayıcı katmanı, dış çağrı ve secret sınırı nedeniyle Lead sahipliğindedir (`docs/agents/README.md`).
