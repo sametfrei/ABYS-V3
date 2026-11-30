@@ -44,15 +44,17 @@
 | 25 | P1 | Dosya içe aktarma (CSV/TSV/XLSX/XLS/JSON) aynı kanonik hattan | ✅ `file-import` konnektörü + `POST /api/connectors/[id]/import` + arayüz; tarayıcıda uçtan uca doğrulandı |
 | 26 | P0 | Disk doldu (ENOSPC): test PGlite dizinleri temizlenmiyordu | ✅ ~15.000 eski test dizini (~130 GB) silindi (yalnızca `abys-…-<pid>-<uuid>`, >30 dk; `abys-evren-preview` korundu); vitest global teardown eklendi |
 | 27 | — | İşlem varlığı "akış serisi" denemesi | ↩️ Geri alındı: mevcut tasarım kararı (sipariş başına ayrı seri, yapay aykırılık önleme) korunur; zaman serisi ölçülen varlığın kimliğiyle kurulur |
+| 28 | P2 | Tanımsız KPI aykırılığı → onaylı tanım akışı | ✅ Komuta Merkezi `kpi_undefined` bildirimi → `/dashboard/kpi?define=…` formu → doğrula → onayla; onay sonrası gözlem risk/kritik sınıflanır (test + tarayıcı). `POST /api/kpi-definitions` izni `ingest_data` → `edit_kpi` (KPI ekranını gören roller tanım önerebilir; onay ayrı yetki) |
+| 29 | P3 | Komuta Merkezi kart boşluğu | ✅ Genel panel TAIS dalıyla aynı sayfa boşluğunu kullanır (kart artık kenar çubuğuna/üste yapışık değil; tarayıcıda ölçüldü) |
+| 30 | P3 | Operasyon sayfası metinleri i18n.ts'e | ✅ 60 `ops.*` anahtarı; AI sorun metinleri `issueCode` ile TR/EN (önceden EN ekranda Türkçe görünüyordu) |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
 ## Açık işler (kalan kapsam)
 
-- P2: KPI tanımı olmayan dosya/konnektör serilerinde sinyal "sınıflandırılmamış" kalır (tasarım gereği; onaylı tanım
-  ister). Arayüzde KPI tanımı önerisi akışı incelenebilir.
-- P2: Sektör profili otomatik taslağı mevcut (`draft-business-profile`); kapsam doğrulaması yapılmadı.
-- P3: Komuta Merkezi kartının üst boşluğu, Operasyon sayfası metinlerinin i18n.ts'e taşınması.
+- P2: Sektör profili otomatik taslağı mevcut (`draft-business-profile`); kapsam doğrulaması yapılmadı (sıradaki iş).
+- Not: tanımlanmadan önce kaydedilmiş gözlemler sınıflandırılmaz (soy/provenans kararı); onaydan sonra yeniden
+  içe aktarılan konnektör/dosya kayıtları damgalanır.
 - Kullanıcı kararı bekleyen: yürütme niyetinde hazırlayan ≠ onaylayan (dört göz); Migration 18 onayı; üretim dağıtımı.
 
 ## Kabul senaryoları
@@ -89,11 +91,16 @@
 - `191fb90` feat(connectors): dosya içe aktarma konnektörü
 - `723f3fa` feat(connectors): dosya konnektörü arayüzü
 - `6075486` test(smoke): smoke betiği güncel sözleşmeyle hizalandı + operasyon kontrolleri
-- Push: bkz. git log; CI `8708c23` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
+- `c052791` docs: tracker — CI başarılı (`723f3fa` içeriği dahil; ara koşular yeni push ile iptal edildi)
+- `a596268` feat(kpi): tanımsız KPI aykırılığı → onaylı tanım akışı
+- `ebd4814` fix(ui): Komuta Merkezi boşluğu, Operasyon i18n, yerelleştirilmiş AI sorunları
+- Push: bkz. git log; CI `8708c23`, `001de25`, `c052791` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
 ## Son doğrulama
 
-- 2026-11-30 21:20 — vitest 143 dosya / 1243 geçti / 15 atlandı; tsc 0; eslint 0; next build 0; tarayıcıda dosya yükleme akışı doğrulandı.
+- 2026-11-30 22:55 — vitest 143 dosya / 1246 geçti / 15 atlandı; tsc 0; eslint 0; next build 0 (zincir `&&`, boru yok).
+  Tarayıcı (atılabilir DB, 3101): bildirim → tanım formu → doğrula → onayla → bildirim listesi 2→1; Operasyon TR/EN;
+  mobil 390 px yatay taşma yok; sayfa hatası yok.
 
 ## Commit edilmemiş değişiklikler
 
@@ -101,7 +108,7 @@
 
 ## Sıradaki ilk işlem
 
-- `723f3fa` CI sonucunu doğrula. Sonra: kalan P2/P3 (bkz. açık işler).
+- `ebd4814` CI sonucunu doğrula. Sonra: sektör profili taslağı kapsam doğrulaması (P2).
 
 ## AI sağlayıcı durumu (dürüst beyan)
 
@@ -126,6 +133,8 @@
 - **EVREN gecikmesi:** uygulama içi test isteği 164,7 sn sürdü (zaman aşımı 300 sn). Yönetici akışında AI yanıtı
   dakikalar alabilir; deterministik hat (KPI → sinyal → vaka) AI'dan bağımsız çalışır. Değerlendirme: model/geçit
   seçimi veya daha küçük `max_tokens` ile bağlantı testi (ürün/altyapı kararı).
+- Süreç notu: 22:48'de `eslint . | tail` borusu çıkış kodunu maskeledi (lint hatası "OK" göründü); hata commit
+  öncesi yakalandı ve düzeltildi. Doğrulama artık borusuz `&&` zinciriyle yapılır.
 - Süreç notu: 20:40'ta bir komut zincirinde `;` nedeniyle `c62e33d` build çalışmadan push edildi; build hemen
   ardından çalıştırıldı ve başarılı (0). Push artık yalnızca `&&` ile doğrulama sonrası yapılır.
 - Port 3100'de kullanıcıya ait, ~2 gündür çalışan eski bir `next-server` var; dokunulmadı (eski kodu sunuyor).
