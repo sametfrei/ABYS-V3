@@ -123,7 +123,7 @@ export interface AiProvider {
  */
 export type AiPolicy = "LOCAL_ONLY" | "CLOUD_ALLOWED" | "CLOUD_ONLY" | "EVREN_ONLY" | "DEMO_DETERMINISTIC";
 
-function activePolicy(): AiPolicy {
+export function activePolicy(): AiPolicy {
   const p = (process.env.AI_POLICY || "").toUpperCase();
   if (p === "LOCAL_ONLY" || p === "CLOUD_ALLOWED" || p === "CLOUD_ONLY" || p === "EVREN_ONLY" || p === "DEMO_DETERMINISTIC") return p;
   // Geriye dönük uyumluluk — eski değişken varsa politikaya çevir.

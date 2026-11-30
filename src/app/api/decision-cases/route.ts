@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { cookies } from "next/headers";
-import { getActiveProvider } from "@/lib/ai/provider";
+import { activePolicy, getActiveProvider } from "@/lib/ai/provider";
 import { getSector } from "@/lib/sectors";
 import { streamedJsonResponse } from "@/lib/ai/stream-route";
 import { buildKnowledgeBlock } from "@/lib/domain-knowledge";
@@ -14,6 +14,7 @@ import { SESSION_COOKIE } from "@/lib/auth/core";
 import { insertCases, listCasesForOrg, buildServerMemory } from "@/lib/db/repos/decisions";
 import { getConfidenceCalibration } from "@/lib/db/repos/decision-ledger";
 import { logModelRun } from "@/lib/db/repos/model-runs";
+import { modelForProvider } from "@/lib/ai/instrumented";
 import { getDb } from "@/lib/db/client";
 import { parseBody } from "@/lib/validation";
 import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
@@ -131,14 +132,34 @@ export async function POST(req: NextRequest) {
   return streamedJsonResponse(async () => {
     const startedAt = Date.now();
     const provider = await getActiveProvider();
-    const rawCases = await provider.analyzeDecisionCases({
-      sectorLabel: sector.label,
-      riskCategories: sector.riskCategories,
-      constraints,
-      decisionMemory,
-      domainKnowledge,
-      data,
-    });
+    let rawCases;
+    try {
+      rawCases = await provider.analyzeDecisionCases({
+        sectorLabel: sector.label,
+        riskCategories: sector.riskCategories,
+        constraints,
+        decisionMemory,
+        domainKnowledge,
+        data,
+      });
+    } catch (error) {
+      // Başarısız sağlayıcı çağrısı da kaydedilir; Operasyon ekranı çöken
+      // bir sağlayıcıyı "veri yok" sanmasın. Hata metni kaydedilmez.
+      if (session) {
+        await logModelRun({
+          orgId: session.orgId,
+          taskType: "decision_cases",
+          provider: provider.id,
+          model: modelForProvider(provider.id),
+          policy: activePolicy(),
+          latencyMs: Date.now() - startedAt,
+          outputValid: false,
+          resultCount: 0,
+          actor: session.displayName,
+        }).catch(() => {});
+      }
+      throw error;
+    }
     // Deterministik doğrulama: desteksiz sayıları işaretle, yapısal tutarlılığı onar.
     const { cases } = verifyDecisionCases(rawCases, {
       data,
@@ -153,8 +174,8 @@ export async function POST(req: NextRequest) {
         orgId: session.orgId,
         taskType: "decision_cases",
         provider: provider.id,
-        model: provider.id === "ollama" ? process.env.OLLAMA_MODEL ?? "qwen3:4b-instruct" : undefined,
-        policy: process.env.AI_POLICY ?? "LOCAL_ONLY",
+        model: modelForProvider(provider.id),
+        policy: activePolicy(),
         latencyMs: Date.now() - startedAt,
         outputValid: cases.length > 0,
         resultCount: cases.length,

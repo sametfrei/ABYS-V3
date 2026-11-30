@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveProvider } from "@/lib/ai/provider";
+import { getLoggedProvider } from "@/lib/ai/instrumented";
 import { getRole } from "@/lib/roles";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
@@ -66,7 +67,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const provider = await getActiveProvider();
+    const provider = session
+      ? await getLoggedProvider({ orgId: session.orgId, actor: session.displayName })
+      : await getActiveProvider();
     const briefing = await provider.generateBriefing({
       roleLabel: role.label,
       roleFocus: role.focus,

@@ -1,0 +1,110 @@
+import type { AiProvider } from "./provider";
+import { activePolicy } from "./provider";
+
+/**
+ * Sağlayıcı çağrılarını model_runs tablosuna kaydeden sarmalayıcı.
+ *
+ * Amaç gözlemlenebilirlik: Operasyon ekranı AI durumunu yalnızca gerçek
+ * koşulardan türetir. Başarısız çağrılar da (output_valid=false) kaydedilir;
+ * aksi halde çöken bir sağlayıcı "veri yok" gibi görünürdü.
+ *
+ * Kayıt hatası asıl çağrıyı asla bozmaz. Hata mesajı/prompt kaydedilmez
+ * (sır veya müşteri verisi sızmasın diye yalnızca meta veri yazılır).
+ */
+export interface ModelRunLogger {
+  (params: {
+    orgId: string;
+    taskType: string;
+    provider: string;
+    model?: string;
+    policy?: string;
+    latencyMs: number;
+    outputValid: boolean;
+    resultCount?: number;
+    actor?: string;
+  }): Promise<void>;
+}
+
+type Method =
+  | "generateBriefing"
+  | "generateDailyBriefing"
+  | "extractData"
+  | "assessRisk"
+  | "analyzeDecisionCases";
+
+/** model_runs.task_type adlandırması (migration 2 yorumu ve /api/trace ile uyumlu). */
+export const TASK_TYPES: Record<Method, string> = {
+  generateBriefing: "briefing",
+  generateDailyBriefing: "daily_briefing",
+  extractData: "extract",
+  assessRisk: "risk_assessment",
+  analyzeDecisionCases: "decision_cases",
+};
+
+/** Saf: çıktının "geçerli" sayılıp sayılmadığı ve sonuç adedi. */
+export function assessOutput(value: unknown): { valid: boolean; count: number | undefined } {
+  if (Array.isArray(value)) return { valid: value.length > 0, count: value.length };
+  if (typeof value === "string") return { valid: value.trim().length > 0, count: undefined };
+  if (value && typeof value === "object") return { valid: true, count: undefined };
+  return { valid: false, count: undefined };
+}
+
+export function modelForProvider(providerId: string, env: Record<string, string | undefined> = process.env): string | undefined {
+  if (providerId === "ollama") return env.OLLAMA_MODEL || "qwen3:4b-instruct";
+  if (providerId === "evren") return (env.EVREN_MODEL || "deepseek-v4.1-flash").trim();
+  if (providerId === "gemini") return "gemini-flash-latest";
+  return undefined;
+}
+
+export function withModelRunLogging(
+  provider: AiProvider,
+  context: { orgId: string; actor?: string },
+  logger: ModelRunLogger,
+  now: () => number = Date.now
+): AiProvider {
+  const wrap = <M extends Method>(method: M): AiProvider[M] => {
+    const original = provider[method] as (...args: unknown[]) => Promise<unknown>;
+    return (async (...args: unknown[]) => {
+      const started = now();
+      const record = (outputValid: boolean, resultCount?: number) =>
+        logger({
+          orgId: context.orgId,
+          taskType: TASK_TYPES[method],
+          provider: provider.id,
+          model: modelForProvider(provider.id),
+          policy: activePolicy(),
+          latencyMs: Math.max(0, now() - started),
+          outputValid,
+          resultCount,
+          actor: context.actor,
+        }).catch(() => {});
+      try {
+        const result = await original.apply(provider, args);
+        const { valid, count } = assessOutput(result);
+        await record(valid, count);
+        return result;
+      } catch (error) {
+        await record(false);
+        throw error;
+      }
+    }) as AiProvider[M];
+  };
+
+  return {
+    id: provider.id,
+    generateBriefing: wrap("generateBriefing"),
+    generateDailyBriefing: wrap("generateDailyBriefing"),
+    extractData: wrap("extractData"),
+    assessRisk: wrap("assessRisk"),
+    analyzeDecisionCases: wrap("analyzeDecisionCases"),
+  };
+}
+
+/** Oturumlu rotalar için: aktif sağlayıcıyı kayıtlı sarmalayıcıyla döndürür. */
+export async function getLoggedProvider(context: { orgId: string; actor?: string }): Promise<AiProvider> {
+  const [{ getActiveProvider }, { logModelRun }] = await Promise.all([
+    import("./provider"),
+    import("@/lib/db/repos/model-runs"),
+  ]);
+  return withModelRunLogging(await getActiveProvider(), context, logModelRun);
+}

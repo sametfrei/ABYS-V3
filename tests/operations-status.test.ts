@@ -1,0 +1,269 @@
+import { randomUUID } from "node:crypto";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AiProvider } from "@/lib/ai/provider";
+
+process.env.ABYS_DB_DIR = path.join(os.tmpdir(), `abys-ops-status-test-${process.pid}-${randomUUID()}`);
+
+vi.mock("next/headers", () => {
+  const store = new Map<string, string>();
+  return {
+    cookies: async () => ({
+      get: (name: string) => {
+        const value = store.get(name);
+        return value === undefined ? undefined : { name, value };
+      },
+      set: (name: string, value: string) => store.set(name, value),
+      delete: (name: string) => store.delete(name),
+    }),
+    __setTestCookie: (name: string, value: string | undefined) => {
+      if (value === undefined) store.delete(name);
+      else store.set(name, value);
+    },
+  };
+});
+
+const nextHeaders = (await import("next/headers")) as unknown as {
+  __setTestCookie: (name: string, value: string | undefined) => void;
+};
+const { migrate, getDb } = await import("../src/lib/db/client");
+const { createSession, hashPassword, SESSION_COOKIE } = await import("../src/lib/auth/core");
+const { logModelRun } = await import("../src/lib/db/repos/model-runs");
+const { GET: statusRoute } = await import("../src/app/api/operations/status/route");
+const { POST: aiTestRoute } = await import("../src/app/api/operations/ai-test/route");
+const { describeAiProviderConfig, deriveAiState, deriveConnectorState } = await import(
+  "../src/lib/operations/status"
+);
+const { withModelRunLogging, assessOutput, TASK_TYPES } = await import("../src/lib/ai/instrumented");
+
+const ORG_A = "org-ops-a";
+const ORG_B = "org-ops-b";
+const SECRET = "sk-test-SECRET-VALUE-that-must-never-leak-0123456789";
+
+function fakeProvider(overrides: Partial<AiProvider> = {}): AiProvider {
+  return {
+    id: "evren",
+    generateBriefing: async () => ({ status: "s", problem: "p", action: "a" }),
+    generateDailyBriefing: async () => "metin",
+    extractData: async () => ({ summary: "x", fields: [] }),
+    assessRisk: async () => [],
+    analyzeDecisionCases: async () => [],
+    ...overrides,
+  } as AiProvider;
+}
+
+describe("AI sağlayıcı yapılandırma özeti (saf)", () => {
+  it("anahtar değerini asla döndürmez, yalnızca tanımlı olduğunu bildirir", () => {
+    const status = describeAiProviderConfig({ EVREN_API_KEY: SECRET }, "EVREN_ONLY");
+    expect(JSON.stringify(status)).not.toContain(SECRET);
+    expect(status.providers[0]).toMatchObject({ id: "evren", credentialConfigured: true });
+    expect(status.configured).toBe(true);
+    expect(status.issue).toBeNull();
+  });
+
+  it("eksik anahtarı yapılandırılmamış olarak raporlar", () => {
+    const status = describeAiProviderConfig({}, "EVREN_ONLY");
+    expect(status.configured).toBe(false);
+    expect(status.issue).toMatch(/EVREN_API_KEY/);
+    expect(describeAiProviderConfig({ GEMINI_API_KEY: " " }, "CLOUD_ONLY").configured).toBe(false);
+  });
+
+  it("deterministik mod gerçek AI sayılmaz", () => {
+    const status = describeAiProviderConfig({}, "DEMO_DETERMINISTIC");
+    expect(status.deterministicOnly).toBe(true);
+    expect(status.configured).toBe(false);
+  });
+
+  it("AI durumu yalnızca gerçek koşulardan türetilir", () => {
+    const cfg = describeAiProviderConfig({ EVREN_API_KEY: "k" }, "EVREN_ONLY");
+    const base = {
+      windowHours: 24,
+      lastRunAt: null,
+      lastValidRunAt: null,
+      lastProvider: null,
+      lastModel: null,
+      lastValidRealProviderAt: null,
+    };
+    expect(deriveAiState(cfg, { ...base, total: 0, valid: 0, invalid: 0 })).toBe("no_data");
+    expect(deriveAiState(cfg, { ...base, total: 2, valid: 0, invalid: 2 })).toBe("down");
+    expect(deriveAiState(cfg, { ...base, total: 3, valid: 2, invalid: 1 })).toBe("degraded");
+    expect(deriveAiState(cfg, { ...base, total: 3, valid: 3, invalid: 0 })).toBe("ok");
+    expect(
+      deriveAiState(describeAiProviderConfig({}, "EVREN_ONLY"), { ...base, total: 3, valid: 3, invalid: 0 })
+    ).toBe("not_configured");
+  });
+
+  it("konnektör durumu özet sayılardan türetilir", () => {
+    const snap = (s: Partial<{ connectorCount: number; failingCount: number; overdueCount: number; lastSuccessAt: string | null }>) => ({
+      checkedAt: "",
+      staleAfterMinutes: 0,
+      connectors: [],
+      summary: {
+        connectorCount: 0,
+        scheduledCount: 0,
+        dueCount: 0,
+        overdueCount: 0,
+        staleRunningCount: 0,
+        failingCount: 0,
+        nextRunAt: null,
+        lastSuccessAt: null,
+        ...s,
+      },
+    });
+    expect(deriveConnectorState(snap({}))).toBe("not_configured");
+    expect(deriveConnectorState(snap({ connectorCount: 2, failingCount: 2 }))).toBe("down");
+    expect(deriveConnectorState(snap({ connectorCount: 2, failingCount: 1 }))).toBe("degraded");
+    expect(deriveConnectorState(snap({ connectorCount: 1 }))).toBe("no_data");
+    expect(deriveConnectorState(snap({ connectorCount: 1, lastSuccessAt: "2026-01-01T00:00:00Z" }))).toBe("ok");
+  });
+});
+
+describe("Model koşusu kayıt sarmalayıcısı", () => {
+  it("başarılı ve başarısız çağrıları task_type adlandırmasıyla kaydeder", async () => {
+    const logged: Array<{ taskType: string; outputValid: boolean; resultCount?: number }> = [];
+    const logger = async (p: { taskType: string; outputValid: boolean; resultCount?: number }) => {
+      logged.push(p);
+    };
+    const provider = withModelRunLogging(
+      fakeProvider({
+        assessRisk: async () => [{ categoryId: "f", severity: "warning" }] as never,
+        extractData: async () => {
+          throw new Error("sağlayıcı 503");
+        },
+      }),
+      { orgId: ORG_A },
+      logger
+    );
+    await provider.assessRisk({ sectorLabel: "x", riskCategories: [], data: "" });
+    await expect(provider.extractData({ sectorLabel: "x", rawText: "y" })).rejects.toThrow("503");
+    expect(logged).toEqual([
+      expect.objectContaining({ taskType: "risk_assessment", outputValid: true, resultCount: 1 }),
+      expect.objectContaining({ taskType: "extract", outputValid: false }),
+    ]);
+    expect(TASK_TYPES.analyzeDecisionCases).toBe("decision_cases");
+  });
+
+  it("kayıt hatası asıl çağrıyı bozmaz", async () => {
+    const provider = withModelRunLogging(fakeProvider(), { orgId: ORG_A }, async () => {
+      throw new Error("db down");
+    });
+    await expect(provider.generateDailyBriefing({} as never)).resolves.toBe("metin");
+  });
+
+  it("boş dizi ve boş metin geçersiz çıktı sayılır", () => {
+    expect(assessOutput([]).valid).toBe(false);
+    expect(assessOutput("  ").valid).toBe(false);
+    expect(assessOutput({ a: 1 }).valid).toBe(true);
+  });
+});
+
+describe("Operasyon durumu API'si", () => {
+  let ceoA: string;
+  let ceoB: string;
+  let guestA: string;
+  const savedEnv = { ...process.env };
+
+  beforeAll(async () => {
+    await migrate();
+    const db = getDb();
+    for (const [id, name] of [
+      [ORG_A, "Ops A"],
+      [ORG_B, "Ops B"],
+    ]) {
+      await db.query("INSERT INTO organizations (id, name, sector_id) VALUES ($1, $2, 'aviation')", [id, name]);
+    }
+    const pw = hashPassword("mevcut-parola-123");
+    for (const [id, org, role] of [
+      ["ops-ceo-a", ORG_A, "ceo"],
+      ["ops-ceo-b", ORG_B, "ceo"],
+      ["ops-guest-a", ORG_A, "guest"],
+    ] as const) {
+      await db.query(
+        "INSERT INTO users (id, org_id, email, display_name, role, password_hash) VALUES ($1, $2, $3, $4, $5, $6)",
+        [id, org, `${id}@ops.test`, id, role, pw]
+      );
+    }
+    ceoA = await createSession("ops-ceo-a", ORG_A);
+    ceoB = await createSession("ops-ceo-b", ORG_B);
+    guestA = await createSession("ops-guest-a", ORG_A);
+
+    await logModelRun({ orgId: ORG_A, taskType: "briefing", provider: "evren", latencyMs: 900, outputValid: true });
+    await logModelRun({ orgId: ORG_A, taskType: "briefing", provider: "evren", latencyMs: 900, outputValid: false });
+    await db.query(
+      `INSERT INTO data_quality_issues (id, org_id, source, entity, reason) VALUES ('dq-a', $1, 'csv', 'sale', 'eksik tutar')`,
+      [ORG_A]
+    );
+  });
+
+  afterEach(() => {
+    process.env = { ...savedEnv };
+  });
+
+  it("oturum ve görüntüleme izni ister", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, undefined);
+    expect((await statusRoute()).status).toBe(401);
+    nextHeaders.__setTestCookie(SESSION_COOKIE, guestA);
+    expect((await statusRoute()).status).toBe(403);
+  });
+
+  it("gerçek kayıtları org kapsamlı raporlar ve anahtar sızdırmaz", async () => {
+    process.env.AI_POLICY = "EVREN_ONLY";
+    process.env.EVREN_API_KEY = SECRET;
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const res = await statusRoute();
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain(SECRET);
+    const body = JSON.parse(text);
+    expect(body.database.state).toBe("ok");
+    expect(body.ai.runs).toMatchObject({ total: 2, valid: 1, invalid: 1 });
+    expect(body.ai.state).toBe("degraded");
+    expect(body.ai.runs.lastValidRealProviderAt).not.toBeNull();
+    expect(body.dataQuality).toMatchObject({ pending: 1, state: "degraded" });
+    expect(body.connectors.state).toBe("not_configured");
+  });
+
+  it("başka kurumun koşularını ve karantinasını göstermez", async () => {
+    process.env.AI_POLICY = "EVREN_ONLY";
+    process.env.EVREN_API_KEY = "k";
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoB);
+    const body = await (await statusRoute()).json();
+    expect(body.ai.runs.total).toBe(0);
+    expect(body.ai.state).toBe("no_data");
+    expect(body.dataQuality.pending).toBe(0);
+  });
+
+  it("AI testi yapılandırma yoksa istek atmadan 409 döner", async () => {
+    process.env.AI_POLICY = "DEMO_DETERMINISTIC";
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const res = await aiTestRoute();
+    expect(res.status).toBe(409);
+    expect((await res.json()).state).toBe("not_configured");
+
+    process.env.AI_POLICY = "EVREN_ONLY";
+    delete process.env.EVREN_API_KEY;
+    expect((await aiTestRoute()).status).toBe(409);
+  });
+
+  it("AI testi yetkisiz rolü reddeder", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, guestA);
+    expect((await aiTestRoute()).status).toBe(403);
+  });
+
+  it("erişilemeyen sağlayıcıyı başarısız olarak raporlar ve kaydeder", async () => {
+    process.env.AI_POLICY = "EVREN_ONLY";
+    process.env.EVREN_API_KEY = SECRET;
+    process.env.EVREN_BASE_URL = "http://127.0.0.1:9/v1"; // kapalı port: gerçek ağ hatası
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoB);
+    const res = await aiTestRoute();
+    expect(res.status).toBe(502);
+    const text = await res.text();
+    expect(text).not.toContain(SECRET);
+    expect(JSON.parse(text)).toMatchObject({ ok: false, state: "error" });
+
+    const body = await (await statusRoute()).json();
+    expect(body.ai.runs).toMatchObject({ total: 1, valid: 0, invalid: 1 });
+    expect(body.ai.state).toBe("down");
+  });
+});

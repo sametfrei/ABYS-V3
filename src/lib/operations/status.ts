@@ -1,0 +1,298 @@
+/**
+ * Operasyon durumu — sistemin GERÇEK durumunu tek yerde toplar.
+ *
+ * Kurallar:
+ * - Hiçbir sabit "başarılı" durum yoktur; her alan bir sorgudan veya
+ *   ortam yapılandırmasından türetilir.
+ * - API anahtarları asla döndürülmez; yalnızca "tanımlı mı" bilgisi verilir.
+ * - "Yapılandırılmış" ile "canlı doğrulanmış" ayrıdır: canlı doğrulama
+ *   yalnızca model_runs içindeki gerçek, geçerli çıktılı koşudan gelir.
+ * - Her sorgu oturumdaki org_id ile kapsanır.
+ */
+import { activePolicy, type AiPolicy } from "@/lib/ai/provider";
+import { getConnectorHealthSnapshot, type ConnectorHealthSnapshot } from "@/lib/connectors/health";
+import { getDb, migrate } from "@/lib/db/client";
+
+export type AiProviderId = "evren" | "gemini" | "ollama" | "deterministic";
+
+export interface AiProviderConfigStatus {
+  policy: AiPolicy;
+  /** Politikaya göre denenecek sağlayıcılar (sırasıyla). */
+  providers: {
+    id: AiProviderId;
+    model: string;
+    /** Kimlik bilgisi gerektiren sağlayıcıda anahtarın tanımlı olup olmadığı. */
+    credentialConfigured: boolean | null;
+    endpoint: string | null;
+  }[];
+  /** Deterministik mod: model çağrılmaz, gerçek AI yoktur. */
+  deterministicOnly: boolean;
+  /** Politika en az bir sağlayıcıyı kullanılabilir yapılandırmaya sahipse true. */
+  configured: boolean;
+  /** Yapılandırma eksikse operatöre net açıklama (TR). */
+  issue: string | null;
+}
+
+type Env = Record<string, string | undefined>;
+
+function present(value: string | undefined): boolean {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+/** Saf: ortamdan AI sağlayıcı yapılandırmasını çıkarır (anahtar değeri dönmez). */
+export function describeAiProviderConfig(
+  env: Env = process.env,
+  policy: AiPolicy = activePolicy()
+): AiProviderConfigStatus {
+  const evren = {
+    id: "evren" as const,
+    model: (env.EVREN_MODEL || "deepseek-v4.1-flash").trim(),
+    credentialConfigured: present(env.EVREN_API_KEY),
+    endpoint: (env.EVREN_BASE_URL || "https://evren-llmapi.ssyz.org.tr/v1").trim(),
+  };
+  const gemini = {
+    id: "gemini" as const,
+    model: "gemini-flash-latest",
+    credentialConfigured: present(env.GEMINI_API_KEY),
+    endpoint: null,
+  };
+  const ollama = {
+    id: "ollama" as const,
+    model: env.OLLAMA_MODEL || "qwen3:4b-instruct",
+    credentialConfigured: null,
+    endpoint: env.OLLAMA_URL || "http://localhost:11434",
+  };
+
+  switch (policy) {
+    case "DEMO_DETERMINISTIC":
+      return {
+        policy,
+        providers: [{ id: "deterministic", model: "none", credentialConfigured: null, endpoint: null }],
+        deterministicOnly: true,
+        configured: false,
+        issue: "AI_POLICY=DEMO_DETERMINISTIC: model çağrılmıyor, gerçek AI analizi yok.",
+      };
+    case "EVREN_ONLY":
+      return {
+        policy,
+        providers: [evren],
+        deterministicOnly: false,
+        configured: evren.credentialConfigured,
+        issue: evren.credentialConfigured ? null : "EVREN_API_KEY tanımlı değil.",
+      };
+    case "CLOUD_ONLY":
+      return {
+        policy,
+        providers: [gemini],
+        deterministicOnly: false,
+        configured: gemini.credentialConfigured,
+        issue: gemini.credentialConfigured ? null : "GEMINI_API_KEY tanımlı değil.",
+      };
+    case "CLOUD_ALLOWED":
+      return {
+        policy,
+        providers: [ollama, gemini],
+        deterministicOnly: false,
+        // Ollama erişilebilirliği ancak canlı kontrolle bilinir; bulut yedeği anahtara bağlı.
+        configured: true,
+        issue: gemini.credentialConfigured
+          ? null
+          : "Bulut yedeği (GEMINI_API_KEY) tanımlı değil; yalnızca yerel Ollama kullanılabilir.",
+      };
+    case "LOCAL_ONLY":
+    default:
+      return {
+        policy,
+        providers: [ollama],
+        deterministicOnly: false,
+        configured: true,
+        issue: null,
+      };
+  }
+}
+
+export interface ModelRunSummary {
+  windowHours: number;
+  total: number;
+  valid: number;
+  invalid: number;
+  lastRunAt: string | null;
+  lastValidRunAt: string | null;
+  lastProvider: string | null;
+  lastModel: string | null;
+  /** Son geçerli koşu deterministik değilse gerçek sağlayıcı çağrısıdır. */
+  lastValidRealProviderAt: string | null;
+}
+
+export interface DataQualitySummary {
+  pending: number;
+  resolved: number;
+  discarded: number;
+  oldestPendingAt: string | null;
+}
+
+export type ComponentState = "ok" | "degraded" | "down" | "not_configured" | "no_data";
+
+export interface OperationsStatus {
+  checkedAt: string;
+  database: { state: ComponentState; latencyMs: number | null; error: string | null };
+  ai: AiProviderConfigStatus & { state: ComponentState; runs: ModelRunSummary };
+  connectors: ConnectorHealthSnapshot & { state: ComponentState };
+  dataQuality: DataQualitySummary & { state: ComponentState };
+  lastActivityAt: string | null;
+}
+
+function iso(value: unknown): string | null {
+  if (!value) return null;
+  const d = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** Saf: AI bileşen durumunu yapılandırma ve son koşulardan türetir. */
+export function deriveAiState(config: AiProviderConfigStatus, runs: ModelRunSummary): ComponentState {
+  if (config.deterministicOnly || !config.configured) return "not_configured";
+  if (runs.total === 0) return "no_data";
+  if (runs.invalid > 0 && runs.valid === 0) return "down";
+  if (runs.invalid > 0) return "degraded";
+  return "ok";
+}
+
+/** Saf: konnektör sağlık özetinden bileşen durumu. */
+export function deriveConnectorState(snapshot: ConnectorHealthSnapshot): ComponentState {
+  if (snapshot.summary.connectorCount === 0) return "not_configured";
+  if (snapshot.summary.failingCount >= snapshot.summary.connectorCount) return "down";
+  if (
+    snapshot.summary.failingCount > 0 ||
+    snapshot.summary.overdueCount > 0 ||
+    snapshot.summary.staleRunningCount > 0
+  ) {
+    return "degraded";
+  }
+  if (!snapshot.summary.lastSuccessAt) return "no_data";
+  return "ok";
+}
+
+const MODEL_RUN_WINDOW_HOURS = 24;
+
+export async function getOperationsStatus(orgId: string): Promise<OperationsStatus> {
+  const checkedAt = new Date().toISOString();
+
+  let database: OperationsStatus["database"];
+  try {
+    const started = Date.now();
+    await migrate();
+    await getDb().query("SELECT 1");
+    database = { state: "ok", latencyMs: Date.now() - started, error: null };
+  } catch {
+    // Ayrıntılı hata (bağlantı dizesi vb.) istemciye sızdırılmaz.
+    database = { state: "down", latencyMs: null, error: "database_unavailable" };
+  }
+
+  const config = describeAiProviderConfig();
+
+  if (database.state === "down") {
+    const emptyRuns: ModelRunSummary = {
+      windowHours: MODEL_RUN_WINDOW_HOURS,
+      total: 0,
+      valid: 0,
+      invalid: 0,
+      lastRunAt: null,
+      lastValidRunAt: null,
+      lastProvider: null,
+      lastModel: null,
+      lastValidRealProviderAt: null,
+    };
+    return {
+      checkedAt,
+      database,
+      ai: { ...config, state: config.configured ? "no_data" : "not_configured", runs: emptyRuns },
+      connectors: {
+        checkedAt,
+        staleAfterMinutes: 0,
+        summary: {
+          connectorCount: 0,
+          scheduledCount: 0,
+          dueCount: 0,
+          overdueCount: 0,
+          staleRunningCount: 0,
+          failingCount: 0,
+          nextRunAt: null,
+          lastSuccessAt: null,
+        },
+        connectors: [],
+        state: "down",
+      },
+      dataQuality: { pending: 0, resolved: 0, discarded: 0, oldestPendingAt: null, state: "down" },
+      lastActivityAt: null,
+    };
+  }
+
+  const db = getDb();
+  const [runAgg, lastRun, lastValid, lastReal, dq, lastAudit, connectorSnapshot] = await Promise.all([
+    db.query<{ total: number; valid: number }>(
+      `SELECT count(*)::int AS total, count(*) FILTER (WHERE output_valid)::int AS valid
+         FROM model_runs WHERE org_id = $1 AND created_at > now() - ($2 || ' hours')::interval`,
+      [orgId, String(MODEL_RUN_WINDOW_HOURS)]
+    ),
+    db.query<{ provider: string; model: string | null; created_at: string | Date }>(
+      `SELECT provider, model, created_at FROM model_runs WHERE org_id = $1
+        ORDER BY created_at DESC LIMIT 1`,
+      [orgId]
+    ),
+    db.query<{ created_at: string | Date }>(
+      `SELECT created_at FROM model_runs WHERE org_id = $1 AND output_valid
+        ORDER BY created_at DESC LIMIT 1`,
+      [orgId]
+    ),
+    db.query<{ created_at: string | Date }>(
+      `SELECT created_at FROM model_runs WHERE org_id = $1 AND output_valid
+          AND lower(provider) NOT LIKE '%deterministic%'
+        ORDER BY created_at DESC LIMIT 1`,
+      [orgId]
+    ),
+    db.query<{ status: string; n: number; oldest: string | Date | null }>(
+      `SELECT status, count(*)::int AS n, min(created_at) AS oldest
+         FROM data_quality_issues WHERE org_id = $1 GROUP BY status`,
+      [orgId]
+    ),
+    db.query<{ created_at: string | Date }>(
+      `SELECT created_at FROM audit_events WHERE org_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [orgId]
+    ),
+    getConnectorHealthSnapshot(orgId),
+  ]);
+
+  const total = Number(runAgg.rows[0]?.total ?? 0);
+  const valid = Number(runAgg.rows[0]?.valid ?? 0);
+  const runs: ModelRunSummary = {
+    windowHours: MODEL_RUN_WINDOW_HOURS,
+    total,
+    valid,
+    invalid: total - valid,
+    lastRunAt: iso(lastRun.rows[0]?.created_at),
+    lastValidRunAt: iso(lastValid.rows[0]?.created_at),
+    lastProvider: lastRun.rows[0]?.provider ?? null,
+    lastModel: lastRun.rows[0]?.model ?? null,
+    lastValidRealProviderAt: iso(lastReal.rows[0]?.created_at),
+  };
+
+  const dqCounts: Record<string, { n: number; oldest: string | null }> = {};
+  for (const row of dq.rows) dqCounts[row.status] = { n: Number(row.n), oldest: iso(row.oldest) };
+  const pending = dqCounts.pending?.n ?? 0;
+  const dataQuality: OperationsStatus["dataQuality"] = {
+    pending,
+    resolved: dqCounts.resolved?.n ?? 0,
+    discarded: dqCounts.discarded?.n ?? 0,
+    oldestPendingAt: dqCounts.pending?.oldest ?? null,
+    state: pending > 0 ? "degraded" : "ok",
+  };
+
+  return {
+    checkedAt,
+    database,
+    ai: { ...config, state: deriveAiState(config, runs), runs },
+    connectors: { ...connectorSnapshot, state: deriveConnectorState(connectorSnapshot) },
+    dataQuality,
+    lastActivityAt: iso(lastAudit.rows[0]?.created_at),
+  };
+}

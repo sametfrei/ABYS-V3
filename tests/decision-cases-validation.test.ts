@@ -46,6 +46,7 @@ vi.mock("@/lib/auth/permissions", async (importOriginal) => {
 vi.mock("@/app/api/auth/login/route", () => ({ SESSION_COOKIE: "abys_session" }));
 
 vi.mock("@/lib/ai/provider", () => ({
+  activePolicy: () => "LOCAL_ONLY",
   getActiveProvider: async () => ({
     id: "test-provider",
     generateBriefing: mocks.generateBriefing,

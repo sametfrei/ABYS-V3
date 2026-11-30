@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getActiveProvider } from "@/lib/ai/provider";
+import { getLoggedProvider } from "@/lib/ai/instrumented";
 import { getSector } from "@/lib/sectors";
 import { streamedJsonResponse } from "@/lib/ai/stream-route";
 import { getSession } from "@/lib/auth/core";
@@ -58,7 +59,9 @@ export async function POST(req: NextRequest) {
   }
 
   return streamedJsonResponse(async () => {
-    const provider = await getActiveProvider();
+    const provider = session
+      ? await getLoggedProvider({ orgId: session.orgId, actor: session.displayName })
+      : await getActiveProvider();
     const assessments = await provider.assessRisk({
       sectorLabel: sector.label,
       riskCategories: sector.riskCategories,
