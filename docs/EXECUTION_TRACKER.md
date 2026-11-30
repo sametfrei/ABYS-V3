@@ -84,6 +84,11 @@
 
 - Son push'un CI sonucunu doğrula. Sonra: uygulama içi AI testi başarı yolu (EVREN anahtarıyla çalışan uygulamada), P3 arayüz cilası.
 
+## Kullanıcı kararları
+
+- 2026-11-30: EVREN'e artık canlı istek gönderilmez (kullanıcı talimatı). AI doğrulaması tamamlandı; sonraki
+  oturumlarda yalnızca sahte/deterministik testler kullanılır.
+
 ## Riskler ve engeller
 
 - Gerçek AI sağlayıcı doğrulaması kimlik bilgisi gerektirir (`EVREN_API_KEY` vb.); bu oturumda canlı istek
