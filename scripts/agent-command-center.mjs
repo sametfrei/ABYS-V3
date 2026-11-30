@@ -20,6 +20,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { isVerificationCommand, verificationCommandLabel } = require("./command-classification.cjs");
+const { classifySessionStatus, isProcessAlive, readProcessList } = require("./agent-session-status.cjs");
 
 const PROJECT_DIR = path.join(
   homedir(),
@@ -248,7 +249,7 @@ function relative(file) {
   return abs.startsWith(REPO_DIR + path.sep) ? abs.slice(REPO_DIR.length + 1) : abs;
 }
 
-function parseAgent(file) {
+function parseAgent(file, processList) {
   const key = file;
   let mtime = 0;
   try {
@@ -257,7 +258,11 @@ function parseAgent(file) {
     return null;
   }
   const cached = cache.get(key);
-  if (cached && cached.mtime === mtime) return cached.value;
+  const sessionId = path.basename(path.dirname(path.dirname(file)));
+  const processAlive = isProcessAlive({ processList, family: "claude", identity: sessionId });
+  if (cached && cached.mtime === mtime) {
+    return { ...cached.value, status: classifySessionStatus({ terminalStatus: cached.value.handback ? "completed" : "working", lastActivity: mtime, activeWindowMs: ACTIVE_WINDOW_MS, processAlive }) };
+  }
 
   const lines = readLines(file);
   let start = null;
@@ -307,8 +312,12 @@ function parseAgent(file) {
     }
   }
 
-  const age = Date.now() - mtime;
-  const status = handback ? "completed" : age < ACTIVE_WINDOW_MS ? "working" : "stopped";
+  const status = classifySessionStatus({
+    terminalStatus: handback ? "completed" : "working",
+    lastActivity: mtime,
+    processAlive,
+    activeWindowMs: ACTIVE_WINDOW_MS,
+  });
 
   const value = {
     id: path.basename(file).replace(/^agent-|\.jsonl$/g, ""),
@@ -422,7 +431,7 @@ function checkResult(output) {
   return "unknown";
 }
 
-function parseCodexSession(file) {
+function parseCodexSession(file, processList) {
   const key = `codex:${file}`;
   let mtime = 0;
   try {
@@ -431,7 +440,10 @@ function parseCodexSession(file) {
     return null;
   }
   const cached = cache.get(key);
-  if (cached && cached.mtime === mtime) return cached.value;
+  if (cached && cached.mtime === mtime) {
+    const processAlive = isProcessAlive({ processList, family: "codex", identity: cached.value.id });
+    return { ...cached.value, processAlive, status: classifySessionStatus({ terminalStatus: cached.value.taskState, lastActivity: cached.value.lastActivity, activeWindowMs: ACTIVE_WINDOW_MS, processAlive }) };
+  }
 
   const lines = readLines(file);
   const meta = lines.find((x) => x?.type === "session_meta")?.payload ?? {};
@@ -523,8 +535,13 @@ function parseCodexSession(file) {
   const activePrompt = userMessages.at(-1) || firstPrompt;
   const inferredRole = inferRole(activePrompt);
   const isSubagent = Boolean(meta.source?.subagent) || meta.thread_source === "subagent";
-  const status =
-    taskState === "unknown" && Date.now() - lastActivity < ACTIVE_WINDOW_MS ? "working" : taskState;
+  const processAlive = isProcessAlive({ processList, family: "codex", identity: meta.id });
+  const status = classifySessionStatus({
+    terminalStatus: taskState,
+    lastActivity,
+    activeWindowMs: ACTIVE_WINDOW_MS,
+    processAlive,
+  });
   const value = {
     id: meta.id ?? path.basename(file),
     nickname: meta.agent_nickname ?? null,
@@ -534,6 +551,7 @@ function parseCodexSession(file) {
     parentId: meta.parent_thread_id ?? null,
     status,
     taskState,
+    processAlive,
     start: startedAt,
     end: taskEndedAt,
     lastActivity,
@@ -640,10 +658,11 @@ function readRuntimeConfig() {
 }
 
 function snapshot() {
+  const processList = readProcessList();
   const meta = readAgentMeta();
   const claudeRuns = [];
   for (const file of subagentFiles()) {
-    const parsed = parseAgent(file);
+    const parsed = parseAgent(file, processList);
     if (!parsed) continue;
     const info = meta.get(parsed.id) ?? {};
     claudeRuns.push({
@@ -656,7 +675,7 @@ function snapshot() {
   claudeRuns.sort((a, b) => (b.lastActivity ?? 0) - (a.lastActivity ?? 0));
 
   const codexSessions = listCodexSessionFiles()
-    .map(({ file }) => parseCodexSession(file))
+    .map(({ file }) => parseCodexSession(file, processList))
     .filter(Boolean)
     .sort((a, b) => (b.lastActivity ?? 0) - (a.lastActivity ?? 0));
   const codexRuns = codexSessions.map((session) => ({
@@ -729,6 +748,7 @@ function snapshot() {
     running: runs.filter((run) => run.status === "working"),
     completed: runs.filter((run) => run.status === "completed"),
     stopped: runs.filter((run) => run.status === "stopped"),
+    stale: runs.filter((run) => run.status === "stale"),
     queued: roadmap.queuedCapabilities.map((capability) => ({
       id: `roadmap:${capability.name}`,
       role: "roadmap",
@@ -793,7 +813,7 @@ main{padding:20px 24px;display:grid;gap:14px;grid-template-columns:repeat(auto-f
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .card h2{font-size:14px;margin:0 0 2px}.focus{color:var(--muted);font-size:12px;margin-bottom:10px}
 .badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;text-transform:uppercase;letter-spacing:.4px}
-.working{background:rgba(245,185,66,.16);color:var(--work)}.completed{background:rgba(61,220,151,.14);color:var(--ok)}
+.working{background:rgba(245,185,66,.16);color:var(--work)}.stale{background:rgba(147,160,189,.16);color:var(--muted)}.completed{background:rgba(61,220,151,.14);color:var(--ok)}
 .stopped{background:rgba(255,107,107,.14);color:var(--bad)}.idle{background:rgba(107,120,148,.18);color:var(--idle)}
 .row{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:6px 0}
 .task{font-weight:600;margin:8px 0 2px}.t{color:var(--muted);font-size:11px}
@@ -822,7 +842,7 @@ footer{padding:12px 24px;color:var(--muted);font-size:11px;border-top:1px solid 
 <script>
 const fmt=t=>t?new Date(t).toLocaleString("tr-TR"):"—";
 const dur=(a,b)=>{if(!a||!b)return"—";const s=Math.max(0,Math.round((b-a)/1000));return s<60?s+" sn":Math.floor(s/60)+" dk "+(s%60)+" sn"};
-function statusBadge(s){const m={working:["working","Çalışıyor"],completed:["completed","Tamamlandı"],stopped:["stopped","Durduruldu"],unknown:["idle","Kayıt bekliyor"]};const entry=m[s]||["idle","Bilinmiyor"];return '<span class="badge '+entry[0]+'">'+entry[1]+'</span>'}
+function statusBadge(s){const m={working:["working","Son 90 sn aktivite"],stale:["stale","Aktivite eski · süreç doğrulanmadı"],completed:["completed","Tamamlandı"],stopped:["stopped","Durduruldu"],unknown:["idle","Kayıt bekliyor"]};const entry=m[s]||["idle","Bilinmiyor"];return '<span class="badge '+entry[0]+'">'+entry[1]+'</span>'}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function runHtml(r){return '<div class="task">'+esc(r.task||"—")+'</div>'+
  '<div class="row">'+statusBadge(r.status)+'<span class="t">'+fmt(r.start)+' → '+fmt(r.end)+' · '+dur(r.start,r.end)+'</span></div>'+
@@ -837,10 +857,10 @@ function taskHtml(t){return '<div class="task-item"><div class="task-title">'+es
 function overviewHtml(d){const r=d.roadmap||{};const c=d.codex||{};const org=d.organization||{};const cfg=d.runtimeConfig||{};const last=d.lastSuccessfulIntegration;const counts=Object.entries(r.counts||{}).map(([k,v])=>k+': '+v).join(' · ');const active=Number(org.active||0);
 return '<div class="stat"><div class="label">Aktif aşama (kayıtlı)</div><div class="value">'+esc(r.phase||'Kayıt yok')+'</div><div class="detail">'+esc(r.source||'')+'</div></div>'+
  '<div class="stat"><div class="label">Yol haritası kanıtı</div><div class="value">'+Number(r.verified||0)+' / '+Number(r.total||0)+' doğrulanmış</div><div class="detail">'+esc(counts||'Kayıt yok')+'</div></div>'+
- '<div class="stat"><div class="label">Organizasyon</div><div class="value">'+Number(org.definedRoles||0)+' rol · '+Number(org.instantiated||0)+' örneklenmiş · '+active+' aktif</div><div class="detail">'+Number(org.directors||0)+' direktör · '+Number(org.specialists||0)+' uzman · eşzamanlı hedef '+Number(org.concurrency?.configured ?? org.concurrency?.initialTarget ?? 8)+'</div></div>'+
- '<div class="stat"><div class="label">Codex köprüsü</div><div class="value">'+(c.connected?'Bağlı':'Kayıt yok')+' · '+active+' aktif rol</div><div class="detail">'+Number(c.sessionCount||0)+' oturum · '+Number(c.activeCount||0)+' aktif oturum · '+esc(c.source||'')+' · '+esc(cfg.approvalPolicy||'approval kaydı yok')+'</div></div>'+
+ '<div class="stat"><div class="label">Organizasyon · son aktivite</div><div class="value">'+Number(org.definedRoles||0)+' rol · '+Number(org.instantiated||0)+' örneklenmiş · '+active+' son 90 sn içinde hareketli</div><div class="detail">'+Number(org.directors||0)+' direktör · '+Number(org.specialists||0)+' uzman · eşzamanlı hedef '+Number(org.concurrency?.configured ?? org.concurrency?.initialTarget ?? 8)+'</div></div>'+
+ '<div class="stat"><div class="label">Codex oturum kayıtları</div><div class="value">'+(c.connected?'Kayıt var':'Kayıt yok')+' · '+active+' yakın aktiviteli rol</div><div class="detail">'+Number(c.sessionCount||0)+' oturum · '+Number(c.activeCount||0)+' son 90 sn içinde aktivite · '+esc(c.source||'')+' · '+esc(cfg.approvalPolicy||'approval kaydı yok')+'</div></div>'+
  '<div class="stat"><div class="label">Son başarılı entegrasyon</div><div class="value">'+(last?fmt(last.at):'Henüz yok')+'</div><div class="detail">'+esc(last?((last.role||'')+' · '+last.cmd):'Başarılı doğrulama kaydı yok')+'</div></div>'}
-function boardHtml(d){const t=d.tasks||{};const cols=[['Çalışıyor',t.running||[]],['Tamamlandı',t.completed||[]],['Durdurulan / engel',t.stopped||[]],['Kuyruk (gerçek kayıt)',t.queued||[]]];return cols.map(pair=>'<section class="board-col"><h3>'+pair[0]+' · '+pair[1].length+'</h3>'+(pair[1].length?pair[1].slice(0,5).map(taskHtml).join(''):'<div class="empty">Kayıt yok</div>')+(pair[1].length>5?'<div class="task-meta">+'+(pair[1].length-5)+' kayıt</div>':'')+'</section>').join('')}
+function boardHtml(d){const t=d.tasks||{};const cols=[['Son 90 sn aktivite',t.running||[]],['Aktivite eski · süreç doğrulanmadı',t.stale||[]],['Tamamlandı',t.completed||[]],['Durdurulan / engel',t.stopped||[]],['Kuyruk (gerçek kayıt)',t.queued||[]]];return cols.map(pair=>'<section class="board-col"><h3>'+pair[0]+' · '+pair[1].length+'</h3>'+(pair[1].length?pair[1].slice(0,5).map(taskHtml).join(''):'<div class="empty">Kayıt yok</div>')+(pair[1].length>5?'<div class="task-meta">+'+(pair[1].length-5)+' kayıt</div>':'')+'</section>').join('')}
 async function tick(){try{const response=await fetch("/api/state",{cache:"no-store"});const d=await response.json();
  document.getElementById("gen").textContent="güncellendi: "+new Date(d.generatedAt).toLocaleTimeString("tr-TR");
  document.getElementById("overview").innerHTML=overviewHtml(d);
