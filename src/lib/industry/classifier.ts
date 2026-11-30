@@ -26,6 +26,50 @@ function includesAny(haystack: string, needles: string[]): string[] {
   return needles.filter((n) => lower.includes(n.toLowerCase()));
 }
 
+/**
+ * Alan adı / KPI etiketi → token dizisi. camelCase, snake_case, boşluk ve
+ * noktalama ayrılır; Türkçe harfler korunur ("İ" → "i").
+ */
+export function keywordTokens(value: string): string[] {
+  return value
+    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
+    .replace(/İ/g, "i")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((token) => token.length > 0);
+}
+
+const MIN_PREFIX_TOKEN = 4;
+
+function tokenMatches(candidate: string, keyword: string): boolean {
+  if (candidate === keyword) return true;
+  if (candidate === `${keyword}s` || candidate === `${keyword}es`) return true;
+  if (keyword.endsWith("s") && candidate === keyword.slice(0, -1)) return true;
+  // Türkçe ekler (satışlar, kredileri) ve bitişik yazım (storeid) için önek;
+  // kısa anahtarlarda (arr, oee, npl, sku) önek/alt dize eşleşmesi yanlış
+  // kanıt üretir ("carrier" ⊃ "arr"), bu yüzden yalnızca tam token sayılır.
+  return keyword.length >= MIN_PREFIX_TOKEN && candidate.startsWith(keyword);
+}
+
+/**
+ * Anahtar kelime, TEK bir alan adı/etiket içinde ardışık token dizisi olarak
+ * geçiyorsa eşleşir. Ham alt dize araması kullanılmaz: "carrier" alanı "arr"
+ * (ARR) anahtarını, iki ayrı alan ("work", "order") "work_order"ı karşılamaz.
+ */
+export function matchKeywords(values: string[], keywords: string[]): string[] {
+  const tokenized = values.map(keywordTokens);
+  return keywords.filter((keyword) => {
+    const wanted = keywordTokens(keyword);
+    if (wanted.length === 0) return false;
+    return tokenized.some((tokens) => {
+      for (let start = 0; start + wanted.length <= tokens.length; start++) {
+        if (wanted.every((token, offset) => tokenMatches(tokens[start + offset], token))) return true;
+      }
+      return false;
+    });
+  });
+}
+
 function maxPossible(pack: IndustryPack): number {
   return (
     pack.signals.fieldKeywords.length * FEATURE_WEIGHTS.field +
@@ -44,15 +88,13 @@ function scorePack(pack: IndustryPack, input: DiscoveryInput): {
   let points = 0;
   const evidence: DiscoveryEvidence[] = [];
 
-  const fieldText = input.fieldNames.join(" ");
-  const matchedFields = includesAny(fieldText, pack.signals.fieldKeywords);
+  const matchedFields = matchKeywords(input.fieldNames, pack.signals.fieldKeywords);
   for (const f of matchedFields) {
     points += FEATURE_WEIGHTS.field;
     evidence.push({ signal: `Kanonik alan: ${f}`, kind: "field" });
   }
 
-  const labelText = input.kpiLabels.join(" ");
-  const matchedLabels = includesAny(labelText, pack.signals.labelKeywords);
+  const matchedLabels = matchKeywords(input.kpiLabels, pack.signals.labelKeywords);
   for (const l of matchedLabels) {
     points += FEATURE_WEIGHTS.kpi;
     evidence.push({ signal: `KPI etiketi: ${l}`, kind: "metric" });
@@ -68,7 +110,7 @@ function scorePack(pack: IndustryPack, input: DiscoveryInput): {
   let bestSub: { id: string; label: string } | null = null;
   let bestSubHits = 0;
   for (const sub of pack.subsectors) {
-    const hits = includesAny(`${fieldText} ${labelText}`, sub.keywords).length;
+    const hits = matchKeywords([...input.fieldNames, ...input.kpiLabels], sub.keywords).length;
     if (hits > 0) {
       points += hits * FEATURE_WEIGHTS.subsector;
       evidence.push({ signal: `Alt sektör ipucu: ${sub.label}`, kind: "structure" });

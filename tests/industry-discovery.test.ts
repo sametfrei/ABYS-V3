@@ -35,6 +35,8 @@ const { SESSION_COOKIE } = await import("../src/lib/auth/core");
 const { GET } = await import("../src/app/api/discovery/route");
 const { discoverBusiness } = await import("../src/lib/industry/classifier");
 const { INDUSTRY_PACKS } = await import("../src/lib/industry/packs");
+const { matchKeywords } = await import("../src/lib/industry/classifier");
+const { SECTORS } = await import("../src/lib/sectors");
 
 const BASE = { sectorId: null, entityCounts: {}, fieldNames: [] as string[], kpiLabels: [] as string[] };
 
@@ -183,6 +185,92 @@ describe("Sektör keşif sınıflandırıcısı", () => {
         expect(kpi.requiredFields.length).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe("Anahtar kelime eşleştirme (token tabanlı)", () => {
+  it("kısa anahtar başka kelimenin içinden eşleşmez", () => {
+    expect(matchKeywords(["carrier", "arrival_eta"], ["arr"])).toEqual([]);
+    expect(matchKeywords(["ARR", "arr_usd"], ["arr"])).toEqual(["arr"]);
+    expect(matchKeywords(["oee_pct"], ["oee"])).toEqual(["oee"]);
+    expect(matchKeywords(["shoe_size"], ["oee"])).toEqual([]);
+  });
+
+  it("çok parçalı anahtar tek alan içinde ardışık olmalı", () => {
+    expect(matchKeywords(["work_order_id"], ["work_order"])).toEqual(["work_order"]);
+    expect(matchKeywords(["workOrderId"], ["work_order"])).toEqual(["work_order"]);
+    expect(matchKeywords(["work", "order"], ["work_order"])).toEqual([]);
+    expect(matchKeywords(["order_work"], ["work_order"])).toEqual([]);
+  });
+
+  it("çoğul/tekil ve Türkçe ekleri tanır, İ harfini doğru indirger", () => {
+    expect(matchKeywords(["seats"], ["seat"])).toEqual(["seat"]);
+    expect(matchKeywords(["return_rate"], ["returns"])).toEqual(["returns"]);
+    expect(matchKeywords(["Takipteki krediler"], ["kredi", "takipteki"])).toEqual(["kredi", "takipteki"]);
+    expect(matchKeywords(["İade oranı", "Mağaza satışları"], ["iade", "mağaza", "satış"])).toEqual([
+      "iade",
+      "mağaza",
+      "satış",
+    ]);
+    expect(matchKeywords(["storeid"], ["store"])).toEqual(["store"]);
+  });
+});
+
+/**
+ * Sektör kapsam doğrulaması: ürünün sektör kataloğundaki her sektör için ya
+ * bir zekâ paketi vardır ya da keşif güvenli şekilde taslak yoluna düşer
+ * (yanlış pakete güvenle sınıflandırılmaz). Paket kapsamı genişlediğinde bu
+ * test bilinçli olarak güncellenmelidir.
+ */
+describe("Sektör paketi kapsamı", () => {
+  const packForSector = (sectorId: string) =>
+    INDUSTRY_PACKS.find((pack) => pack.sectorHints.some((hint) => sectorId.includes(hint)));
+
+  it("ürün sektörlerinin paket kapsamı açıkça bilinir", () => {
+    const covered = SECTORS.filter((sector) => packForSector(sector.id)).map((sector) => sector.id).sort();
+    const uncovered = SECTORS.filter((sector) => !packForSector(sector.id)).map((sector) => sector.id).sort();
+    expect(covered).toEqual(["finance", "manufacturing", "retail"]);
+    expect(uncovered).toEqual(["agri", "aviation", "customerops", "energy", "health", "logistics", "other"]);
+    expect(packForSector("finance")?.id).toBe("banking");
+  });
+
+  // Paketsiz sektörler için gerçekçi alan kümeleri: hiçbiri güvenle bir
+  // pakete atanmamalı; keşif yönetici onayı/taslak ister.
+  const UNCOVERED: Record<string, { entities: Record<string, string[]>; labels: string[] }> = {
+    aviation: { entities: { flight: ["flight_number", "aircraft_type", "departure_delay_min", "gate", "seat_capacity", "passengers", "turnaround_min"] }, labels: ["On-time performance", "Load factor"] },
+    customerops: { entities: { ticket: ["ticket_id", "queue", "agent_id", "handle_time", "first_contact_resolution", "csat_score", "sla_breached"] }, labels: ["CSAT", "Average handle time"] },
+    agri: { entities: { field_plot: ["parcel_id", "crop", "yield_kg", "irrigation_m3", "harvest_date", "fertilizer_cost"] }, labels: ["Yield per hectare"] },
+    logistics: { entities: { shipment: ["shipment_id", "carrier", "eta", "delivered_at", "vehicle_id", "load_kg", "empty_km", "fuel_cost"] }, labels: ["On-time delivery", "Empty km ratio"] },
+    health: { entities: { encounter: ["patient_id", "admission_date", "discharge_date", "bed_id", "diagnosis_code", "length_of_stay"] }, labels: ["Bed occupancy", "Readmission rate"] },
+    energy: { entities: { meter_reading: ["meter_id", "kwh", "peak_demand_kw", "outage_minutes", "tariff", "substation"] }, labels: ["SAIDI", "Peak load"] },
+    other: { entities: { task: ["task_id", "service_type", "team", "location_id", "due_at", "completed_at", "sla_hours"], contract: ["contract_id", "customer_id", "renewal_date", "contract_value"] }, labels: ["SLA compliance"] },
+  };
+
+  for (const [sectorId, fixture] of Object.entries(UNCOVERED)) {
+    it(`${sectorId}: paketi olmayan sektör yanlış pakete güvenle atanmaz`, () => {
+      const r = discoverBusiness({
+        sectorId,
+        entityCounts: Object.fromEntries(Object.keys(fixture.entities).map((entity) => [entity, 100])),
+        fieldNames: [...new Set(Object.values(fixture.entities).flat())],
+        kpiLabels: fixture.labels,
+        entityFields: fixture.entities,
+      });
+      expect(r.requiresConfirmation).toBe(true);
+      expect(r.confidence).toBeLessThan(20);
+    });
+  }
+
+  it("lojistikte 'carrier' alanı ARR (SaaS) kanıtı üretmez", () => {
+    const fixture = UNCOVERED.logistics;
+    const r = discoverBusiness({
+      sectorId: "logistics",
+      entityCounts: { shipment: 100 },
+      fieldNames: fixture.entities.shipment,
+      kpiLabels: fixture.labels,
+      entityFields: fixture.entities,
+    });
+    expect(r.rankings.find((ranking) => ranking.packId === "technology")).toBeUndefined();
+    expect(r.primary).toBeNull();
   });
 });
 
