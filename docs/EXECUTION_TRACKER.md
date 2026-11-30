@@ -1,0 +1,56 @@
+# ABYS-V3 — 48 Saatlik Yürütme Kaydı
+
+- **Başlangıç:** 2026-11-30 17:51 (Europe/Istanbul, +03)
+- **Hedef bitiş:** 2026-12-02 17:51 (Europe/Istanbul, +03) — limit duraklamaları süreyi uzatmaz.
+- **Çalışma modeli:** Tek Claude Code oturumu; agent/orkestrasyon yok.
+- **Kesinti sonrası devam:** Bu dosyayı oku → `git status` / `git log -5` → "Sıradaki ilk işlem" maddesinden devam et.
+  Claude Code kendi kullanım limitini programatik olarak okuyamaz veya kendini yeniden başlatamaz;
+  limit sonrası kullanıcı aynı dizinde `claude --continue` (veya `claude --resume`) ile oturumu sürdürür.
+
+## Başlangıç durumu (denetim, 2026-11-30)
+
+- `main` = `origin/main` (`fda9874`), CI: `788f91a` başarılı, `fda9874` çalışıyor.
+- Kod tabanı olgun: 136 test dosyası / 1198 test, ~50 migration, konnektör çerçevesi (REST/SQL/CSV,
+  mapping onayı, sync run, checkpoint, karantina, scheduler), KPI tanım yönetişimi, karar defteri,
+  sinyal triyajı, tahmin, senaryo, AI sağlayıcı politikası (LOCAL/CLOUD/EVREN/DEMO).
+- Kaynak kodda TODO/FIXME/stub işaretleyicisi yok.
+
+## Öncelikli görev listesi
+
+| # | P | İş | Durum |
+|---|---|----|-------|
+| 1 | P0 | Parola minimumu 8 → 12 (tek sabit, tüm katmanlar) | ✅ Tamamlandı |
+| 2 | P0 | `evren-real.tmp.test.ts` standart süitte koşmasın | ✅ `tests/evren-live.test.ts`, `ABYS_LIVE_AI_TEST=1` kapılı; `*.tmp.test.ts` hariç |
+| 3 | P0 | Operasyon sayfasındaki sabit "Test edildi: 9/9" | ✅ Kaldırıldı; gerçek durum paneli |
+| 4 | P1 | Gerçek sistem durumu API'si (DB, AI, konnektör, DQ) | ✅ `GET /api/operations/status` |
+| 5 | P1 | AI gerçek bağlantı testi | ✅ `POST /api/operations/ai-test` (sentetik veri, rate limit, audit) |
+| 6 | P1 | Tüm AI çağrılarını (hata dahil) model_runs'a kaydet | ✅ `withModelRunLogging`; ingest/briefing/assess-risk/analyze/decision-cases |
+| 7 | P1 | Command Center toplam/KPI tutarlılığı | ⏳ İnceleniyor |
+| 8 | P1 | Agent oturum durumu gerçek süreçlerden | ⏳ İncelenecek |
+| 9 | P1 | MKK eksik kimlik / dış hata güvenliği | ⏳ İncelenecek |
+| 10 | P1 | Senkron sonrası otomatik zekâ hattı (KPI→sinyal→vaka) | ⏳ İncelenecek |
+| 11 | P2 | Uçtan uca kabul senaryoları 1–7 testleri | ⏳ |
+| 12 | P3 | Dokümantasyon güncellemeleri | ⏳ |
+
+## Tamamlanan işler / commit'ler
+
+- (bu oturumdaki commit'ler aşağıya eklenir)
+
+## Son doğrulama
+
+- 2026-11-30 17:56 — `tests/operations-status.test.ts` 14/14, parola 8/8, canlı EVREN testi atlandı (beklenen).
+
+## Commit edilmemiş değişiklikler
+
+- Yok (her dilim doğrulandıktan sonra commit edilir).
+
+## Sıradaki ilk işlem
+
+- Command Center rotasındaki toplam sayıların tutarlılığını incele (`src/app/api/command-center/route.ts`).
+
+## Riskler ve engeller
+
+- Gerçek AI sağlayıcı doğrulaması kimlik bilgisi gerektirir (`EVREN_API_KEY` vb.); bu oturumda canlı istek
+  yalnızca kullanıcı onayı ve yapılandırma varsa yapılır.
+- `gh` CLI kurulu değil; CI durumu GitHub REST API ile (kimliksiz) okunuyor.
+- Migration 18, üretim dağıtımı ve canlı müşteri verisi işlemleri açık insan onayı ister.
