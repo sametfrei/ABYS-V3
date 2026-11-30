@@ -14,6 +14,11 @@ import { getConnectorHealthSnapshot, type ConnectorHealthSnapshot } from "@/lib/
 import { getDb, migrate } from "@/lib/db/client";
 import { readOpenAiCompatibleConfig } from "@/lib/ai/providers/openai-compatible";
 import { EVREN_DEFAULT_BASE_URL, EVREN_DEFAULT_MODEL } from "@/lib/ai/providers/evren";
+import {
+  schedulerIntervalSeconds,
+  schedulerMode,
+  type SchedulerMode,
+} from "@/lib/connectors/inprocess-scheduler";
 
 export type AiProviderId = "evren" | "openai_compatible" | "gemini" | "ollama" | "deterministic";
 
@@ -258,10 +263,19 @@ export interface OperationsStatus {
   checkedAt: string;
   database: { state: ComponentState; latencyMs: number | null; error: string | null };
   ai: AiProviderConfigStatus & { state: ComponentState; runs: ModelRunSummary };
-  connectors: ConnectorHealthSnapshot & { state: ComponentState };
+  connectors: ConnectorHealthSnapshot & {
+    state: ComponentState;
+    /** Zamanlanmış senkronu kim tetikliyor? "none" ise zamanlanmış işler çalışmaz. */
+    scheduler: { mode: SchedulerMode; intervalSeconds: number | null };
+  };
   dataQuality: DataQualitySummary & { state: ComponentState };
   pipeline: PipelineSummary & { state: ComponentState };
   lastActivityAt: string | null;
+}
+
+function currentScheduler(): { mode: SchedulerMode; intervalSeconds: number | null } {
+  const mode = schedulerMode();
+  return { mode, intervalSeconds: mode === "in_process" ? schedulerIntervalSeconds() : null };
 }
 
 function iso(value: unknown): string | null {
@@ -282,13 +296,18 @@ export function deriveAiState(config: AiProviderConfigStatus, runs: ModelRunSumm
 }
 
 /** Saf: konnektör sağlık özetinden bileşen durumu. */
-export function deriveConnectorState(snapshot: ConnectorHealthSnapshot): ComponentState {
+export function deriveConnectorState(
+  snapshot: ConnectorHealthSnapshot,
+  mode: SchedulerMode | null = null
+): ComponentState {
   if (snapshot.summary.connectorCount === 0) return "not_configured";
   if (snapshot.summary.failingCount >= snapshot.summary.connectorCount) return "down";
   if (
     snapshot.summary.failingCount > 0 ||
     snapshot.summary.overdueCount > 0 ||
-    snapshot.summary.staleRunningCount > 0
+    snapshot.summary.staleRunningCount > 0 ||
+    // Zamanlanmış konnektör var ama hiçbir tetikleyici yok: hiç çalışmayacak.
+    (mode === "none" && snapshot.summary.scheduledCount > 0)
   ) {
     return "degraded";
   }
@@ -346,6 +365,7 @@ export async function getOperationsStatus(orgId: string): Promise<OperationsStat
         },
         connectors: [],
         state: "down",
+        scheduler: currentScheduler(),
       },
       dataQuality: { pending: 0, resolved: 0, discarded: 0, oldestPendingAt: null, state: "down" },
       pipeline: {
@@ -452,7 +472,11 @@ export async function getOperationsStatus(orgId: string): Promise<OperationsStat
     checkedAt,
     database,
     ai: { ...config, state: deriveAiState(config, runs), runs },
-    connectors: { ...connectorSnapshot, state: deriveConnectorState(connectorSnapshot) },
+    connectors: {
+      ...connectorSnapshot,
+      state: deriveConnectorState(connectorSnapshot, schedulerMode()),
+      scheduler: currentScheduler(),
+    },
     dataQuality,
     pipeline,
     lastActivityAt: iso(lastAudit.rows[0]?.created_at),

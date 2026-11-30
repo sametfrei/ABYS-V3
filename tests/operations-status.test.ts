@@ -103,7 +103,7 @@ describe("AI sağlayıcı yapılandırma özeti (saf)", () => {
   });
 
   it("konnektör durumu özet sayılardan türetilir", () => {
-    const snap = (s: Partial<{ connectorCount: number; failingCount: number; overdueCount: number; lastSuccessAt: string | null }>) => ({
+    const snap = (s: Partial<{ connectorCount: number; scheduledCount: number; failingCount: number; overdueCount: number; lastSuccessAt: string | null }>) => ({
       checkedAt: "",
       staleAfterMinutes: 0,
       connectors: [],
@@ -124,6 +124,12 @@ describe("AI sağlayıcı yapılandırma özeti (saf)", () => {
     expect(deriveConnectorState(snap({ connectorCount: 2, failingCount: 1 }))).toBe("degraded");
     expect(deriveConnectorState(snap({ connectorCount: 1 }))).toBe("no_data");
     expect(deriveConnectorState(snap({ connectorCount: 1, lastSuccessAt: "2026-01-01T00:00:00Z" }))).toBe("ok");
+    // Zamanlanmış konnektör var ama tetikleyici yok: hiç çalışmayacağı için kısmi.
+    const scheduled = snap({ connectorCount: 1, scheduledCount: 1, lastSuccessAt: "2026-01-01T00:00:00Z" });
+    expect(deriveConnectorState(scheduled, "none")).toBe("degraded");
+    expect(deriveConnectorState(scheduled, "in_process")).toBe("ok");
+    expect(deriveConnectorState(scheduled, "external_token")).toBe("ok");
+    expect(deriveConnectorState(snap({ connectorCount: 1, lastSuccessAt: "2026-01-01T00:00:00Z" }), "none")).toBe("ok");
   });
 });
 
@@ -312,6 +318,7 @@ describe("Operasyon durumu API'si", () => {
     expect(body.ai.runs.lastValidRealProviderAt).not.toBeNull();
     expect(body.dataQuality).toMatchObject({ pending: 1, state: "degraded" });
     expect(body.connectors.state).toBe("not_configured");
+    expect(body.connectors.scheduler.mode).toMatch(/^(in_process|external_token|none)$/);
     expect(body.pipeline).toMatchObject({ success: 0, failed: 0, state: "no_data" });
   });
 

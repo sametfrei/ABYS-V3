@@ -100,6 +100,24 @@ ps -Ao pid,etime,command | grep -i "[n]ext\|[s]erver.js"
 ss -ltnp | grep -E ':3000|:3100'
 ```
 
+## 4a. Zamanlanmış konnektör senkronu (tetikleyici zorunlu)
+
+Zamanlanmış senkron kendiliğinden çalışmaz. Aşağıdakilerden **biri** yapılandırılmalıdır:
+
+- **Uygulama içi (tek sunucu / basit kurulum):** `ABYS_INPROCESS_SCHEDULER=1`
+  (isteğe bağlı `ABYS_SCHEDULER_INTERVAL_SECONDS`, 15–3600, varsayılan 60). Sunucu
+  açılışında `src/instrumentation.ts` zamanlayıcıyı başlatır; `next build` sırasında başlamaz.
+  Birden çok örnek güvenlidir: her konnektör veritabanında atomik olarak talep edilir.
+- **Dış cron:** `ABYS_SCHEDULER_TOKEN` tanımlayın ve dakikada bir çağırın:
+
+  ```bash
+  curl -fsS -X POST -H "Authorization: Bearer $ABYS_SCHEDULER_TOKEN" \
+    "https://SUNUCU/api/connectors/scheduler/run?limit=5"
+  ```
+
+Doğrulama: Operasyon ekranı → Konnektörler satırı zamanlayıcı modunu gösterir. Mod "yapılandırılmadı"
+iken zamanlanmış konnektör varsa satır "Kısmi" olur.
+
 ## 5. Dağıtım sonrası kabul testi
 
 1. `curl -s .../api/health | jq '.build.commit'` == `git rev-parse origin/main`

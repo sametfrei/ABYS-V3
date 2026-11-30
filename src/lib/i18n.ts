@@ -1735,6 +1735,11 @@ export type ShellKey =
   | "kpi.colTime"
   | "kpi.colValue"
   | "kpi.delete"
+  | "ops.scheduler.in_process"
+  | "ops.scheduler.external_token"
+  | "ops.scheduler.none"
+  | "dashboard.setupIncomplete"
+  | "dashboard.startSetup"
   | "ops.issue.ollama_down_cloud_fallback"
   | "ops.issue.ollama_down"
   | "ops.issue.openai_missing"
@@ -4946,6 +4951,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.colTime": { tr: "Zaman", en: "Time" },
   "kpi.colValue": { tr: "Değer", en: "Value" },
   "kpi.delete": { tr: "Sil", en: "Delete" },
+  "ops.scheduler.in_process": { tr: "Zamanlayıcı: uygulama içi, {seconds} sn'de bir ({scheduled} zamanlanmış konnektör).", en: "Scheduler: in-process, every {seconds}s ({scheduled} scheduled connector(s))." },
+  "ops.scheduler.external_token": { tr: "Zamanlayıcı: dış tetikleyici (ABYS_SCHEDULER_TOKEN ile cron) — {scheduled} zamanlanmış konnektör; cron'un çalıştığı buradan doğrulanamaz, gecikmiş sayısını izleyin.", en: "Scheduler: external trigger (cron with ABYS_SCHEDULER_TOKEN) — {scheduled} scheduled connector(s); cron health cannot be verified here, watch the overdue count." },
+  "ops.scheduler.none": { tr: "Zamanlayıcı yapılandırılmadı: {scheduled} zamanlanmış konnektör kendiliğinden çalışmaz (ABYS_INPROCESS_SCHEDULER=1 veya ABYS_SCHEDULER_TOKEN + cron).", en: "No scheduler configured: {scheduled} scheduled connector(s) will not run on their own (ABYS_INPROCESS_SCHEDULER=1 or ABYS_SCHEDULER_TOKEN + cron)." },
+  "dashboard.setupIncomplete": { tr: "Bu kurum için ABYS başlangıç ayarları tamamlanmamış.", en: "ABYS initial setup is not complete for this organization." },
+  "dashboard.startSetup": { tr: "Kuruluma başla", en: "Start setup" },
   "ops.issue.ollama_down_cloud_fallback": { tr: "Yerel Ollama erişilemiyor; istekler bulut yedeğine (Gemini) yönlenir.", en: "Local Ollama is unreachable; requests fall back to the cloud provider (Gemini)." },
   "ops.issue.ollama_down": { tr: "Yerel AI motoru (Ollama, {endpoint}) erişilemiyor; AI analizi şu anda kullanılamaz.", en: "Local AI engine (Ollama, {endpoint}) is unreachable; AI analysis is currently unavailable." },
   "ops.issue.openai_missing": { tr: "{vars} tanımlı değil.", en: "{vars} not set." },

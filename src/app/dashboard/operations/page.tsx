@@ -305,6 +305,14 @@ export default function OperationsPage() {
               <p>
                 {c.lastSuccess}: {fmtTime(status.connectors.summary.lastSuccessAt, locale, c.none)}
               </p>
+              {status.connectors.scheduler && (
+                <p className={status.connectors.scheduler.mode === "none" && status.connectors.summary.scheduledCount > 0 ? "text-amber-800" : undefined}>
+                  {t(locale, `ops.scheduler.${status.connectors.scheduler.mode}` as ShellKey, {
+                    seconds: status.connectors.scheduler.intervalSeconds ?? "",
+                    scheduled: status.connectors.summary.scheduledCount,
+                  })}
+                </p>
+              )}
             </Row>
 
             <Row
