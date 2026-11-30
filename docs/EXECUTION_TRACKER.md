@@ -53,6 +53,8 @@
 | 36 | P2 | Konnektör tarayıcı smoke regresyonu | ✅ KPI durum etiketleri yerelleştirilince smoke ham "validated" metnini bekliyordu → `data-governance-state` özniteliği; 19/19 geçti |
 | 34 | P1 | Zamanlanmış senkron tetikleyicisi | ✅ Önceden yalnızca belgelenmemiş dış cron ile çalışıyordu (yoksa hiç çalışmaz). `ABYS_INPROCESS_SCHEDULER=1` (instrumentation, çakışmasız tik, süreç başına tek); Operasyon ekranı modu gösterir, tetikleyicisiz zamanlanmış konnektör = "Kısmi". Canlı sunucuda doğrulandı. DEPLOYMENT §4a |
 | 35 | P3 | TAIS panel dalı i18n | ✅ Kurulum metni ve tarih yerelleştirildi |
+| 37 | P3 | Komuta Merkezi bildirim bağlantıları rol farkındalıklı | ✅ Yetkisiz rol (ör. yönetim kurulu) 403 veren sayfaya yönlendirilmez; bildirim düz metin |
+| 38 | P2 | Sinyal kanıtında veri soyu + dil tutarlılığı | ✅ Kaynak (konnektör/veri seti) ve kayıt (varlık · dış kimlik) her zaman; kanıt satırları ve KPI sinyal başlıkları kullanıcının dilinde (tarayıcıda TR/EN doğrulandı) |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
@@ -108,10 +110,15 @@
 - `5f6823d` feat(connectors): uygulama içi zamanlayıcı + dürüst zamanlayıcı durumu
 - `b50e403` test(smoke): KPI yönetişim durumu data özniteliğinden
 - `ae3b9ef` feat(security): proxy ile nonce tabanlı sayfa CSP'si
+- `3e8bdb2` fix(command-center): bildirim bağlantıları role göre
+- `3e04860`, `268fde4` fix(alerts): kanıtta kaynak/kayıt, TR/EN kanıt ve başlık
+- `8b88b1d` docs(architecture): yeni yetenekler
+- CI: `17b0371` ✅, `a45c7df` ✅, `1f8218a` ✅ (nonce CSP dahil)
 - Push: bkz. git log; CI `8708c23`, `001de25`, `c052791` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
 ## Son doğrulama
 
+- 2026-11-30 23:36 — vitest 145 dosya / 1273 geçti / 15 atlandı; tsc 0; eslint 0; next build 0.
 - 2026-11-30 23:23 — vitest 145 dosya / 1272 geçti / 15 atlandı; tsc 0; eslint 0; next build 0 (tüm sayfalar dinamik + Proxy).
 - 2026-11-30 23:14 — vitest 145 dosya / 1269 geçti / 15 atlandı; tsc 0; eslint 0; next build 0; canlı sunucu zamanlayıcı kontrolü.
 - 2026-11-30 23:05 — vitest 143 dosya / 1264 geçti / 15 atlandı; tsc 0; eslint 0; next build 0.
@@ -125,7 +132,7 @@
 
 ## Sıradaki ilk işlem
 
-- `a45c7df` CI tamamlanınca `b50e403`…`ae3b9ef` + tracker push; CI'yı doğrula (17b0371 ✅ başarılı).
+- Son push'un CI sonucunu doğrula; ardından kalan boşluk taraması / nihai rapor hazırlığı.
   Sık push ara koşuları iptal ettiği için push'lar CI tamamlandıktan sonra toplu yapılır.
 
 ## AI sağlayıcı durumu (dürüst beyan)
