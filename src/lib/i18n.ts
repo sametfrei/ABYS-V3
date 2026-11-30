@@ -14,6 +14,7 @@ export const LOCALE_EVENT = "abys-locale-change";
 
 export type ShellKey =
   | "nav.dashboard"
+  | "nav.operations"
   | "nav.organization"
   | "nav.decisionLedger"
   | "nav.forecast"
@@ -1469,6 +1470,12 @@ export type ShellKey =
   | "storeOverview.migration"
   | "storeOverview.error"
   | "storeOverview.retry"
+  | "storeOverview.search"
+  | "storeOverview.sort"
+  | "storeOverview.sortName"
+  | "storeOverview.sortSignals"
+  | "storeOverview.sortOverdue"
+  | "storeOverview.noMatches"
   | "options.eyebrow"
   | "options.title"
   | "options.titleAccent"
@@ -1746,6 +1753,30 @@ export type ShellKey =
   | "ask.example.decision"
   | "ask.example.taisHealth"
   | "commandCenter.heading"
+  | "commandCenter.modules"
+  | "commandCenter.moduleOverview"
+  | "commandCenter.moduleCritical"
+  | "commandCenter.moduleDecision"
+  | "commandCenter.moduleRisk"
+  | "commandCenter.moduleOverviewHint"
+  | "commandCenter.moduleCriticalHint"
+  | "commandCenter.moduleDecisionHint"
+  | "commandCenter.moduleRiskHint"
+  | "commandCenter.riskDistribution"
+  | "commandCenter.signalsTotal"
+  | "commandCenter.forecastEyebrow"
+  | "commandCenter.forecastDetail"
+  | "commandCenter.forecastExpected"
+  | "commandCenter.forecastAnomaly"
+  | "commandCenter.forecastNoAnomaly"
+  | "commandCenter.overdueDays"
+  | "commandCenter.loading"
+  | "commandCenter.error"
+  | "commandCenter.errorTimeout"
+  | "commandCenter.errorHttp"
+  | "commandCenter.errorInvalid"
+  | "commandCenter.errorNetwork"
+  | "commandCenter.retry"
   | "commandCenter.lastActivity"
   | "commandCenter.noActivity"
   | "commandCenter.focusKickerRecommended"
@@ -1783,13 +1814,21 @@ export type ShellKey =
   | "commandCenter.statImproved"
   | "commandCenter.blockDecisions"
   | "commandCenter.emptyDecisions"
+  | "commandCenter.blockDecisionOutcomes"
+  | "commandCenter.emptyDecisionOutcomes"
+  | "commandCenter.blockCriticalSignals"
+  | "commandCenter.emptyCriticalSignals"
+  | "commandCenter.emptyBrief"
   | "commandCenter.blockSignals"
   | "commandCenter.emptySignals"
   | "commandCenter.blockActions"
   | "commandCenter.blockActionsOverdue"
   | "commandCenter.emptyActions"
+  | "commandCenter.emptyOverdue"
   | "commandCenter.blockOutcomes"
   | "commandCenter.emptyOutcomes"
+  | "commandCenter.blockWorsened"
+  | "commandCenter.emptyWorsened"
   | "commandCenter.briefHeading"
   | "commandCenter.briefConfidence"
   | "commandCenter.briefCurrent"
@@ -1880,6 +1919,7 @@ export type ShellKey =
 
 const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "nav.dashboard": { tr: "Yönetim Merkezi", en: "Command Center" },
+  "nav.operations": { tr: "ABYS Operasyonları", en: "ABYS Operations" },
   "nav.organization": { tr: "Organizasyon", en: "Organization" },
   "nav.decisionLedger": { tr: "Karar Defteri", en: "Decision Ledger" },
   "nav.forecast": { tr: "Tahmin", en: "Forecast" },
@@ -4475,6 +4515,18 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "storeOverview.migration": { tr: "Şube hiyerarşisi Migration 18 onayı bekliyor. Onaylanana kadar mağaza ağı kullanılamıyor.", en: "The branch hierarchy is awaiting Migration 18 approval. The store network is unavailable until it is approved." },
   "storeOverview.error": { tr: "Mağaza ağı yüklenemedi. Yeniden deneyin.", en: "The store network could not be loaded. Try again." },
   "storeOverview.retry": { tr: "Yeniden dene", en: "Retry" },
+  "storeOverview.search": {
+    tr: "Mağaza, kod veya şirket ara",
+    en: "Search store, code or company",
+  },
+  "storeOverview.sort": { tr: "Sırala", en: "Sort" },
+  "storeOverview.sortName": { tr: "Mağaza adı", en: "Store name" },
+  "storeOverview.sortSignals": { tr: "Açık risk", en: "Open risks" },
+  "storeOverview.sortOverdue": { tr: "Gecikmiş aksiyon", en: "Overdue actions" },
+  "storeOverview.noMatches": {
+    tr: "Aramanızla eşleşen mağaza yok.",
+    en: "No stores match your search.",
+  },
   "options.eyebrow": { tr: "KARAR SEÇENEKLERİ", en: "DECISION OPTIONS" },
   "options.title": { tr: "Hangi seçenek,", en: "Which option," },
   "options.titleAccent": { tr: "hangi ödünleşimle?", en: "at what trade-off?" },
@@ -4791,6 +4843,42 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ask.example.decision": { tr: "Yönetimin bugün vermesi gereken karar nedir?", en: "What decision should leadership make today?" },
   "ask.example.taisHealth": { tr: "TAIS'in genel operasyon sağlığı nedir?", en: "What is TAIS's overall operations health?" },
   "commandCenter.heading": { tr: "YÖNETİM KOMUTA MERKEZİ", en: "EXECUTIVE COMMAND CENTER" },
+  "commandCenter.modules": { tr: "Komuta merkezi bölümleri", en: "Command center modules" },
+  "commandCenter.moduleOverview": { tr: "Yönetici Özeti", en: "Executive Overview" },
+  "commandCenter.moduleCritical": { tr: "Kritik İstihbarat", en: "Critical Intelligence" },
+  "commandCenter.moduleDecision": { tr: "Karar Merkezi", en: "Decision Center" },
+  "commandCenter.moduleRisk": { tr: "Risk Merkezi", en: "Risk Center" },
+  "commandCenter.moduleOverviewHint": {
+    tr: "Yönetici brifingi ve gerçek öngörü önizlemesi.",
+    en: "Executive brief and the real forecast preview.",
+  },
+  "commandCenter.moduleCriticalHint": {
+    tr: "Kritik ve uyarı seviyeli açık sinyaller.",
+    en: "Critical and warning-level open signals.",
+  },
+  "commandCenter.moduleDecisionHint": {
+    tr: "Açık kararlar, güven düzeyleri ve kötüleşmeyen ölçülmüş sonuçlar.",
+    en: "Open decisions, confidence levels, and measured non-worsened outcomes.",
+  },
+  "commandCenter.moduleRiskHint": {
+    tr: "Risk dağılımı, geciken aksiyonlar ve kötüleşen sonuçlar.",
+    en: "Risk distribution, overdue actions, and worsened outcomes.",
+  },
+  "commandCenter.riskDistribution": { tr: "Risk dağılımı", en: "Risk distribution" },
+  "commandCenter.signalsTotal": { tr: "Toplam açık sinyal", en: "Total open signals" },
+  "commandCenter.forecastEyebrow": { tr: "ÖNGÖRÜ — GELECEK HAFTA", en: "FORECAST — NEXT WEEK" },
+  "commandCenter.forecastDetail": { tr: "tahmin detayı →", en: "forecast detail →" },
+  "commandCenter.forecastExpected": { tr: "beklenen · aralık {low}–{high}", en: "expected · range {low}–{high}" },
+  "commandCenter.forecastAnomaly": { tr: "Erken uyarı: {count} seride sapma tespit edildi.", en: "Early warning: deviations detected in {count} series." },
+  "commandCenter.forecastNoAnomaly": { tr: "Erken uyarı: mevcut serilerde belirgin sapma yok.", en: "Early warning: no significant deviation in current series." },
+  "commandCenter.overdueDays": { tr: "{days} gün gecikti", en: "{days} days overdue" },
+  "commandCenter.loading": { tr: "Komuta merkezi yükleniyor…", en: "Loading command center…" },
+  "commandCenter.error": { tr: "Komuta merkezi yüklenemedi.", en: "The command center could not be loaded." },
+  "commandCenter.errorTimeout": { tr: "Komuta merkezi zaman aşımına uğradı.", en: "The command center timed out." },
+  "commandCenter.errorHttp": { tr: "Komuta merkezi sunucusu yanıt veremedi.", en: "The command center server did not respond successfully." },
+  "commandCenter.errorInvalid": { tr: "Komuta merkezi verisi geçersiz veya eksik.", en: "The command center data was invalid or incomplete." },
+  "commandCenter.errorNetwork": { tr: "Komuta merkezine ulaşılamadı.", en: "The command center could not be reached." },
+  "commandCenter.retry": { tr: "Yeniden dene", en: "Retry" },
   "commandCenter.lastActivity": { tr: "Son faaliyet: {time}", en: "Last activity: {time}" },
   "commandCenter.noActivity": { tr: "Faaliyet yok", en: "No activity" },
   "commandCenter.focusKickerRecommended": { tr: "ÖNERİLEN AKSİYON", en: "RECOMMENDED ACTION" },
@@ -4828,13 +4916,21 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.statImproved": { tr: "İyileşme sağlanan sonuç", en: "Outcomes improved" },
   "commandCenter.blockDecisions": { tr: "Onayınızı bekleyen kararlar", en: "Decisions awaiting your approval" },
   "commandCenter.emptyDecisions": { tr: "Bekleyen karar yok.", en: "No pending decisions." },
+  "commandCenter.blockDecisionOutcomes": { tr: "Kötüleşmeyen karar sonuçları", en: "Non-worsened decision outcomes" },
+  "commandCenter.emptyDecisionOutcomes": { tr: "Kötüleşmeyen ölçülmüş sonuç yok.", en: "No measured non-worsened outcomes." },
+  "commandCenter.blockCriticalSignals": { tr: "Kritik ve uyarı sinyalleri", en: "Critical and warning signals" },
+  "commandCenter.emptyCriticalSignals": { tr: "Kritik veya uyarı seviyeli açık sinyal yok.", en: "No critical or warning-level open signals." },
+  "commandCenter.emptyBrief": { tr: "Açık karar brifingi yok.", en: "No open decision brief." },
   "commandCenter.blockSignals": { tr: "Öne çıkan riskler ve sinyaller", en: "Top risks and signals" },
   "commandCenter.emptySignals": { tr: "Açık sinyal yok.", en: "No open signals." },
   "commandCenter.blockActions": { tr: "Yürütmedeki aksiyonlar", en: "Actions in execution" },
   "commandCenter.blockActionsOverdue": { tr: "Yürütmedeki aksiyonlar · {count} geciken", en: "Actions in execution · {count} overdue" },
   "commandCenter.emptyActions": { tr: "Açık aksiyon yok.", en: "No open actions." },
+  "commandCenter.emptyOverdue": { tr: "Geciken açık aksiyon yok.", en: "No overdue open actions." },
   "commandCenter.blockOutcomes": { tr: "Son ölçülen sonuçlar", en: "Latest measured outcomes" },
   "commandCenter.emptyOutcomes": { tr: "Henüz sonuç kaydı yok.", en: "No outcome records yet." },
+  "commandCenter.blockWorsened": { tr: "Kötüleşen sonuçlar", en: "Worsened outcomes" },
+  "commandCenter.emptyWorsened": { tr: "Kötüleşen sonuç kaydı yok.", en: "No worsened outcomes." },
   "commandCenter.briefHeading": { tr: "YÖNETİCİ BRİFİNGİ · EN KRİTİK VAKA", en: "EXECUTIVE BRIEFING · MOST CRITICAL CASE" },
   "commandCenter.briefConfidence": { tr: "Güven %{confidence}", en: "Confidence {confidence}%" },
   "commandCenter.briefCurrent": { tr: "Mevcut durum", en: "Current condition" },

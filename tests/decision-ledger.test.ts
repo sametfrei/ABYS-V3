@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { CommandData } from "@/lib/command-center/model";
 
 process.env.ABYS_DB_DIR = path.join(
   os.tmpdir(),
@@ -37,6 +38,12 @@ const { SESSION_COOKIE } = await import("../src/lib/auth/core");
 const { GET: ledger } = await import("../src/app/api/decision-ledger/route");
 const { GET: listDecisionCases } = await import("../src/app/api/decision-cases/route");
 const { GET: commandCenter } = await import("../src/app/api/command-center/route");
+const {
+  selectCriticalIntelligence,
+  selectDecisionCenter,
+  selectExecutiveOverview,
+  selectRiskCenter,
+} = await import("../src/lib/command-center/model");
 const { POST: recordDecisionRoute } = await import("../src/app/api/decisions/route");
 const { POST: recordOutcomeRoute } = await import("../src/app/api/outcomes/route");
 
@@ -484,17 +491,116 @@ describe("Decision Value Ledger API'si", () => {
     expect(body.actions.open.every((item) => item.overdue === false)).toBe(true);
   });
 
+  it("komuta merkezi oturum ve karar görüntüleme izni ister", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, undefined);
+    expect((await commandCenter()).status).toBe(401);
+
+    nextHeaders.__setTestCookie(SESSION_COOKIE, guestA);
+    expect((await commandCenter()).status).toBe(403);
+  });
+
+  it("komuta merkezi diğer kurumun açık karar, aksiyon ve sonuçlarını döndürmez", async () => {
+    const db = getDb();
+    await db.query(
+      `INSERT INTO decision_cases (id, org_id, sector_id, category_id, severity, status, title, confidence, payload)
+       VALUES ('open-case-a', $1, 'aviation', 'risk', 'critical', 'open', 'Yalnızca A kurumu', 95, '{}'::jsonb)`,
+      [ORG_A]
+    );
+    await db.query(
+      `INSERT INTO signals (id, org_id, sector_id, category_id, severity, title, status, payload)
+       VALUES ('signal-a', $1, 'aviation', 'risk', 'critical', 'Yalnızca A sinyali', 'open', '{}'::jsonb)`,
+      [ORG_A]
+    );
+
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoB);
+    const response = await commandCenter();
+    expect(response.status).toBe(200);
+    type Body = CommandData & { org: { id: string } };
+    const body = (await response.json()) as Body;
+
+    expect(body.org.id).toBe(ORG_B);
+    expect(body.brief).toBeNull();
+    expect(body.decisions).toHaveLength(0);
+    expect(body.decisionsTotal).toBe(0);
+    expect(body.signals.bySeverity).toEqual({});
+    expect(body.signals.top).toHaveLength(0);
+    expect(body.signals.total).toBe(0);
+    expect(body.actions.byStatus).toEqual({});
+    expect(body.actions.open).toHaveLength(0);
+    expect(body.actions.openTotal).toBe(0);
+    expect(body.actions.overdueCount).toBe(0);
+    expect(body.outcomes).toHaveLength(0);
+    expect(body.outcomesImprovedTotal).toBe(0);
+    expect(body.outcomesWorsened).toHaveLength(0);
+    expect(body.outcomesWorsenedTotal).toBe(0);
+    expect(body.outcomesNonWorsened).toHaveLength(0);
+    expect(body.outcomesNonWorsenedTotal).toBe(0);
+    expect(body.calibration?.buckets.every((bucket) => bucket.withOutcome === 0)).toBe(true);
+    expect(body.lastActivityAt).toBeNull();
+
+    // Hiçbir modül B yanıtından A verisi göremez.
+    expect(selectExecutiveOverview(body).brief).toBeNull();
+    expect(selectCriticalIntelligence(body).signals).toEqual([]);
+    expect(selectDecisionCenter(body)).toMatchObject({
+      decisions: [],
+      decisionsTotal: 0,
+      outcomes: [],
+      outcomesTotal: 0,
+    });
+    expect(selectRiskCenter(body)).toMatchObject({
+      bySeverity: {},
+      signalsTotal: 0,
+      overdueActions: [],
+      overdueTotal: 0,
+      worsenedOutcomes: [],
+      worsenedTotal: 0,
+    });
+
+    // Aynı veri A kurumu için gerçek toplamlarla dönmeli: modüllerin
+    // (Executive Overview, Critical Intelligence, Decision Center, Risk Center)
+    // dayandığı sayımlar fixture'daki gerçek kayıtlardan gelir.
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const own = (await (await commandCenter()).json()) as Body;
+    expect(own.org.id).toBe(ORG_A);
+    expect(own.brief?.caseId).toBe("open-case-a");
+    expect(own.brief?.currentCondition).toBe("Yalnızca A kurumu");
+    expect(own.decisionsTotal).toBeGreaterThanOrEqual(1);
+    expect(own.signals.bySeverity.critical).toBeGreaterThanOrEqual(1);
+    expect(own.signals.total).toBeGreaterThanOrEqual(1);
+    expect(own.actions.openTotal).toBeGreaterThanOrEqual(1);
+    expect(own.outcomesImprovedTotal).toBeGreaterThanOrEqual(1);
+    expect(own.outcomesWorsenedTotal).toBeGreaterThanOrEqual(1);
+    expect(own.outcomesWorsened).toEqual(
+      expect.arrayContaining([expect.objectContaining({ result: "worsened", note: "Nakit sıkıştı" })])
+    );
+    expect(own.outcomesNonWorsened).toEqual(
+      expect.arrayContaining([expect.objectContaining({ result: "improved", note: "Satış toparlandı" })])
+    );
+    expect(own.outcomesNonWorsened?.some((outcome) => outcome.result === "worsened")).toBe(false);
+
+    // A modül seçicileri yalnızca A'nın gerçek kayıtlarını görür.
+    expect(selectExecutiveOverview(own).brief?.caseId).toBe("open-case-a");
+    expect(selectCriticalIntelligence(own).signals.map((signal) => signal.id)).toContain("signal-a");
+    expect(selectDecisionCenter(own).decisions.map((decision) => decision.id)).toContain("open-case-a");
+    expect(selectDecisionCenter(own).outcomes.some((outcome) => outcome.result === "worsened")).toBe(false);
+    expect(selectRiskCenter(own).bySeverity.critical).toBeGreaterThanOrEqual(1);
+    expect(selectRiskCenter(own).worsenedOutcomes).toEqual(
+      expect.arrayContaining([expect.objectContaining({ note: "Nakit sıkıştı" })])
+    );
+  });
+
   it("vadesi geçmiş açık aksiyon geciken olarak işaretlenir", async () => {
     const db = getDb();
     await db.query("UPDATE actions SET due_at = '2026-01-01T00:00:00Z' WHERE id = 'action-rec-1'");
     nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
-    const body = (await (await commandCenter()).json()) as {
-      actions: { overdueCount: number; open: Array<{ overdue: boolean; overdueDays: number | null }> };
-    };
+    const body = (await (await commandCenter()).json()) as CommandData;
     expect(body.actions.overdueCount).toBe(1);
     const overdue = body.actions.open.find((item) => item.overdue);
     expect(overdue).toBeTruthy();
     expect(overdue!.overdueDays).toBeGreaterThan(0);
+    const risk = selectRiskCenter(body);
+    expect(risk.overdueTotal).toBe(1);
+    expect(risk.overdueActions.map((action) => action.id)).toContain("action-rec-1");
   });
 
   it("başka kurumun kararları görünmez", async () => {

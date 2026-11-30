@@ -1,0 +1,429 @@
+/**
+ * Yönetici Komuta Merkezi'nin veri modeli ve saf davranışları.
+ *
+ * UI'dan bağımsızdır: HTTP yükleme, yanıt doğrulama, modül seçicileri ve
+ * klavye gezinme matematiği burada test edilir. Böylece her modül yalnızca
+ * kendisine ait veriyi tüketir ve tenant izolasyonu tek noktadan doğrulanır.
+ */
+
+export interface Brief {
+  caseId: string;
+  currentCondition: string;
+  businessImpact: string;
+  nextDevelopment: string;
+  recommendedAction: string;
+  confidence: number;
+  confidenceRationale: string;
+  topEvidence: { fact: string; reliability: string }[];
+}
+
+export interface CalibrationBucket {
+  key: string;
+  label: string;
+  min: number;
+  max: number;
+  withOutcome: number;
+  improvedRate: number | null;
+  status: "measured" | "insufficient_evidence";
+  direction: "overconfident" | "aligned" | "underconfident" | null;
+  adjustedConfidence: number | null;
+  samplesNeeded: number;
+}
+
+export interface CalibrationSummary {
+  status: "measured" | "partial" | "insufficient_evidence";
+  threshold: number;
+  buckets: CalibrationBucket[];
+}
+
+export interface DecisionItem {
+  id: string;
+  title: string;
+  severity: string;
+  confidence: number;
+}
+
+export interface SignalItem {
+  id: string;
+  title: string;
+  severity: string;
+}
+
+export interface ActionItem {
+  id: string;
+  title: string;
+  owner: string;
+  status: string;
+  overdue?: boolean;
+  overdueDays?: number | null;
+}
+
+export interface OutcomeItem {
+  result: string;
+  note: string;
+  lesson: string | null;
+}
+
+export interface CommandData {
+  brief: Brief | null;
+  calibration?: CalibrationSummary | null;
+  decisions: DecisionItem[];
+  decisionsTotal?: number;
+  signals: {
+    bySeverity: Record<string, number>;
+    top: SignalItem[];
+    total?: number;
+  };
+  actions: {
+    byStatus: Record<string, number>;
+    open: ActionItem[];
+    openTotal?: number;
+    overdueCount?: number;
+  };
+  outcomes: OutcomeItem[];
+  outcomesImprovedTotal?: number;
+  outcomesWorsened?: OutcomeItem[];
+  outcomesWorsenedTotal?: number;
+  outcomesNonWorsened?: OutcomeItem[];
+  outcomesNonWorsenedTotal?: number;
+  lastActivityAt: string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isOptionalNumber(value: unknown): boolean {
+  return value === undefined || isNumber(value);
+}
+
+function isNullableNumber(value: unknown): value is number | null {
+  return value === null || isNumber(value);
+}
+
+function isSeverityCounts(value: unknown): value is Record<string, number> {
+  return isRecord(value) && Object.values(value).every(isNumber);
+}
+
+function isBrief(value: unknown): value is Brief {
+  return (
+    isRecord(value) &&
+    isString(value.caseId) &&
+    isString(value.currentCondition) &&
+    isString(value.businessImpact) &&
+    isString(value.nextDevelopment) &&
+    isString(value.recommendedAction) &&
+    isNumber(value.confidence) &&
+    isString(value.confidenceRationale) &&
+    Array.isArray(value.topEvidence) &&
+    value.topEvidence.every(
+      (item) => isRecord(item) && isString(item.fact) && isString(item.reliability)
+    )
+  );
+}
+
+function isCalibrationBucket(value: unknown): value is CalibrationBucket {
+  return (
+    isRecord(value) &&
+    isString(value.key) &&
+    isString(value.label) &&
+    isNumber(value.min) &&
+    isNumber(value.max) &&
+    isNumber(value.withOutcome) &&
+    isNullableNumber(value.improvedRate) &&
+    (value.status === "measured" || value.status === "insufficient_evidence") &&
+    (value.direction === null ||
+      value.direction === "overconfident" ||
+      value.direction === "aligned" ||
+      value.direction === "underconfident") &&
+    isNullableNumber(value.adjustedConfidence) &&
+    isNumber(value.samplesNeeded)
+  );
+}
+
+function isCalibration(value: unknown): value is CalibrationSummary {
+  return (
+    isRecord(value) &&
+    (value.status === "measured" ||
+      value.status === "partial" ||
+      value.status === "insufficient_evidence") &&
+    isNumber(value.threshold) &&
+    Array.isArray(value.buckets) &&
+    value.buckets.every(isCalibrationBucket)
+  );
+}
+
+function isDecision(value: unknown): value is DecisionItem {
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    isString(value.title) &&
+    isString(value.severity) &&
+    isNumber(value.confidence)
+  );
+}
+
+function isSignal(value: unknown): value is SignalItem {
+  return isRecord(value) && isString(value.id) && isString(value.title) && isString(value.severity);
+}
+
+function isAction(value: unknown): value is ActionItem {
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    isString(value.title) &&
+    isString(value.owner) &&
+    isString(value.status) &&
+    (value.overdue === undefined || typeof value.overdue === "boolean") &&
+    (value.overdueDays === undefined || isNullableNumber(value.overdueDays))
+  );
+}
+
+function isOutcome(value: unknown): value is OutcomeItem {
+  return (
+    isRecord(value) &&
+    isString(value.result) &&
+    isString(value.note) &&
+    (value.lesson === null || isString(value.lesson))
+  );
+}
+
+function isOutcomeList(value: unknown): value is OutcomeItem[] {
+  return Array.isArray(value) && value.every(isOutcome);
+}
+
+/**
+ * Sunucudan gelen JSON'un UI'ı çökertmeyecek asgari sözleşmeye uyduğunu
+ * doğrular. Eksik/fazla alanlar değil, UI'ın gerçekten okuduğu alanlar.
+ */
+export function isCommandData(value: unknown): value is CommandData {
+  if (!isRecord(value)) return false;
+  if (!(value.brief === null || isBrief(value.brief))) return false;
+  if (
+    value.calibration !== undefined &&
+    value.calibration !== null &&
+    !isCalibration(value.calibration)
+  ) {
+    return false;
+  }
+  if (!Array.isArray(value.decisions) || !value.decisions.every(isDecision)) return false;
+  if (!isOptionalNumber(value.decisionsTotal)) return false;
+  if (
+    !isRecord(value.signals) ||
+    !isSeverityCounts(value.signals.bySeverity) ||
+    !Array.isArray(value.signals.top) ||
+    !value.signals.top.every(isSignal) ||
+    !isOptionalNumber(value.signals.total)
+  ) {
+    return false;
+  }
+  if (
+    !isRecord(value.actions) ||
+    !isSeverityCounts(value.actions.byStatus) ||
+    !Array.isArray(value.actions.open) ||
+    !value.actions.open.every(isAction) ||
+    !isOptionalNumber(value.actions.openTotal) ||
+    !isOptionalNumber(value.actions.overdueCount)
+  ) {
+    return false;
+  }
+  if (!isOutcomeList(value.outcomes)) return false;
+  if (!isOptionalNumber(value.outcomesImprovedTotal)) return false;
+  if (value.outcomesWorsened !== undefined && !isOutcomeList(value.outcomesWorsened)) return false;
+  if (!isOptionalNumber(value.outcomesWorsenedTotal)) return false;
+  if (value.outcomesNonWorsened !== undefined && !isOutcomeList(value.outcomesNonWorsened)) {
+    return false;
+  }
+  if (!isOptionalNumber(value.outcomesNonWorsenedTotal)) return false;
+  if (!(value.lastActivityAt === null || isString(value.lastActivityAt))) return false;
+  return true;
+}
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export type CommandCenterFailureReason = "http" | "network" | "invalid" | "timeout";
+
+export type CommandCenterLoadResult =
+  | { ok: true; data: CommandData }
+  | { ok: false; reason: CommandCenterFailureReason; status?: number };
+
+export const COMMAND_CENTER_URL = "/api/command-center";
+export const COMMAND_CENTER_TIMEOUT_MS = 15_000;
+
+export interface LoadCommandCenterOptions {
+  fetchImpl?: FetchLike;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+/**
+ * Komuta merkezini yükler; HTTP, ağ, geçersiz JSON ve zaman aşımı hatalarını
+ * fırlatmak yerine tipli sonuç olarak döndürür. Zaman aşımı, fetch sinyali
+ * yok saysa bile promise'in askıda kalmasını engeller.
+ */
+export async function loadCommandCenter(
+  options: LoadCommandCenterOptions = {}
+): Promise<CommandCenterLoadResult> {
+  const {
+    fetchImpl = fetch,
+    signal,
+    timeoutMs = COMMAND_CENTER_TIMEOUT_MS,
+  } = options;
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener("abort", onExternalAbort, { once: true });
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+      reject(new Error("command-center-timeout"));
+    }, Math.max(1, timeoutMs));
+  });
+
+  try {
+    const response = await Promise.race([
+      fetchImpl(COMMAND_CENTER_URL, { cache: "no-store", signal: controller.signal }),
+      timeout,
+    ]);
+
+    if (!response.ok) {
+      return { ok: false, reason: "http", status: response.status };
+    }
+
+    let payload: unknown;
+    try {
+      // Gövde okuması da zaman aşımına tabidir: başlıklar gelip gövde
+      // askıda kalsa bile yükleme ekranı sonsuza kadar kalmaz.
+      payload = await Promise.race([response.json(), timeout]);
+    } catch {
+      return { ok: false, reason: timedOut ? "timeout" : "invalid" };
+    }
+
+    if (timedOut) return { ok: false, reason: "timeout" };
+    if (!isCommandData(payload)) return { ok: false, reason: "invalid" };
+    return { ok: true, data: payload };
+  } catch {
+    return { ok: false, reason: timedOut ? "timeout" : "network" };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener("abort", onExternalAbort);
+  }
+}
+
+export interface ExecutiveOverviewContent {
+  brief: Brief | null;
+  calibration: CalibrationSummary | null;
+}
+
+export function selectExecutiveOverview(data: CommandData): ExecutiveOverviewContent {
+  return {
+    brief: data.brief,
+    calibration: data.calibration ?? null,
+  };
+}
+
+export interface CriticalIntelligenceContent {
+  signals: SignalItem[];
+}
+
+/** Kritik istihbarat yalnızca kritik/uyarı sinyallerini sahiplenir. */
+export function selectCriticalIntelligence(data: CommandData): CriticalIntelligenceContent {
+  return {
+    signals: data.signals.top.filter(
+      (signal) => signal.severity === "critical" || signal.severity === "warning"
+    ),
+  };
+}
+
+export interface DecisionCenterContent {
+  decisions: DecisionItem[];
+  decisionsTotal: number;
+  outcomes: OutcomeItem[];
+  outcomesTotal: number;
+}
+
+/**
+ * Karar Merkezi açık kararları ve kötüleşmeyen ölçülmüş sonuçları sahiplenir.
+ * Kötüleşen sonuçlar Risk Merkezi'ndedir; aynı kayıt iki modülde görünmez.
+ */
+export function selectDecisionCenter(data: CommandData): DecisionCenterContent {
+  const outcomes =
+    data.outcomesNonWorsened ??
+    data.outcomes.filter((outcome) => outcome.result !== "worsened");
+  return {
+    decisions: data.decisions,
+    decisionsTotal: data.decisionsTotal ?? data.decisions.length,
+    outcomes,
+    outcomesTotal: data.outcomesNonWorsenedTotal ?? outcomes.length,
+  };
+}
+
+export interface RiskCenterContent {
+  bySeverity: Record<string, number>;
+  signalsTotal: number;
+  overdueActions: ActionItem[];
+  overdueTotal: number;
+  worsenedOutcomes: OutcomeItem[];
+  worsenedTotal: number;
+}
+
+/** Risk Merkezi risk dağılımını, geciken aksiyonları ve kötüleşen sonuçları sahiplenir. */
+export function selectRiskCenter(data: CommandData): RiskCenterContent {
+  const bySeverity = data.signals.bySeverity;
+  const signalsTotal =
+    data.signals.total ??
+    Object.values(bySeverity).reduce((sum, value) => sum + value, 0);
+  const overdueActions = data.actions.open.filter((action) => action.overdue);
+  const worsenedOutcomes =
+    data.outcomesWorsened ??
+    data.outcomes.filter((outcome) => outcome.result === "worsened");
+  return {
+    bySeverity,
+    signalsTotal,
+    overdueActions,
+    overdueTotal: data.actions.overdueCount ?? overdueActions.length,
+    worsenedOutcomes,
+    worsenedTotal: data.outcomesWorsenedTotal ?? worsenedOutcomes.length,
+  };
+}
+
+/**
+ * WAI-ARIA tabs klavye matematiği. Ok tuşları başa/sona sarar; Home/End
+ * sırasıyla ilk/son sekmeye gider. İlgisiz tuşlar ve boş liste null döner.
+ */
+export function nextTabIndexForKey(
+  key: string,
+  currentIndex: number,
+  count: number
+): number | null {
+  if (count <= 0) return null;
+  const index = Number.isInteger(currentIndex) && currentIndex >= 0 && currentIndex < count
+    ? currentIndex
+    : 0;
+
+  switch (key) {
+    case "ArrowRight":
+      return (index + 1) % count;
+    case "ArrowLeft":
+      return (index - 1 + count) % count;
+    case "Home":
+      return 0;
+    case "End":
+      return count - 1;
+    default:
+      return null;
+  }
+}

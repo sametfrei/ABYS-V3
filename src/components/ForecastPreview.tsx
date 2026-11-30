@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { t, type Locale } from "@/lib/i18n";
 
 interface LabelRow {
   label: string;
@@ -21,8 +22,8 @@ interface Preview {
 
 const PREFERRED = "Haftalık fırsat hacmi (AZN)";
 
-function fmt(n: number): string {
-  return n.toLocaleString("tr-TR", { maximumFractionDigits: 0 });
+function fmt(n: number, locale: Locale): string {
+  return n.toLocaleString(locale === "tr" ? "tr-TR" : "en-US", { maximumFractionDigits: 0 });
 }
 
 /**
@@ -30,7 +31,7 @@ function fmt(n: number): string {
  * `/api/anomalies` uçlarına bağlanır. Veri yoksa hiçbir şey göstermez
  * (sahte ölçü/yer tutucu yok).
  */
-export function ForecastPreview() {
+export function ForecastPreview({ locale }: { locale: Locale }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [anomalyLabels, setAnomalyLabels] = useState(0);
 
@@ -94,20 +95,27 @@ export function ForecastPreview() {
   return (
     <div className="mb-6 rounded-xl border border-abys-accent/25 bg-white/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] tracking-widest text-abys-accent font-semibold">ÖNGÖRÜ — GELECEK HAFTA</p>
+        <p className="text-[11px] tracking-widest text-abys-accent font-semibold">
+          {t(locale, "commandCenter.forecastEyebrow")}
+        </p>
         <Link href="/dashboard/forecast" className="text-[11px] text-abys-accent hover:underline">
-          tahmin detayı →
+          {t(locale, "commandCenter.forecastDetail")}
         </Link>
       </div>
       <p className="text-sm text-abys-ink mt-1">{preview.label}</p>
       <p className="font-mono text-2xl text-abys-navy mt-0.5">
-        {fmt(preview.p50)}
-        <span className="text-sm text-abys-muted font-sans"> beklenen · aralık {fmt(preview.p10)}–{fmt(preview.p90)}</span>
+        {fmt(preview.p50, locale)}
+        <span className="text-sm text-abys-muted font-sans">
+          {" "}
+          {t(locale, "commandCenter.forecastExpected")
+            .replace("{low}", fmt(preview.p10, locale))
+            .replace("{high}", fmt(preview.p90, locale))}
+        </span>
       </p>
       <p className="text-[11px] text-abys-muted mt-1">
         {anomalyLabels > 0
-          ? `Erken uyarı: ${anomalyLabels} seride sapma tespit edildi.`
-          : "Erken uyarı: mevcut serilerde belirgin sapma yok."}
+          ? t(locale, "commandCenter.forecastAnomaly").replace("{count}", String(anomalyLabels))
+          : t(locale, "commandCenter.forecastNoAnomaly")}
       </p>
     </div>
   );

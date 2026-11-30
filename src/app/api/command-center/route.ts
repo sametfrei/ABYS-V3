@@ -92,10 +92,44 @@ export async function GET() {
      ORDER BY (due_at IS NULL), due_at ASC LIMIT 5`,
     [org]
   );
+  const [decisionTotal, actionTotals, outcomeTotals] = await Promise.all([
+    db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM decision_cases WHERE org_id = $1 AND status = 'open'",
+      [org]
+    ),
+    db.query<{ open: number; overdue: number }>(
+      `SELECT count(*) FILTER (WHERE status IN ('open','in_progress'))::int AS open,
+              count(*) FILTER (
+                WHERE status IN ('open','in_progress') AND due_at IS NOT NULL AND due_at < now()
+              )::int AS overdue
+         FROM actions WHERE org_id = $1`,
+      [org]
+    ),
+    db.query<{ result: string; n: number }>(
+      "SELECT result, count(*)::int AS n FROM outcomes WHERE org_id = $1 GROUP BY result",
+      [org]
+    ),
+  ]);
 
   // Son ölçülen sonuçlar (aksiyonlarımız işe yarıyor mu?)
   const outcomes = await db.query<{ result: string; note: string; lesson: string | null; created_at: string }>(
     `SELECT result, note, lesson, created_at FROM outcomes WHERE org_id = $1 ORDER BY created_at DESC LIMIT 5`,
+    [org]
+  );
+
+  // Risk merkezi için kötüleşen sonuçlar — son 5 kayıt içinde kalmasın diye
+  // ayrı sorgu; toplam sayı sonuç dağılımından gelir.
+  const worsenedOutcomes = await db.query<{ result: string; note: string; lesson: string | null; created_at: string }>(
+    `SELECT result, note, lesson, created_at FROM outcomes WHERE org_id = $1 AND result = 'worsened'
+     ORDER BY created_at DESC LIMIT 5`,
+    [org]
+  );
+
+  // Karar merkezi için kötüleşmeyen sonuçlar — aynı kayıt iki modülde
+  // görünmesin diye ayrı ve gerçek toplamlı sorgu.
+  const nonWorsenedOutcomes = await db.query<{ result: string; note: string; lesson: string | null; created_at: string }>(
+    `SELECT result, note, lesson, created_at FROM outcomes WHERE org_id = $1 AND result <> 'worsened'
+     ORDER BY created_at DESC LIMIT 5`,
     [org]
   );
 
@@ -110,12 +144,27 @@ export async function GET() {
 
   const calibration = await getConfidenceCalibration(org);
 
+  const signalTotals = signalCounts.rows.reduce(
+    (acc, row) => acc + Number(row.n),
+    0
+  );
+  const outcomeCounts = countMap(outcomeTotals.rows, "result");
+  const nonWorsenedTotal = Object.entries(outcomeCounts).reduce(
+    (sum, [result, count]) => (result === "worsened" ? sum : sum + Number(count)),
+    0
+  );
+
   return NextResponse.json({
     org: { id: org, viewer: session.displayName, role: session.role },
     brief,
     calibration,
     decisions: decisions.rows.map(({ payload, ...rest }) => { void payload; return rest; }),
-    signals: { bySeverity: countMap(signalCounts.rows, "severity"), top: topSignals.rows },
+    decisionsTotal: decisionTotal.rows[0]?.n ?? 0,
+    signals: {
+      bySeverity: countMap(signalCounts.rows, "severity"),
+      top: topSignals.rows,
+      total: signalTotals,
+    },
     actions: {
       byStatus: countMap(actionCounts.rows, "status"),
       open: openActions.rows.map((row) => ({
@@ -123,9 +172,15 @@ export async function GET() {
         overdue: isOverdue(row.due_at, row.status),
         overdueDays: overdueDays(row.due_at, row.status),
       })),
-      overdueCount: openActions.rows.filter((row) => isOverdue(row.due_at, row.status)).length,
+      openTotal: actionTotals.rows[0]?.open ?? 0,
+      overdueCount: actionTotals.rows[0]?.overdue ?? 0,
     },
     outcomes: outcomes.rows,
+    outcomesImprovedTotal: outcomeCounts.improved ?? 0,
+    outcomesWorsened: worsenedOutcomes.rows,
+    outcomesWorsenedTotal: outcomeCounts.worsened ?? 0,
+    outcomesNonWorsened: nonWorsenedOutcomes.rows,
+    outcomesNonWorsenedTotal: nonWorsenedTotal,
     lastActivityAt: lastAudit.rows[0]?.created_at ?? null,
   });
 }
