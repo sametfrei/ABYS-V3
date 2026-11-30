@@ -13,6 +13,8 @@ export default defineConfig({
     // Geçici yerel deneyler (*.tmp.test.ts) standart süitte asla koşmaz.
     // Canlı dış servis testleri ayrıca ABYS_LIVE_AI_TEST=1 ile kapılıdır.
     exclude: ["**/node_modules/**", "tests/**/*.tmp.test.ts"],
+    // Çalıştırma sonunda bu çalıştırmanın geçici PGlite veritabanlarını siler.
+    globalSetup: ["tests/global-setup.ts"],
     // Test dosyaları SIRAYLA koşar. Gerekçe: DB testleri (tenant-isolation,
     // api-auth, audit-chain, kpi, document-access) her biri kendi PGlite
     // örneğini açar; PGlite gömülü bir WASM Postgres'tir ve bellek olarak
