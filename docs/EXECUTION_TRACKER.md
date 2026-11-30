@@ -49,7 +49,8 @@
 | 30 | P3 | Operasyon sayfası metinleri i18n.ts'e | ✅ 60 `ops.*` anahtarı; AI sorun metinleri `issueCode` ile TR/EN (önceden EN ekranda Türkçe görünüyordu) |
 | 31 | P2 | Sektör profili kapsam doğrulaması | ✅ Ürün sektör kataloğu ↔ paket kapsamı testle sabitlendi: paket var = finance/manufacturing/retail; paketsiz 7 sektörün gerçekçi verisi düşük güvende kalır (taslak yolu). Bulunan hata: ham alt dize eşleşmesi ("carrier" → ARR/SaaS kanıtı) → token tabanlı eşleştirme (Türkçe ekler, camelCase) |
 | 32 | P1 | OData sunucu sayfalaması | ✅ Önceden yalnızca ilk sayfa okunabiliyordu. `pagination: next_link` (`@odata.nextLink`, `d.__next`); aynı köken zorunlu, her sayfa SSRF denetimi, filtre yalnızca ilk istekte, maxPages uyarısı |
-| 33 | P2 | Güvenlik başlıkları | ✅ Script kısıtlamayan CSP (`frame-ancestors 'none'; base-uri 'self'; object-src 'none'`); canlı sunucuda API 86/86, tarayıcı 77/77. Açık: nonce tabanlı `script-src` |
+| 33 | P2 | Güvenlik başlıkları / CSP | ✅ Taban CSP (tüm yanıtlar) + sayfalarda `src/proxy.ts` ile istek başına nonce'lu `script-src 'strict-dynamic'`; kök layout `connection()` ile dinamik. Canlı doğrulama: tüm `<script>` etiketleri nonce'lu; 22 sayfa × 2 rol 0 CSP ihlali / 0 sayfa hatası; smoke API 86/86, tarayıcı 77/77, konnektör 19/19 |
+| 36 | P2 | Konnektör tarayıcı smoke regresyonu | ✅ KPI durum etiketleri yerelleştirilince smoke ham "validated" metnini bekliyordu → `data-governance-state` özniteliği; 19/19 geçti |
 | 34 | P1 | Zamanlanmış senkron tetikleyicisi | ✅ Önceden yalnızca belgelenmemiş dış cron ile çalışıyordu (yoksa hiç çalışmaz). `ABYS_INPROCESS_SCHEDULER=1` (instrumentation, çakışmasız tik, süreç başına tek); Operasyon ekranı modu gösterir, tetikleyicisiz zamanlanmış konnektör = "Kısmi". Canlı sunucuda doğrulandı. DEPLOYMENT §4a |
 | 35 | P3 | TAIS panel dalı i18n | ✅ Kurulum metni ve tarih yerelleştirildi |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
@@ -105,10 +106,13 @@
 - `32a6454` feat(connectors): OData sunucu sayfalaması (next_link)
 - `17b0371` fix(security): script kısıtlamayan CSP
 - `5f6823d` feat(connectors): uygulama içi zamanlayıcı + dürüst zamanlayıcı durumu
+- `b50e403` test(smoke): KPI yönetişim durumu data özniteliğinden
+- `ae3b9ef` feat(security): proxy ile nonce tabanlı sayfa CSP'si
 - Push: bkz. git log; CI `8708c23`, `001de25`, `c052791` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
 ## Son doğrulama
 
+- 2026-11-30 23:23 — vitest 145 dosya / 1272 geçti / 15 atlandı; tsc 0; eslint 0; next build 0 (tüm sayfalar dinamik + Proxy).
 - 2026-11-30 23:14 — vitest 145 dosya / 1269 geçti / 15 atlandı; tsc 0; eslint 0; next build 0; canlı sunucu zamanlayıcı kontrolü.
 - 2026-11-30 23:05 — vitest 143 dosya / 1264 geçti / 15 atlandı; tsc 0; eslint 0; next build 0.
 - 2026-11-30 22:55 — vitest 143 dosya / 1246 geçti / 15 atlandı; tsc 0; eslint 0; next build 0 (zincir `&&`, boru yok).
@@ -121,8 +125,8 @@
 
 ## Sıradaki ilk işlem
 
-- `17b0371` CI tamamlanınca `5f6823d` + tracker push; CI'yı doğrula. Sık push ara koşuları iptal ettiği için
-  push'lar artık CI tamamlandıktan sonra toplu yapılır.
+- `a45c7df` CI tamamlanınca `b50e403`…`ae3b9ef` + tracker push; CI'yı doğrula (17b0371 ✅ başarılı).
+  Sık push ara koşuları iptal ettiği için push'lar CI tamamlandıktan sonra toplu yapılır.
 
 ## AI sağlayıcı durumu (dürüst beyan)
 
@@ -151,6 +155,9 @@
   öncesi yakalandı ve düzeltildi. Doğrulama artık borusuz `&&` zinciriyle yapılır.
 - Süreç notu: 20:40'ta bir komut zincirinde `;` nedeniyle `c62e33d` build çalışmadan push edildi; build hemen
   ardından çalıştırıldı ve başarılı (0). Push artık yalnızca `&&` ile doğrulama sonrası yapılır.
+- Rol/kurum tarayıcı smoke'u (`role-tenant-browser-smoke.mjs`) çalıştırılmadı: betik `/private/tmp/abys-*`
+  doğrudan alt dizininde atılabilir DB şart koşuyor; oturum kuralı sistem tmp kullanımını kısıtlıyor. RBAC/kurum
+  izolasyonu birim/API testleriyle kapsanıyor; kullanıcı isterse bu smoke ayrıca çalıştırılabilir.
 - CI eşzamanlılık: her push önceki koşuyu iptal eder; `ebd4814`…`ee29c27` ara koşuları bu nedenle "cancelled"
   (başarısız değil). Son başarılı tam koşu: `c052791`.
 - Port 3100'de kullanıcıya ait, ~2 gündür çalışan eski bir `next-server` var; dokunulmadı (eski kodu sunuyor).
