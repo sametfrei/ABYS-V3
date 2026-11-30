@@ -39,6 +39,7 @@
 | 19 | P2 | AI kanıt güvenilirliği (olgu/tahmin ayrımı) | ✅ Mevcuttu: `verified/estimated/unknown` + `verifyDecisionCases` düşürmesi |
 | 20 | P1 | Yürütme yönetişimi (AI otonom yürütmez) | ✅ İncelendi: onaylı niyet + hedef allowlist + idempotency. Öneri (ürün kararı): hazırlayan ≠ onaylayan |
 | 21 | P1 | Oturum güvenliği | ✅ İncelendi: httpOnly, sameSite=lax, secure, 12 saat sunucu TTL |
+| 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
 ## Kabul senaryoları
@@ -68,7 +69,8 @@
 - `651bad3` feat(command-center): fırsatlar
 - `a872662` feat(forecast): eksik gözlem sayısı
 - `65e24de` feat(ai): kurum başına AI hız sınırı
-- Push: `origin/main` = `65e24de`; CI `f0bbfb4` başarılı.
+- `6075486` test(smoke): smoke betiği güncel sözleşmeyle hizalandı + operasyon kontrolleri
+- Push: bkz. git log; CI `f0bbfb4` başarılı.
 
 ## Son doğrulama
 
@@ -80,7 +82,7 @@
 
 ## Sıradaki ilk işlem
 
-- `65e24de` CI sonucunu doğrula. Sonra: uygulama içi AI testi başarı yolunun canlı doğrulanması (uygulama EVREN anahtarıyla çalışırken), tarayıcı smoke testi (`npm run smoke:browser`, sunucu gerekir), P3 arayüz cilası.
+- Son push'un CI sonucunu doğrula. Sonra: uygulama içi AI testi başarı yolu (EVREN anahtarıyla çalışan uygulamada), P3 arayüz cilası.
 
 ## Riskler ve engeller
 
@@ -89,4 +91,5 @@
 - `gh` CLI kurulu değil; CI durumu GitHub REST API ile (kimliksiz) okunuyor.
 - Docker yerelde kurulu değil; konteyner doğrulaması yalnızca CI'da (`ci-release.yml`).
 - Dağıtım: üretim dağıtımı açık insan onayı gerektirir (CLAUDE.md); yapılmadı.
+- Port 3100'de kullanıcıya ait, ~2 gündür çalışan eski bir `next-server` var; dokunulmadı (eski kodu sunuyor).
 - Migration 18, üretim dağıtımı ve canlı müşteri verisi işlemleri açık insan onayı ister.
