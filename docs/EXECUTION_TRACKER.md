@@ -49,6 +49,9 @@
 | 30 | P3 | Operasyon sayfası metinleri i18n.ts'e | ✅ 60 `ops.*` anahtarı; AI sorun metinleri `issueCode` ile TR/EN (önceden EN ekranda Türkçe görünüyordu) |
 | 31 | P2 | Sektör profili kapsam doğrulaması | ✅ Ürün sektör kataloğu ↔ paket kapsamı testle sabitlendi: paket var = finance/manufacturing/retail; paketsiz 7 sektörün gerçekçi verisi düşük güvende kalır (taslak yolu). Bulunan hata: ham alt dize eşleşmesi ("carrier" → ARR/SaaS kanıtı) → token tabanlı eşleştirme (Türkçe ekler, camelCase) |
 | 32 | P1 | OData sunucu sayfalaması | ✅ Önceden yalnızca ilk sayfa okunabiliyordu. `pagination: next_link` (`@odata.nextLink`, `d.__next`); aynı köken zorunlu, her sayfa SSRF denetimi, filtre yalnızca ilk istekte, maxPages uyarısı |
+| 33 | P2 | Güvenlik başlıkları | ✅ Script kısıtlamayan CSP (`frame-ancestors 'none'; base-uri 'self'; object-src 'none'`); canlı sunucuda API 86/86, tarayıcı 77/77. Açık: nonce tabanlı `script-src` |
+| 34 | P1 | Zamanlanmış senkron tetikleyicisi | ✅ Önceden yalnızca belgelenmemiş dış cron ile çalışıyordu (yoksa hiç çalışmaz). `ABYS_INPROCESS_SCHEDULER=1` (instrumentation, çakışmasız tik, süreç başına tek); Operasyon ekranı modu gösterir, tetikleyicisiz zamanlanmış konnektör = "Kısmi". Canlı sunucuda doğrulandı. DEPLOYMENT §4a |
+| 35 | P3 | TAIS panel dalı i18n | ✅ Kurulum metni ve tarih yerelleştirildi |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
@@ -100,10 +103,13 @@
 - `ebd4814` fix(ui): Komuta Merkezi boşluğu, Operasyon i18n, yerelleştirilmiş AI sorunları
 - `da55456` fix(discovery): token tabanlı sektör anahtar eşleştirme + kapsam testleri
 - `32a6454` feat(connectors): OData sunucu sayfalaması (next_link)
+- `17b0371` fix(security): script kısıtlamayan CSP
+- `5f6823d` feat(connectors): uygulama içi zamanlayıcı + dürüst zamanlayıcı durumu
 - Push: bkz. git log; CI `8708c23`, `001de25`, `c052791` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
 ## Son doğrulama
 
+- 2026-11-30 23:14 — vitest 145 dosya / 1269 geçti / 15 atlandı; tsc 0; eslint 0; next build 0; canlı sunucu zamanlayıcı kontrolü.
 - 2026-11-30 23:05 — vitest 143 dosya / 1264 geçti / 15 atlandı; tsc 0; eslint 0; next build 0.
 - 2026-11-30 22:55 — vitest 143 dosya / 1246 geçti / 15 atlandı; tsc 0; eslint 0; next build 0 (zincir `&&`, boru yok).
   Tarayıcı (atılabilir DB, 3101): bildirim → tanım formu → doğrula → onayla → bildirim listesi 2→1; Operasyon TR/EN;
@@ -115,7 +121,8 @@
 
 ## Sıradaki ilk işlem
 
-- `32a6454` CI sonucunu doğrula. Sonra: güvenlik boşluk taraması (giriş kaba kuvvet koruması vb.), kalan kapsam.
+- `17b0371` CI tamamlanınca `5f6823d` + tracker push; CI'yı doğrula. Sık push ara koşuları iptal ettiği için
+  push'lar artık CI tamamlandıktan sonra toplu yapılır.
 
 ## AI sağlayıcı durumu (dürüst beyan)
 
@@ -144,5 +151,7 @@
   öncesi yakalandı ve düzeltildi. Doğrulama artık borusuz `&&` zinciriyle yapılır.
 - Süreç notu: 20:40'ta bir komut zincirinde `;` nedeniyle `c62e33d` build çalışmadan push edildi; build hemen
   ardından çalıştırıldı ve başarılı (0). Push artık yalnızca `&&` ile doğrulama sonrası yapılır.
+- CI eşzamanlılık: her push önceki koşuyu iptal eder; `ebd4814`…`ee29c27` ara koşuları bu nedenle "cancelled"
+  (başarısız değil). Son başarılı tam koşu: `c052791`.
 - Port 3100'de kullanıcıya ait, ~2 gündür çalışan eski bir `next-server` var; dokunulmadı (eski kodu sunuyor).
 - Migration 18, üretim dağıtımı ve canlı müşteri verisi işlemleri açık insan onayı ister.
