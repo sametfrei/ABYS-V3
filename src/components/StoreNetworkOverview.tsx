@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   DEFAULT_LOCALE,
   readLocale,
@@ -11,9 +18,12 @@ import {
 } from "@/lib/i18n";
 import {
   combineStoreMetrics,
+  filterStoreLocations,
+  sortStoreLocations,
   type ConsolidationMetric,
   type StoreLocation,
   type StoreOrg,
+  type StoreSortKey,
 } from "@/lib/organizations/store-overview";
 
 type LoadState = "loading" | "ready" | "error" | "forbidden" | "session" | "migration";
@@ -24,6 +34,12 @@ const METRICS = [
   { key: "storeOverview.actions", field: "openActions", tone: "accent" },
   { key: "storeOverview.overdue", field: "overdueActions", tone: "critical" },
 ] as const;
+
+const SORT_OPTIONS: { value: StoreSortKey; key: ShellKey }[] = [
+  { value: "name", key: "storeOverview.sortName" },
+  { value: "signals", key: "storeOverview.sortSignals" },
+  { value: "overdue", key: "storeOverview.sortOverdue" },
+];
 
 function message(locale: Locale, key: ShellKey): string {
   return t(locale, key);
@@ -81,17 +97,20 @@ function StoreCard({
   location,
   selected,
   locale,
+  detailId,
   onSelect,
 }: {
   location: StoreLocation;
   selected: boolean;
   locale: Locale;
+  detailId: string;
   onSelect: () => void;
 }) {
   return (
     <button
       type="button"
       aria-pressed={selected}
+      aria-controls={detailId}
       onClick={onSelect}
       className={[
         "group w-full rounded-xl border p-3.5 text-left transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-abys-accent",
@@ -143,9 +162,11 @@ function StoreCard({
 function StoreDetail({
   location,
   locale,
+  detailId,
 }: {
   location: StoreLocation | null;
   locale: Locale;
+  detailId: string;
 }) {
   if (!location) {
     return (
@@ -156,7 +177,7 @@ function StoreDetail({
   }
 
   return (
-    <aside className="h-full rounded-xl border border-abys-cream-border bg-abys-cream/65 p-4 sm:p-5" aria-labelledby="store-selected-heading" aria-live="polite">
+    <aside id={detailId} className="h-full rounded-xl border border-abys-cream-border bg-abys-cream/65 p-4 sm:p-5" aria-labelledby={`${detailId}-heading`} aria-live="polite">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-abys-accent/15 bg-white">
@@ -166,7 +187,7 @@ function StoreDetail({
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-abys-accent">
               {message(locale, "storeOverview.selected")}
             </p>
-            <h3 id="store-selected-heading" className="mt-0.5 truncate font-serif text-lg leading-tight text-abys-navy">
+            <h3 id={`${detailId}-heading`} className="mt-0.5 truncate font-serif text-lg leading-tight text-abys-navy">
               {location.name}
             </h3>
           </div>
@@ -217,9 +238,15 @@ function StoreDetail({
 
 export function StoreNetworkOverview() {
   const locale = useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
+  const detailId = useId();
+  const searchId = useId();
+  const sortId = useId();
   const [locations, setLocations] = useState<StoreLocation[]>([]);
+  const [rootOrg, setRootOrg] = useState<StoreOrg | null>(null);
   const [state, setState] = useState<LoadState>("loading");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [sortKey, setSortKey] = useState<StoreSortKey>("name");
   const [attempt, setAttempt] = useState(0);
 
   const load = useCallback(async (signal: AbortSignal) => {
@@ -236,12 +263,21 @@ export function StoreNetworkOverview() {
         if (failureStatus === 401) { setState("session"); return; }
         setState("error"); return;
       }
-      const orgData = await orgResponse.json() as { organizations?: StoreOrg[] };
+      const orgData = await orgResponse.json() as {
+        rootOrgId?: string;
+        organizations?: StoreOrg[];
+      };
       const consolidationData = await consolidationResponse.json() as { organizations?: ConsolidationMetric[] };
       if (signal.aborted) return;
+      const organizations = Array.isArray(orgData.organizations) ? orgData.organizations : [];
       const nextLocations = combineStoreMetrics(
-        Array.isArray(orgData.organizations) ? orgData.organizations : [],
+        organizations,
         Array.isArray(consolidationData.organizations) ? consolidationData.organizations : [],
+      );
+      setRootOrg(
+        organizations.find((org) => org.id === orgData.rootOrgId) ??
+          organizations.find((org) => org.kind === "group") ??
+          null
       );
       setLocations(nextLocations);
       setSelectedId((current) => nextLocations.some((location) => location.id === current) ? current : nextLocations[0]?.id ?? null);
@@ -272,6 +308,15 @@ export function StoreNetworkOverview() {
     }), { openSignals: 0, openDecisions: 0, openActions: 0, overdueActions: 0 }),
     [locations]
   );
+  const visibleLocations = useMemo(
+    () =>
+      sortStoreLocations(
+        filterStoreLocations(locations, query, locale),
+        sortKey,
+        locale
+      ),
+    [locations, query, sortKey, locale]
+  );
 
   const summary = [
     { key: "storeOverview.count", value: locations.length, tone: "neutral", field: "store" },
@@ -294,6 +339,14 @@ export function StoreNetworkOverview() {
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-abys-muted">
             {message(locale, "storeOverview.description")}
           </p>
+          {rootOrg && (
+            <p className="mt-2 text-xs text-abys-muted">
+              <span className="font-semibold text-abys-ink/70">
+                {message(locale, "storeOverview.parent")}:
+              </span>{" "}
+              <span className="font-medium text-abys-navy">{rootOrg.name}</span>
+            </p>
+          )}
         </div>
         {state === "ready" && locations.length > 0 && (
           <span className="inline-flex w-fit items-center gap-2 rounded-full border border-abys-cream-border bg-abys-cream px-3 py-1.5 text-xs font-medium text-abys-ink">
@@ -360,24 +413,64 @@ export function StoreNetworkOverview() {
                   </h3>
                   <p className="mt-0.5 text-xs text-abys-muted">{message(locale, "storeOverview.selectHint")}</p>
                 </div>
-                <span className="text-[11px] text-abys-muted">{numberFormat(locations.length, locale)} {message(locale, "storeOverview.locationsListed")}</span>
+                <span className="text-[11px] tabular-nums text-abys-muted">
+                  {numberFormat(visibleLocations.length, locale)} /{" "}
+                  {numberFormat(locations.length, locale)}{" "}
+                  {message(locale, "storeOverview.locationsListed")}
+                </span>
               </div>
 
-              <ul className="grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2 2xl:grid-cols-3">
-                {locations.map((location) => (
-                  <li key={location.id} className="min-w-0">
-                    <StoreCard
-                      location={location}
-                      selected={selectedId === location.id}
-                      locale={locale}
-                      onSelect={() => setSelectedId(location.id)}
-                    />
-                  </li>
-                ))}
-              </ul>
+              <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+                <label htmlFor={searchId} className="sr-only">
+                  {message(locale, "storeOverview.search")}
+                </label>
+                <input
+                  id={searchId}
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={message(locale, "storeOverview.search")}
+                  className="w-full rounded-lg border border-abys-cream-border bg-white/80 px-3 py-2 text-xs text-abys-ink placeholder:text-abys-muted/70 focus:border-abys-accent focus:outline-none focus:ring-2 focus:ring-abys-accent/20 sm:max-w-xs"
+                />
+                <label htmlFor={sortId} className="sr-only">
+                  {message(locale, "storeOverview.sort")}
+                </label>
+                <select
+                  id={sortId}
+                  value={sortKey}
+                  onChange={(event) => setSortKey(event.target.value as StoreSortKey)}
+                  className="rounded-lg border border-abys-cream-border bg-white/80 px-3 py-2 text-xs text-abys-ink focus:border-abys-accent focus:outline-none focus:ring-2 focus:ring-abys-accent/20"
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {message(locale, option.key)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {visibleLocations.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-abys-cream-border bg-white/60 px-4 py-8 text-center text-sm text-abys-muted">
+                  {message(locale, "storeOverview.noMatches")}
+                </p>
+              ) : (
+                <ul className="grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2 2xl:grid-cols-3">
+                  {visibleLocations.map((location) => (
+                    <li key={location.id} className="min-w-0">
+                      <StoreCard
+                        location={location}
+                        selected={selectedId === location.id}
+                        locale={locale}
+                        detailId={detailId}
+                        onSelect={() => setSelectedId(location.id)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
 
-            <StoreDetail location={selected} locale={locale} />
+            <StoreDetail location={selected} locale={locale} detailId={detailId} />
           </div>
 
           <section aria-labelledby="store-table-heading" className="overflow-hidden rounded-xl border border-abys-cream-border bg-white/80">
@@ -388,7 +481,11 @@ export function StoreNetworkOverview() {
                 </h3>
                 <p className="mt-0.5 text-xs text-abys-muted">{message(locale, "storeOverview.tableDescription")}</p>
               </div>
-              <span className="text-xs text-abys-muted">{numberFormat(locations.length, locale)} {message(locale, "storeOverview.locationsListed")}</span>
+              <span className="text-xs tabular-nums text-abys-muted">
+                {numberFormat(visibleLocations.length, locale)} /{" "}
+                {numberFormat(locations.length, locale)}{" "}
+                {message(locale, "storeOverview.locationsListed")}
+              </span>
             </div>
 
             <div className="overflow-x-auto" tabIndex={0} aria-label={message(locale, "storeOverview.tableTitle")}>
@@ -407,39 +504,64 @@ export function StoreNetworkOverview() {
                   </tr>
                 </thead>
                 <tbody>
-                  {locations.map((location) => {
-                    const active = selectedId === location.id;
-                    return (
-                      <tr key={location.id} className={active ? "border-t border-abys-accent/20 bg-abys-accent-soft/50" : "border-t border-abys-cream-border/80 transition-colors hover:bg-abys-cream/45"}>
-                        <th scope="row" className="px-4 py-3 font-medium text-abys-navy">
-                          <button
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setSelectedId(location.id)}
-                            className="rounded text-left font-semibold text-abys-navy hover:text-abys-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-abys-accent"
-                          >
-                            {location.name}
-                            {location.code && <span className="ml-1 font-normal text-abys-muted">· {location.code}</span>}
-                          </button>
-                        </th>
-                        <td className="max-w-48 truncate px-4 py-3 text-abys-muted">{location.parentLabel || "—"}</td>
-                        <td className="px-4 py-3 text-abys-muted">{location.country || "—"}</td>
-                        <td className="px-4 py-3 text-abys-muted">{location.currency || "—"}</td>
-                        {METRICS.map((metric) => (
-                          <td key={metric.field} className={[
-                            "px-4 py-3 text-right font-semibold tabular-nums",
-                            metric.tone === "critical" && location.metrics[metric.field] > 0
-                              ? "text-abys-critical"
-                              : metric.tone === "risk" && location.metrics[metric.field] > 0
-                                ? "text-abys-warning"
-                                : "text-abys-ink",
-                          ].join(" ")}>
-                            {numberFormat(location.metrics[metric.field], locale)}
-                          </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
+                  {visibleLocations.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-10 text-center text-sm text-abys-muted">
+                        {message(locale, "storeOverview.noMatches")}
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleLocations.map((location) => {
+                      const active = selectedId === location.id;
+                      return (
+                        <tr
+                          key={location.id}
+                          onClick={() => setSelectedId(location.id)}
+                          aria-current={active ? "true" : undefined}
+                          className={[
+                            "cursor-pointer border-t transition-colors",
+                            active
+                              ? "border-abys-accent/20 bg-abys-accent-soft/50"
+                              : "border-abys-cream-border/80 hover:bg-abys-cream/45",
+                          ].join(" ")}
+                        >
+                          <th scope="row" className="px-4 py-3 font-medium text-abys-navy">
+                            <button
+                              type="button"
+                              aria-pressed={active}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setSelectedId(location.id);
+                              }}
+                              className="rounded text-left font-semibold text-abys-navy hover:text-abys-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-abys-accent"
+                            >
+                              {location.name}
+                              {location.code && (
+                                <span className="ml-1 font-normal text-abys-muted">
+                                  · {location.code}
+                                </span>
+                              )}
+                            </button>
+                          </th>
+                          <td className="max-w-48 truncate px-4 py-3 text-abys-muted">{location.parentLabel || "—"}</td>
+                          <td className="px-4 py-3 text-abys-muted">{location.country || "—"}</td>
+                          <td className="px-4 py-3 text-abys-muted">{location.currency || "—"}</td>
+                          {METRICS.map((metric) => (
+                            <td key={metric.field} className={[
+                              "px-4 py-3 text-right font-semibold tabular-nums",
+                              metric.tone === "critical" && location.metrics[metric.field] > 0
+                                ? "text-abys-critical"
+                                : metric.tone === "risk" && location.metrics[metric.field] > 0
+                                  ? "text-abys-warning"
+                                  : "text-abys-ink",
+                            ].join(" ")}>
+                              {numberFormat(location.metrics[metric.field], locale)}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>

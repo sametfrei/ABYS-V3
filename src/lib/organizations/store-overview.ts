@@ -80,3 +80,50 @@ export function combineStoreMetrics(
 function finiteMetric(value: number | undefined): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
+
+export type StoreSortKey = "name" | "signals" | "overdue";
+
+/** Case-insensitive search over only the fields the API actually provides. */
+export function filterStoreLocations(
+  locations: readonly StoreLocation[],
+  query: string,
+  locale = "tr"
+): StoreLocation[] {
+  const needle = query.trim().toLocaleLowerCase(locale);
+  if (!needle) return [...locations];
+  return locations.filter((location) =>
+    [
+      location.name,
+      location.code ?? "",
+      location.parentLabel,
+      location.country ?? "",
+      location.currency,
+    ].some((value) => value.toLocaleLowerCase(locale).includes(needle))
+  );
+}
+
+/** Stable client-side ordering; no derived business metrics are introduced. */
+export function sortStoreLocations(
+  locations: readonly StoreLocation[],
+  sortKey: StoreSortKey,
+  locale = "tr"
+): StoreLocation[] {
+  const nameCompare = (a: StoreLocation, b: StoreLocation) =>
+    a.name.localeCompare(b.name, locale);
+  const sorted = [...locations];
+  if (sortKey === "signals") {
+    sorted.sort(
+      (a, b) => b.metrics.openSignals - a.metrics.openSignals || nameCompare(a, b)
+    );
+  } else if (sortKey === "overdue") {
+    sorted.sort(
+      (a, b) =>
+        b.metrics.overdueActions - a.metrics.overdueActions ||
+        b.metrics.openSignals - a.metrics.openSignals ||
+        nameCompare(a, b)
+    );
+  } else {
+    sorted.sort(nameCompare);
+  }
+  return sorted;
+}
