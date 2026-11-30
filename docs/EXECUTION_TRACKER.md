@@ -47,12 +47,16 @@
 | 28 | P2 | Tanımsız KPI aykırılığı → onaylı tanım akışı | ✅ Komuta Merkezi `kpi_undefined` bildirimi → `/dashboard/kpi?define=…` formu → doğrula → onayla; onay sonrası gözlem risk/kritik sınıflanır (test + tarayıcı). `POST /api/kpi-definitions` izni `ingest_data` → `edit_kpi` (KPI ekranını gören roller tanım önerebilir; onay ayrı yetki) |
 | 29 | P3 | Komuta Merkezi kart boşluğu | ✅ Genel panel TAIS dalıyla aynı sayfa boşluğunu kullanır (kart artık kenar çubuğuna/üste yapışık değil; tarayıcıda ölçüldü) |
 | 30 | P3 | Operasyon sayfası metinleri i18n.ts'e | ✅ 60 `ops.*` anahtarı; AI sorun metinleri `issueCode` ile TR/EN (önceden EN ekranda Türkçe görünüyordu) |
+| 31 | P2 | Sektör profili kapsam doğrulaması | ✅ Ürün sektör kataloğu ↔ paket kapsamı testle sabitlendi: paket var = finance/manufacturing/retail; paketsiz 7 sektörün gerçekçi verisi düşük güvende kalır (taslak yolu). Bulunan hata: ham alt dize eşleşmesi ("carrier" → ARR/SaaS kanıtı) → token tabanlı eşleştirme (Türkçe ekler, camelCase) |
+| 32 | P1 | OData sunucu sayfalaması | ✅ Önceden yalnızca ilk sayfa okunabiliyordu. `pagination: next_link` (`@odata.nextLink`, `d.__next`); aynı köken zorunlu, her sayfa SSRF denetimi, filtre yalnızca ilk istekte, maxPages uyarısı |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
 ## Açık işler (kalan kapsam)
 
-- P2: Sektör profili otomatik taslağı mevcut (`draft-business-profile`); kapsam doğrulaması yapılmadı (sıradaki iş).
+- Bilinen sınırlama (ürün kararı): gerçekçi veride paket güveni nadiren 65'i geçer; paket onayı çoğunlukla
+  `acknowledgeConfidence` ile yönetici onayıyla yapılır (tasarım gereği; eşik değiştirilmedi).
+- Belirsiz anahtarlar: havacılık `seat_capacity` → SaaS "seats", tarım `yield_kg` → üretim "yield" (skor ≤9, onay gerekir).
 - Not: tanımlanmadan önce kaydedilmiş gözlemler sınıflandırılmaz (soy/provenans kararı); onaydan sonra yeniden
   içe aktarılan konnektör/dosya kayıtları damgalanır.
 - Kullanıcı kararı bekleyen: yürütme niyetinde hazırlayan ≠ onaylayan (dört göz); Migration 18 onayı; üretim dağıtımı.
@@ -94,10 +98,13 @@
 - `c052791` docs: tracker — CI başarılı (`723f3fa` içeriği dahil; ara koşular yeni push ile iptal edildi)
 - `a596268` feat(kpi): tanımsız KPI aykırılığı → onaylı tanım akışı
 - `ebd4814` fix(ui): Komuta Merkezi boşluğu, Operasyon i18n, yerelleştirilmiş AI sorunları
+- `da55456` fix(discovery): token tabanlı sektör anahtar eşleştirme + kapsam testleri
+- `32a6454` feat(connectors): OData sunucu sayfalaması (next_link)
 - Push: bkz. git log; CI `8708c23`, `001de25`, `c052791` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
 ## Son doğrulama
 
+- 2026-11-30 23:05 — vitest 143 dosya / 1264 geçti / 15 atlandı; tsc 0; eslint 0; next build 0.
 - 2026-11-30 22:55 — vitest 143 dosya / 1246 geçti / 15 atlandı; tsc 0; eslint 0; next build 0 (zincir `&&`, boru yok).
   Tarayıcı (atılabilir DB, 3101): bildirim → tanım formu → doğrula → onayla → bildirim listesi 2→1; Operasyon TR/EN;
   mobil 390 px yatay taşma yok; sayfa hatası yok.
@@ -108,7 +115,7 @@
 
 ## Sıradaki ilk işlem
 
-- `ebd4814` CI sonucunu doğrula. Sonra: sektör profili taslağı kapsam doğrulaması (P2).
+- `32a6454` CI sonucunu doğrula. Sonra: güvenlik boşluk taraması (giriş kaba kuvvet koruması vb.), kalan kapsam.
 
 ## AI sağlayıcı durumu (dürüst beyan)
 
