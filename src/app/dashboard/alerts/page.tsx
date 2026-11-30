@@ -61,7 +61,7 @@ interface DbSignalRow {
 const DB_SEVERITIES: Signal["severity"][] = ["critical", "warning", "info", "healthy"];
 
 /** Kayıtlı risk sinyalini mevcut kart görünümüne çevirir; sayı uydurmaz. */
-function dbSignalToSignal(row: DbSignalRow): Signal {
+function dbSignalToSignal(row: DbSignalRow, locale: Locale): Signal {
   const payload = row.payload as {
     kind?: string;
     label?: string;
@@ -72,6 +72,7 @@ function dbSignalToSignal(row: DbSignalRow): Signal {
     sampleSize?: number;
     seriesPoints?: number;
     classificationReason?: string;
+    classification?: string;
     series?: {
       datasetLabel?: string | null;
       entity?: string | null;
@@ -93,19 +94,41 @@ function dbSignalToSignal(row: DbSignalRow): Signal {
   ]
     .filter((value) => value !== null && value !== undefined && value !== "")
     .join(" · ");
+  const m = (key: string, values: Record<string, string | number> = {}) =>
+    formatMessage(locale, `alerts.kpi.${key}` as ShellKey, values);
+  const classification =
+    payload.classification === "risk" ||
+    payload.classification === "opportunity" ||
+    payload.classification === "unclassified"
+      ? m(`class.${payload.classification}`)
+      : null;
   const sources = isKpiSignal
     ? [
         `${payload.label}: ${payload.metricValue}`,
-        `Taban: ${payload.baseline} · Skor: ${payload.score} (${payload.direction})`,
-        `Analiz penceresi: ${payload.sampleSize} · seri: ${payload.seriesPoints ?? payload.sampleSize}`,
-        scope ? `Kapsam: ${scope}` : `Kapsam: ${payload.series?.datasetLabel ?? "veri seti"}`,
-        payload.series?.period == null ? "Gözlem dönemi: bilinmiyor" : "",
-        payload.series?.reportingFrequency
-          ? `Raporlama sıklığı: ${payload.series.reportingFrequency}`
+        m("baseline", {
+          baseline: String(payload.baseline),
+          score: String(payload.score),
+          direction: String(payload.direction),
+        }),
+        m("window", {
+          window: String(payload.sampleSize),
+          points: String(payload.seriesPoints ?? payload.sampleSize),
+        }),
+        // Veri soyu: sinyal hangi kaynaktan (konnektör/veri seti) ve hangi kayıttan.
+        m("source", { source: payload.series?.datasetLabel ?? m("datasetFallback") }),
+        scope ? m("scope", { scope }) : "",
+        payload.series?.period == null ? m("periodUnknown") : "",
+        payload.series?.reportingFrequency ? m("frequency", { value: payload.series.reportingFrequency }) : "",
+        payload.series?.definitionUnit ? m("unit", { value: payload.series.definitionUnit }) : "",
+        classification
+          ? m("classification", {
+              value:
+                locale === "tr" && payload.classificationReason
+                  ? `${classification} — ${payload.classificationReason}`
+                  : classification,
+            })
           : "",
-        payload.series?.definitionUnit ? `Birim: ${payload.series.definitionUnit}` : "",
-        payload.classificationReason ? `Sınıf: ${payload.classificationReason}` : "",
-        "Yöntem: medyan/MAD (deterministik)",
+        m("method"),
       ].filter((line) => line.length > 0 && !line.includes("undefined"))
     : [payload.note ?? row.category_id];
   return {
@@ -157,17 +180,19 @@ export default function AlertsPage() {
   const session = useSession();
   const isTais = session?.orgCode === "tais-ikf-demo";
   const [taisRisks, setTaisRisks] = useState<TaisRisk[] | null>(null);
-  const [dbSignals, setDbSignals] = useState<Signal[] | null>(null);
+  const [dbRows, setDbRows] = useState<DbSignalRow[] | null>(null);
+  // Dil değişince kanıt satırları da yeniden yerelleştirilir.
+  const dbSignals = dbRows === null ? null : dbRows.map((row) => dbSignalToSignal(row, locale));
   useEffect(() => {
     if (!session || isTais) return;
     let cancelled = false;
     fetch("/api/signals", { cache: "no-store" })
       .then(async (res) => (res.ok ? ((await res.json()).signals as DbSignalRow[]) : []))
       .then((rows) => {
-        if (!cancelled) setDbSignals(rows.map(dbSignalToSignal));
+        if (!cancelled) setDbRows(rows);
       })
       .catch(() => {
-        if (!cancelled) setDbSignals([]);
+        if (!cancelled) setDbRows([]);
       });
     return () => {
       cancelled = true;
@@ -212,7 +237,7 @@ export default function AlertsPage() {
     });
     if (!response.ok) return;
     setStatusOverrides((current) => ({ ...current, [signalId]: status }));
-    setDbSignals((current) => current?.map((signal) => signal.id === signalId ? { ...signal, status } : signal) ?? []);
+    setDbRows((current) => current?.map((row) => row.id === signalId ? { ...row, status } : row) ?? []);
   }
 
   async function generateCaseDrafts() {

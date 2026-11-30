@@ -1735,6 +1735,19 @@ export type ShellKey =
   | "kpi.colTime"
   | "kpi.colValue"
   | "kpi.delete"
+  | "alerts.kpi.baseline"
+  | "alerts.kpi.window"
+  | "alerts.kpi.source"
+  | "alerts.kpi.datasetFallback"
+  | "alerts.kpi.scope"
+  | "alerts.kpi.periodUnknown"
+  | "alerts.kpi.frequency"
+  | "alerts.kpi.unit"
+  | "alerts.kpi.classification"
+  | "alerts.kpi.class.risk"
+  | "alerts.kpi.class.opportunity"
+  | "alerts.kpi.class.unclassified"
+  | "alerts.kpi.method"
   | "ops.scheduler.in_process"
   | "ops.scheduler.external_token"
   | "ops.scheduler.none"
@@ -4951,6 +4964,19 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.colTime": { tr: "Zaman", en: "Time" },
   "kpi.colValue": { tr: "Değer", en: "Value" },
   "kpi.delete": { tr: "Sil", en: "Delete" },
+  "alerts.kpi.baseline": { tr: "Taban: {baseline} · Skor: {score} ({direction})", en: "Baseline: {baseline} · Score: {score} ({direction})" },
+  "alerts.kpi.window": { tr: "Analiz penceresi: {window} · seri: {points}", en: "Analysis window: {window} · series: {points}" },
+  "alerts.kpi.source": { tr: "Kaynak: {source}", en: "Source: {source}" },
+  "alerts.kpi.datasetFallback": { tr: "veri seti", en: "dataset" },
+  "alerts.kpi.scope": { tr: "Kayıt: {scope}", en: "Record: {scope}" },
+  "alerts.kpi.periodUnknown": { tr: "Gözlem dönemi: bilinmiyor", en: "Observation period: unknown" },
+  "alerts.kpi.frequency": { tr: "Raporlama sıklığı: {value}", en: "Reporting frequency: {value}" },
+  "alerts.kpi.unit": { tr: "Birim: {value}", en: "Unit: {value}" },
+  "alerts.kpi.classification": { tr: "Sınıf: {value}", en: "Classification: {value}" },
+  "alerts.kpi.class.risk": { tr: "risk", en: "risk" },
+  "alerts.kpi.class.opportunity": { tr: "fırsat", en: "opportunity" },
+  "alerts.kpi.class.unclassified": { tr: "sınıflandırılmamış", en: "unclassified (no approved KPI definition/threshold, or not crossed)" },
+  "alerts.kpi.method": { tr: "Yöntem: medyan/MAD (deterministik)", en: "Method: median/MAD (deterministic)" },
   "ops.scheduler.in_process": { tr: "Zamanlayıcı: uygulama içi, {seconds} sn'de bir ({scheduled} zamanlanmış konnektör).", en: "Scheduler: in-process, every {seconds}s ({scheduled} scheduled connector(s))." },
   "ops.scheduler.external_token": { tr: "Zamanlayıcı: dış tetikleyici (ABYS_SCHEDULER_TOKEN ile cron) — {scheduled} zamanlanmış konnektör; cron'un çalıştığı buradan doğrulanamaz, gecikmiş sayısını izleyin.", en: "Scheduler: external trigger (cron with ABYS_SCHEDULER_TOKEN) — {scheduled} scheduled connector(s); cron health cannot be verified here, watch the overdue count." },
   "ops.scheduler.none": { tr: "Zamanlayıcı yapılandırılmadı: {scheduled} zamanlanmış konnektör kendiliğinden çalışmaz (ABYS_INPROCESS_SCHEDULER=1 veya ABYS_SCHEDULER_TOKEN + cron).", en: "No scheduler configured: {scheduled} scheduled connector(s) will not run on their own (ABYS_INPROCESS_SCHEDULER=1 or ABYS_SCHEDULER_TOKEN + cron)." },
