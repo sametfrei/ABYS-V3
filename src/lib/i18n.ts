@@ -1780,6 +1780,8 @@ export type ShellKey =
   | "commandCenter.lastActivity"
   | "commandCenter.noActivity"
   | "commandCenter.dataStatus"
+  | "commandCenter.blockOpportunities"
+  | "commandCenter.emptyOpportunities"
   | "commandCenter.notice.no_data"
   | "commandCenter.notice.stale_data"
   | "commandCenter.notice.sync_failed"
@@ -4889,6 +4891,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.lastActivity": { tr: "Son faaliyet: {time}", en: "Last activity: {time}" },
   "commandCenter.noActivity": { tr: "Faaliyet yok", en: "No activity" },
   "commandCenter.dataStatus": { tr: "Veri durumu", en: "Data status" },
+  "commandCenter.blockOpportunities": { tr: "Fırsatlar ({count})", en: "Opportunities ({count})" },
+  "commandCenter.emptyOpportunities": {
+    tr: "Açık fırsat yok. Fırsat, onaylı KPI tanımında hedefin iyi yönde aşılmasıyla oluşur.",
+    en: "No open opportunities. An opportunity requires an approved KPI definition whose target is exceeded in the good direction.",
+  },
   "commandCenter.notice.no_data": {
     tr: "Henüz KPI gözlemi yok: bu ekrandaki zekâ, veri bağlandığında oluşur.",
     en: "No KPI observations yet: intelligence on this screen appears once data is connected.",

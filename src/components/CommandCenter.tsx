@@ -326,17 +326,33 @@ function OverviewModule({ data, locale }: { data: CommandData; locale: Locale })
 }
 
 function CriticalModule({ data, locale }: { data: CommandData; locale: Locale }) {
-  const { signals } = selectCriticalIntelligence(data);
+  const { signals, opportunities, opportunitiesTotal } = selectCriticalIntelligence(data);
   return (
-    <Block
-      title={t(locale, "commandCenter.blockCriticalSignals")}
-      href="/dashboard/alerts"
-      empty={signals.length === 0}
-      emptyText={t(locale, "commandCenter.emptyCriticalSignals")}
-      viewAll={t(locale, "commandCenter.viewAll")}
-    >
-      <SignalRows items={signals} locale={locale} />
-    </Block>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Block
+        title={t(locale, "commandCenter.blockCriticalSignals")}
+        href="/dashboard/alerts"
+        empty={signals.length === 0}
+        emptyText={t(locale, "commandCenter.emptyCriticalSignals")}
+        viewAll={t(locale, "commandCenter.viewAll")}
+      >
+        <SignalRows items={signals} locale={locale} />
+      </Block>
+      <Block
+        title={formatMessage(locale, "commandCenter.blockOpportunities", { count: opportunitiesTotal })}
+        href="/dashboard/alerts"
+        empty={opportunities.length === 0}
+        emptyText={t(locale, "commandCenter.emptyOpportunities")}
+        viewAll={t(locale, "commandCenter.viewAll")}
+      >
+        {opportunities.map((item) => (
+          <li key={item.id} className="flex items-start gap-2 text-sm">
+            <Dot color={SEV_COLOR.healthy} />
+            <span className="flex-1 text-abys-ink">{item.title}</span>
+          </li>
+        ))}
+      </Block>
+    </div>
   );
 }
 

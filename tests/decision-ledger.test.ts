@@ -511,6 +511,19 @@ describe("Decision Value Ledger API'si", () => {
        VALUES ('signal-a', $1, 'aviation', 'risk', 'critical', 'Yalnızca A sinyali', 'open', '{}'::jsonb)`,
       [ORG_A]
     );
+    await db.query(
+      `INSERT INTO signals (id, org_id, sector_id, category_id, severity, title, status, payload)
+       VALUES ('opp-a', $1, 'aviation', 'kpi_opportunity', 'info', 'Yalnızca A fırsatı', 'open', '{}'::jsonb)`,
+      [ORG_A]
+    );
+
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const ownBody = (await (await commandCenter()).json()) as CommandData;
+    expect(ownBody.opportunities?.total).toBe(1);
+    expect(ownBody.opportunities?.top.map((item) => item.title)).toEqual(["Yalnızca A fırsatı"]);
+    expect(selectCriticalIntelligence(ownBody).opportunities).toHaveLength(1);
+    // Fırsat kritik sinyal listesine karışmaz.
+    expect(selectCriticalIntelligence(ownBody).signals.some((item) => item.id === "opp-a")).toBe(false);
 
     nextHeaders.__setTestCookie(SESSION_COOKIE, ceoB);
     const response = await commandCenter();
@@ -531,6 +544,7 @@ describe("Decision Value Ledger API'si", () => {
     expect(body.signals.bySeverity).toEqual({});
     expect(body.signals.top).toHaveLength(0);
     expect(body.signals.total).toBe(0);
+    expect(body.opportunities).toEqual({ total: 0, top: [] });
     expect(body.actions.byStatus).toEqual({});
     expect(body.actions.open).toHaveLength(0);
     expect(body.actions.openTotal).toBe(0);

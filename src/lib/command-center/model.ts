@@ -74,6 +74,11 @@ export interface CommandData {
     top: SignalItem[];
     total?: number;
   };
+  /** KPI motorunun hedef aşımı olarak sınıflandırdığı açık fırsatlar. */
+  opportunities?: {
+    total: number;
+    top: SignalItem[];
+  };
   actions: {
     byStatus: Record<string, number>;
     open: ActionItem[];
@@ -302,6 +307,15 @@ export function isCommandData(value: unknown): value is CommandData {
     return false;
   }
   if (
+    value.opportunities !== undefined &&
+    (!isRecord(value.opportunities) ||
+      !isNumber(value.opportunities.total) ||
+      !Array.isArray(value.opportunities.top) ||
+      !value.opportunities.top.every(isSignal))
+  ) {
+    return false;
+  }
+  if (
     !isRecord(value.actions) ||
     !isSeverityCounts(value.actions.byStatus) ||
     !Array.isArray(value.actions.open) ||
@@ -414,14 +428,19 @@ export function selectExecutiveOverview(data: CommandData): ExecutiveOverviewCon
 
 export interface CriticalIntelligenceContent {
   signals: SignalItem[];
+  opportunities: SignalItem[];
+  opportunitiesTotal: number;
 }
 
-/** Kritik istihbarat yalnızca kritik/uyarı sinyallerini sahiplenir. */
+/** Kritik istihbarat kritik/uyarı sinyallerini ve hedef aşan fırsatları sahiplenir. */
 export function selectCriticalIntelligence(data: CommandData): CriticalIntelligenceContent {
+  const opportunities = data.opportunities?.top ?? [];
   return {
     signals: data.signals.top.filter(
       (signal) => signal.severity === "critical" || signal.severity === "warning"
     ),
+    opportunities,
+    opportunitiesTotal: data.opportunities?.total ?? opportunities.length,
   };
 }
 

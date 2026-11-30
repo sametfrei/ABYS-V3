@@ -84,6 +84,23 @@ export async function GET() {
     [org]
   );
 
+  // Fırsatlar — iyi yönde aykırılık + tanımlı hedef aşımı (KPI motoru
+  // `kpi_opportunity` olarak sınıflandırır; severity=info olduğu için kritik
+  // sinyal listesine girmez, ayrı gösterilir).
+  const [opportunityTop, opportunityTotal] = await Promise.all([
+    db.query<{ id: string; title: string; severity: string; created_at: string }>(
+      `SELECT id, title, severity, created_at FROM signals
+        WHERE org_id = $1 AND status = 'open' AND category_id = 'kpi_opportunity'
+        ORDER BY created_at DESC LIMIT 5`,
+      [org]
+    ),
+    db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM signals
+        WHERE org_id = $1 AND status = 'open' AND category_id = 'kpi_opportunity'`,
+      [org]
+    ),
+  ]);
+
   // Aksiyonlar — açık/yürütülen sayıları + geciken (vadesi geçmiş) ilkler
   const actionCounts = await db.query<{ status: string; n: number }>(
     `SELECT status, count(*)::int AS n FROM actions WHERE org_id = $1 GROUP BY status`,
@@ -201,6 +218,10 @@ export async function GET() {
       bySeverity: countMap(signalCounts.rows, "severity"),
       top: topSignals.rows,
       total: signalTotals,
+    },
+    opportunities: {
+      total: opportunityTotal.rows[0]?.n ?? 0,
+      top: opportunityTop.rows,
     },
     actions: {
       byStatus: countMap(actionCounts.rows, "status"),

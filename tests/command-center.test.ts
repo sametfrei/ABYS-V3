@@ -356,3 +356,21 @@ describe("Veri durumu bildirimleri", () => {
     expect(isCommandData({ ...data, dataStatus: { ...healthy, ai: "maybe" } })).toBe(false);
   });
 });
+
+describe("Fırsatlar", () => {
+  it("Critical Intelligence fırsatları ayrı ve gerçek toplamla taşır", () => {
+    const withOpp = {
+      ...data,
+      opportunities: { total: 7, top: [{ id: "o1", title: "Hedef aşıldı", severity: "info" }] },
+    };
+    expect(isCommandData(withOpp)).toBe(true);
+    const content = selectCriticalIntelligence(withOpp);
+    expect(content.opportunities.map((o) => o.id)).toEqual(["o1"]);
+    expect(content.opportunitiesTotal).toBe(7);
+  });
+
+  it("fırsat alanı yoksa boş döner; bozuk fırsat şeması reddedilir", () => {
+    expect(selectCriticalIntelligence(data)).toMatchObject({ opportunities: [], opportunitiesTotal: 0 });
+    expect(isCommandData({ ...data, opportunities: { total: "7", top: [] } })).toBe(false);
+  });
+});
