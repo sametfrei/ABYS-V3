@@ -184,7 +184,8 @@ try {
   await dataAdminKpiRow.getByRole("button", { name: "Yapısal doğrula" }).click();
   await page.waitForFunction((name) => {
     const row = [...document.querySelectorAll("div.border-t")].find((element) => element.textContent?.includes(name));
-    return !!row && row.textContent?.includes("validated") && !!row.querySelector("button");
+    // Durum etiketi yerelleştirilir; makine okunur durum data özniteliğindedir.
+    return !!row && row.getAttribute("data-governance-state") === "validated" && !!row.querySelector("button");
   }, kpiName);
   console.log("✓ data_admin KPI tanımını yapısal olarak doğruladı");
 
@@ -309,7 +310,7 @@ try {
   await kpiRow.getByRole("button", { name: "İncele ve onayla" }).click();
   await page.waitForFunction((name) => {
     const row = [...document.querySelectorAll("div.border-t")].find((element) => element.textContent?.includes(name));
-    return !!row && row.textContent?.includes("approved") && !row.querySelector("button");
+    return !!row && row.getAttribute("data-governance-state") === "approved" && !row.querySelector("button");
   }, kpiName);
   console.log("✓ CEO KPI tanımını arayüzden onayladı; onaylı durum görüntülendi");
 

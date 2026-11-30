@@ -329,7 +329,7 @@ export default function KpiDataPage() {
           <p className="text-sm text-abys-muted">{t(locale, "kpi.govHelp")}</p>
           {definitions.length === 0 && <p className="text-sm text-abys-muted">{t(locale, "kpi.govEmpty")}</p>}
           {definitions.map((item) => (
-            <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-abys-cream-border pt-3 text-sm">
+            <div key={item.id} data-governance-state={item.governanceState} className="flex flex-wrap items-center justify-between gap-3 border-t border-abys-cream-border pt-3 text-sm">
               <div className="min-w-0">
                 <strong>{item.name}</strong>
                 <div className="text-xs text-abys-muted">
