@@ -137,6 +137,8 @@
 - `3e04860`, `268fde4` fix(alerts): kanıtta kaynak/kayıt, TR/EN kanıt ve başlık
 - `8b88b1d` docs(architecture): yeni yetenekler
 - CI: `17b0371` ✅, `a45c7df` ✅, `1f8218a` ✅ (nonce CSP dahil)
+- `3c77abf` fix(command-center): yerelleştirilmiş KPI sinyal başlıkları
+- CI: `13d9173` ✅, `341b54c` ✅ (tüm bu oturum değişiklikleri dahil; ESLint, TS, tam süit, build, GHCR imajı)
 - Push: bkz. git log; CI `8708c23`, `001de25`, `c052791` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
 ## Son doğrulama
@@ -155,7 +157,8 @@
 
 ## Sıradaki ilk işlem
 
-- Son push'un CI sonucunu doğrula; ardından kalan boşluk taraması / nihai rapor hazırlığı.
+- Kod kapsamı tamam; CI `341b54c` yeşil. Kalanlar kullanıcı kararına bağlı (dört göz, Migration 18, üretim
+  dağıtımı, AI sağlayıcı yapılandırması). Karar gelince ilgili dilimi uygula; yoksa nihai raporu süre sonunda tamamla.
   Sık push ara koşuları iptal ettiği için push'lar CI tamamlandıktan sonra toplu yapılır.
 
 ## AI sağlayıcı durumu (dürüst beyan)
