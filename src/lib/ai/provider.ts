@@ -117,15 +117,31 @@ export interface AiProvider {
  *   kullanımı sunucu loguna yazılır; providerId yanıtla birlikte UI'a gider.
  * CLOUD_ONLY: Sadece bulut (Gemini) — demo/hızlı sonuç senaryosu için.
  * EVREN_ONLY: Yalnızca EVREN LLM API; yerel veya Gemini fallback yok.
+ * OPENAI_COMPATIBLE: Kurumun yapılandırdığı OpenAI uyumlu /chat/completions
+ *   uç noktası (AI_OPENAI_BASE_URL + AI_OPENAI_MODEL); fallback yok.
  *
  * Eski AI_PROVIDER değişkeni geriye dönük desteklenir:
  * ollama→LOCAL_ONLY, auto→CLOUD_ALLOWED, gemini→CLOUD_ONLY.
  */
-export type AiPolicy = "LOCAL_ONLY" | "CLOUD_ALLOWED" | "CLOUD_ONLY" | "EVREN_ONLY" | "DEMO_DETERMINISTIC";
+export type AiPolicy =
+  | "LOCAL_ONLY"
+  | "CLOUD_ALLOWED"
+  | "CLOUD_ONLY"
+  | "EVREN_ONLY"
+  | "OPENAI_COMPATIBLE"
+  | "DEMO_DETERMINISTIC";
 
 export function activePolicy(): AiPolicy {
   const p = (process.env.AI_POLICY || "").toUpperCase();
-  if (p === "LOCAL_ONLY" || p === "CLOUD_ALLOWED" || p === "CLOUD_ONLY" || p === "EVREN_ONLY" || p === "DEMO_DETERMINISTIC") return p;
+  if (
+    p === "LOCAL_ONLY" ||
+    p === "CLOUD_ALLOWED" ||
+    p === "CLOUD_ONLY" ||
+    p === "EVREN_ONLY" ||
+    p === "OPENAI_COMPATIBLE" ||
+    p === "DEMO_DETERMINISTIC"
+  )
+    return p;
   // Geriye dönük uyumluluk — eski değişken varsa politikaya çevir.
   switch (process.env.AI_PROVIDER) {
     case "gemini":
@@ -158,6 +174,12 @@ export async function getActiveProvider(): Promise<AiProvider> {
   if (policy === "EVREN_ONLY") {
     console.info("[ai-policy] EVREN_ONLY: tüm AI istekleri EVREN LLM API'ye gönderiliyor; Ollama/Gemini fallback kapalı.");
     return evrenCloudProvider();
+  }
+
+  if (policy === "OPENAI_COMPATIBLE") {
+    console.info("[ai-policy] OPENAI_COMPATIBLE: istekler yapılandırılmış OpenAI uyumlu uç noktaya gidiyor; fallback kapalı.");
+    const { openAiCompatibleProvider } = await import("./providers/openai-compatible");
+    return openAiCompatibleProvider;
   }
 
   if (policy === "DEMO_DETERMINISTIC") {

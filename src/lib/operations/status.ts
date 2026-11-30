@@ -12,8 +12,10 @@
 import { activePolicy, type AiPolicy } from "@/lib/ai/provider";
 import { getConnectorHealthSnapshot, type ConnectorHealthSnapshot } from "@/lib/connectors/health";
 import { getDb, migrate } from "@/lib/db/client";
+import { readOpenAiCompatibleConfig } from "@/lib/ai/providers/openai-compatible";
+import { EVREN_DEFAULT_BASE_URL, EVREN_DEFAULT_MODEL } from "@/lib/ai/providers/evren";
 
-export type AiProviderId = "evren" | "gemini" | "ollama" | "deterministic";
+export type AiProviderId = "evren" | "openai_compatible" | "gemini" | "ollama" | "deterministic";
 
 export interface AiProviderConfigStatus {
   policy: AiPolicy;
@@ -46,9 +48,9 @@ export function describeAiProviderConfig(
 ): AiProviderConfigStatus {
   const evren = {
     id: "evren" as const,
-    model: (env.EVREN_MODEL || "deepseek-v4.1-flash").trim(),
+    model: (env.EVREN_MODEL || EVREN_DEFAULT_MODEL).trim(),
     credentialConfigured: present(env.EVREN_API_KEY),
-    endpoint: (env.EVREN_BASE_URL || "https://evren-llmapi.ssyz.org.tr/v1").trim(),
+    endpoint: (env.EVREN_BASE_URL || EVREN_DEFAULT_BASE_URL).trim(),
   };
   const gemini = {
     id: "gemini" as const,
@@ -64,6 +66,24 @@ export function describeAiProviderConfig(
   };
 
   switch (policy) {
+    case "OPENAI_COMPATIBLE": {
+      const cfg = readOpenAiCompatibleConfig(env);
+      const missing = [!cfg.baseUrl && "AI_OPENAI_BASE_URL", !cfg.model && "AI_OPENAI_MODEL"].filter(Boolean);
+      return {
+        policy,
+        providers: [
+          {
+            id: "openai_compatible",
+            model: cfg.model ?? "(tanımlı değil)",
+            credentialConfigured: cfg.apiKeyConfigured,
+            endpoint: cfg.baseUrl,
+          },
+        ],
+        deterministicOnly: false,
+        configured: missing.length === 0,
+        issue: missing.length > 0 ? `${missing.join(" ve ")} tanımlı değil.` : null,
+      };
+    }
     case "DEMO_DETERMINISTIC":
       return {
         policy,
