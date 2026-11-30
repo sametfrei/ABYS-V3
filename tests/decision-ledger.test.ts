@@ -541,6 +541,8 @@ describe("Decision Value Ledger API'si", () => {
     nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
     const ownBody = (await (await commandCenter()).json()) as CommandData;
     expect(ownBody.dataStatus?.undefinedKpis).toEqual({ total: 1, labels: ["Tanımsız metrik"] });
+    // Ham sinyal yükü yanıta konmaz; yalnızca başlık parçaları (varsa) döner.
+    expect(JSON.stringify(ownBody.signals.top)).not.toContain("payload");
     expect(isCommandData(ownBody)).toBe(true);
     expect(ownBody.opportunities?.total).toBe(1);
     expect(ownBody.opportunities?.top.map((item) => item.title)).toEqual(["Yalnızca A fırsatı"]);

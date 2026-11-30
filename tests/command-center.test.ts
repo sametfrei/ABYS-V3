@@ -387,6 +387,16 @@ describe("Veri durumu bildirimleri", () => {
     expect(canFollowNotice(operations, null)).toBe(false);
   });
 
+  it("sinyal KPI başlık parçaları şemada doğrulanır", () => {
+    const withKpi = (kpi: unknown) => ({
+      ...data,
+      signals: { ...data.signals, top: [{ id: "s", title: "t", severity: "info", kpi }] },
+    });
+    expect(isCommandData(withKpi({ classification: "risk", label: "Ciro", direction: "below", score: 4.2 }))).toBe(true);
+    expect(isCommandData(withKpi(null))).toBe(true);
+    expect(isCommandData(withKpi({ classification: "risk", label: "Ciro", direction: "sideways", score: 4.2 }))).toBe(false);
+  });
+
   it("6 günlük veri bayat sayılmaz (eşik 7 gün)", () => {
     expect(deriveDataNotices({ ...healthy, lastObservationAt: "2026-11-24T13:00:00Z" }, now)).toEqual([]);
   });

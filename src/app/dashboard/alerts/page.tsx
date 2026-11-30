@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { useSession } from "@/lib/use-session";
+import { kpiSignalTitle, kpiTitleParts } from "@/lib/signal-title";
 import { SEVERITY_META, type Signal } from "@/lib/signals";
 import type { SignalStatus } from "@/lib/entities";
 import type { TaisRisk } from "@/lib/demo/tais/risks";
@@ -133,14 +134,8 @@ function dbSignalToSignal(row: DbSignalRow, locale: Locale): Signal {
     : [payload.note ?? row.category_id];
   // Başlık veritabanında Türkçe saklanır; KPI sinyalinde yük alanlarından
   // kullanıcının dilinde yeniden kurulur (sayılar aynı kalır).
-  const kpiTitle =
-    isKpiSignal && payload.label && typeof payload.score === "number" && classification
-      ? m(`title.${payload.classification}`, {
-          label: payload.label,
-          direction: m(payload.direction === "below" ? "dirBelow" : "dirAbove"),
-          score: payload.score,
-        })
-      : null;
+  const titleParts = kpiTitleParts(row.payload);
+  const kpiTitle = titleParts ? kpiSignalTitle(locale, titleParts) : null;
   return {
     id: row.id,
     status: (["open", "handled", "snoozed", "escalated"] as string[]).includes(row.status) ? row.status as SignalStatus : "open",

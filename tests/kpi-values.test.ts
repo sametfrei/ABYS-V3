@@ -210,8 +210,12 @@ describe("KPI değer girişi ve tahmin entegrasyonu", () => {
 
     // Komuta Merkezi aynı sinyali sayar; diğer kurum görmez.
     nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
-    const ccA = (await (await commandCenterGET()).json()) as { signals: { total: number } };
+    const ccA = (await (await commandCenterGET()).json()) as {
+      signals: { total: number; top: { kpi?: { label: string; classification: string } | null }[] };
+    };
     expect(ccA.signals.total).toBeGreaterThanOrEqual(1);
+    // Başlık parçaları KPI sinyali için döner (arayüz başlığı kullanıcının dilinde kurar).
+    expect(ccA.signals.top.some((item) => item.kpi?.label === "Günlük iade adedi")).toBe(true);
     nextHeaders.__setTestCookie(SESSION_COOKIE, ceoB);
     const ccB = (await (await commandCenterGET()).json()) as { signals: { total: number } };
     expect(ccB.signals.total).toBe(0);

@@ -8,7 +8,27 @@ import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { localizedErrorFromCookies } from "@/lib/api-i18n";
 import { describeAiProviderConfig, withAiReachability } from "@/lib/operations/status";
-import type { DataStatus } from "@/lib/command-center/model";
+import type { DataStatus, SignalItem } from "@/lib/command-center/model";
+import { kpiTitleParts } from "@/lib/signal-title";
+
+type SignalRow = {
+  id: string;
+  title: string;
+  severity: string;
+  created_at: string;
+  payload: Record<string, unknown> | null;
+};
+
+/** Ham yük yanıta konmaz; yalnızca başlığı yerelleştirmek için gereken parçalar. */
+function toSignalItem(row: SignalRow): SignalItem & { created_at: string } {
+  return {
+    id: row.id,
+    title: row.title,
+    severity: row.severity,
+    created_at: row.created_at,
+    kpi: kpiTitleParts(row.payload),
+  };
+}
 
 /**
  * Yönetim Komuta Merkezi veri omurgası (Faz 4).
@@ -77,8 +97,8 @@ export async function GET() {
     `SELECT severity, count(*)::int AS n FROM signals WHERE org_id = $1 AND status = 'open' GROUP BY severity`,
     [org]
   );
-  const topSignals = await db.query<{ id: string; title: string; severity: string; created_at: string }>(
-    `SELECT id, title, severity, created_at FROM signals WHERE org_id = $1 AND status = 'open'
+  const topSignals = await db.query<SignalRow>(
+    `SELECT id, title, severity, created_at, payload FROM signals WHERE org_id = $1 AND status = 'open'
      ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 WHEN 'info' THEN 2 ELSE 3 END, created_at DESC
      LIMIT 5`,
     [org]
@@ -88,8 +108,8 @@ export async function GET() {
   // `kpi_opportunity` olarak sınıflandırır; severity=info olduğu için kritik
   // sinyal listesine girmez, ayrı gösterilir).
   const [opportunityTop, opportunityTotal] = await Promise.all([
-    db.query<{ id: string; title: string; severity: string; created_at: string }>(
-      `SELECT id, title, severity, created_at FROM signals
+    db.query<SignalRow>(
+      `SELECT id, title, severity, created_at, payload FROM signals
         WHERE org_id = $1 AND status = 'open' AND category_id = 'kpi_opportunity'
         ORDER BY created_at DESC LIMIT 5`,
       [org]
@@ -242,12 +262,12 @@ export async function GET() {
     decisionsTotal: decisionTotal.rows[0]?.n ?? 0,
     signals: {
       bySeverity: countMap(signalCounts.rows, "severity"),
-      top: topSignals.rows,
+      top: topSignals.rows.map(toSignalItem),
       total: signalTotals,
     },
     opportunities: {
       total: opportunityTotal.rows[0]?.n ?? 0,
-      top: opportunityTop.rows,
+      top: opportunityTop.rows.map(toSignalItem),
     },
     actions: {
       byStatus: countMap(actionCounts.rows, "status"),

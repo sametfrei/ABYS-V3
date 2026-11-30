@@ -12,6 +12,7 @@ import {
   type ShellKey,
 } from "@/lib/i18n";
 import { useSession } from "@/lib/use-session";
+import { kpiSignalTitle } from "@/lib/signal-title";
 import {
   canFollowNotice,
   deriveDataNotices,
@@ -365,7 +366,7 @@ function CriticalModule({ data, locale }: { data: CommandData; locale: Locale })
         {opportunities.map((item) => (
           <li key={item.id} className="flex items-start gap-2 text-sm">
             <Dot color={SEV_COLOR.healthy} />
-            <span className="flex-1 text-abys-ink">{item.title}</span>
+            <span className="flex-1 text-abys-ink">{item.kpi ? kpiSignalTitle(locale, item.kpi) : item.title}</span>
           </li>
         ))}
       </Block>
@@ -464,7 +465,7 @@ function SignalRows({ items, locale }: { items: CommandData["signals"]["top"]; l
       {items.map((signal) => (
         <li key={signal.id} className="flex items-start gap-2 text-sm">
           <Dot color={SEV_COLOR[signal.severity] ?? SEV_COLOR.info} />
-          <span className="flex-1 text-abys-ink">{signal.title}</span>
+          <span className="flex-1 text-abys-ink">{signal.kpi ? kpiSignalTitle(locale, signal.kpi) : signal.title}</span>
           <span className="shrink-0 text-xs text-abys-muted">{severityLabel(locale, signal.severity)}</span>
         </li>
       ))}

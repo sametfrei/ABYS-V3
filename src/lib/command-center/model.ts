@@ -7,6 +7,7 @@
  */
 
 import { hasPermission, type Permission } from "@/lib/auth/permissions";
+import type { KpiTitleParts } from "@/lib/signal-title";
 
 export interface Brief {
   caseId: string;
@@ -49,6 +50,8 @@ export interface SignalItem {
   id: string;
   title: string;
   severity: string;
+  /** KPI sinyalinde başlığı kullanıcının dilinde kurmak için parçalar. */
+  kpi?: KpiTitleParts | null;
 }
 
 export interface ActionItem {
@@ -302,8 +305,25 @@ function isDecision(value: unknown): value is DecisionItem {
   );
 }
 
+function isKpiTitleParts(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    (value.classification === "risk" || value.classification === "opportunity" || value.classification === "unclassified") &&
+    isString(value.label) &&
+    (value.direction === "above" || value.direction === "below") &&
+    typeof value.score === "number" &&
+    Number.isFinite(value.score)
+  );
+}
+
 function isSignal(value: unknown): value is SignalItem {
-  return isRecord(value) && isString(value.id) && isString(value.title) && isString(value.severity);
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    isString(value.title) &&
+    isString(value.severity) &&
+    (value.kpi === undefined || value.kpi === null || isKpiTitleParts(value.kpi))
+  );
 }
 
 function isAction(value: unknown): value is ActionItem {
