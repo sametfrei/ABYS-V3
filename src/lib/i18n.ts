@@ -1735,6 +1735,11 @@ export type ShellKey =
   | "kpi.colTime"
   | "kpi.colValue"
   | "kpi.delete"
+  | "alerts.kpi.title.risk"
+  | "alerts.kpi.title.opportunity"
+  | "alerts.kpi.title.unclassified"
+  | "alerts.kpi.dirAbove"
+  | "alerts.kpi.dirBelow"
   | "alerts.kpi.baseline"
   | "alerts.kpi.window"
   | "alerts.kpi.source"
@@ -4964,6 +4969,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.colTime": { tr: "Zaman", en: "Time" },
   "kpi.colValue": { tr: "Değer", en: "Value" },
   "kpi.delete": { tr: "Sil", en: "Delete" },
+  "alerts.kpi.title.risk": { tr: "KPI riski: {label} ({direction}, skor {score})", en: "KPI risk: {label} ({direction}, score {score})" },
+  "alerts.kpi.title.opportunity": { tr: "KPI fırsatı: {label} ({direction}, skor {score})", en: "KPI opportunity: {label} ({direction}, score {score})" },
+  "alerts.kpi.title.unclassified": { tr: "KPI aykırısı: {label} ({direction}, skor {score})", en: "KPI anomaly: {label} ({direction}, score {score})" },
+  "alerts.kpi.dirAbove": { tr: "üst yönde", en: "upward" },
+  "alerts.kpi.dirBelow": { tr: "alt yönde", en: "downward" },
   "alerts.kpi.baseline": { tr: "Taban: {baseline} · Skor: {score} ({direction})", en: "Baseline: {baseline} · Score: {score} ({direction})" },
   "alerts.kpi.window": { tr: "Analiz penceresi: {window} · seri: {points}", en: "Analysis window: {window} · series: {points}" },
   "alerts.kpi.source": { tr: "Kaynak: {source}", en: "Source: {source}" },

@@ -131,6 +131,16 @@ function dbSignalToSignal(row: DbSignalRow, locale: Locale): Signal {
         m("method"),
       ].filter((line) => line.length > 0 && !line.includes("undefined"))
     : [payload.note ?? row.category_id];
+  // Başlık veritabanında Türkçe saklanır; KPI sinyalinde yük alanlarından
+  // kullanıcının dilinde yeniden kurulur (sayılar aynı kalır).
+  const kpiTitle =
+    isKpiSignal && payload.label && typeof payload.score === "number" && classification
+      ? m(`title.${payload.classification}`, {
+          label: payload.label,
+          direction: m(payload.direction === "below" ? "dirBelow" : "dirAbove"),
+          score: payload.score,
+        })
+      : null;
   return {
     id: row.id,
     status: (["open", "handled", "snoozed", "escalated"] as string[]).includes(row.status) ? row.status as SignalStatus : "open",
@@ -139,7 +149,7 @@ function dbSignalToSignal(row: DbSignalRow, locale: Locale): Signal {
     severity: DB_SEVERITIES.includes(row.severity as Signal["severity"])
       ? (row.severity as Signal["severity"])
       : "warning",
-    title: row.title,
+    title: kpiTitle ?? row.title,
     sources,
     isReal: false,
     dataAsOf: payload.timestamp ?? row.created_at,
