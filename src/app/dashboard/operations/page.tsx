@@ -2,135 +2,76 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { DEFAULT_LOCALE, readLocale, subscribeLocale } from "@/lib/i18n";
+import { DEFAULT_LOCALE, readLocale, subscribeLocale, t, type ShellKey } from "@/lib/i18n";
 import type { ComponentState, OperationsStatus } from "@/lib/operations/status";
 
 type Locale = "tr" | "en";
 
-const copy = {
-  tr: {
-    eyebrow: "ABYS / OPERATING SYSTEM",
-    title: "ABYS Operasyon Haritası",
-    subtitle: "Veri, AI, entegrasyon ve kalite durumunu gerçek kayıtlardan izle.",
-    governance: "Yönetim ilkesi",
-    principle: "30 saniyede netlik: yöneticiye yalnızca karar vermesi gereken 3–5 konu gösterilir.",
-    architecture: "Ürün mimarisi",
-    flow: ["VERİ", "ANLAMA", "RİSK", "TAHMİN", "KARAR", "AKSİYON"],
-    statusTitle: "Canlı sistem durumu",
-    statusSub: "Her satır veritabanı kaydından veya sunucu yapılandırmasından türetilir; sabit başarı durumu yoktur.",
-    refresh: "Yenile",
-    loading: "Durum yükleniyor…",
-    loadError: "Durum alınamadı",
-    checkedAt: "Kontrol",
-    database: "Veritabanı",
-    ai: "AI sağlayıcı",
-    connectors: "Konnektörler",
-    dataQuality: "Veri kalitesi karantinası",
-    pipeline: "Senkron sonrası zekâ hattı",
-    pipelineCounts: "Son {days} gün: {ok} başarılı, {skipped} atlandı (KPI yok), {failed} başarısız",
-    lastFailure: "Son hata",
-    lastActivity: "Son denetim olayı",
-    none: "yok",
-    policy: "Politika",
-    model: "Model",
-    credential: "Kimlik bilgisi",
-    credentialSet: "tanımlı",
-    credentialMissing: "eksik",
-    reachable: "erişilebilir",
-    unreachable: "erişilemiyor",
-    runs24h: "Son 24 saatte AI koşusu",
-    validRuns: "geçerli",
-    failedRuns: "başarısız",
-    lastRealRun: "Son doğrulanmış gerçek sağlayıcı yanıtı",
-    neverVerified: "henüz gerçek sağlayıcı yanıtı kaydı yok",
-    testAi: "AI bağlantısını test et",
-    testing: "Test ediliyor…",
-    testOk: "Gerçek sağlayıcı yanıtı alındı",
-    testFail: "Test başarısız",
-    connectorCount: "Konnektör",
-    failing: "hatalı",
-    overdue: "gecikmiş",
-    lastSuccess: "Son başarılı senkron",
-    pending: "bekleyen kayıt",
-    oldestPending: "en eski",
+/** Sayfa metinleri i18n.ts içindeki `ops.*` anahtarlarından gelir. */
+function opsCopy(locale: Locale) {
+  const k = (key: string) => t(locale, `ops.${key}` as ShellKey);
+  return {
+    eyebrow: k("eyebrow"),
+    title: k("title"),
+    subtitle: k("subtitle"),
+    governance: k("governance"),
+    principle: k("principle"),
+    architecture: k("architecture"),
+    statusTitle: k("statusTitle"),
+    statusSub: k("statusSub"),
+    refresh: k("refresh"),
+    loading: k("loading"),
+    loadError: k("loadError"),
+    checkedAt: k("checkedAt"),
+    database: k("database"),
+    ai: k("ai"),
+    connectors: k("connectors"),
+    dataQuality: k("dataQuality"),
+    pipeline: k("pipeline"),
+    pipelineCounts: k("pipelineCounts"),
+    lastFailure: k("lastFailure"),
+    lastActivity: k("lastActivity"),
+    none: k("none"),
+    policy: k("policy"),
+    model: k("model"),
+    credential: k("credential"),
+    credentialSet: k("credentialSet"),
+    credentialMissing: k("credentialMissing"),
+    reachable: k("reachable"),
+    unreachable: k("unreachable"),
+    runs24h: k("runs24h"),
+    validRuns: k("validRuns"),
+    failedRuns: k("failedRuns"),
+    lastRealRun: k("lastRealRun"),
+    neverVerified: k("neverVerified"),
+    testAi: k("testAi"),
+    testing: k("testing"),
+    testOk: k("testOk"),
+    testFail: k("testFail"),
+    connectorCount: k("connectorCount"),
+    failing: k("failing"),
+    overdue: k("overdue"),
+    lastSuccess: k("lastSuccess"),
+    pending: k("pending"),
+    oldestPending: k("oldestPending"),
+    areas: k("areas"),
+    open: k("open"),
+    flow: Array.from({ length: 6 }, (_, i) => k(`flow.${i}`)),
     states: {
-      ok: "Çalışıyor",
-      degraded: "Kısmi",
-      down: "Erişilemiyor",
-      not_configured: "Yapılandırılmadı",
-      no_data: "Kayıt yok",
+      ok: k("states.ok"),
+      degraded: k("states.degraded"),
+      down: k("states.down"),
+      not_configured: k("states.not_configured"),
+      no_data: k("states.no_data"),
     } as Record<ComponentState, string>,
-    areas: "Operasyon alanları",
     links: {
-      connectors: "Konnektörler ve senkron",
-      quality: "Veri kalitesi",
-      audit: "Denetim günlüğü",
-      executive: "Yönetici görünümü",
+      connectors: k("links.connectors"),
+      quality: k("links.quality"),
+      audit: k("links.audit"),
+      executive: k("links.executive"),
     },
-    open: "Aç",
-  },
-  en: {
-    eyebrow: "ABYS / OPERATING SYSTEM",
-    title: "ABYS Operations Map",
-    subtitle: "Monitor data, AI, integration and quality status from real records.",
-    governance: "Operating principle",
-    principle: "30 seconds to clarity: show executives only the 3–5 things that require a decision.",
-    architecture: "Product architecture",
-    flow: ["DATA", "UNDERSTANDING", "RISK", "FORECAST", "DECISION", "ACTION"],
-    statusTitle: "Live system status",
-    statusSub: "Every row is derived from database records or server configuration; there are no static success states.",
-    refresh: "Refresh",
-    loading: "Loading status…",
-    loadError: "Status unavailable",
-    checkedAt: "Checked",
-    database: "Database",
-    ai: "AI provider",
-    connectors: "Connectors",
-    dataQuality: "Data-quality quarantine",
-    pipeline: "Post-sync intelligence pipeline",
-    pipelineCounts: "Last {days} days: {ok} succeeded, {skipped} skipped (no KPIs), {failed} failed",
-    lastFailure: "Last failure",
-    lastActivity: "Last audit event",
-    none: "none",
-    policy: "Policy",
-    model: "Model",
-    credential: "Credential",
-    credentialSet: "configured",
-    credentialMissing: "missing",
-    reachable: "reachable",
-    unreachable: "unreachable",
-    runs24h: "AI runs in last 24h",
-    validRuns: "valid",
-    failedRuns: "failed",
-    lastRealRun: "Last verified real-provider response",
-    neverVerified: "no real-provider response recorded yet",
-    testAi: "Test AI connection",
-    testing: "Testing…",
-    testOk: "Real provider response received",
-    testFail: "Test failed",
-    connectorCount: "Connectors",
-    failing: "failing",
-    overdue: "overdue",
-    lastSuccess: "Last successful sync",
-    pending: "pending records",
-    oldestPending: "oldest",
-    states: {
-      ok: "Operational",
-      degraded: "Partial",
-      down: "Unavailable",
-      not_configured: "Not configured",
-      no_data: "No records",
-    } as Record<ComponentState, string>,
-    areas: "Operating areas",
-    links: {
-      connectors: "Connectors & sync",
-      quality: "Data quality",
-      audit: "Audit log",
-      executive: "Executive view",
-    },
-    open: "Open",
-  },
-} as const;
+  };
+}
 
 const LINKS = [
   { key: "connectors", href: "/dashboard/connectors" },
@@ -187,7 +128,7 @@ type TestResult = { ok: boolean; text: string } | null;
 
 export default function OperationsPage() {
   const locale = useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE) as Locale;
-  const c = copy[locale] ?? copy.tr;
+  const c = opsCopy(locale);
   const [status, setStatus] = useState<OperationsStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -224,6 +165,8 @@ export default function OperationsPage() {
         provider?: string;
         latencyMs?: number;
         issue?: string;
+        issueCode?: string | null;
+        issueParams?: Record<string, string>;
         error?: string;
         state?: string;
       };
@@ -232,7 +175,11 @@ export default function OperationsPage() {
       } else {
         setTestResult({
           ok: false,
-          text: `${c.testFail}: ${body.issue ?? body.error ?? body.state ?? `HTTP ${res.status}`}`,
+          text: `${c.testFail}: ${
+            body.issueCode
+              ? t(locale, `ops.issue.${body.issueCode}` as ShellKey, body.issueParams)
+              : (body.issue ?? body.error ?? body.state ?? `HTTP ${res.status}`)
+          }`,
         });
       }
     } catch (err) {
@@ -310,7 +257,13 @@ export default function OperationsPage() {
                   )}
                 </p>
               ))}
-              {ai.issue && <p className="text-amber-800">{ai.issue}</p>}
+              {ai.issue && (
+                <p className="text-amber-800">
+                  {ai.issueCode
+                    ? t(locale, `ops.issue.${ai.issueCode}` as ShellKey, ai.issueParams)
+                    : ai.issue}
+                </p>
+              )}
               <p>
                 {c.runs24h}: {ai.runs.total} ({ai.runs.valid} {c.validRuns}, {ai.runs.invalid} {c.failedRuns})
               </p>

@@ -36,5 +36,12 @@ export default function DashboardHome() {
     );
   }
 
-  return <><CommandCenter /><div className="px-4 sm:px-6 lg:px-10 pb-10"><StoreNetworkOverview /></div></>;
+  // Komuta Merkezi ve Mağaza Ağı aynı sayfa boşluğunu paylaşır (TAIS dalıyla
+  // tutarlı); kart kenar çubuğuna ve sayfa üstüne yapışmaz.
+  return (
+    <div className="px-4 sm:px-6 lg:px-10 py-6 sm:py-10">
+      <CommandCenter />
+      <StoreNetworkOverview />
+    </div>
+  );
 }

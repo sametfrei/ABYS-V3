@@ -34,12 +34,27 @@ export interface AiProviderConfigStatus {
   /** Yapılandırma eksikse operatöre net açıklama (TR). */
   issue: string | null;
   /**
+   * `issue` için makine okunur kod; arayüz bunu `ops.issue.<kod>` anahtarıyla
+   * kullanıcının dilinde gösterir. `issueParams` mesaj yer tutucularıdır.
+   */
+  issueCode?: AiIssueCode | null;
+  issueParams?: Record<string, string>;
+  /**
    * Yerel sağlayıcı (Ollama) için canlı erişilebilirlik: true/false yoklandı,
    * null = yoklanmadı (bulut sağlayıcılarda anahtar varlığı yeterli kabul edilir;
    * gerçek doğrulama model_runs kaydından gelir).
    */
   reachable?: boolean | null;
 }
+
+export type AiIssueCode =
+  | "ollama_down_cloud_fallback"
+  | "ollama_down"
+  | "openai_missing"
+  | "deterministic"
+  | "evren_key_missing"
+  | "gemini_key_missing"
+  | "cloud_fallback_missing";
 
 /**
  * Yapılandırmaya canlı erişilebilirlik ekler: politika yalnızca yerel Ollama'ya
@@ -76,13 +91,18 @@ export async function withAiReachability(
       ...config,
       reachable: false,
       issue: "Yerel Ollama erişilemiyor; istekler bulut yedeğine (Gemini) yönlenir.",
+      issueCode: "ollama_down_cloud_fallback",
+      issueParams: {},
     };
   }
+  const endpoint = config.providers.find((p) => p.id === "ollama")?.endpoint ?? "";
   return {
     ...config,
     reachable: false,
     configured: false,
-    issue: `Yerel AI motoru (Ollama, ${config.providers.find((p) => p.id === "ollama")?.endpoint}) erişilemiyor; AI analizi şu anda kullanılamaz.`,
+    issue: `Yerel AI motoru (Ollama, ${endpoint}) erişilemiyor; AI analizi şu anda kullanılamaz.`,
+    issueCode: "ollama_down",
+    issueParams: { endpoint },
   };
 }
 
@@ -133,6 +153,8 @@ export function describeAiProviderConfig(
         deterministicOnly: false,
         configured: missing.length === 0,
         issue: missing.length > 0 ? `${missing.join(" ve ")} tanımlı değil.` : null,
+        issueCode: missing.length > 0 ? "openai_missing" : null,
+        issueParams: missing.length > 0 ? { vars: missing.join(", ") } : {},
       };
     }
     case "DEMO_DETERMINISTIC":
@@ -142,6 +164,8 @@ export function describeAiProviderConfig(
         deterministicOnly: true,
         configured: false,
         issue: "AI_POLICY=DEMO_DETERMINISTIC: model çağrılmıyor, gerçek AI analizi yok.",
+        issueCode: "deterministic",
+        issueParams: {},
       };
     case "EVREN_ONLY":
       return {
@@ -150,6 +174,8 @@ export function describeAiProviderConfig(
         deterministicOnly: false,
         configured: evren.credentialConfigured,
         issue: evren.credentialConfigured ? null : "EVREN_API_KEY tanımlı değil.",
+        issueCode: evren.credentialConfigured ? null : "evren_key_missing",
+        issueParams: {},
       };
     case "CLOUD_ONLY":
       return {
@@ -158,6 +184,8 @@ export function describeAiProviderConfig(
         deterministicOnly: false,
         configured: gemini.credentialConfigured,
         issue: gemini.credentialConfigured ? null : "GEMINI_API_KEY tanımlı değil.",
+        issueCode: gemini.credentialConfigured ? null : "gemini_key_missing",
+        issueParams: {},
       };
     case "CLOUD_ALLOWED":
       return {
@@ -169,6 +197,8 @@ export function describeAiProviderConfig(
         issue: gemini.credentialConfigured
           ? null
           : "Bulut yedeği (GEMINI_API_KEY) tanımlı değil; yalnızca yerel Ollama kullanılabilir.",
+        issueCode: gemini.credentialConfigured ? null : "cloud_fallback_missing",
+        issueParams: {},
       };
     case "LOCAL_ONLY":
     default:
@@ -178,6 +208,8 @@ export function describeAiProviderConfig(
         deterministicOnly: false,
         configured: true,
         issue: null,
+        issueCode: null,
+        issueParams: {},
       };
   }
 }

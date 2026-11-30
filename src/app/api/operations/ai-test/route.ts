@@ -36,7 +36,7 @@ export async function POST() {
   const config = await withAiReachability(describeAiProviderConfig());
   if (config.deterministicOnly || !config.configured) {
     return NextResponse.json(
-      { ok: false, state: "not_configured", policy: config.policy, issue: config.issue },
+      { ok: false, state: "not_configured", policy: config.policy, issue: config.issue, issueCode: config.issueCode ?? null, issueParams: config.issueParams ?? {} },
       { status: 409 }
     );
   }

@@ -73,6 +73,7 @@ describe("AI sağlayıcı yapılandırma özeti (saf)", () => {
     const status = describeAiProviderConfig({}, "EVREN_ONLY");
     expect(status.configured).toBe(false);
     expect(status.issue).toMatch(/EVREN_API_KEY/);
+    expect(status.issueCode).toBe("evren_key_missing");
     expect(describeAiProviderConfig({ GEMINI_API_KEY: " " }, "CLOUD_ONLY").configured).toBe(false);
   });
 
@@ -126,12 +127,45 @@ describe("AI sağlayıcı yapılandırma özeti (saf)", () => {
   });
 });
 
+describe("AI sorun kodları yerelleştirilebilir", () => {
+  it("her politika için sorun kodu ops.issue.* anahtarına TR ve EN olarak karşılık gelir", async () => {
+    const { t } = await import("../src/lib/i18n");
+    const configs = [
+      describeAiProviderConfig({}, "EVREN_ONLY"),
+      describeAiProviderConfig({}, "CLOUD_ONLY"),
+      describeAiProviderConfig({}, "CLOUD_ALLOWED"),
+      describeAiProviderConfig({}, "DEMO_DETERMINISTIC"),
+      describeAiProviderConfig({}, "OPENAI_COMPATIBLE"),
+    ];
+    resetAiReachabilityCache();
+    configs.push(await withAiReachability(describeAiProviderConfig({}, "LOCAL_ONLY"), async () => false));
+    resetAiReachabilityCache();
+    configs.push(
+      await withAiReachability(describeAiProviderConfig({ GEMINI_API_KEY: "k" }, "CLOUD_ALLOWED"), async () => false)
+    );
+    for (const config of configs) {
+      expect(config.issue, config.policy).not.toBeNull();
+      expect(config.issueCode, config.policy).toBeTruthy();
+      const key = `ops.issue.${config.issueCode}` as Parameters<typeof t>[1];
+      const tr = t("tr", key, config.issueParams);
+      const en = t("en", key, config.issueParams);
+      expect(tr).not.toBe(key);
+      expect(en).not.toBe(tr);
+      expect(`${tr}${en}`).not.toMatch(/\{\w+\}/);
+    }
+    expect(
+      t("en", "ops.issue.openai_missing", describeAiProviderConfig({}, "OPENAI_COMPATIBLE").issueParams)
+    ).toBe("AI_OPENAI_BASE_URL, AI_OPENAI_MODEL not set.");
+  });
+});
+
 describe("Yerel AI erişilebilirliği", () => {
   it("Ollama kapalıysa LOCAL_ONLY yapılandırılmış GÖSTERİLMEZ", async () => {
     resetAiReachabilityCache();
     const status = await withAiReachability(describeAiProviderConfig({}, "LOCAL_ONLY"), async () => false);
     expect(status).toMatchObject({ configured: false, reachable: false });
     expect(status.issue).toMatch(/Ollama.*erişilemiyor/);
+    expect(status).toMatchObject({ issueCode: "ollama_down", issueParams: { endpoint: "http://localhost:11434" } });
     expect(deriveAiState(status, { windowHours: 24, total: 0, valid: 0, invalid: 0, lastRunAt: null, lastValidRunAt: null, lastProvider: null, lastModel: null, lastValidRealProviderAt: null })).toBe("down");
   });
 
@@ -146,6 +180,7 @@ describe("Yerel AI erişilebilirliği", () => {
     );
     expect(fallback).toMatchObject({ configured: true, reachable: false });
     expect(fallback.issue).toMatch(/bulut yedeğine/);
+    expect(fallback.issueCode).toBe("ollama_down_cloud_fallback");
   });
 
   it("bulut/uyumlu sağlayıcılarda yoklama yapılmaz; sonuç 30 sn önbellekte tutulur", async () => {
