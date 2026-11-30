@@ -229,4 +229,21 @@ describe("KPI değer girişi ve tahmin entegrasyonu", () => {
     );
     expect(count.rows[0]?.n).toBe(0);
   });
+
+  it("yetersiz veride tahmin uydurmaz; eksik gözlem sayısını söyler", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, dataA);
+    const entries = [1, 2, 3].map((value, i) => ({ value, observedAt: `2026-05-0${i + 1}T00:00:00Z` }));
+    expect((await kpiRoute.POST(kpiReq("POST", { label: "Kısa seri", entries }))).status).toBe(200);
+    const res = await forecastGET({
+      nextUrl: new URL("http://localhost/api/forecast?label=K%C4%B1sa%20seri&horizon=2"),
+    } as unknown as Parameters<typeof forecastGET>[0]);
+    const body = (await res.json()) as {
+      insufficientData: boolean;
+      forecast: unknown;
+      insufficiency: { have: number; need: number; missing: number } | null;
+    };
+    expect(body.insufficientData).toBe(true);
+    expect(body.forecast).toBeNull();
+    expect(body.insufficiency).toMatchObject({ have: 3, need: 6, missing: 3 });
+  });
 });

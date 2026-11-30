@@ -71,6 +71,17 @@ export async function GET(req: NextRequest) {
     adjustedPoints,
     insufficientData: forecast === null,
     minRequired: MIN_FORECAST_POINTS,
+    // Yetersiz veride neyin eksik olduğu açıkça söylenir; tahmin uydurulmaz.
+    insufficiency:
+      forecast === null
+        ? {
+            reason: "not_enough_numeric_observations",
+            have: series.numericPoints,
+            need: MIN_FORECAST_POINTS,
+            missing: Math.max(0, MIN_FORECAST_POINTS - series.numericPoints),
+            excluded: series.excludedPoints,
+          }
+        : null,
     provenance: {
       numericPoints: series.numericPoints,
       excludedPoints: series.excludedPoints,
