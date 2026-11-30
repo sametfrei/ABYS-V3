@@ -55,6 +55,17 @@ function getPath(obj: unknown, path: string | undefined): unknown {
   return current;
 }
 
+/**
+ * Sonraki sayfa bağlantısını okur. OData v4 anahtarı noktalı tek bir alandır
+ * (`@odata.nextLink`); önce doğrudan anahtar denenir, sonra noktalı yol.
+ */
+function getLinkValue(obj: unknown, path: string): unknown {
+  if (obj !== null && typeof obj === "object" && path in (obj as Record<string, unknown>)) {
+    return (obj as Record<string, unknown>)[path];
+  }
+  return getPath(obj, path);
+}
+
 function toPrimitive(value: unknown): string | number | boolean | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
@@ -201,6 +212,14 @@ export function validateRestConfig(input: unknown): string[] {
     }
     if (c.pagination.type === "cursor" && (!c.pagination.cursorParam || !c.pagination.cursorPath)) {
       errors.push("Cursor sayfalaması için cursorParam ve cursorPath gerekli.");
+    }
+    if (
+      c.pagination.type === "next_link" &&
+      (typeof c.pagination.nextLinkPath !== "string" ||
+        c.pagination.nextLinkPath.trim().length === 0 ||
+        c.pagination.nextLinkPath.length > 300)
+    ) {
+      errors.push("Sonraki bağlantı sayfalaması için nextLinkPath gerekli (ör. @odata.nextLink).");
     }
   }
   if (c.maxPages !== undefined && (!(c.maxPages > 0) || c.maxPages > 100)) {
@@ -443,6 +462,7 @@ export const restAdapter: ConnectorAdapter = {
     let page = pagination.type === "page" ? (pagination.startPage ?? 1) : 1;
     let pagesFetched = 0;
     let cursor: string | null = null;
+    let nextLink: URL | null = null;
     const records: CanonicalRecord[] = [];
     const rejected: SyncOutcome["rejected"] = [];
     const observedItems: unknown[] = [];
@@ -451,14 +471,16 @@ export const restAdapter: ConnectorAdapter = {
     let skipped = 0;
 
     for (let iteration = 0; iteration < maxPages; iteration++) {
-      const pageUrl = new URL(validated.href);
+      // Sunucu bağlantısı zaten filtre/sayfa durumunu taşır; parametre eklenmez.
+      const followLink = pagination.type === "next_link" && nextLink !== null;
+      const pageUrl = followLink && nextLink ? new URL(nextLink.href) : new URL(validated.href);
       if (pagination.type === "page") {
         pageUrl.searchParams.set(pagination.pageParam, String(page));
         if (pagination.limitParam && pageSize) pageUrl.searchParams.set(pagination.limitParam, String(pageSize));
       } else if (pagination.type === "cursor" && cursor) {
         pageUrl.searchParams.set(pagination.cursorParam, cursor);
       }
-      if (config.updatedSinceParam) {
+      if (config.updatedSinceParam && !followLink) {
         const since = ctx.checkpoint;
         if (since) pageUrl.searchParams.set(config.updatedSinceParam, since);
       }
@@ -556,6 +578,31 @@ export const restAdapter: ConnectorAdapter = {
       if (pagination.type === "page") {
         if (pageSize && items.length < pageSize) break;
         page += 1;
+        continue;
+      }
+      if (pagination.type === "next_link") {
+        const raw = getLinkValue(json, pagination.nextLinkPath);
+        if (typeof raw !== "string" || raw.trim().length === 0) break;
+        let candidate: URL;
+        try {
+          candidate = new URL(raw, pageUrl);
+        } catch {
+          throw new Error("Sonraki sayfa bağlantısı geçerli bir URL değil.");
+        }
+        // Kimlik bilgisi başka bir köke gönderilmez; DNS yeniden bağlama ve
+        // özel ağ hedeflerine karşı her sayfa yeniden doğrulanır.
+        if (candidate.origin !== validated.origin) {
+          throw new Error(
+            `Sonraki sayfa bağlantısı farklı bir kökene işaret ediyor (${candidate.host}); güvenlik nedeniyle izlenmedi.`
+          );
+        }
+        const { url: checked } = await validateOutboundUrl(candidate.href, ctx.resolveHost);
+        nextLink = checked;
+        if (iteration === maxPages - 1) {
+          warnings.push(
+            `maxPages (${maxPages}) sınırına ulaşıldı; kaynakta daha fazla sayfa var, kalan kayıtlar alınmadı.`
+          );
+        }
         continue;
       }
       const nextCursor = getPath(json, pagination.cursorPath);

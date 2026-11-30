@@ -359,6 +359,8 @@ export type ShellKey =
   | "connectors.updatedAtFieldPlaceholder"
   | "connectors.paginationPage"
   | "connectors.paginationNone"
+  | "connectors.paginationNextLink"
+  | "connectors.nextLinkPathAria"
   | "connectors.fieldMapLabel"
   | "connectors.kpiFieldMapLabel"
   | "connectors.computedKpiMapLabel"
@@ -2803,6 +2805,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "connectors.paginationPage": { tr: "Sayfa numaralı", en: "Page-based" },
   "connectors.paginationNone": { tr: "Tek sayfa", en: "Single page" },
+  "connectors.paginationNextLink": { tr: "Sunucu bağlantısı (OData nextLink)", en: "Server link (OData nextLink)" },
+  "connectors.nextLinkPathAria": { tr: "Sonraki sayfa bağlantısının yanıt yolu", en: "Response path of the next-page link" },
   "connectors.fieldMapLabel": {
     tr: "Alan eşlemesi (kanonik alan → kaynak yol, JSON)",
     en: "Field mapping (canonical field → source path, JSON)",

@@ -259,6 +259,7 @@ export default function ConnectorsPage() {
   const [pageParam, setPageParam] = useState("page");
   const [limitParam, setLimitParam] = useState("limit");
   const [pageSize, setPageSize] = useState("100");
+  const [nextLinkPath, setNextLinkPath] = useState("@odata.nextLink");
   const [fieldMapText, setFieldMapText] = useState('{ "name": "name", "email": "email" }');
   const [kpiFieldMapText, setKpiFieldMapText] = useState("{}");
   const [computedKpiMapText, setComputedKpiMapText] = useState("{}");
@@ -361,7 +362,9 @@ export default function ConnectorsPage() {
               limitParam: limitParam || undefined,
               pageSize: Number(pageSize) || 100,
             }
-          : { type: "none" };
+          : paginationType === "next_link"
+            ? { type: "next_link", nextLinkPath: nextLinkPath.trim() || "@odata.nextLink" }
+            : { type: "none" };
       const res = await fetch("/api/connectors", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -896,7 +899,11 @@ export default function ConnectorsPage() {
               {isRestSelected && <select value={paginationType} onChange={(e) => setPaginationType(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
                 <option value="page">{t(locale, "connectors.paginationPage")}</option>
                 <option value="none">{t(locale, "connectors.paginationNone")}</option>
+                <option value="next_link">{t(locale, "connectors.paginationNextLink")}</option>
               </select>}
+              {isRestSelected && paginationType === "next_link" && (
+                <input value={nextLinkPath} onChange={(e) => setNextLinkPath(e.target.value)} placeholder="@odata.nextLink" aria-label={t(locale, "connectors.nextLinkPathAria")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+              )}
               {isRestSelected && paginationType === "page" && (
                 <>
                   <input value={pageParam} onChange={(e) => setPageParam(e.target.value)} placeholder="page" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />

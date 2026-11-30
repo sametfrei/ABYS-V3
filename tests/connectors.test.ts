@@ -148,6 +148,125 @@ describe("REST konnektör adaptörü", () => {
     expect(out.records.map((r) => r.externalId)).toEqual(["a", "b", "c"]);
   });
 
+  it("OData v4: @odata.nextLink izlenir, filtre yalnızca ilk istekte eklenir", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: URL | RequestInfo) => {
+      const u = new URL(String(url));
+      urls.push(u.href);
+      const token = u.searchParams.get("$skiptoken");
+      const body =
+        token === null
+          ? { value: [{ id: "1" }, { id: "2" }], "@odata.nextLink": "https://api.example.com/v1/customers?$skiptoken=p2" }
+          : token === "p2"
+            ? { value: [{ id: "3" }], "@odata.nextLink": "https://api.example.com/v1/customers?$skiptoken=p3" }
+            : { value: [{ id: "4" }] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+
+    const out = await restAdapter.sync(
+      {
+        ...BASE_CONFIG,
+        recordsPath: "value",
+        updatedSinceParam: "$filter",
+        pagination: { type: "next_link", nextLinkPath: "@odata.nextLink" },
+      },
+      ctx({ fetchImpl, checkpoint: "2025-12-31T00:00:00.000Z" })
+    );
+    expect(out.records.map((record) => record.externalId)).toEqual(["1", "2", "3", "4"]);
+    expect(out.pages).toBe(3);
+    expect(urls[0]).toContain("%24filter=2025-12-31");
+    expect(urls[1]).toBe("https://api.example.com/v1/customers?$skiptoken=p2");
+    expect(urls[2]).toBe("https://api.example.com/v1/customers?$skiptoken=p3");
+    expect(out.warnings).toEqual([]);
+  });
+
+  it("OData v2: d.results ve göreli d.__next bağlantısı", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: URL | RequestInfo) => {
+      const u = new URL(String(url));
+      urls.push(u.pathname + u.search);
+      const body = u.searchParams.has("$skiptoken")
+        ? { d: { results: [{ id: "b" }] } }
+        : { d: { results: [{ id: "a" }], __next: "customers?$skiptoken=2" } };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+
+    const out = await restAdapter.sync(
+      {
+        ...BASE_CONFIG,
+        path: "/sap/opu/odata/sap/API/customers",
+        recordsPath: "d.results",
+        pagination: { type: "next_link", nextLinkPath: "d.__next" },
+      },
+      ctx({ fetchImpl })
+    );
+    expect(out.records.map((record) => record.externalId)).toEqual(["a", "b"]);
+    expect(urls[1]).toBe("/sap/opu/odata/sap/API/customers?$skiptoken=2");
+  });
+
+  it("farklı kökene işaret eden nextLink izlenmez; kimlik bilgisi dışarı gitmez", async () => {
+    const hosts: string[] = [];
+    const fetchImpl = (async (url: URL | RequestInfo) => {
+      hosts.push(new URL(String(url)).host);
+      return new Response(
+        JSON.stringify({ value: [{ id: "1" }], "@odata.nextLink": "https://evil.example.net/steal?$skiptoken=2" }),
+        { status: 200 }
+      );
+    }) as typeof fetch;
+
+    await expect(
+      restAdapter.sync(
+        {
+          ...BASE_CONFIG,
+          authType: "bearer_token",
+          secretEnvVar: "ERP_TOKEN",
+          recordsPath: "value",
+          pagination: { type: "next_link", nextLinkPath: "@odata.nextLink" },
+        },
+        ctx({ fetchImpl })
+      )
+    ).rejects.toThrow(/farklı bir kökene/);
+    expect(hosts).toEqual(["api.example.com"]);
+  });
+
+  it("nextLink her sayfada SSRF denetiminden geçer (DNS yeniden bağlama)", async () => {
+    let lookups = 0;
+    const fetchImpl = (async () =>
+      new Response(
+        JSON.stringify({ value: [{ id: "1" }], "@odata.nextLink": "https://api.example.com/v1/customers?$skiptoken=2" }),
+        { status: 200 }
+      )) as typeof fetch;
+    await expect(
+      restAdapter.sync(
+        { ...BASE_CONFIG, recordsPath: "value", pagination: { type: "next_link", nextLinkPath: "@odata.nextLink" } },
+        ctx({
+          fetchImpl,
+          resolveHost: async () => (++lookups === 1 ? ["93.184.216.34"] : ["10.0.0.5"]),
+        })
+      )
+    ).rejects.toBeInstanceOf(SsrfError);
+  });
+
+  it("maxPages sınırında kalan sayfalar için uyarı verir; nextLinkPath zorunlu", async () => {
+    let n = 0;
+    const fetchImpl = (async () => {
+      n += 1;
+      return new Response(
+        JSON.stringify({ value: [{ id: String(n) }], "@odata.nextLink": `https://api.example.com/v1/customers?$skiptoken=${n + 1}` }),
+        { status: 200 }
+      );
+    }) as typeof fetch;
+    const out = await restAdapter.sync(
+      { ...BASE_CONFIG, recordsPath: "value", maxPages: 2, pagination: { type: "next_link", nextLinkPath: "@odata.nextLink" } },
+      ctx({ fetchImpl })
+    );
+    expect(out.records).toHaveLength(2);
+    expect(out.warnings.join(" ")).toMatch(/maxPages \(2\)/);
+    expect(
+      validateRestConfig({ ...BASE_CONFIG, pagination: { type: "next_link", nextLinkPath: " " } }).join(" ")
+    ).toMatch(/nextLinkPath/);
+  });
+
   it("cursor sayfalaması next yoksa durur ve checkpoint gönderir", async () => {
     const urls: string[] = [];
     const fetchImpl = (async (url: URL | RequestInfo) => {
@@ -453,6 +572,26 @@ describe("Konnektör API'si", () => {
     expect(listBody.definitions.length).toBeGreaterThan(5);
     expect(listBody.configs).toHaveLength(1);
     expect(JSON.stringify(listBody.configs[0].config)).not.toContain("secret-value");
+  });
+
+  it("OData sunucu sayfalaması (next_link) API şemasından geçer, eksik yol reddedilir", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, adminA);
+    const ok = await connectorsRoute.POST(
+      jsonReq({
+        connectorId: "sap",
+        name: "SAP OData",
+        config: { ...BASE_CONFIG, recordsPath: "d.results", pagination: { type: "next_link", nextLinkPath: "d.__next" } },
+      })
+    );
+    expect(ok.status, await ok.clone().text()).toBe(200);
+    const bad = await connectorsRoute.POST(
+      jsonReq({
+        connectorId: "sap",
+        name: "SAP OData eksik",
+        config: { ...BASE_CONFIG, pagination: { type: "next_link" } },
+      })
+    );
+    expect(bad.status).toBe(400);
   });
 
   it("OAuth2 konfigürasyonunu yalnızca ortam değişkeni adlarıyla saklar", async () => {

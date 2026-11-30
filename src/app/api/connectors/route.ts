@@ -57,6 +57,10 @@ const restConfigSchema = z.object({
       startPage: z.number().int().positive().optional(),
     }),
     z.object({
+      type: z.literal("next_link"),
+      nextLinkPath: z.string().trim().min(1).max(300),
+    }),
+    z.object({
       type: z.literal("cursor"),
       cursorParam: z.string().trim().min(1).max(100),
       cursorPath: z.string().trim().min(1).max(300),

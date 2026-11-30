@@ -104,7 +104,13 @@ export interface RestConnectorConfig {
   pagination:
     | { type: "none" }
     | { type: "page"; pageParam: string; limitParam?: string; pageSize: number; startPage?: number }
-    | { type: "cursor"; cursorParam: string; cursorPath: string };
+    | { type: "cursor"; cursorParam: string; cursorPath: string }
+    /**
+     * Sunucu güdümlü sayfalama (OData v4 `@odata.nextLink`, v2 `d.__next`):
+     * yanıttaki tam/göreli bağlantı izlenir. Yalnızca baseUrl ile aynı köken
+     * kabul edilir; her sayfa SSRF denetiminden yeniden geçer.
+     */
+    | { type: "next_link"; nextLinkPath: string };
   /** Artımlı senkron için gönderilecek parametre adı (checkpoint değeri buraya yazılır). */
   updatedSinceParam?: string;
   maxPages?: number;
