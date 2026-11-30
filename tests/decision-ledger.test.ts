@@ -519,6 +519,12 @@ describe("Decision Value Ledger API'si", () => {
     const body = (await response.json()) as Body;
 
     expect(body.org.id).toBe(ORG_B);
+    expect(body.dataStatus).toMatchObject({
+      lastObservationAt: null,
+      failingConnectors: 0,
+      pipelineFailures: 0,
+      pendingQualityIssues: 0,
+    });
     expect(body.brief).toBeNull();
     expect(body.decisions).toHaveLength(0);
     expect(body.decisionsTotal).toBe(0);

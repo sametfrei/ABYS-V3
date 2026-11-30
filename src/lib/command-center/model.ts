@@ -87,6 +87,82 @@ export interface CommandData {
   outcomesNonWorsened?: OutcomeItem[];
   outcomesNonWorsenedTotal?: number;
   lastActivityAt: string | null;
+  dataStatus?: DataStatus;
+}
+
+/** Yöneticiye veri/AI durumunu dürüstçe söylemek için kaynak durum özeti. */
+export interface DataStatus {
+  lastObservationAt: string | null;
+  lastSuccessfulSyncAt: string | null;
+  /** En son çalıştırması başarısız olan konnektör sayısı. */
+  failingConnectors: number;
+  /** Son senkron sonrası zekâ hattı başarısız olan konnektör sayısı. */
+  pipelineFailures: number;
+  pendingQualityIssues: number;
+  ai: "configured" | "not_configured" | "deterministic";
+}
+
+export type DataNoticeKind =
+  | "no_data"
+  | "stale_data"
+  | "sync_failed"
+  | "pipeline_failed"
+  | "quality_pending"
+  | "ai_unavailable";
+
+export interface DataNotice {
+  kind: DataNoticeKind;
+  severity: "critical" | "warning" | "info";
+  /** Bildirimin dayandığı sayı veya gün (mesajda kullanılır). */
+  value: number | null;
+  href: string;
+}
+
+export const STALE_DATA_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Saf: veri durumundan yönetici bildirimleri türetir. Hiçbir bildirim
+ * uydurulmaz; her biri DataStatus içindeki bir alana dayanır.
+ */
+export function deriveDataNotices(status: DataStatus | undefined, now: number = Date.now()): DataNotice[] {
+  if (!status) return [];
+  const notices: DataNotice[] = [];
+  const last = status.lastObservationAt ? new Date(status.lastObservationAt).getTime() : NaN;
+  if (!Number.isFinite(last)) {
+    notices.push({ kind: "no_data", severity: "warning", value: null, href: "/dashboard/connectors" });
+  } else {
+    const ageDays = Math.floor((now - last) / DAY_MS);
+    if (ageDays >= STALE_DATA_DAYS) {
+      notices.push({ kind: "stale_data", severity: "warning", value: ageDays, href: "/dashboard/connectors" });
+    }
+  }
+  if (status.failingConnectors > 0) {
+    notices.push({ kind: "sync_failed", severity: "critical", value: status.failingConnectors, href: "/dashboard/connectors" });
+  }
+  if (status.pipelineFailures > 0) {
+    notices.push({ kind: "pipeline_failed", severity: "critical", value: status.pipelineFailures, href: "/dashboard/operations" });
+  }
+  if (status.pendingQualityIssues > 0) {
+    notices.push({ kind: "quality_pending", severity: "info", value: status.pendingQualityIssues, href: "/dashboard/data-quality" });
+  }
+  if (status.ai !== "configured") {
+    notices.push({ kind: "ai_unavailable", severity: "info", value: null, href: "/dashboard/operations" });
+  }
+  const rank = { critical: 0, warning: 1, info: 2 } as const;
+  return notices.sort((a, b) => rank[a.severity] - rank[b.severity]);
+}
+
+function isDataStatus(value: unknown): value is DataStatus {
+  if (!isRecord(value)) return false;
+  return (
+    (value.lastObservationAt === null || typeof value.lastObservationAt === "string") &&
+    (value.lastSuccessfulSyncAt === null || typeof value.lastSuccessfulSyncAt === "string") &&
+    typeof value.failingConnectors === "number" &&
+    typeof value.pipelineFailures === "number" &&
+    typeof value.pendingQualityIssues === "number" &&
+    (value.ai === "configured" || value.ai === "not_configured" || value.ai === "deterministic")
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -244,6 +320,7 @@ export function isCommandData(value: unknown): value is CommandData {
   }
   if (!isOptionalNumber(value.outcomesNonWorsenedTotal)) return false;
   if (!(value.lastActivityAt === null || isString(value.lastActivityAt))) return false;
+  if (value.dataStatus !== undefined && !isDataStatus(value.dataStatus)) return false;
   return true;
 }
 

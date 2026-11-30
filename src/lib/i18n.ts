@@ -1779,6 +1779,13 @@ export type ShellKey =
   | "commandCenter.retry"
   | "commandCenter.lastActivity"
   | "commandCenter.noActivity"
+  | "commandCenter.dataStatus"
+  | "commandCenter.notice.no_data"
+  | "commandCenter.notice.stale_data"
+  | "commandCenter.notice.sync_failed"
+  | "commandCenter.notice.pipeline_failed"
+  | "commandCenter.notice.quality_pending"
+  | "commandCenter.notice.ai_unavailable"
   | "commandCenter.focusKickerRecommended"
   | "commandCenter.focusKickerNext"
   | "commandCenter.briefDetail"
@@ -4881,6 +4888,31 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.retry": { tr: "Yeniden dene", en: "Retry" },
   "commandCenter.lastActivity": { tr: "Son faaliyet: {time}", en: "Last activity: {time}" },
   "commandCenter.noActivity": { tr: "Faaliyet yok", en: "No activity" },
+  "commandCenter.dataStatus": { tr: "Veri durumu", en: "Data status" },
+  "commandCenter.notice.no_data": {
+    tr: "Henüz KPI gözlemi yok: bu ekrandaki zekâ, veri bağlandığında oluşur.",
+    en: "No KPI observations yet: intelligence on this screen appears once data is connected.",
+  },
+  "commandCenter.notice.stale_data": {
+    tr: "Son KPI gözlemi {value} gün önce: değerlendirmeler güncel olmayabilir.",
+    en: "Last KPI observation was {value} days ago: assessments may be out of date.",
+  },
+  "commandCenter.notice.sync_failed": {
+    tr: "{value} konnektörün son senkronu başarısız: bu kaynaklardan yeni veri gelmiyor.",
+    en: "{value} connector(s) failed their last sync: no new data from these sources.",
+  },
+  "commandCenter.notice.pipeline_failed": {
+    tr: "{value} kaynakta veri alındı ancak zekâ hattı başarısız: yeni sinyal/vaka üretilmedi.",
+    en: "{value} source(s) ingested data but the intelligence pipeline failed: no new signals/cases.",
+  },
+  "commandCenter.notice.quality_pending": {
+    tr: "{value} kayıt veri kalitesi karantinasında bekliyor (hesaplara dahil değil).",
+    en: "{value} record(s) waiting in data-quality quarantine (excluded from calculations).",
+  },
+  "commandCenter.notice.ai_unavailable": {
+    tr: "AI sağlayıcı yapılandırılmadı: AI yorumları yok; sayılar ve sinyaller deterministik hesaplanır.",
+    en: "AI provider not configured: no AI interpretations; numbers and signals are computed deterministically.",
+  },
   "commandCenter.focusKickerRecommended": { tr: "ÖNERİLEN AKSİYON", en: "RECOMMENDED ACTION" },
   "commandCenter.focusKickerNext": { tr: "SIRADAKİ ADIM", en: "NEXT STEP" },
   "commandCenter.briefDetail": { tr: "En kritik açık vaka: {condition}", en: "Most critical open case: {condition}" },

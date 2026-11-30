@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  deriveDataNotices,
   isCommandData,
   loadCommandCenter,
   nextTabIndexForKey,
@@ -314,5 +315,44 @@ describe("loadCommandCenter hata güvenliği", () => {
     expect(isCommandData(null)).toBe(false);
     expect(isCommandData({ brief: null })).toBe(false);
     expect(isCommandData({ ...data, actions: undefined })).toBe(false);
+  });
+});
+
+describe("Veri durumu bildirimleri", () => {
+  const now = Date.parse("2026-11-30T12:00:00Z");
+  const healthy = {
+    lastObservationAt: "2026-11-29T12:00:00Z",
+    lastSuccessfulSyncAt: "2026-11-29T12:00:00Z",
+    failingConnectors: 0,
+    pipelineFailures: 0,
+    pendingQualityIssues: 0,
+    ai: "configured" as const,
+  };
+
+  it("sağlıklı durumda bildirim üretmez", () => {
+    expect(deriveDataNotices(healthy, now)).toEqual([]);
+    expect(deriveDataNotices(undefined, now)).toEqual([]);
+  });
+
+  it("boş veri, bayat veri, başarısız senkron, hat hatası, karantina ve AI yokluğunu ayrı söyler", () => {
+    expect(deriveDataNotices({ ...healthy, lastObservationAt: null }, now).map((n) => n.kind)).toEqual(["no_data"]);
+    expect(deriveDataNotices({ ...healthy, lastObservationAt: "2026-11-20T12:00:00Z" }, now)).toEqual([
+      expect.objectContaining({ kind: "stale_data", value: 10 }),
+    ]);
+    const all = deriveDataNotices(
+      { ...healthy, failingConnectors: 2, pipelineFailures: 1, pendingQualityIssues: 5, ai: "not_configured" },
+      now
+    );
+    expect(all.map((n) => n.kind)).toEqual(["sync_failed", "pipeline_failed", "quality_pending", "ai_unavailable"]);
+    expect(all[0]).toMatchObject({ severity: "critical", value: 2 });
+  });
+
+  it("6 günlük veri bayat sayılmaz (eşik 7 gün)", () => {
+    expect(deriveDataNotices({ ...healthy, lastObservationAt: "2026-11-24T13:00:00Z" }, now)).toEqual([]);
+  });
+
+  it("şema doğrulaması bozuk veri durumunu reddeder", () => {
+    expect(isCommandData({ ...data, dataStatus: healthy })).toBe(true);
+    expect(isCommandData({ ...data, dataStatus: { ...healthy, ai: "maybe" } })).toBe(false);
   });
 });

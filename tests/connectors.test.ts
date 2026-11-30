@@ -1169,6 +1169,14 @@ describe("Konnektör API'si", () => {
     expect(history[0]?.intelligenceDetail).toMatchObject({ status: "failed", stage: "decision_cases" });
     expect(history[0]?.status).toBe("success");
 
+    // Komuta Merkezi, en son çalıştırmasında zekâ hattı başarısız olan kaynağı söyler.
+    const { GET: commandCenterGET } = await import("../src/app/api/command-center/route");
+    const cc = (await (await commandCenterGET()).json()) as {
+      dataStatus: { pipelineFailures: number; failingConnectors: number; lastObservationAt: string | null };
+    };
+    expect(cc.dataStatus.pipelineFailures).toBe(1);
+    expect(cc.dataStatus.lastObservationAt).not.toBeNull();
+
     const runs = await runsRoute.GET(new Request("http://localhost"), {
       params: Promise.resolve({ id: promotedConfigId }),
     });

@@ -12,6 +12,7 @@ import {
   type ShellKey,
 } from "@/lib/i18n";
 import {
+  deriveDataNotices,
   loadCommandCenter,
   nextTabIndexForKey,
   selectCriticalIntelligence,
@@ -22,6 +23,7 @@ import {
   type CalibrationSummary,
   type CommandData,
   type CommandCenterFailureReason,
+  type DataNotice,
 } from "@/lib/command-center/model";
 
 /**
@@ -87,6 +89,32 @@ function formatMessage(
   return Object.entries(values).reduce(
     (text, [name, value]) => text.replace(`{${name}}`, String(value)),
     t(locale, key)
+  );
+}
+
+const NOTICE_STYLE: Record<DataNotice["severity"], string> = {
+  critical: "border-abys-critical/30 bg-abys-critical-soft text-abys-critical",
+  warning: "border-abys-warning/30 bg-abys-warning-soft text-abys-warning",
+  info: "border-abys-cream-border bg-white/70 text-abys-muted",
+};
+
+/** Veri/AI durumu: boş, bayat, başarısız veya eksik yapılandırma dürüstçe söylenir. */
+function DataNotices({ locale, notices }: { locale: Locale; notices: DataNotice[] }) {
+  return (
+    <ul aria-label={t(locale, "commandCenter.dataStatus")} className="mt-3 space-y-1.5">
+      {notices.map((notice) => (
+        <li key={notice.kind}>
+          <Link
+            href={notice.href}
+            className={`block rounded-lg border px-3 py-2 text-xs leading-relaxed hover:underline ${NOTICE_STYLE[notice.severity]}`}
+          >
+            {formatMessage(locale, `commandCenter.notice.${notice.kind}` as ShellKey, {
+              value: notice.value ?? "",
+            })}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -185,6 +213,7 @@ export function CommandCenter() {
   const improvedTotal =
     data.outcomesImprovedTotal ?? data.outcomes.filter((outcome) => outcome.result === "improved").length;
   const activeHint = MODULES.find((item) => item.id === module)?.hint;
+  const notices = deriveDataNotices(data.dataStatus);
 
   return (
     <section aria-labelledby="command-center-heading" className="mb-10 rounded-2xl border border-abys-cream-border bg-abys-cream/60 p-4 sm:p-6">
@@ -212,6 +241,8 @@ export function CommandCenter() {
             : t(locale, "commandCenter.noActivity")}
         </span>
       </div>
+
+      {notices.length > 0 && <DataNotices locale={locale} notices={notices} />}
 
       <div
         role="tablist"

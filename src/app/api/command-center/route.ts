@@ -7,6 +7,8 @@ import { isOverdue, overdueDays } from "@/lib/action-deadline";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { localizedErrorFromCookies } from "@/lib/api-i18n";
+import { describeAiProviderConfig } from "@/lib/operations/status";
+import type { DataStatus } from "@/lib/command-center/model";
 
 /**
  * Yönetim Komuta Merkezi veri omurgası (Faz 4).
@@ -144,6 +146,41 @@ export async function GET() {
 
   const calibration = await getConfidenceCalibration(org);
 
+  // Veri durumu — yönetici boş/bayat/başarısız veriyi ekranda dürüstçe görür.
+  const [lastObservation, syncState, pendingQuality] = await Promise.all([
+    db.query<{ at: string | Date | null }>(
+      "SELECT max(created_at) AS at FROM kpi_values WHERE org_id = $1",
+      [org]
+    ),
+    db.query<{ last_success: string | Date | null; failing: number; pipeline_failed: number }>(
+      `WITH latest AS (
+         SELECT DISTINCT ON (config_id) config_id, status, intelligence_status
+           FROM connector_sync_runs WHERE org_id = $1 AND status <> 'running'
+          ORDER BY config_id, started_at DESC
+       )
+       SELECT (SELECT max(finished_at) FROM connector_sync_runs
+                WHERE org_id = $1 AND status = 'success') AS last_success,
+              (SELECT count(*)::int FROM latest WHERE status = 'failed') AS failing,
+              (SELECT count(*)::int FROM latest WHERE intelligence_status = 'failed') AS pipeline_failed`,
+      [org]
+    ),
+    db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM data_quality_issues WHERE org_id = $1 AND status = 'pending'",
+      [org]
+    ),
+  ]);
+  const aiConfig = describeAiProviderConfig();
+  const toIso = (value: string | Date | null | undefined) =>
+    value ? new Date(value).toISOString() : null;
+  const dataStatus: DataStatus = {
+    lastObservationAt: toIso(lastObservation.rows[0]?.at),
+    lastSuccessfulSyncAt: toIso(syncState.rows[0]?.last_success),
+    failingConnectors: Number(syncState.rows[0]?.failing ?? 0),
+    pipelineFailures: Number(syncState.rows[0]?.pipeline_failed ?? 0),
+    pendingQualityIssues: Number(pendingQuality.rows[0]?.n ?? 0),
+    ai: aiConfig.deterministicOnly ? "deterministic" : aiConfig.configured ? "configured" : "not_configured",
+  };
+
   const signalTotals = signalCounts.rows.reduce(
     (acc, row) => acc + Number(row.n),
     0
@@ -182,5 +219,6 @@ export async function GET() {
     outcomesNonWorsened: nonWorsenedOutcomes.rows,
     outcomesNonWorsenedTotal: nonWorsenedTotal,
     lastActivityAt: lastAudit.rows[0]?.created_at ?? null,
+    dataStatus,
   });
 }
