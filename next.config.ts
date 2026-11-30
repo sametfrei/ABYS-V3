@@ -50,10 +50,9 @@ const nextConfig: NextConfig = {
     // tabanını gereksiz büyütüyordu; talep üzerine yükleme yeterli.
     preloadEntriesOnStart: false,
   },
-  // Güvenli varsayılan başlıklar. CSP yalnızca script/stil kısıtlamayan
-  // yönergelerle eklenir (base etiketi enjeksiyonu, eklenti gömme ve
-  // çerçeveleme engellenir). script-src için Next.js inline runtime
-  // script'leriyle uyumlu ayrı bir nonce stratejisi gerekir (açık iş).
+  // Güvenli varsayılan başlıklar. Buradaki CSP tüm yanıtlar (API dahil) için
+  // taban politikadır. Sayfa yanıtlarında src/proxy.ts her istekte nonce'lu
+  // tam politikayı (script-src 'nonce-…' 'strict-dynamic') bununla değiştirir.
   async headers() {
     return [
       {

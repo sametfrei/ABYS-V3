@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import "./globals.css";
 
 // Yazı tipleri sistem yığınlarından gelir (globals.css'te tanımlı).
@@ -17,11 +18,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Nonce tabanlı CSP (src/proxy.ts) her istekte yeni nonce üretir; Next.js
+  // nonce'u yalnızca istek anında render edilen sayfalara ekleyebilir. Statik
+  // önceden üretilmiş sayfa nonce'suz script taşır ve CSP tarafından engellenirdi.
+  await connection();
   return (
     <html lang="tr" className="h-full antialiased">
       <body className="min-h-full flex flex-col font-sans">{children}</body>
