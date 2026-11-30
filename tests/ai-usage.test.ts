@@ -115,6 +115,18 @@ describe("Sağlayıcı çekirdeği: düşünme eforu ve kullanım kaydı", () =>
     });
   });
 
+  it("EVREN_MODEL tanımsızsa gerçek testlerle seçilen varsayılan model kullanılır", async () => {
+    process.env.EVREN_API_KEY = "test-key";
+    delete process.env.EVREN_MODEL;
+    let body: Record<string, unknown> = {};
+    global.fetch = vi.fn(async (_input, init) => {
+      body = JSON.parse(String(init?.body));
+      return briefingStream({ prompt_tokens: 1, completion_tokens: 1 });
+    }) as typeof fetch;
+    await evrenProvider.generateBriefing({ roleLabel: "CEO", roleFocus: "x", scenario: "Sentetik." });
+    expect(body.model).toBe("qwen3.8-flash-next");
+  });
+
   it("geçersiz efor değeri gönderilmez; OpenAI uyumlu profilde yalnızca açıkça ayarlanırsa gönderilir", async () => {
     process.env.EVREN_API_KEY = "test-key";
     process.env.EVREN_REASONING_EFFORT = "ultra";

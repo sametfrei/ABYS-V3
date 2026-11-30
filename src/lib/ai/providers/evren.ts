@@ -14,7 +14,9 @@ import {
  * token'larıdır; ABYS'nin kısa yapılandırılmış analizleri için düşük efor yeterli).
  */
 export const EVREN_DEFAULT_BASE_URL = "https://evren-llmapi.ssyz.org.tr/v1";
-export const EVREN_DEFAULT_MODEL = "deepseek-v4.1-flash";
+// 2026-12-01 gerçek testlerle seçildi: metin/JSON görevlerini karşıladı, EVREN'in
+// hafif katmanı. Fiyat API'de 0 CR (free_until 2026-12-01); sonrası bilinmiyor.
+export const EVREN_DEFAULT_MODEL = "qwen3.8-flash-next";
 const DEFAULT_MAX_TOKENS = 8192;
 export const EVREN_DEFAULT_REASONING_EFFORT = "low";
 
