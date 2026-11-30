@@ -39,6 +39,8 @@
 | 19 | P2 | AI kanıt güvenilirliği (olgu/tahmin ayrımı) | ✅ Mevcuttu: `verified/estimated/unknown` + `verifyDecisionCases` düşürmesi |
 | 20 | P1 | Yürütme yönetişimi (AI otonom yürütmez) | ✅ İncelendi: onaylı niyet + hedef allowlist + idempotency. Öneri (ürün kararı): hazırlayan ≠ onaylayan |
 | 21 | P1 | Oturum güvenliği | ✅ İncelendi: httpOnly, sameSite=lax, secure, 12 saat sunucu TTL |
+| 23 | P2 | AI mimarisi sağlayıcıdan bağımsız | ✅ `chat-completions.ts` çekirdek + profil; EVREN yalnızca profil; yeni `AI_POLICY=OPENAI_COMPATIBLE` (model zorunlu, uydurulmaz) |
+| 24 | P1 | Erişilemeyen yerel AI "yapılandırılmış" görünüyordu | ✅ Ollama yoklaması (1,5 sn, 30 sn önbellek); Komuta Merkezi `ai_unreachable` bildirimi |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
@@ -69,12 +71,14 @@
 - `651bad3` feat(command-center): fırsatlar
 - `a872662` feat(forecast): eksik gözlem sayısı
 - `65e24de` feat(ai): kurum başına AI hız sınırı
+- `adcfc53` refactor(ai): sağlayıcıdan bağımsız OpenAI uyumlu çekirdek
+- `c62e33d` fix(ai): erişilemeyen yerel AI dürüst raporlanır
 - `6075486` test(smoke): smoke betiği güncel sözleşmeyle hizalandı + operasyon kontrolleri
-- Push: bkz. git log; CI `f0bbfb4` başarılı.
+- Push: bkz. git log; CI `8708c23` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
 ## Son doğrulama
 
-- 2026-11-30 20:15 — vitest 140 dosya / 1223 geçti / 15 atlandı (canlı EVREN kapılı); tsc 0; eslint 0; next build 0.
+- 2026-11-30 20:42 — vitest 141 dosya / 1232 geçti / 15 atlandı; tsc 0; eslint 0; next build 0 (`c62e33d`).
 
 ## Commit edilmemiş değişiklikler
 
@@ -82,7 +86,15 @@
 
 ## Sıradaki ilk işlem
 
-- Son push'un CI sonucunu doğrula. Sonra: uygulama içi AI testi başarı yolu (EVREN anahtarıyla çalışan uygulamada), P3 arayüz cilası.
+- Son push'un CI sonucunu doğrula. Sonra: P3 arayüz cilası, kalan denetim kalemleri. EVREN'e canlı istek YOK.
+
+## AI sağlayıcı durumu (dürüst beyan)
+
+- Bu makinede varsayılan çalıştırma için **kullanılabilir bir AI sağlayıcısı yapılandırılmış değil**: Ollama kapalı,
+  `GEMINI_API_KEY` ve `AI_OPENAI_*` tanımsız. EVREN anahtarı yerel dosyada var ancak kullanıcı talimatıyla artık
+  çağrılmıyor. Arayüz bunu "erişilemiyor / yapılandırılmadı" olarak gösterir; sahte bağlantı yok.
+- Yapılandırma seçenekleri: `AI_POLICY=LOCAL_ONLY` + çalışan Ollama; `CLOUD_ONLY` + `GEMINI_API_KEY`;
+  `OPENAI_COMPATIBLE` + `AI_OPENAI_BASE_URL`/`AI_OPENAI_MODEL` (+ anahtar).
 
 ## Kullanıcı kararları
 
@@ -99,5 +111,7 @@
 - **EVREN gecikmesi:** uygulama içi test isteği 164,7 sn sürdü (zaman aşımı 300 sn). Yönetici akışında AI yanıtı
   dakikalar alabilir; deterministik hat (KPI → sinyal → vaka) AI'dan bağımsız çalışır. Değerlendirme: model/geçit
   seçimi veya daha küçük `max_tokens` ile bağlantı testi (ürün/altyapı kararı).
+- Süreç notu: 20:40'ta bir komut zincirinde `;` nedeniyle `c62e33d` build çalışmadan push edildi; build hemen
+  ardından çalıştırıldı ve başarılı (0). Push artık yalnızca `&&` ile doğrulama sonrası yapılır.
 - Port 3100'de kullanıcıya ait, ~2 gündür çalışan eski bir `next-server` var; dokunulmadı (eski kodu sunuyor).
 - Migration 18, üretim dağıtımı ve canlı müşteri verisi işlemleri açık insan onayı ister.
