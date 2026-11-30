@@ -48,7 +48,7 @@
 |---|---------|-------|-------|
 | 1 | Geçerli veri → KPI → sinyal → Komuta Merkezi | ✅ | `tests/kpi-values.test.ts`, `tests/connectors.test.ts` (REST senkron → KPI/olay → sinyal/vaka → tahmin) |
 | 2 | Geçersiz veri karantina, geçerli kayıt kullanılabilir | ✅ (mevcut) | `tests/connectors.test.ts` sözleşme ihlali → `data_quality_issues` |
-| 3 | Gerçek AI sağlayıcı isteği | ✅ CLI testiyle | 2026-11-30 `ABYS_LIVE_AI_TEST=1 … -t generateBriefing` EVREN yanıtı yapılandırılmış (2 sentetik istek). Uygulama içi `/api/operations/ai-test` başarı yolu canlı uygulamada henüz tıklanmadı |
+| 3 | Gerçek AI sağlayıcı isteği | ✅ Uçtan uca | CLI: `ABYS_LIVE_AI_TEST=1 … -t generateBriefing` (2 sentetik istek). Uygulama: 2026-11-30 20:21 `POST /api/operations/ai-test` → 200 `ok`, evren/deepseek-v4.1-flash, `model_runs` kaydı, Operasyon durumu `ok` (1 sentetik istek, atılabilir DB, anahtar loglarda yok) |
 | 4 | AI erişilemez → sistem çalışır, durum dürüst | ✅ | `tests/operations-status.test.ts` (kapalı port → 502, model_runs başarısız, durum `down`) |
 | 5 | Karar öner → onay → takip → sonuç | ✅ (mevcut) | `tests/decision-ledger.test.ts`, karar yaşam döngüsü testleri |
 | 6 | İki kurum izolasyonu | ✅ | tenant-isolation, decision-ledger, kpi-values, operations-status testleri |
@@ -91,5 +91,8 @@
 - `gh` CLI kurulu değil; CI durumu GitHub REST API ile (kimliksiz) okunuyor.
 - Docker yerelde kurulu değil; konteyner doğrulaması yalnızca CI'da (`ci-release.yml`).
 - Dağıtım: üretim dağıtımı açık insan onayı gerektirir (CLAUDE.md); yapılmadı.
+- **EVREN gecikmesi:** uygulama içi test isteği 164,7 sn sürdü (zaman aşımı 300 sn). Yönetici akışında AI yanıtı
+  dakikalar alabilir; deterministik hat (KPI → sinyal → vaka) AI'dan bağımsız çalışır. Değerlendirme: model/geçit
+  seçimi veya daha küçük `max_tokens` ile bağlantı testi (ürün/altyapı kararı).
 - Port 3100'de kullanıcıya ait, ~2 gündür çalışan eski bir `next-server` var; dokunulmadı (eski kodu sunuyor).
 - Migration 18, üretim dağıtımı ve canlı müşteri verisi işlemleri açık insan onayı ister.
