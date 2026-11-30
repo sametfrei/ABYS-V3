@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { getDb, migrate } from "../client";
+import type { AiUsage } from "@/lib/ai/usage";
 
 /**
  * Model çalışma kaydı (master plan md.19): her AI koşusunun izi.
@@ -16,11 +17,15 @@ export async function logModelRun(params: {
   outputValid: boolean;
   resultCount?: number;
   actor?: string;
+  usage?: AiUsage;
 }): Promise<void> {
   await migrate();
+  const usage = params.usage;
   await getDb().query(
-    `INSERT INTO model_runs (id, org_id, task_type, provider, model, policy, latency_ms, output_valid, result_count, actor)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    `INSERT INTO model_runs (id, org_id, task_type, provider, model, policy, latency_ms, output_valid, result_count, actor,
+                             prompt_tokens, completion_tokens, reasoning_tokens, credits_charged, credits_remaining,
+                             responded_model, call_count)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
     [
       randomBytes(8).toString("hex"),
       params.orgId,
@@ -32,6 +37,13 @@ export async function logModelRun(params: {
       params.outputValid,
       params.resultCount ?? null,
       params.actor ?? null,
+      usage?.promptTokens ?? null,
+      usage?.completionTokens ?? null,
+      usage?.reasoningTokens ?? null,
+      usage?.creditsCharged ?? null,
+      usage?.creditsRemaining ?? null,
+      usage?.respondedModel ?? null,
+      usage ? usage.calls : null,
     ]
   );
 }
@@ -39,7 +51,8 @@ export async function logModelRun(params: {
 export async function listModelRuns(orgId: string, limit = 50) {
   await migrate();
   const r = await getDb().query(
-    `SELECT task_type, provider, model, policy, latency_ms, output_valid, result_count, created_at
+    `SELECT task_type, provider, model, policy, latency_ms, output_valid, result_count, created_at,
+            prompt_tokens, completion_tokens, reasoning_tokens, credits_charged, credits_remaining, responded_model
      FROM model_runs WHERE org_id = $1 ORDER BY created_at DESC LIMIT $2`,
     [orgId, limit]
   );

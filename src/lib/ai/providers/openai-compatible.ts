@@ -1,4 +1,8 @@
-import { createChatCompletionsProvider, type ChatCompletionsProfile } from "./chat-completions";
+import {
+  createChatCompletionsProvider,
+  normalizeReasoningEffort,
+  type ChatCompletionsProfile,
+} from "./chat-completions";
 
 /**
  * Genel OpenAI uyumlu sağlayıcı (AI_POLICY=OPENAI_COMPATIBLE).
@@ -13,6 +17,8 @@ import { createChatCompletionsProvider, type ChatCompletionsProfile } from "./ch
  *   AI_OPENAI_MODEL      zorunlu, sağlayıcıda erişilebilir model kimliği
  *   AI_OPENAI_API_KEY    isteğe bağlı (yerel sunucular anahtarsız olabilir)
  *   AI_OPENAI_MAX_TOKENS isteğe bağlı, varsayılan 4096
+ *   AI_OPENAI_REASONING_EFFORT isteğe bağlı (none|minimal|low|medium|high|xhigh);
+ *                        tanımsızsa parametre gönderilmez
  * Not: uç noktanın `response_format: json_schema` desteklemesi gerekir.
  */
 const DEFAULT_MAX_TOKENS = 4096;
@@ -48,6 +54,7 @@ export const openAiCompatibleProfile: ChatCompletionsProfile = {
   apiKey: () => process.env.AI_OPENAI_API_KEY?.trim() || null,
   maxTokens: () => Number(process.env.AI_OPENAI_MAX_TOKENS || DEFAULT_MAX_TOKENS),
   minTokens: 256,
+  reasoningEffort: () => normalizeReasoningEffort(process.env.AI_OPENAI_REASONING_EFFORT),
 };
 
 export const openAiCompatibleProvider = createChatCompletionsProvider(openAiCompatibleProfile);

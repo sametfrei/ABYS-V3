@@ -1735,6 +1735,10 @@ export type ShellKey =
   | "kpi.colTime"
   | "kpi.colValue"
   | "kpi.delete"
+  | "ops.usage24h"
+  | "ops.notReported"
+  | "ops.creditsRemaining"
+  | "ops.respondedModel"
   | "alerts.kpi.title.risk"
   | "alerts.kpi.title.opportunity"
   | "alerts.kpi.title.unclassified"
@@ -4969,6 +4973,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.colTime": { tr: "Zaman", en: "Time" },
   "kpi.colValue": { tr: "Değer", en: "Value" },
   "kpi.delete": { tr: "Sil", en: "Delete" },
+  "ops.usage24h": { tr: "Son 24 saat kullanım: girdi {prompt} · çıktı {completion} (düşünme {reasoning}) token · kredi {credits}", en: "Last 24h usage: input {prompt} · output {completion} (reasoning {reasoning}) tokens · credits {credits}" },
+  "ops.notReported": { tr: "sağlayıcı bildirmedi", en: "not reported by provider" },
+  "ops.creditsRemaining": { tr: "kalan kredi {value}", en: "credits remaining {value}" },
+  "ops.respondedModel": { tr: "yanıtlayan model {value}", en: "responding model {value}" },
   "alerts.kpi.title.risk": { tr: "KPI riski: {label} ({direction}, skor {score})", en: "KPI risk: {label} ({direction}, score {score})" },
   "alerts.kpi.title.opportunity": { tr: "KPI fırsatı: {label} ({direction}, skor {score})", en: "KPI opportunity: {label} ({direction}, score {score})" },
   "alerts.kpi.title.unclassified": { tr: "KPI aykırısı: {label} ({direction}, skor {score})", en: "KPI anomaly: {label} ({direction}, score {score})" },

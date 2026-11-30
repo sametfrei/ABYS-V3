@@ -1,15 +1,22 @@
-import { createChatCompletionsProvider, type ChatCompletionsProfile } from "./chat-completions";
+import {
+  createChatCompletionsProvider,
+  normalizeReasoningEffort,
+  type ChatCompletionsProfile,
+} from "./chat-completions";
 
 /**
  * EVREN LLM profili — OpenAI uyumlu çekirdeğin bir yapılandırmasıdır.
  * Yalnızca AI_POLICY=EVREN_ONLY seçildiğinde kullanılır; ABYS'nin varsayılan
  * yolu (LOCAL_ONLY) veya diğer sağlayıcılar EVREN'e bağımlı değildir.
  *
- * Ortam: EVREN_API_KEY (zorunlu), EVREN_BASE_URL, EVREN_MODEL, EVREN_MAX_TOKENS.
+ * Ortam: EVREN_API_KEY (zorunlu), EVREN_BASE_URL, EVREN_MODEL, EVREN_MAX_TOKENS,
+ * EVREN_REASONING_EFFORT (varsayılan "low": düşünme token'ları ücretli çıktı
+ * token'larıdır; ABYS'nin kısa yapılandırılmış analizleri için düşük efor yeterli).
  */
 export const EVREN_DEFAULT_BASE_URL = "https://evren-llmapi.ssyz.org.tr/v1";
 export const EVREN_DEFAULT_MODEL = "deepseek-v4.1-flash";
 const DEFAULT_MAX_TOKENS = 8192;
+export const EVREN_DEFAULT_REASONING_EFFORT = "low";
 
 export const evrenProfile: ChatCompletionsProfile = {
   id: "evren",
@@ -27,7 +34,12 @@ export const evrenProfile: ChatCompletionsProfile = {
   },
   maxTokens: () => Number(process.env.EVREN_MAX_TOKENS || DEFAULT_MAX_TOKENS),
   // EVREN platform önerisi: reasoning + yanıt ortak bütçesi 4096'nın altına inmez.
+  // max_tokens bir tavandır; gerçek tüketim yanıttaki usage alanından kaydedilir.
   minTokens: 4096,
+  reasoningEffort: () =>
+    process.env.EVREN_REASONING_EFFORT === undefined
+      ? EVREN_DEFAULT_REASONING_EFFORT
+      : normalizeReasoningEffort(process.env.EVREN_REASONING_EFFORT),
 };
 
 export const evrenProvider = createChatCompletionsProvider(evrenProfile);

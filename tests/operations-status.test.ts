@@ -284,8 +284,19 @@ describe("Operasyon durumu API'si", () => {
     ceoB = await createSession("ops-ceo-b", ORG_B);
     guestA = await createSession("ops-guest-a", ORG_A);
 
-    await logModelRun({ orgId: ORG_A, taskType: "briefing", provider: "evren", latencyMs: 900, outputValid: true });
-    await logModelRun({ orgId: ORG_A, taskType: "briefing", provider: "evren", latencyMs: 900, outputValid: false });
+    await logModelRun({
+      orgId: ORG_A, taskType: "briefing", provider: "evren", latencyMs: 900, outputValid: true,
+      usage: { calls: 1, promptTokens: 100, completionTokens: 30, reasoningTokens: 10, creditsCharged: 0.004, creditsRemaining: 99.996, respondedModel: "qwen3.8-flash-next" },
+    });
+    await logModelRun({
+      orgId: ORG_A, taskType: "briefing", provider: "evren", latencyMs: 900, outputValid: false,
+      usage: { calls: 1, promptTokens: 50, completionTokens: 0, reasoningTokens: null, creditsCharged: 0.001, creditsRemaining: 99.995, respondedModel: "qwen3.8-flash-next" },
+    });
+    // Aynı milisaniyede yazılan iki kayıtta "son" belirsiz olmasın.
+    await getDb().query(
+      "UPDATE model_runs SET created_at = created_at + interval '1 second' WHERE org_id = $1 AND credits_remaining = 99.995",
+      [ORG_A]
+    );
     await db.query(
       `INSERT INTO data_quality_issues (id, org_id, source, entity, reason) VALUES ('dq-a', $1, 'csv', 'sale', 'eksik tutar')`,
       [ORG_A]
@@ -314,6 +325,14 @@ describe("Operasyon durumu API'si", () => {
     const body = JSON.parse(text);
     expect(body.database.state).toBe("ok");
     expect(body.ai.runs).toMatchObject({ total: 2, valid: 1, invalid: 1 });
+    expect(body.ai.runs.usage).toEqual({
+      promptTokens: 150,
+      completionTokens: 30,
+      reasoningTokens: 10,
+      creditsCharged: 0.005,
+      lastCreditsRemaining: 99.995,
+      lastRespondedModel: "qwen3.8-flash-next",
+    });
     expect(body.ai.state).toBe("degraded");
     expect(body.ai.runs.lastValidRealProviderAt).not.toBeNull();
     expect(body.dataQuality).toMatchObject({ pending: 1, state: "degraded" });

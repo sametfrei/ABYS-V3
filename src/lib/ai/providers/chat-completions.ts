@@ -1,4 +1,5 @@
 import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
+import { parseCredit, reportAiUsage } from "../usage";
 import type {
   AiProvider,
   Briefing,
@@ -42,6 +43,21 @@ export interface ChatCompletionsProfile {
   maxTokens(): number;
   /** Platformun önerdiği alt sınır (reasoning modellerinde ortak bütçe). */
   minTokens: number;
+  /**
+   * Düşünme (reasoning) eforu. Düşünme token'ları ücretlendirilen çıktı
+   * token'larıdır; düşük efor maliyeti ve gecikmeyi azaltır. null ise
+   * parametre gönderilmez (sağlayıcı varsayılanı).
+   */
+  reasoningEffort?: () => string | null;
+}
+
+/** OpenAI uyumlu `reasoning_effort` değerleri; bilinmeyen değer gönderilmez. */
+export const REASONING_EFFORT_VALUES = ["none", "minimal", "low", "medium", "high", "xhigh"] as const;
+
+export function normalizeReasoningEffort(value: string | undefined | null): string | null {
+  const v = value?.trim().toLowerCase();
+  if (!v) return null;
+  return (REASONING_EFFORT_VALUES as readonly string[]).includes(v) ? v : null;
 }
 
 const REQUEST_TIMEOUT_MS = 300_000;
@@ -84,6 +100,7 @@ interface ChatUsage {
 }
 
 interface ChatCompletionChunk {
+  model?: string;
   error?: { message?: string; type?: string; code?: string } | string;
   choices?: Array<{
     delta?: { content?: string; reasoning?: string; reasoning_content?: string };
@@ -160,6 +177,7 @@ async function complete(profile: ChatCompletionsProfile, {
   const key = profile.apiKey();
   const model = profile.model();
   const max_tokens = tokenBudget(profile, maxTokens);
+  const reasoningEffort = profile.reasoningEffort?.() ?? null;
   const messages = [
     { role: "system", content: `${ABYS_SYSTEM_PROMPT}\n\n${UNTRUSTED_DATA_RULE}` },
     { role: "user", content: appendSchemaInstruction(prompt, schema) },
@@ -178,6 +196,7 @@ async function complete(profile: ChatCompletionsProfile, {
         messages,
         max_tokens,
         temperature: 0.2,
+        ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
         stream: true,
         stream_options: { include_usage: true },
         ...(schema
@@ -237,6 +256,7 @@ async function complete(profile: ChatCompletionsProfile, {
   let finishReason: string | null = null;
   let usage: ChatUsage | undefined;
   let malformedEvents = 0;
+  let respondedModel: string | null = null;
 
   const consumeFrame = (frame: string) => {
     const data = frame
@@ -261,6 +281,7 @@ async function complete(profile: ChatCompletionsProfile, {
       throw new Error(`${profile.label} stream hatası: ${detail}`);
     }
 
+    if (typeof chunk.model === "string" && chunk.model) respondedModel = chunk.model;
     const choice = chunk.choices?.[0];
     content += choice?.delta?.content ?? choice?.message?.content ?? "";
     reasoningChars += (
@@ -302,6 +323,17 @@ async function complete(profile: ChatCompletionsProfile, {
     reader.releaseLock();
   }
 
+  // Token/kredi kullanımı (yalnızca sağlayıcının bildirdiği değerler) toplanır;
+  // model_runs kaydı ve Operasyon ekranı bunu kullanır.
+  reportAiUsage({
+    promptTokens: usage?.prompt_tokens ?? null,
+    completionTokens: usage?.completion_tokens ?? null,
+    reasoningTokens: usage?.completion_tokens_details?.reasoning_tokens ?? null,
+    creditsCharged: parseCredit(usage?.evren?.credits_charged_cr),
+    creditsRemaining: parseCredit(usage?.evren?.credits_remaining_cr),
+    respondedModel: usage?.evren?.routed_model ?? respondedModel,
+  });
+
   console.info(
     `[${profile.id}-stream-diagnostic] ${JSON.stringify({
       provider: profile.id,
@@ -315,6 +347,7 @@ async function complete(profile: ChatCompletionsProfile, {
       completionTokens: usage?.completion_tokens ?? null,
       reasoningTokens: usage?.completion_tokens_details?.reasoning_tokens ?? null,
       maxTokens: max_tokens,
+      reasoningEffort,
       routedModel: usage?.evren?.routed_model ?? null,
       creditsCharged: usage?.evren?.credits_charged_cr ?? null,
     })}`

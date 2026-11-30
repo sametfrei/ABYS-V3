@@ -1,6 +1,7 @@
 import type { AiProvider } from "./provider";
 import { activePolicy } from "./provider";
 import { EVREN_DEFAULT_MODEL } from "./providers/evren";
+import { collectAiUsage, type AiUsage } from "./usage";
 
 /**
  * Sağlayıcı çağrılarını model_runs tablosuna kaydeden sarmalayıcı.
@@ -23,6 +24,8 @@ export interface ModelRunLogger {
     outputValid: boolean;
     resultCount?: number;
     actor?: string;
+    /** Sağlayıcının bildirdiği token/kredi kullanımı (bildirilmezse null alanlar). */
+    usage?: AiUsage;
   }): Promise<void>;
 }
 
@@ -68,7 +71,7 @@ export function withModelRunLogging(
     const original = provider[method] as (...args: unknown[]) => Promise<unknown>;
     return (async (...args: unknown[]) => {
       const started = now();
-      const record = (outputValid: boolean, resultCount?: number) =>
+      const record = (outputValid: boolean, usage: AiUsage, resultCount?: number) =>
         logger({
           orgId: context.orgId,
           taskType: TASK_TYPES[method],
@@ -79,16 +82,18 @@ export function withModelRunLogging(
           outputValid,
           resultCount,
           actor: context.actor,
+          usage,
         }).catch(() => {});
-      try {
-        const result = await original.apply(provider, args);
-        const { valid, count } = assessOutput(result);
-        await record(valid, count);
-        return result;
-      } catch (error) {
-        await record(false);
-        throw error;
+      // Bir iş birden çok model çağrısı yapabilir (ör. teşhis + seçenekler);
+      // kullanım toplamı, başarısız olsa da tek kayıtta saklanır.
+      const outcome = await collectAiUsage(() => original.apply(provider, args));
+      if (outcome.ok) {
+        const { valid, count } = assessOutput(outcome.value);
+        await record(valid, outcome.usage, count);
+        return outcome.value;
       }
+      await record(false, outcome.usage);
+      throw outcome.error;
     }) as AiProvider[M];
   };
 

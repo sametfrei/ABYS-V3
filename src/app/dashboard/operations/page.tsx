@@ -267,6 +267,20 @@ export default function OperationsPage() {
               <p>
                 {c.runs24h}: {ai.runs.total} ({ai.runs.valid} {c.validRuns}, {ai.runs.invalid} {c.failedRuns})
               </p>
+              {ai.runs.usage && ai.runs.total > 0 && (
+                <p>
+                  {t(locale, "ops.usage24h", {
+                    prompt: ai.runs.usage.promptTokens ?? "—",
+                    completion: ai.runs.usage.completionTokens ?? "—",
+                    reasoning: ai.runs.usage.reasoningTokens ?? "—",
+                    credits: ai.runs.usage.creditsCharged ?? t(locale, "ops.notReported"),
+                  })}
+                  {ai.runs.usage.lastCreditsRemaining !== null &&
+                    ` · ${t(locale, "ops.creditsRemaining", { value: ai.runs.usage.lastCreditsRemaining })}`}
+                  {ai.runs.usage.lastRespondedModel &&
+                    ` · ${t(locale, "ops.respondedModel", { value: ai.runs.usage.lastRespondedModel })}`}
+                </p>
+              )}
               <p>
                 {c.lastRealRun}:{" "}
                 {ai.runs.lastValidRealProviderAt

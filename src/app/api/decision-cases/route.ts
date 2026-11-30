@@ -15,6 +15,7 @@ import { SESSION_COOKIE } from "@/lib/auth/core";
 import { insertCases, listCasesForOrg, buildServerMemory } from "@/lib/db/repos/decisions";
 import { getConfidenceCalibration } from "@/lib/db/repos/decision-ledger";
 import { logModelRun } from "@/lib/db/repos/model-runs";
+import { collectAiUsage } from "@/lib/ai/usage";
 import { modelForProvider } from "@/lib/ai/instrumented";
 import { getDb } from "@/lib/db/client";
 import { parseBody } from "@/lib/validation";
@@ -138,17 +139,21 @@ export async function POST(req: NextRequest) {
   return streamedJsonResponse(async () => {
     const startedAt = Date.now();
     const provider = await getActiveProvider();
-    let rawCases;
-    try {
-      rawCases = await provider.analyzeDecisionCases({
+    // Teşhis + seçenekler birden çok model çağrısıdır; token/kredi toplamı
+    // hata durumunda da tek model_runs kaydına yazılır.
+    const outcome = await collectAiUsage(() =>
+      provider.analyzeDecisionCases({
         sectorLabel: sector.label,
         riskCategories: sector.riskCategories,
         constraints,
         decisionMemory,
         domainKnowledge,
         data,
-      });
-    } catch (error) {
+      })
+    );
+    const usage = outcome.usage;
+    if (!outcome.ok) {
+      const error = outcome.error;
       // Başarısız sağlayıcı çağrısı da kaydedilir; Operasyon ekranı çöken
       // bir sağlayıcıyı "veri yok" sanmasın. Hata metni kaydedilmez.
       if (session) {
@@ -162,10 +167,12 @@ export async function POST(req: NextRequest) {
           outputValid: false,
           resultCount: 0,
           actor: session.displayName,
+          usage,
         }).catch(() => {});
       }
       throw error;
     }
+    const rawCases = outcome.value;
     // Deterministik doğrulama: desteksiz sayıları işaretle, yapısal tutarlılığı onar.
     const { cases } = verifyDecisionCases(rawCases, {
       data,
@@ -186,6 +193,7 @@ export async function POST(req: NextRequest) {
         outputValid: cases.length > 0,
         resultCount: cases.length,
         actor: session.displayName,
+        usage,
       }).catch(() => {});
     }
     return { cases, providerId: provider.id, persisted: !!session };

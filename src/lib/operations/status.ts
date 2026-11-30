@@ -230,6 +230,20 @@ export interface ModelRunSummary {
   lastModel: string | null;
   /** Son geçerli koşu deterministik değilse gerçek sağlayıcı çağrısıdır. */
   lastValidRealProviderAt: string | null;
+  /**
+   * Pencere içindeki sağlayıcı bildirimli kullanım. Sağlayıcı bildirmediyse
+   * ilgili alan null kalır (tahmin yok).
+   */
+  usage?: {
+    promptTokens: number | null;
+    completionTokens: number | null;
+    reasoningTokens: number | null;
+    creditsCharged: number | null;
+    /** Son koşuda sağlayıcının bildirdiği kalan kredi. */
+    lastCreditsRemaining: number | null;
+    /** Yanıtı gerçekten üreten son model (yönlendirme varsa farklı olabilir). */
+    lastRespondedModel: string | null;
+  };
 }
 
 export interface DataQualitySummary {
@@ -276,6 +290,12 @@ export interface OperationsStatus {
 function currentScheduler(): { mode: SchedulerMode; intervalSeconds: number | null } {
   const mode = schedulerMode();
   return { mode, intervalSeconds: mode === "in_process" ? schedulerIntervalSeconds() : null };
+}
+
+function numOrNull(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 function iso(value: unknown): string | null {
@@ -383,13 +403,28 @@ export async function getOperationsStatus(orgId: string): Promise<OperationsStat
 
   const db = getDb();
   const [runAgg, lastRun, lastValid, lastReal, dq, lastAudit, connectorSnapshot, pipelineAgg, pipelineFail] = await Promise.all([
-    db.query<{ total: number; valid: number }>(
-      `SELECT count(*)::int AS total, count(*) FILTER (WHERE output_valid)::int AS valid
+    db.query<{
+      total: number;
+      valid: number;
+      prompt_tokens: number | string | null;
+      completion_tokens: number | string | null;
+      reasoning_tokens: number | string | null;
+      credits_charged: number | string | null;
+    }>(
+      `SELECT count(*)::int AS total, count(*) FILTER (WHERE output_valid)::int AS valid,
+              sum(prompt_tokens) AS prompt_tokens, sum(completion_tokens) AS completion_tokens,
+              sum(reasoning_tokens) AS reasoning_tokens, sum(credits_charged) AS credits_charged
          FROM model_runs WHERE org_id = $1 AND created_at > now() - ($2 || ' hours')::interval`,
       [orgId, String(MODEL_RUN_WINDOW_HOURS)]
     ),
-    db.query<{ provider: string; model: string | null; created_at: string | Date }>(
-      `SELECT provider, model, created_at FROM model_runs WHERE org_id = $1
+    db.query<{
+      provider: string;
+      model: string | null;
+      created_at: string | Date;
+      credits_remaining: number | string | null;
+      responded_model: string | null;
+    }>(
+      `SELECT provider, model, created_at, credits_remaining, responded_model FROM model_runs WHERE org_id = $1
         ORDER BY created_at DESC LIMIT 1`,
       [orgId]
     ),
@@ -455,6 +490,14 @@ export async function getOperationsStatus(orgId: string): Promise<OperationsStat
     lastProvider: lastRun.rows[0]?.provider ?? null,
     lastModel: lastRun.rows[0]?.model ?? null,
     lastValidRealProviderAt: iso(lastReal.rows[0]?.created_at),
+    usage: {
+      promptTokens: numOrNull(runAgg.rows[0]?.prompt_tokens),
+      completionTokens: numOrNull(runAgg.rows[0]?.completion_tokens),
+      reasoningTokens: numOrNull(runAgg.rows[0]?.reasoning_tokens),
+      creditsCharged: numOrNull(runAgg.rows[0]?.credits_charged),
+      lastCreditsRemaining: numOrNull(lastRun.rows[0]?.credits_remaining),
+      lastRespondedModel: lastRun.rows[0]?.responded_model ?? null,
+    },
   };
 
   const dqCounts: Record<string, { n: number; oldest: string | null }> = {};

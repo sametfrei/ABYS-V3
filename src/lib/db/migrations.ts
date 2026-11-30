@@ -1521,4 +1521,20 @@ export const MIGRATIONS: Migration[] = [
         ON connector_sync_runs(org_id, intelligence_status, started_at DESC);
     `,
   },
+  {
+    id: 48,
+    name: "model calisma kaydi: token ve kredi kullanimi",
+    sql: `
+      -- Yıkıcı değil: yalnızca nullable sütun ekler. Sağlayıcının yanıtta
+      -- bildirdiği kullanım (token sayıları, EVREN kredi tüketimi/kalan) her AI
+      -- koşusuyla saklanır; değer bildirilmezse NULL kalır, tahmin yazılmaz.
+      ALTER TABLE model_runs ADD COLUMN prompt_tokens INTEGER;
+      ALTER TABLE model_runs ADD COLUMN completion_tokens INTEGER;
+      ALTER TABLE model_runs ADD COLUMN reasoning_tokens INTEGER;
+      ALTER TABLE model_runs ADD COLUMN credits_charged NUMERIC;
+      ALTER TABLE model_runs ADD COLUMN credits_remaining NUMERIC;
+      ALTER TABLE model_runs ADD COLUMN responded_model TEXT;
+      ALTER TABLE model_runs ADD COLUMN call_count INTEGER;
+    `,
+  },
 ];
