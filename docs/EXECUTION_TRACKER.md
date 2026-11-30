@@ -55,6 +55,7 @@
 | 35 | P3 | TAIS panel dalı i18n | ✅ Kurulum metni ve tarih yerelleştirildi |
 | 37 | P3 | Komuta Merkezi bildirim bağlantıları rol farkındalıklı | ✅ Yetkisiz rol (ör. yönetim kurulu) 403 veren sayfaya yönlendirilmez; bildirim düz metin |
 | 38 | P2 | Sinyal kanıtında veri soyu + dil tutarlılığı | ✅ Kaynak (konnektör/veri seti) ve kayıt (varlık · dış kimlik) her zaman; kanıt satırları ve KPI sinyal başlıkları kullanıcının dilinde (tarayıcıda TR/EN doğrulandı) |
+| 39 | P1 | EVREN gerçek AI entegrasyonu (kullanıcı izniyle, 2026-12-01) | ✅ Model/maliyet araştırması (meta veri, token yok); token/kredi takibi (migration 48), `reasoning_effort` kontrolü, Operasyon kullanım satırı; seçilen model `qwen3.8-flash-next`. 4 gerçek test + 2 yerel test geçti — bkz. `docs/EVREN_LIVE_TESTS_2026-12-01.md` |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
@@ -73,7 +74,7 @@
 | Komuta Merkezi (30 sn netlik, veri durumu bildirimleri, fırsatlar) | IMPLEMENTED AND VERIFIED | command-center testleri, tarayıcı smoke |
 | Operasyon gözlemi (DB, AI, konnektör, karantina, hat, zamanlayıcı) | IMPLEMENTED AND VERIFIED | operations-status testleri; sabit başarı durumu yok |
 | AI sağlayıcı soyutlaması (OpenAI uyumlu çekirdek, EVREN/Gemini/Ollama profilleri) | IMPLEMENTED AND VERIFIED (sahte fetch) | Gerçek uçtan uca istek bir kez EVREN ile doğrulandı (2026-11-30 20:21) |
-| Bu makinede kullanılabilir AI sağlayıcısı | NOT LIVE-CONFIGURED | Ollama kapalı; GEMINI/AI_OPENAI_* tanımsız; EVREN kullanıcı talimatıyla çağrılmıyor. Arayüz "erişilemiyor" der |
+| Gerçek AI sağlayıcısı (EVREN) | IMPLEMENTED AND VERIFIED (canlı, 2026-12-01) | Bağlantı, yapılandırılmış JSON, assess-risk → signals → Komuta Merkezi, hata yolları; token/kredi kaydı. Ücretsiz dönem sonrası fiyat bilinmiyor |
 | Güvenlik: tenant izolasyonu, RBAC, prompt-injection sınırı, AI/giriş hız sınırı, SSRF, nonce CSP | IMPLEMENTED AND VERIFIED | ilgili testler + canlı CSP taraması (0 ihlal) |
 | Rol/kurum tarayıcı smoke'u | PARTIAL | Birim/API testleri geçiyor; tarayıcı betiği `/private/tmp` DB koşulu nedeniyle çalıştırılmadı |
 | Dört göz (hazırlayan ≠ onaylayan) | NOT IMPLEMENTED — kullanıcı kararı bekliyor | Yürütme niyeti ve KPI tanım onayı için öneri hazır |
@@ -96,7 +97,7 @@
 |---|---------|-------|-------|
 | 1 | Geçerli veri → KPI → sinyal → Komuta Merkezi | ✅ (+ dosya yükleme, tarayıcıda) | `tests/kpi-values.test.ts`, `tests/connectors.test.ts` (REST senkron → KPI/olay → sinyal/vaka → tahmin) |
 | 2 | Geçersiz veri karantina, geçerli kayıt kullanılabilir | ✅ | `tests/connectors.test.ts`; `tests/file-connector.test.ts` (kimliksiz/bozuk tarihli satır → karantina, 11 geçerli satır → KPI/sinyal) |
-| 3 | Gerçek AI sağlayıcı isteği | ✅ Uçtan uca | CLI: `ABYS_LIVE_AI_TEST=1 … -t generateBriefing` (2 sentetik istek). Uygulama: 2026-11-30 20:21 `POST /api/operations/ai-test` → 200 `ok`, evren/deepseek-v4.1-flash, `model_runs` kaydı, Operasyon durumu `ok` (1 sentetik istek, atılabilir DB, anahtar loglarda yok) |
+| 3 | Gerçek AI sağlayıcı isteği | ✅ Uçtan uca (2026-12-01 yeniden: qwen3.8-flash-next, assess-risk → signals → Komuta Merkezi; bkz. EVREN_LIVE_TESTS) | CLI: `ABYS_LIVE_AI_TEST=1 … -t generateBriefing` (2 sentetik istek). Uygulama: 2026-11-30 20:21 `POST /api/operations/ai-test` → 200 `ok`, evren/deepseek-v4.1-flash, `model_runs` kaydı, Operasyon durumu `ok` (1 sentetik istek, atılabilir DB, anahtar loglarda yok) |
 | 4 | AI erişilemez → sistem çalışır, durum dürüst | ✅ | `tests/operations-status.test.ts` (kapalı port → 502, model_runs başarısız, durum `down`) |
 | 5 | Karar öner → onay → takip → sonuç | ✅ (mevcut) | `tests/decision-ledger.test.ts`, karar yaşam döngüsü testleri |
 | 6 | İki kurum izolasyonu | ✅ | tenant-isolation, decision-ledger, kpi-values, operations-status testleri |
@@ -138,6 +139,8 @@
 - `8b88b1d` docs(architecture): yeni yetenekler
 - CI: `17b0371` ✅, `a45c7df` ✅, `1f8218a` ✅ (nonce CSP dahil)
 - `3c77abf` fix(command-center): yerelleştirilmiş KPI sinyal başlıkları
+- `df61ee4` feat(ai): sağlayıcı bildirimli token/kredi takibi + reasoning_effort (migration 48)
+- `aa51b71` feat(ai): varsayılan EVREN modeli qwen3.8-flash-next (canlı testlerle seçildi)
 - CI: `13d9173` ✅, `341b54c` ✅ (tüm bu oturum değişiklikleri dahil; ESLint, TS, tam süit, build, GHCR imajı)
 - Push: bkz. git log; CI `8708c23`, `001de25`, `c052791` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
@@ -157,11 +160,18 @@
 
 ## Sıradaki ilk işlem
 
+- EVREN entegrasyonu push + CI doğrulaması. Giriş hesabı (abys@ceo) için kullanıcı yanıtı bekleniyor
+  (3100'deki çalışan sunucunun DB'si; zayıf parola istisnası).
 - Kod kapsamı tamam; CI `341b54c` yeşil. Kalanlar kullanıcı kararına bağlı (dört göz, Migration 18, üretim
   dağıtımı, AI sağlayıcı yapılandırması). Karar gelince ilgili dilimi uygula; yoksa nihai raporu süre sonunda tamamla.
   Sık push ara koşuları iptal ettiği için push'lar CI tamamlandıktan sonra toplu yapılır.
 
 ## AI sağlayıcı durumu (dürüst beyan)
+
+- **2026-12-01 güncelleme:** EVREN kullanıcı izniyle gerçek testlerden geçti (`AI_POLICY=EVREN_ONLY`,
+  `EVREN_MODEL=qwen3.8-flash-next`, `EVREN_REASONING_EFFORT=low`). Toplam 4.602 token, 0 CR (ücretsiz dönem;
+  `free_until: 2026-12-01`, sonrası fiyat API'de yok). Kalan bakiye 1149,9701 CR. Varsayılan çalıştırma
+  politikası değişmedi (`.env.example`: DEMO_DETERMINISTIC); EVREN ortam değişkeniyle seçilir.
 
 - Bu makinede varsayılan çalıştırma için **kullanılabilir bir AI sağlayıcısı yapılandırılmış değil**: Ollama kapalı,
   `GEMINI_API_KEY` ve `AI_OPENAI_*` tanımsız. EVREN anahtarı yerel dosyada var ancak kullanıcı talimatıyla artık
@@ -170,6 +180,9 @@
   `OPENAI_COMPATIBLE` + `AI_OPENAI_BASE_URL`/`AI_OPENAI_MODEL` (+ anahtar).
 
 ## Kullanıcı kararları
+
+- 2026-12-01: EVREN bu görev kapsamında açıkça izinli (kredi tasarrufu kurallarıyla). Önceki "EVREN'e istek
+  gönderme" talimatı bu görev için geçersiz.
 
 - 2026-11-30: EVREN'e artık canlı istek gönderilmez (kullanıcı talimatı). AI doğrulaması tamamlandı; sonraki
   oturumlarda yalnızca sahte/deterministik testler kullanılır.
