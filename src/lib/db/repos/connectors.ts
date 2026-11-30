@@ -48,7 +48,13 @@ export interface SyncRunRow {
   warnings: string[];
   sourceSchema: ObservedSourceField[];
   mappingSuggestions: MappingSuggestion[];
+  /** Senkron sonrası KPI zekâ hattı: null = henüz kaydedilmemiş / eski çalıştırma. */
+  intelligenceStatus: SyncIntelligenceStatus | null;
+  intelligenceDetail: Record<string, unknown> | null;
+  intelligenceFinishedAt: string | null;
 }
+
+export type SyncIntelligenceStatus = "success" | "skipped" | "failed";
 
 export interface ConnectorConfigVersionRow {
   id: string;
@@ -792,10 +798,14 @@ export async function listSyncRuns(
     warnings: string[] | null;
     source_schema: ObservedSourceField[] | null;
     mapping_suggestions: MappingSuggestion[] | null;
+    intelligence_status: string | null;
+    intelligence_detail: Record<string, unknown> | null;
+    intelligence_finished_at: string | Date | null;
   }>(
     `SELECT id, config_id, status, trigger, started_at, finished_at, pages, read_count,
             written_count, skipped_count, rejected_count, checkpoint, error, warnings,
-            source_schema, mapping_suggestions
+            source_schema, mapping_suggestions, intelligence_status, intelligence_detail,
+            intelligence_finished_at
        FROM connector_sync_runs WHERE org_id = $1 AND config_id = $2
       ORDER BY started_at DESC LIMIT $3`,
     [orgId, configId, limit]
@@ -817,7 +827,35 @@ export async function listSyncRuns(
     warnings: Array.isArray(row.warnings) ? row.warnings : [],
     sourceSchema: Array.isArray(row.source_schema) ? row.source_schema : [],
     mappingSuggestions: Array.isArray(row.mapping_suggestions) ? row.mapping_suggestions : [],
+    intelligenceStatus:
+      row.intelligence_status === "success" ||
+      row.intelligence_status === "skipped" ||
+      row.intelligence_status === "failed"
+        ? row.intelligence_status
+        : null,
+    intelligenceDetail: row.intelligence_detail ?? null,
+    intelligenceFinishedAt: row.intelligence_finished_at ? iso(row.intelligence_finished_at) : null,
   }));
+}
+
+/**
+ * Senkron commit edildikten sonra çalışan zekâ hattının sonucunu çalıştırma
+ * kaydına yazar. Yalnızca başarılı (commit edilmiş) çalıştırmaya yazılır;
+ * kaynak verisi/checkpoint değişmez.
+ */
+export async function recordSyncIntelligence(params: {
+  orgId: string;
+  runId: string;
+  status: SyncIntelligenceStatus;
+  detail: Record<string, unknown>;
+}): Promise<void> {
+  await migrate();
+  await getDb().query(
+    `UPDATE connector_sync_runs
+        SET intelligence_status = $3, intelligence_detail = $4::jsonb, intelligence_finished_at = now()
+      WHERE id = $1 AND org_id = $2 AND status = 'success'`,
+    [params.runId, params.orgId, params.status, JSON.stringify(params.detail)]
+  );
 }
 
 export async function countRecordsByEntity(

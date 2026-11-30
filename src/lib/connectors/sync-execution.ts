@@ -15,7 +15,8 @@ import {
 } from "@/lib/db/repos/connectors";
 import { commitConnectorSync } from "@/lib/db/repos/connector-sync";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { runKpiIntelligencePipeline } from "./kpi-intelligence";
+import { recordSyncIntelligence } from "@/lib/db/repos/connectors";
+import { KpiIntelligenceStageError, runKpiIntelligencePipeline, type KpiIntelligenceStage } from "./kpi-intelligence";
 
 export type ConnectorIntelligenceResult =
   | {
@@ -24,7 +25,7 @@ export type ConnectorIntelligenceResult =
       decisionCases: { generated: number; existing: number; scannedSignals: number; skipped: number };
     }
   | { status: "skipped"; reason: "no_kpi_observations" }
-  | { status: "failed"; error: string };
+  | { status: "failed"; stage: KpiIntelligenceStage | "unknown"; error: string };
 
 export interface ConnectorSyncExecutionResult {
   runId: string;
@@ -144,8 +145,39 @@ export async function executeConnectorSync(params: {
         };
       } catch (intelligenceErr) {
         const error = intelligenceErr instanceof Error ? intelligenceErr.message : "Bilinmeyen hata";
-        intelligence = { status: "failed", error };
-        warnings.push(`Kaynak senkronu tamamlandı ancak KPI zekâ hattı başarısız: ${error}`);
+        const stage = intelligenceErr instanceof KpiIntelligenceStageError ? intelligenceErr.stage : "unknown";
+        intelligence = { status: "failed", stage, error };
+        warnings.push(`Kaynak senkronu tamamlandı ancak KPI zekâ hattı (${stage}) başarısız: ${error}`);
+      }
+    }
+    // Zekâ hattı sonucu çalıştırma kaydına yazılır: zamanlanmış senkronda da
+    // hangi aşamanın başarısız olduğu kalıcı olarak görülebilir. Kaynak verisi
+    // zaten commit edildiği için bu yazım başarısız olsa bile veri korunur.
+    try {
+      await recordSyncIntelligence({
+        orgId: configRow.orgId,
+        runId,
+        status: intelligence.status,
+        detail: intelligence as unknown as Record<string, unknown>,
+      });
+    } catch (recordErr) {
+      warnings.push(
+        `Zekâ hattı sonucu çalıştırma kaydına yazılamadı: ${
+          recordErr instanceof Error ? recordErr.message : "bilinmeyen hata"
+        }`
+      );
+    }
+    if (intelligence.status === "failed") {
+      try {
+        await recordAuditEvent({
+          orgId: configRow.orgId,
+          actor,
+          type: "connector_intelligence_failed",
+          summary: `Senkron sonrası zekâ hattı başarısız (${intelligence.stage}): ${configRow.name}`,
+          detail: runId,
+        });
+      } catch {
+        // Denetim yazımı sonucu değiştirmez; durum zaten çalıştırma kaydında.
       }
     }
     try {

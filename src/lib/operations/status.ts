@@ -133,12 +133,31 @@ export interface DataQualitySummary {
 
 export type ComponentState = "ok" | "degraded" | "down" | "not_configured" | "no_data";
 
+export interface PipelineSummary {
+  windowDays: number;
+  success: number;
+  skipped: number;
+  failed: number;
+  lastFailedAt: string | null;
+  lastFailedStage: string | null;
+}
+
+/** Saf: senkron sonrası zekâ hattı durumunu çalıştırma kayıtlarından türetir. */
+export function derivePipelineState(p: Omit<PipelineSummary, "windowDays" | "lastFailedAt" | "lastFailedStage">): ComponentState {
+  const total = p.success + p.skipped + p.failed;
+  if (total === 0) return "no_data";
+  if (p.failed > 0 && p.success === 0) return "down";
+  if (p.failed > 0) return "degraded";
+  return "ok";
+}
+
 export interface OperationsStatus {
   checkedAt: string;
   database: { state: ComponentState; latencyMs: number | null; error: string | null };
   ai: AiProviderConfigStatus & { state: ComponentState; runs: ModelRunSummary };
   connectors: ConnectorHealthSnapshot & { state: ComponentState };
   dataQuality: DataQualitySummary & { state: ComponentState };
+  pipeline: PipelineSummary & { state: ComponentState };
   lastActivityAt: string | null;
 }
 
@@ -173,6 +192,7 @@ export function deriveConnectorState(snapshot: ConnectorHealthSnapshot): Compone
 }
 
 const MODEL_RUN_WINDOW_HOURS = 24;
+const PIPELINE_WINDOW_DAYS = 7;
 
 export async function getOperationsStatus(orgId: string): Promise<OperationsStatus> {
   const checkedAt = new Date().toISOString();
@@ -223,12 +243,21 @@ export async function getOperationsStatus(orgId: string): Promise<OperationsStat
         state: "down",
       },
       dataQuality: { pending: 0, resolved: 0, discarded: 0, oldestPendingAt: null, state: "down" },
+      pipeline: {
+        windowDays: PIPELINE_WINDOW_DAYS,
+        success: 0,
+        skipped: 0,
+        failed: 0,
+        lastFailedAt: null,
+        lastFailedStage: null,
+        state: "down",
+      },
       lastActivityAt: null,
     };
   }
 
   const db = getDb();
-  const [runAgg, lastRun, lastValid, lastReal, dq, lastAudit, connectorSnapshot] = await Promise.all([
+  const [runAgg, lastRun, lastValid, lastReal, dq, lastAudit, connectorSnapshot, pipelineAgg, pipelineFail] = await Promise.all([
     db.query<{ total: number; valid: number }>(
       `SELECT count(*)::int AS total, count(*) FILTER (WHERE output_valid)::int AS valid
          FROM model_runs WHERE org_id = $1 AND created_at > now() - ($2 || ' hours')::interval`,
@@ -260,7 +289,34 @@ export async function getOperationsStatus(orgId: string): Promise<OperationsStat
       [orgId]
     ),
     getConnectorHealthSnapshot(orgId),
+    db.query<{ status: string; n: number }>(
+      `SELECT intelligence_status AS status, count(*)::int AS n FROM connector_sync_runs
+        WHERE org_id = $1 AND intelligence_status IS NOT NULL
+          AND started_at > now() - ($2 || ' days')::interval
+        GROUP BY intelligence_status`,
+      [orgId, String(PIPELINE_WINDOW_DAYS)]
+    ),
+    db.query<{ finished: string | Date | null; stage: string | null }>(
+      `SELECT intelligence_finished_at AS finished, intelligence_detail->>'stage' AS stage
+         FROM connector_sync_runs WHERE org_id = $1 AND intelligence_status = 'failed'
+        ORDER BY started_at DESC LIMIT 1`,
+      [orgId]
+    ),
   ]);
+  const pipelineCounts: Record<string, number> = {};
+  for (const row of pipelineAgg.rows) pipelineCounts[row.status] = Number(row.n);
+  const pipelineBase = {
+    success: pipelineCounts.success ?? 0,
+    skipped: pipelineCounts.skipped ?? 0,
+    failed: pipelineCounts.failed ?? 0,
+  };
+  const pipeline: OperationsStatus["pipeline"] = {
+    windowDays: PIPELINE_WINDOW_DAYS,
+    ...pipelineBase,
+    lastFailedAt: iso(pipelineFail.rows[0]?.finished),
+    lastFailedStage: pipelineFail.rows[0]?.stage ?? null,
+    state: derivePipelineState(pipelineBase),
+  };
 
   const total = Number(runAgg.rows[0]?.total ?? 0);
   const valid = Number(runAgg.rows[0]?.valid ?? 0);
@@ -293,6 +349,7 @@ export async function getOperationsStatus(orgId: string): Promise<OperationsStat
     ai: { ...config, state: deriveAiState(config, runs), runs },
     connectors: { ...connectorSnapshot, state: deriveConnectorState(connectorSnapshot) },
     dataQuality,
+    pipeline,
     lastActivityAt: iso(lastAudit.rows[0]?.created_at),
   };
 }

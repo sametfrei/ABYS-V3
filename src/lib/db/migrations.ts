@@ -1506,4 +1506,19 @@ export const MIGRATIONS: Migration[] = [
         FOR EACH ROW EXECUTE FUNCTION prevent_initial_admin_bootstrap_reopen();
     `,
   },
+  {
+    id: 47,
+    name: "konnektor senkronu: zeka hatti asama durumu",
+    sql: `
+      -- Yıkıcı değil: yalnızca nullable sütun ekler. Senkron commit edildikten
+      -- sonra çalışan KPI zekâ hattının (sinyal → karar vakası) sonucu artık
+      -- çalıştırma kaydında kalıcıdır; zamanlanmış senkronda da hangi aşamanın
+      -- başarısız olduğu görülebilir.
+      ALTER TABLE connector_sync_runs ADD COLUMN intelligence_status TEXT;
+      ALTER TABLE connector_sync_runs ADD COLUMN intelligence_detail JSONB;
+      ALTER TABLE connector_sync_runs ADD COLUMN intelligence_finished_at TIMESTAMPTZ;
+      CREATE INDEX connector_runs_intelligence
+        ON connector_sync_runs(org_id, intelligence_status, started_at DESC);
+    `,
+  },
 ];

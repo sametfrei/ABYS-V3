@@ -1153,9 +1153,21 @@ describe("Konnektör API'si", () => {
     };
     expect(degraded.status).toBe(200);
     expect(degradedBody.status).toBe("success");
-    expect(degradedBody.intelligence).toEqual({ status: "failed", error: "pipeline unavailable" });
+    expect(degradedBody.intelligence).toEqual({
+      status: "failed",
+      stage: "unknown",
+      error: "pipeline unavailable",
+    });
     expect(degradedBody.warnings.join(" ")).toContain("pipeline unavailable");
     pipeline.mockRestore();
+
+    // Zekâ hattı sonucu çalıştırma geçmişinde kalıcıdır (zamanlanmış senkron
+    // yanıtı kimse görmese bile hangi aşamanın başarısız olduğu bilinir).
+    const { listSyncRuns } = await import("../src/lib/db/repos/connectors");
+    const history = await listSyncRuns(ORG_A, promotedConfigId, 3);
+    expect(history.map((run) => run.intelligenceStatus)).toEqual(["failed", "success", "success"]);
+    expect(history[0]?.intelligenceDetail).toMatchObject({ status: "failed", stage: "unknown" });
+    expect(history[0]?.status).toBe("success");
 
     const runs = await runsRoute.GET(new Request("http://localhost"), {
       params: Promise.resolve({ id: promotedConfigId }),

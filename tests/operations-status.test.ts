@@ -32,7 +32,7 @@ const { createSession, hashPassword, SESSION_COOKIE } = await import("../src/lib
 const { logModelRun } = await import("../src/lib/db/repos/model-runs");
 const { GET: statusRoute } = await import("../src/app/api/operations/status/route");
 const { POST: aiTestRoute } = await import("../src/app/api/operations/ai-test/route");
-const { describeAiProviderConfig, deriveAiState, deriveConnectorState } = await import(
+const { describeAiProviderConfig, deriveAiState, deriveConnectorState, derivePipelineState } = await import(
   "../src/lib/operations/status"
 );
 const { withModelRunLogging, assessOutput, TASK_TYPES } = await import("../src/lib/ai/instrumented");
@@ -116,6 +116,15 @@ describe("AI sağlayıcı yapılandırma özeti (saf)", () => {
     expect(deriveConnectorState(snap({ connectorCount: 2, failingCount: 1 }))).toBe("degraded");
     expect(deriveConnectorState(snap({ connectorCount: 1 }))).toBe("no_data");
     expect(deriveConnectorState(snap({ connectorCount: 1, lastSuccessAt: "2026-01-01T00:00:00Z" }))).toBe("ok");
+  });
+});
+
+describe("Zekâ hattı durumu (saf)", () => {
+  it("çalıştırma kayıtlarından türetilir", () => {
+    expect(derivePipelineState({ success: 0, skipped: 0, failed: 0 })).toBe("no_data");
+    expect(derivePipelineState({ success: 0, skipped: 2, failed: 0 })).toBe("ok");
+    expect(derivePipelineState({ success: 3, skipped: 0, failed: 1 })).toBe("degraded");
+    expect(derivePipelineState({ success: 0, skipped: 0, failed: 2 })).toBe("down");
   });
 });
 
@@ -222,6 +231,7 @@ describe("Operasyon durumu API'si", () => {
     expect(body.ai.runs.lastValidRealProviderAt).not.toBeNull();
     expect(body.dataQuality).toMatchObject({ pending: 1, state: "degraded" });
     expect(body.connectors.state).toBe("not_configured");
+    expect(body.pipeline).toMatchObject({ success: 0, failed: 0, state: "no_data" });
   });
 
   it("başka kurumun koşularını ve karantinasını göstermez", async () => {

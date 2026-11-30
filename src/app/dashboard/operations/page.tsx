@@ -26,6 +26,9 @@ const copy = {
     ai: "AI sağlayıcı",
     connectors: "Konnektörler",
     dataQuality: "Veri kalitesi karantinası",
+    pipeline: "Senkron sonrası zekâ hattı",
+    pipelineCounts: "Son {days} gün: {ok} başarılı, {skipped} atlandı (KPI yok), {failed} başarısız",
+    lastFailure: "Son hata",
     lastActivity: "Son denetim olayı",
     none: "yok",
     policy: "Politika",
@@ -82,6 +85,9 @@ const copy = {
     ai: "AI provider",
     connectors: "Connectors",
     dataQuality: "Data-quality quarantine",
+    pipeline: "Post-sync intelligence pipeline",
+    pipelineCounts: "Last {days} days: {ok} succeeded, {skipped} skipped (no KPIs), {failed} failed",
+    lastFailure: "Last failure",
     lastActivity: "Last audit event",
     none: "none",
     policy: "Policy",
@@ -350,6 +356,22 @@ export default function OperationsPage() {
                 {status.dataQuality.oldestPendingAt &&
                   ` · ${c.oldestPending}: ${fmtTime(status.dataQuality.oldestPendingAt, locale, c.none)}`}
               </p>
+            </Row>
+
+            <Row title={c.pipeline} state={status.pipeline.state} stateLabel={c.states[status.pipeline.state]}>
+              <p>
+                {c.pipelineCounts
+                  .replace("{days}", String(status.pipeline.windowDays))
+                  .replace("{ok}", String(status.pipeline.success))
+                  .replace("{skipped}", String(status.pipeline.skipped))
+                  .replace("{failed}", String(status.pipeline.failed))}
+              </p>
+              {status.pipeline.lastFailedAt && (
+                <p className="text-amber-800">
+                  {c.lastFailure}: {status.pipeline.lastFailedStage ?? "unknown"} ·{" "}
+                  {fmtTime(status.pipeline.lastFailedAt, locale, c.none)}
+                </p>
+              )}
             </Row>
 
             <div className="py-3 text-xs text-abys-muted">
