@@ -6,6 +6,8 @@
  * kendisine ait veriyi tüketir ve tenant izolasyonu tek noktadan doğrulanır.
  */
 
+import { hasPermission, type Permission } from "@/lib/auth/permissions";
+
 export interface Brief {
   caseId: string;
   currentCondition: string;
@@ -131,6 +133,23 @@ export interface DataNotice {
   href: string;
   /** Mesajda kullanılan ek metin (ör. ilk tanımsız metrik adı). */
   subject?: string;
+}
+
+/**
+ * Bildirim bağlantısının hedef sayfasını kullanabilmek için gereken izin
+ * (dashboard-shell gezinme kuralıyla aynı). Yetkisiz rolde bildirim yine
+ * gösterilir ama tıklanınca 403 veren sayfaya götürmez.
+ */
+const NOTICE_LINK_PERMISSION: { prefix: string; permission: Permission }[] = [
+  { prefix: "/dashboard/connectors", permission: "ingest_data" },
+  { prefix: "/dashboard/data-quality", permission: "ingest_data" },
+  { prefix: "/dashboard/kpi", permission: "edit_kpi" },
+];
+
+export function canFollowNotice(notice: Pick<DataNotice, "href">, role: string | null | undefined): boolean {
+  if (!role) return false;
+  const rule = NOTICE_LINK_PERMISSION.find((item) => notice.href.startsWith(item.prefix));
+  return rule ? hasPermission(role, rule.permission) : true;
 }
 
 export const STALE_DATA_DAYS = 7;

@@ -11,7 +11,9 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { useSession } from "@/lib/use-session";
 import {
+  canFollowNotice,
   deriveDataNotices,
   loadCommandCenter,
   nextTabIndexForKey,
@@ -99,22 +101,35 @@ const NOTICE_STYLE: Record<DataNotice["severity"], string> = {
 };
 
 /** Veri/AI durumu: boş, bayat, başarısız veya eksik yapılandırma dürüstçe söylenir. */
-function DataNotices({ locale, notices }: { locale: Locale; notices: DataNotice[] }) {
+function DataNotices({
+  locale,
+  notices,
+  role,
+}: {
+  locale: Locale;
+  notices: DataNotice[];
+  role: string | null;
+}) {
   return (
     <ul aria-label={t(locale, "commandCenter.dataStatus")} className="mt-3 space-y-1.5">
-      {notices.map((notice) => (
-        <li key={notice.kind}>
-          <Link
-            href={notice.href}
-            className={`block rounded-lg border px-3 py-2 text-xs leading-relaxed hover:underline ${NOTICE_STYLE[notice.severity]}`}
-          >
-            {formatMessage(locale, `commandCenter.notice.${notice.kind}` as ShellKey, {
-              value: notice.value ?? "",
-              subject: notice.subject ?? "",
-            })}
-          </Link>
-        </li>
-      ))}
+      {notices.map((notice) => {
+        const text = formatMessage(locale, `commandCenter.notice.${notice.kind}` as ShellKey, {
+          value: notice.value ?? "",
+          subject: notice.subject ?? "",
+        });
+        const className = `block rounded-lg border px-3 py-2 text-xs leading-relaxed ${NOTICE_STYLE[notice.severity]}`;
+        return (
+          <li key={notice.kind}>
+            {canFollowNotice(notice, role) ? (
+              <Link href={notice.href} className={`${className} hover:underline`}>
+                {text}
+              </Link>
+            ) : (
+              <p className={className}>{text}</p>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -131,6 +146,7 @@ function outcomeLabel(locale: Locale, result: string): string {
 
 export function CommandCenter() {
   const locale = useLocale();
+  const session = useSession();
   const tabBase = useId();
   const [state, setState] = useState<DataState>({ status: "loading" });
   const [module, setModule] = useState<ModuleId>("overview");
@@ -243,7 +259,7 @@ export function CommandCenter() {
         </span>
       </div>
 
-      {notices.length > 0 && <DataNotices locale={locale} notices={notices} />}
+      {notices.length > 0 && <DataNotices locale={locale} notices={notices} role={session?.role ?? null} />}
 
       <div
         role="tablist"

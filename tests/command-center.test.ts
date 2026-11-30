@@ -373,6 +373,20 @@ describe("Veri durumu bildirimleri", () => {
     expect(isCommandData({ ...data, dataStatus: { ...healthy, undefinedKpis: { total: 1, labels: [1] } } })).toBe(false);
   });
 
+  it("bildirim bağlantısı yalnızca hedef sayfayı kullanabilen role açılır", async () => {
+    const { canFollowNotice } = await import("../src/lib/command-center/model");
+    const kpi = { href: "/dashboard/kpi?define=Ciro" };
+    const connectors = { href: "/dashboard/connectors" };
+    const operations = { href: "/dashboard/operations" };
+    expect(canFollowNotice(kpi, "ceo")).toBe(true);
+    expect(canFollowNotice(kpi, "board")).toBe(false);
+    expect(canFollowNotice(kpi, "auditor")).toBe(false);
+    expect(canFollowNotice(connectors, "data_admin")).toBe(true);
+    expect(canFollowNotice(connectors, "ceo")).toBe(false);
+    expect(canFollowNotice(operations, "board")).toBe(true);
+    expect(canFollowNotice(operations, null)).toBe(false);
+  });
+
   it("6 günlük veri bayat sayılmaz (eşik 7 gün)", () => {
     expect(deriveDataNotices({ ...healthy, lastObservationAt: "2026-11-24T13:00:00Z" }, now)).toEqual([]);
   });
