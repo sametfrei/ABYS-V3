@@ -9,6 +9,7 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 
 /**
  * Kurum kullanıcı yönetimi (yalnızca sys_admin).
@@ -28,8 +29,6 @@ const ROLE_OPTIONS = [
   "data_admin",
   "sys_admin",
 ] as const;
-
-const MIN_PASSWORD_LENGTH = 12;
 
 type UserStatus = "active" | "disabled";
 
@@ -436,8 +435,10 @@ function UserRow({
       );
       return;
     }
-    if (password.length > 200) {
-      setPasswordError(formatMessage(locale, "settings.users.passwordMax", { max: 200 }));
+    if (password.length > MAX_PASSWORD_LENGTH) {
+      setPasswordError(
+        formatMessage(locale, "settings.users.passwordMax", { max: MAX_PASSWORD_LENGTH })
+      );
       return;
     }
 

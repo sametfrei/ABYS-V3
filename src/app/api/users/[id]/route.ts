@@ -5,6 +5,7 @@ import { getSession, hashPassword, type SessionInfo } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { parseBody } from "@/lib/validation";
+import { passwordSchema } from "@/lib/password-policy";
 import { roleSchema } from "@/lib/data/route-schemas";
 import {
   countActiveSysAdmins,
@@ -27,11 +28,7 @@ const updateUserSchema = z
     role: roleSchema.optional(),
     status: z.enum(["active", "disabled"], "durum active veya disabled olmalı").optional(),
     // Yönetici geçici parola sıfırlayabilir; parola audit'e asla yazılmaz.
-    password: z
-      .string()
-      .min(12, "parola en az 12 karakter olmalı")
-      .max(200, "parola en fazla 200 karakter olmalı")
-      .optional(),
+    password: passwordSchema.optional(),
   })
   .refine(
     (v) => v.role !== undefined || v.status !== undefined || v.password !== undefined,

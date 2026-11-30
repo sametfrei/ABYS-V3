@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { SECTORS, type SectorId } from "@/lib/sectors";
 import type { Locale } from "@/lib/i18n";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 
 type Availability = "checking" | "available" | "closed";
 type SetupClientProps = { locale: Locale };
@@ -223,14 +224,16 @@ export default function SetupClient({ locale }: SetupClientProps) {
               </div>
               <div>
                 <label htmlFor="admin-password" className="mb-2 block text-xs font-semibold text-abys-navy">
-                  {isTr ? "Parola (en az 12 karakter)" : "Password (at least 12 characters)"}
+                  {isTr
+                    ? `Parola (en az ${MIN_PASSWORD_LENGTH} karakter)`
+                    : `Password (at least ${MIN_PASSWORD_LENGTH} characters)`}
                 </label>
                 <input
                   id="admin-password"
                   type="password"
                   required
-                  minLength={12}
-                  maxLength={200}
+                  minLength={MIN_PASSWORD_LENGTH}
+                  maxLength={MAX_PASSWORD_LENGTH}
                   autoComplete="new-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
@@ -245,8 +248,8 @@ export default function SetupClient({ locale }: SetupClientProps) {
                   id="admin-password-confirm"
                   type="password"
                   required
-                  minLength={12}
-                  maxLength={200}
+                  minLength={MIN_PASSWORD_LENGTH}
+                  maxLength={MAX_PASSWORD_LENGTH}
                   autoComplete="new-password"
                   value={passwordConfirmation}
                   onChange={(event) => setPasswordConfirmation(event.target.value)}

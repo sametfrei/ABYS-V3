@@ -5,7 +5,7 @@ import { z } from "zod";
  * aynı sınırları kullanır. Parola KIRPILMAZ (trim edilmez): baştaki/sondaki
  * boşluklar parolanın parçasıdır ve sessizce değiştirilmemelidir.
  */
-export const MIN_PASSWORD_LENGTH = 12;
+export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 200;
 
 export const passwordSchema = z
