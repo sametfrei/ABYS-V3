@@ -105,6 +105,12 @@ export interface DataStatus {
   pipelineFailures: number;
   pendingQualityIssues: number;
   ai: "configured" | "not_configured" | "deterministic" | "unreachable";
+  /**
+   * Açık aykırılık sinyali olup onaylı KPI tanımı olmayan metrikler. Bu
+   * sinyaller tasarım gereği "sınıflandırılmamış" kalır (risk/fırsat
+   * denmez); yönetici tanım akışına yönlendirilir.
+   */
+  undefinedKpis?: { total: number; labels: string[] };
 }
 
 export type DataNoticeKind =
@@ -113,6 +119,7 @@ export type DataNoticeKind =
   | "sync_failed"
   | "pipeline_failed"
   | "quality_pending"
+  | "kpi_undefined"
   | "ai_unavailable"
   | "ai_unreachable";
 
@@ -122,6 +129,8 @@ export interface DataNotice {
   /** Bildirimin dayandığı sayı veya gün (mesajda kullanılır). */
   value: number | null;
   href: string;
+  /** Mesajda kullanılan ek metin (ör. ilk tanımsız metrik adı). */
+  subject?: string;
 }
 
 export const STALE_DATA_DAYS = 7;
@@ -152,6 +161,17 @@ export function deriveDataNotices(status: DataStatus | undefined, now: number = 
   if (status.pendingQualityIssues > 0) {
     notices.push({ kind: "quality_pending", severity: "info", value: status.pendingQualityIssues, href: "/dashboard/data-quality" });
   }
+  const undefinedKpis = status.undefinedKpis;
+  if (undefinedKpis && undefinedKpis.total > 0 && undefinedKpis.labels.length > 0) {
+    const first = undefinedKpis.labels[0];
+    notices.push({
+      kind: "kpi_undefined",
+      severity: "info",
+      value: undefinedKpis.total,
+      href: `/dashboard/kpi?define=${encodeURIComponent(first)}`,
+      subject: first,
+    });
+  }
   if (status.ai === "unreachable") {
     notices.push({ kind: "ai_unreachable", severity: "warning", value: null, href: "/dashboard/operations" });
   } else if (status.ai !== "configured") {
@@ -169,6 +189,11 @@ function isDataStatus(value: unknown): value is DataStatus {
     typeof value.failingConnectors === "number" &&
     typeof value.pipelineFailures === "number" &&
     typeof value.pendingQualityIssues === "number" &&
+    (value.undefinedKpis === undefined ||
+      (isRecord(value.undefinedKpis) &&
+        typeof value.undefinedKpis.total === "number" &&
+        Array.isArray(value.undefinedKpis.labels) &&
+        value.undefinedKpis.labels.every(isString))) &&
     (value.ai === "configured" ||
       value.ai === "not_configured" ||
       value.ai === "deterministic" ||

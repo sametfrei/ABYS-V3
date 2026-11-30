@@ -354,6 +354,25 @@ describe("Veri durumu bildirimleri", () => {
     expect(deriveDataNotices({ ...healthy, ai: "deterministic" }, now).map((n) => n.kind)).toEqual(["ai_unavailable"]);
   });
 
+  it("tanımsız KPI aykırılıklarını tanım akışına yönlendirir", () => {
+    const notices = deriveDataNotices(
+      { ...healthy, undefinedKpis: { total: 3, labels: ["İade oranı / %", "Ciro"] } },
+      now
+    );
+    expect(notices).toEqual([
+      {
+        kind: "kpi_undefined",
+        severity: "info",
+        value: 3,
+        subject: "İade oranı / %",
+        href: "/dashboard/kpi?define=%C4%B0ade%20oran%C4%B1%20%2F%20%25",
+      },
+    ]);
+    expect(deriveDataNotices({ ...healthy, undefinedKpis: { total: 0, labels: [] } }, now)).toEqual([]);
+    expect(isCommandData({ ...data, dataStatus: { ...healthy, undefinedKpis: { total: 1, labels: ["x"] } } })).toBe(true);
+    expect(isCommandData({ ...data, dataStatus: { ...healthy, undefinedKpis: { total: 1, labels: [1] } } })).toBe(false);
+  });
+
   it("6 günlük veri bayat sayılmaz (eşik 7 gün)", () => {
     expect(deriveDataNotices({ ...healthy, lastObservationAt: "2026-11-24T13:00:00Z" }, now)).toEqual([]);
   });

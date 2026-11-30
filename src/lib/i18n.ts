@@ -1733,6 +1733,108 @@ export type ShellKey =
   | "kpi.colTime"
   | "kpi.colValue"
   | "kpi.delete"
+  | "ops.issue.ollama_down_cloud_fallback"
+  | "ops.issue.ollama_down"
+  | "ops.issue.openai_missing"
+  | "ops.issue.deterministic"
+  | "ops.issue.evren_key_missing"
+  | "ops.issue.gemini_key_missing"
+  | "ops.issue.cloud_fallback_missing"
+  | "ops.eyebrow"
+  | "ops.title"
+  | "ops.subtitle"
+  | "ops.governance"
+  | "ops.principle"
+  | "ops.architecture"
+  | "ops.flow.0"
+  | "ops.flow.1"
+  | "ops.flow.2"
+  | "ops.flow.3"
+  | "ops.flow.4"
+  | "ops.flow.5"
+  | "ops.statusTitle"
+  | "ops.statusSub"
+  | "ops.refresh"
+  | "ops.loading"
+  | "ops.loadError"
+  | "ops.checkedAt"
+  | "ops.database"
+  | "ops.ai"
+  | "ops.connectors"
+  | "ops.dataQuality"
+  | "ops.pipeline"
+  | "ops.pipelineCounts"
+  | "ops.lastFailure"
+  | "ops.lastActivity"
+  | "ops.none"
+  | "ops.policy"
+  | "ops.model"
+  | "ops.credential"
+  | "ops.credentialSet"
+  | "ops.credentialMissing"
+  | "ops.reachable"
+  | "ops.unreachable"
+  | "ops.runs24h"
+  | "ops.validRuns"
+  | "ops.failedRuns"
+  | "ops.lastRealRun"
+  | "ops.neverVerified"
+  | "ops.testAi"
+  | "ops.testing"
+  | "ops.testOk"
+  | "ops.testFail"
+  | "ops.connectorCount"
+  | "ops.failing"
+  | "ops.overdue"
+  | "ops.lastSuccess"
+  | "ops.pending"
+  | "ops.oldestPending"
+  | "ops.states.ok"
+  | "ops.states.degraded"
+  | "ops.states.down"
+  | "ops.states.not_configured"
+  | "ops.states.no_data"
+  | "ops.areas"
+  | "ops.links.connectors"
+  | "ops.links.quality"
+  | "ops.links.audit"
+  | "ops.links.executive"
+  | "ops.open"
+  | "kpi.govHeading"
+  | "kpi.govHelp"
+  | "kpi.govEmpty"
+  | "kpi.govFormula"
+  | "kpi.govUnit"
+  | "kpi.govTarget"
+  | "kpi.govWarn"
+  | "kpi.govCritical"
+  | "kpi.govValidate"
+  | "kpi.govApprove"
+  | "kpi.govValidateFailed"
+  | "kpi.govApproveFailed"
+  | "kpi.state.discovered"
+  | "kpi.state.mapped"
+  | "kpi.state.calculable"
+  | "kpi.state.validated"
+  | "kpi.state.approved"
+  | "kpi.undefinedHeading"
+  | "kpi.undefinedHelp"
+  | "kpi.defineAction"
+  | "kpi.defineHeading"
+  | "kpi.defineHelp"
+  | "kpi.defineProvenance"
+  | "kpi.defineName"
+  | "kpi.defineFormula"
+  | "kpi.defineUnit"
+  | "kpi.defineTarget"
+  | "kpi.defineWarn"
+  | "kpi.defineCritical"
+  | "kpi.defineFrequency"
+  | "kpi.defineSubmit"
+  | "kpi.defineSaved"
+  | "kpi.defineFailed"
+  | "kpi.defineNeedName"
+  | "kpi.defineNumeric"
   | "ask.eyebrow"
   | "ask.title"
   | "ask.titleAccent"
@@ -1790,6 +1892,7 @@ export type ShellKey =
   | "commandCenter.notice.sync_failed"
   | "commandCenter.notice.pipeline_failed"
   | "commandCenter.notice.quality_pending"
+  | "commandCenter.notice.kpi_undefined"
   | "commandCenter.notice.ai_unavailable"
   | "commandCenter.notice.ai_unreachable"
   | "commandCenter.focusKickerRecommended"
@@ -4839,6 +4942,108 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.colTime": { tr: "Zaman", en: "Time" },
   "kpi.colValue": { tr: "Değer", en: "Value" },
   "kpi.delete": { tr: "Sil", en: "Delete" },
+  "ops.issue.ollama_down_cloud_fallback": { tr: "Yerel Ollama erişilemiyor; istekler bulut yedeğine (Gemini) yönlenir.", en: "Local Ollama is unreachable; requests fall back to the cloud provider (Gemini)." },
+  "ops.issue.ollama_down": { tr: "Yerel AI motoru (Ollama, {endpoint}) erişilemiyor; AI analizi şu anda kullanılamaz.", en: "Local AI engine (Ollama, {endpoint}) is unreachable; AI analysis is currently unavailable." },
+  "ops.issue.openai_missing": { tr: "{vars} tanımlı değil.", en: "{vars} not set." },
+  "ops.issue.deterministic": { tr: "AI_POLICY=DEMO_DETERMINISTIC: model çağrılmıyor, gerçek AI analizi yok.", en: "AI_POLICY=DEMO_DETERMINISTIC: no model is called; there is no real AI analysis." },
+  "ops.issue.evren_key_missing": { tr: "EVREN_API_KEY tanımlı değil.", en: "EVREN_API_KEY is not set." },
+  "ops.issue.gemini_key_missing": { tr: "GEMINI_API_KEY tanımlı değil.", en: "GEMINI_API_KEY is not set." },
+  "ops.issue.cloud_fallback_missing": { tr: "Bulut yedeği (GEMINI_API_KEY) tanımlı değil; yalnızca yerel Ollama kullanılabilir.", en: "Cloud fallback (GEMINI_API_KEY) is not set; only local Ollama can be used." },
+  "ops.eyebrow": { tr: "ABYS / OPERATING SYSTEM", en: "ABYS / OPERATING SYSTEM" },
+  "ops.title": { tr: "ABYS Operasyon Haritası", en: "ABYS Operations Map" },
+  "ops.subtitle": { tr: "Veri, AI, entegrasyon ve kalite durumunu gerçek kayıtlardan izle.", en: "Monitor data, AI, integration and quality status from real records." },
+  "ops.governance": { tr: "Yönetim ilkesi", en: "Operating principle" },
+  "ops.principle": { tr: "30 saniyede netlik: yöneticiye yalnızca karar vermesi gereken 3–5 konu gösterilir.", en: "30 seconds to clarity: show executives only the 3–5 things that require a decision." },
+  "ops.architecture": { tr: "Ürün mimarisi", en: "Product architecture" },
+  "ops.flow.0": { tr: "VERİ", en: "DATA" },
+  "ops.flow.1": { tr: "ANLAMA", en: "UNDERSTANDING" },
+  "ops.flow.2": { tr: "RİSK", en: "RISK" },
+  "ops.flow.3": { tr: "TAHMİN", en: "FORECAST" },
+  "ops.flow.4": { tr: "KARAR", en: "DECISION" },
+  "ops.flow.5": { tr: "AKSİYON", en: "ACTION" },
+  "ops.statusTitle": { tr: "Canlı sistem durumu", en: "Live system status" },
+  "ops.statusSub": { tr: "Her satır veritabanı kaydından veya sunucu yapılandırmasından türetilir; sabit başarı durumu yoktur.", en: "Every row is derived from database records or server configuration; there are no static success states." },
+  "ops.refresh": { tr: "Yenile", en: "Refresh" },
+  "ops.loading": { tr: "Durum yükleniyor…", en: "Loading status…" },
+  "ops.loadError": { tr: "Durum alınamadı", en: "Status unavailable" },
+  "ops.checkedAt": { tr: "Kontrol", en: "Checked" },
+  "ops.database": { tr: "Veritabanı", en: "Database" },
+  "ops.ai": { tr: "AI sağlayıcı", en: "AI provider" },
+  "ops.connectors": { tr: "Konnektörler", en: "Connectors" },
+  "ops.dataQuality": { tr: "Veri kalitesi karantinası", en: "Data-quality quarantine" },
+  "ops.pipeline": { tr: "Senkron sonrası zekâ hattı", en: "Post-sync intelligence pipeline" },
+  "ops.pipelineCounts": { tr: "Son {days} gün: {ok} başarılı, {skipped} atlandı (KPI yok), {failed} başarısız", en: "Last {days} days: {ok} succeeded, {skipped} skipped (no KPIs), {failed} failed" },
+  "ops.lastFailure": { tr: "Son hata", en: "Last failure" },
+  "ops.lastActivity": { tr: "Son denetim olayı", en: "Last audit event" },
+  "ops.none": { tr: "yok", en: "none" },
+  "ops.policy": { tr: "Politika", en: "Policy" },
+  "ops.model": { tr: "Model", en: "Model" },
+  "ops.credential": { tr: "Kimlik bilgisi", en: "Credential" },
+  "ops.credentialSet": { tr: "tanımlı", en: "configured" },
+  "ops.credentialMissing": { tr: "eksik", en: "missing" },
+  "ops.reachable": { tr: "erişilebilir", en: "reachable" },
+  "ops.unreachable": { tr: "erişilemiyor", en: "unreachable" },
+  "ops.runs24h": { tr: "Son 24 saatte AI koşusu", en: "AI runs in last 24h" },
+  "ops.validRuns": { tr: "geçerli", en: "valid" },
+  "ops.failedRuns": { tr: "başarısız", en: "failed" },
+  "ops.lastRealRun": { tr: "Son doğrulanmış gerçek sağlayıcı yanıtı", en: "Last verified real-provider response" },
+  "ops.neverVerified": { tr: "henüz gerçek sağlayıcı yanıtı kaydı yok", en: "no real-provider response recorded yet" },
+  "ops.testAi": { tr: "AI bağlantısını test et", en: "Test AI connection" },
+  "ops.testing": { tr: "Test ediliyor…", en: "Testing…" },
+  "ops.testOk": { tr: "Gerçek sağlayıcı yanıtı alındı", en: "Real provider response received" },
+  "ops.testFail": { tr: "Test başarısız", en: "Test failed" },
+  "ops.connectorCount": { tr: "Konnektör", en: "Connectors" },
+  "ops.failing": { tr: "hatalı", en: "failing" },
+  "ops.overdue": { tr: "gecikmiş", en: "overdue" },
+  "ops.lastSuccess": { tr: "Son başarılı senkron", en: "Last successful sync" },
+  "ops.pending": { tr: "bekleyen kayıt", en: "pending records" },
+  "ops.oldestPending": { tr: "en eski", en: "oldest" },
+  "ops.states.ok": { tr: "Çalışıyor", en: "Operational" },
+  "ops.states.degraded": { tr: "Kısmi", en: "Partial" },
+  "ops.states.down": { tr: "Erişilemiyor", en: "Unavailable" },
+  "ops.states.not_configured": { tr: "Yapılandırılmadı", en: "Not configured" },
+  "ops.states.no_data": { tr: "Kayıt yok", en: "No records" },
+  "ops.areas": { tr: "Operasyon alanları", en: "Operating areas" },
+  "ops.links.connectors": { tr: "Konnektörler ve senkron", en: "Connectors & sync" },
+  "ops.links.quality": { tr: "Veri kalitesi", en: "Data quality" },
+  "ops.links.audit": { tr: "Denetim günlüğü", en: "Audit log" },
+  "ops.links.executive": { tr: "Yönetici görünümü", en: "Executive view" },
+  "ops.open": { tr: "Aç", en: "Open" },
+  "kpi.govHeading": { tr: "KPI TANIM YÖNETİŞİMİ", en: "KPI DEFINITION GOVERNANCE" },
+  "kpi.govHelp": { tr: "Keşfedilen, eşlenen, hesaplanabilir, doğrulanmış ve onaylı durumlar ayrıdır. Yapısal doğrulama formülün çalıştırıldığını kanıtlamaz; yalnızca formül/birim/eşik/hedef tutarlılığını kontrol eder. Yalnızca insan onaylı tanımlar eşik sınıflandırmasına katılır.", en: "Discovered, mapped, calculable, validated and approved states are distinct. Structural validation does not execute the formula; it checks formula/unit/threshold/target consistency. Only human-approved definitions drive threshold classification." },
+  "kpi.govEmpty": { tr: "Henüz KPI tanımı yok. Aşağıdan ilk tanımı ekleyin.", en: "No KPI definitions yet. Add the first one below." },
+  "kpi.govFormula": { tr: "Formül", en: "Formula" },
+  "kpi.govUnit": { tr: "Birim", en: "Unit" },
+  "kpi.govTarget": { tr: "Hedef", en: "Target" },
+  "kpi.govWarn": { tr: "Uyarı", en: "Warning" },
+  "kpi.govCritical": { tr: "Kritik", en: "Critical" },
+  "kpi.govValidate": { tr: "Yapısal doğrula", en: "Validate structure" },
+  "kpi.govApprove": { tr: "İncele ve onayla", en: "Review and approve" },
+  "kpi.govValidateFailed": { tr: "KPI tanımı doğrulanamadı.", en: "KPI definition could not be validated." },
+  "kpi.govApproveFailed": { tr: "KPI tanımı onaylanamadı.", en: "KPI definition could not be approved." },
+  "kpi.state.discovered": { tr: "keşfedildi", en: "discovered" },
+  "kpi.state.mapped": { tr: "eşlendi", en: "mapped" },
+  "kpi.state.calculable": { tr: "hesaplanabilir", en: "calculable" },
+  "kpi.state.validated": { tr: "doğrulandı", en: "validated" },
+  "kpi.state.approved": { tr: "onaylı", en: "approved" },
+  "kpi.undefinedHeading": { tr: "TANIMSIZ METRİKLER", en: "METRICS WITHOUT A DEFINITION" },
+  "kpi.undefinedHelp": { tr: "Bu metriklerde veri var ama KPI tanımı yok. Tanımsız metrikteki aykırılıklar \"sınıflandırılmamış\" kalır; risk veya fırsat denmez.", en: "These metrics have data but no KPI definition. Anomalies on them stay \"unclassified\"; they are never called a risk or an opportunity." },
+  "kpi.defineAction": { tr: "Tanımla", en: "Define" },
+  "kpi.defineHeading": { tr: "KPI TANIMLA", en: "DEFINE A KPI" },
+  "kpi.defineHelp": { tr: "Ad, veri akışındaki metrik adıyla birebir aynı olmalıdır. Yapısal doğrulama için formül, birim ve en az bir eşik gerekir; hedef, eşiklerle tutarlı olmalıdır. Aynı adlı tanım varsa güncellenir ve yeniden doğrulama ile onay gerekir.", en: "The name must exactly match the metric name in the data flow. Structural validation needs a formula, a unit and at least one threshold; the target must be consistent with the thresholds. An existing definition with the same name is updated and needs validation and approval again." },
+  "kpi.defineProvenance": { tr: "Onaydan sonra kaydedilen gözlemler ve yeniden içe aktarılan konnektör/dosya kayıtları bu tanım sürümüyle damgalanır ve sınıflandırılır. Geçmiş gözlemler sessizce yeniden etiketlenmez.", en: "Observations recorded after approval, and connector/file records imported again, are stamped with this definition version and classified. Past observations are never silently relabelled." },
+  "kpi.defineName": { tr: "Metrik adı", en: "Metric name" },
+  "kpi.defineFormula": { tr: "Formül (örn. iade adedi / sipariş adedi)", en: "Formula (e.g. returns / orders)" },
+  "kpi.defineUnit": { tr: "Birim (örn. %, TRY, adet)", en: "Unit (e.g. %, TRY, count)" },
+  "kpi.defineTarget": { tr: "Hedef", en: "Target" },
+  "kpi.defineWarn": { tr: "Uyarı eşiği", en: "Warning threshold" },
+  "kpi.defineCritical": { tr: "Kritik eşik", en: "Critical threshold" },
+  "kpi.defineFrequency": { tr: "Raporlama sıklığı (örn. günlük)", en: "Reporting frequency (e.g. daily)" },
+  "kpi.defineSubmit": { tr: "Tanımı kaydet", en: "Save definition" },
+  "kpi.defineSaved": { tr: "Tanım kaydedildi: {name}. Sırada yapısal doğrulama ve onay var.", en: "Definition saved: {name}. Next: structural validation and approval." },
+  "kpi.defineFailed": { tr: "Tanım kaydedilemedi.", en: "The definition could not be saved." },
+  "kpi.defineNeedName": { tr: "Metrik adı gerekir.", en: "A metric name is required." },
+  "kpi.defineNumeric": { tr: "Hedef ve eşikler sayısal olmalı.", en: "Target and thresholds must be numeric." },
   "ask.eyebrow": { tr: "ASK ABYS", en: "ASK ABYS" },
   "ask.title": { tr: "Kuruma", en: "Ask your" },
   "ask.titleAccent": { tr: "sorun.", en: "institution." },
@@ -4925,6 +5130,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.notice.quality_pending": {
     tr: "{value} kayıt veri kalitesi karantinasında bekliyor (hesaplara dahil değil).",
     en: "{value} record(s) waiting in data-quality quarantine (excluded from calculations).",
+  },
+  "commandCenter.notice.kpi_undefined": {
+    tr: "{value} metrikte aykırılık var ancak onaylı KPI tanımı yok (ör. {subject}): risk/fırsat sınıflandırılamaz. Hedef ve eşikleri tanımlayın →",
+    en: "{value} metric(s) show anomalies but have no approved KPI definition (e.g. {subject}): risk/opportunity cannot be classified. Define targets and thresholds →",
   },
   "commandCenter.notice.ai_unreachable": {
     tr: "AI motoru yapılandırılmış ancak şu anda erişilemiyor: AI yorumları üretilemez; sayılar ve sinyaller deterministik hesaplanır.",

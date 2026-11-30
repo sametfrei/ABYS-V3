@@ -46,10 +46,58 @@ function todayLocal(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+interface Definition {
+  id: string;
+  name: string;
+  source: string;
+  governanceState: string;
+  formulaText: string | null;
+  unit: string | null;
+  target: number | null;
+  warnThreshold: number | null;
+  criticalThreshold: number | null;
+}
+
+interface DefinitionDraft {
+  name: string;
+  formulaText: string;
+  unit: string;
+  target: string;
+  warnThreshold: string;
+  criticalThreshold: string;
+  updateFrequency: string;
+}
+
+const EMPTY_DRAFT: DefinitionDraft = {
+  name: "",
+  formulaText: "",
+  unit: "",
+  target: "",
+  warnThreshold: "",
+  criticalThreshold: "",
+  updateFrequency: "",
+};
+
+const GOVERNANCE_STATES = ["discovered", "mapped", "calculable", "validated", "approved"] as const;
+
+function stateLabel(locale: Locale, state: string): string {
+  return (GOVERNANCE_STATES as readonly string[]).includes(state)
+    ? t(locale, `kpi.state.${state}` as ShellKey)
+    : state;
+}
+
+/** Boş → undefined; sayı değilse null (hata). */
+function optionalNumber(raw: string): number | undefined | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const n = Number(trimmed.replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
 export default function KpiDataPage() {
   const locale = useLocale();
   const [labels, setLabels] = useState<LabelRow[] | null>(null);
-  const [definitions, setDefinitions] = useState<{ id: string; name: string; source: string; governanceState: string; formulaText: string | null; unit: string | null; target: number | null; warnThreshold: number | null; criticalThreshold: number | null }[]>([]);
+  const [definitions, setDefinitions] = useState<Definition[]>([]);
   const [metric, setMetric] = useState("");
   const [value, setValue] = useState("");
   const [observedAt, setObservedAt] = useState(todayLocal());
@@ -58,6 +106,7 @@ export default function KpiDataPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [draft, setDraft] = useState<DefinitionDraft>(EMPTY_DRAFT);
 
   async function reloadLabels() {
     const res = await fetch("/api/kpi-values", { cache: "no-store" });
@@ -69,6 +118,8 @@ export default function KpiDataPage() {
   useEffect(() => {
     const effectLocale = readLocale();
     let cancelled = false;
+    // Komuta Merkezi'nin "tanımsız KPI" bildirimi ?define=<metrik> ile gelir.
+    const requested = new URLSearchParams(window.location.search).get("define")?.trim();
     (async () => {
       try {
         const [labelsRes, defsRes] = await Promise.all([
@@ -84,6 +135,10 @@ export default function KpiDataPage() {
         if (defsRes.ok) {
           const defsBody = (await defsRes.json()) as { definitions: typeof definitions };
           if (!cancelled) setDefinitions(defsBody.definitions);
+        }
+        if (requested && !cancelled) {
+          setDraft({ ...EMPTY_DRAFT, name: requested.slice(0, 300) });
+          setTimeout(() => document.getElementById("kpi-define")?.scrollIntoView({ block: "start" }), 0);
         }
       } catch {
         if (!cancelled) setError(t(effectLocale, "kpi.loadFailed"));
@@ -179,18 +234,75 @@ export default function KpiDataPage() {
   }
 
   async function validateDefinition(id: string) {
+    setError("");
     const res = await fetch(`/api/kpi-definitions/${encodeURIComponent(id)}/validate`, { method: "POST" });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) { setError(body.error ?? (locale === "tr" ? "KPI tanımı doğrulanamadı." : "KPI definition could not be validated.")); return; }
+    if (!res.ok) { setError(body.error ?? t(locale, "kpi.govValidateFailed")); return; }
     setDefinitions((current) => current.map((item) => item.id === id ? { ...item, governanceState: "validated" } : item));
   }
 
   async function approveDefinition(id: string) {
+    setError("");
     const res = await fetch(`/api/kpi-definitions/${encodeURIComponent(id)}/approve`, { method: "POST" });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) { setError(body.error ?? (locale === "tr" ? "KPI tanımı onaylanamadı." : "KPI definition could not be approved.")); return; }
+    if (!res.ok) { setError(body.error ?? t(locale, "kpi.govApproveFailed")); return; }
     setDefinitions((current) => current.map((item) => item.id === id ? { ...item, governanceState: "approved" } : item));
   }
+
+  async function reloadDefinitions() {
+    const res = await fetch("/api/kpi-definitions", { cache: "no-store" });
+    if (!res.ok) return;
+    const body = (await res.json()) as { definitions: Definition[] };
+    setDefinitions(body.definitions);
+  }
+
+  async function createDefinition() {
+    const activeLocale = readLocale();
+    const name = draft.name.trim();
+    if (!name) {
+      setError(t(activeLocale, "kpi.defineNeedName"));
+      return;
+    }
+    const target = optionalNumber(draft.target);
+    const warnThreshold = optionalNumber(draft.warnThreshold);
+    const criticalThreshold = optionalNumber(draft.criticalThreshold);
+    if (target === null || warnThreshold === null || criticalThreshold === null) {
+      setError(t(activeLocale, "kpi.defineNumeric"));
+      return;
+    }
+    const text = (value: string) => value.trim() || undefined;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const res = await fetch("/api/kpi-definitions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          formulaText: text(draft.formulaText),
+          unit: text(draft.unit),
+          updateFrequency: text(draft.updateFrequency),
+          target,
+          warnThreshold,
+          criticalThreshold,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? t(activeLocale, "kpi.defineFailed"));
+      setMessage(formatMessage(activeLocale, "kpi.defineSaved", { name }));
+      setDraft(EMPTY_DRAFT);
+      await reloadDefinitions();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(activeLocale, "kpi.defineFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const definedNames = new Set(definitions.map((item) => item.name));
+  const undefinedLabels = (labels ?? []).filter((item) => !definedNames.has(item.label));
+  const inputClass = "text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2";
 
   return (
     <div>
@@ -213,9 +325,124 @@ export default function KpiDataPage() {
           </p>
         )}
         <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-          <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{locale === "tr" ? "KPI TANIM YÖNETİŞİMİ" : "KPI DEFINITION GOVERNANCE"}</h2>
-          <p className="text-sm text-abys-muted">{locale === "tr" ? "Keşfedilen, eşlenen, hesaplanabilir, doğrulanmış ve onaylı durumlar ayrıdır. Yapısal doğrulama formülün çalıştırıldığını kanıtlamaz; yalnızca formül/birim/eşik/hedef tutarlılığını kontrol eder. Yalnızca insan onaylı tanımlar eşik sınıflandırmasına katılır." : "Discovered, mapped, calculable, validated and approved states are distinct. Structural validation does not execute the formula; it checks formula/unit/threshold/target consistency. Only human-approved definitions drive threshold classification."}</p>
-          {definitions.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 border-t border-abys-cream-border pt-3 text-sm"><div><strong>{item.name}</strong><div className="text-xs text-abys-muted">{item.source} · {item.governanceState} · {locale === "tr" ? "Formül" : "Formula"}: {item.formulaText ?? "—"} · {locale === "tr" ? "Birim" : "Unit"}: {item.unit ?? "—"} · {locale === "tr" ? "Hedef" : "Target"}: {item.target ?? "—"} · {locale === "tr" ? "Uyarı" : "Warning"}: {item.warnThreshold ?? "—"} · {locale === "tr" ? "Kritik" : "Critical"}: {item.criticalThreshold ?? "—"}</div></div>{item.governanceState === "calculable" && <button disabled={!item.formulaText} onClick={() => void validateDefinition(item.id)} className="rounded-full border px-3 py-1 text-xs disabled:opacity-40">{locale === "tr" ? "Yapısal doğrula" : "Validate structure"}</button>}{item.governanceState === "validated" && <button onClick={() => void approveDefinition(item.id)} className="rounded-full border px-3 py-1 text-xs">{locale === "tr" ? "İncele ve onayla" : "Review and approve"}</button>}</div>)}
+          <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpi.govHeading")}</h2>
+          <p className="text-sm text-abys-muted">{t(locale, "kpi.govHelp")}</p>
+          {definitions.length === 0 && <p className="text-sm text-abys-muted">{t(locale, "kpi.govEmpty")}</p>}
+          {definitions.map((item) => (
+            <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-abys-cream-border pt-3 text-sm">
+              <div className="min-w-0">
+                <strong>{item.name}</strong>
+                <div className="text-xs text-abys-muted">
+                  {item.source} · {stateLabel(locale, item.governanceState)} · {t(locale, "kpi.govFormula")}: {item.formulaText ?? "—"} · {t(locale, "kpi.govUnit")}: {item.unit ?? "—"} · {t(locale, "kpi.govTarget")}: {item.target ?? "—"} · {t(locale, "kpi.govWarn")}: {item.warnThreshold ?? "—"} · {t(locale, "kpi.govCritical")}: {item.criticalThreshold ?? "—"}
+                </div>
+              </div>
+              {item.governanceState === "calculable" && (
+                <button disabled={!item.formulaText} onClick={() => void validateDefinition(item.id)} className="rounded-full border px-3 py-1 text-xs disabled:opacity-40">
+                  {t(locale, "kpi.govValidate")}
+                </button>
+              )}
+              {item.governanceState === "validated" && (
+                <button onClick={() => void approveDefinition(item.id)} className="rounded-full border px-3 py-1 text-xs">
+                  {t(locale, "kpi.govApprove")}
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+
+        {undefinedLabels.length > 0 && (
+          <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-2">
+            <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpi.undefinedHeading")}</h2>
+            <p className="text-sm text-abys-muted">{t(locale, "kpi.undefinedHelp")}</p>
+            <ul className="space-y-1 list-none p-0 m-0">
+              {undefinedLabels.slice(0, 20).map((item) => (
+                <li key={item.label} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="text-abys-ink break-all">{item.label}</span>
+                  <button
+                    onClick={() => {
+                      setDraft({ ...EMPTY_DRAFT, name: item.label });
+                      document.getElementById("kpi-define")?.scrollIntoView({ block: "start" });
+                    }}
+                    className="rounded-full border border-abys-accent/40 text-abys-accent px-3 py-1 text-xs hover:bg-abys-accent-soft"
+                  >
+                    {t(locale, "kpi.defineAction")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section id="kpi-define" className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3 scroll-mt-4">
+          <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpi.defineHeading")}</h2>
+          <p className="text-sm text-abys-muted">{t(locale, "kpi.defineHelp")}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              list="kpi-undefined-names"
+              value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              placeholder={t(locale, "kpi.defineName")}
+              aria-label={t(locale, "kpi.defineName")}
+              maxLength={300}
+              className={`${inputClass} sm:col-span-2`}
+            />
+            <datalist id="kpi-undefined-names">
+              {undefinedLabels.map((item) => <option key={item.label} value={item.label} />)}
+            </datalist>
+            <input
+              value={draft.formulaText}
+              onChange={(e) => setDraft({ ...draft, formulaText: e.target.value })}
+              placeholder={t(locale, "kpi.defineFormula")}
+              aria-label={t(locale, "kpi.defineFormula")}
+              className={`${inputClass} sm:col-span-2`}
+            />
+            <input
+              value={draft.unit}
+              onChange={(e) => setDraft({ ...draft, unit: e.target.value })}
+              placeholder={t(locale, "kpi.defineUnit")}
+              aria-label={t(locale, "kpi.defineUnit")}
+              className={inputClass}
+            />
+            <input
+              value={draft.updateFrequency}
+              onChange={(e) => setDraft({ ...draft, updateFrequency: e.target.value })}
+              placeholder={t(locale, "kpi.defineFrequency")}
+              aria-label={t(locale, "kpi.defineFrequency")}
+              className={inputClass}
+            />
+            <input
+              value={draft.target}
+              onChange={(e) => setDraft({ ...draft, target: e.target.value })}
+              placeholder={t(locale, "kpi.defineTarget")}
+              aria-label={t(locale, "kpi.defineTarget")}
+              inputMode="decimal"
+              className={inputClass}
+            />
+            <input
+              value={draft.warnThreshold}
+              onChange={(e) => setDraft({ ...draft, warnThreshold: e.target.value })}
+              placeholder={t(locale, "kpi.defineWarn")}
+              aria-label={t(locale, "kpi.defineWarn")}
+              inputMode="decimal"
+              className={inputClass}
+            />
+            <input
+              value={draft.criticalThreshold}
+              onChange={(e) => setDraft({ ...draft, criticalThreshold: e.target.value })}
+              placeholder={t(locale, "kpi.defineCritical")}
+              aria-label={t(locale, "kpi.defineCritical")}
+              inputMode="decimal"
+              className={inputClass}
+            />
+          </div>
+          <p className="text-xs text-abys-muted">{t(locale, "kpi.defineProvenance")}</p>
+          <button
+            onClick={() => void createDefinition()}
+            disabled={busy}
+            className="text-sm rounded-full bg-abys-navy text-white px-5 py-2 hover:opacity-90 disabled:opacity-40"
+          >
+            {t(locale, "kpi.defineSubmit")}
+          </button>
         </section>
 
         <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">

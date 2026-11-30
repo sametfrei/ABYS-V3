@@ -34,13 +34,21 @@ export async function GET() {
   return NextResponse.json({ definitions });
 }
 
-/** Yeni KPI tanımı ekler veya aynı isimdeki tanımı günceller (upsert). */
+/**
+ * Yeni KPI tanımı ekler veya aynı isimdeki tanımı günceller (upsert).
+ *
+ * İzin `edit_kpi`: KPI ekranını gören ve seri kaydedebilen roller tanım da
+ * önerebilir. Tanım bu aşamada yalnızca "hesaplanabilir"dir; sınıflandırmaya
+ * katılması için ayrıca yapısal doğrulama ve `approve_kpi_definition`
+ * yetkili insan onayı gerekir. Mevcut onaylı tanımın güncellenmesi onayı
+ * düşürür (veritabanı tetikleyicisi).
+ */
 export async function POST(req: NextRequest) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
-  if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+  if (!hasPermission(session.role, "edit_kpi")) {
+    return NextResponse.json({ error: permissionError("edit_kpi") }, { status: 403 });
   }
 
   const parsed = await parseBody(req, postSchema);

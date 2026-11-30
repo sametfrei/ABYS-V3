@@ -110,6 +110,7 @@ function DataNotices({ locale, notices }: { locale: Locale; notices: DataNotice[
           >
             {formatMessage(locale, `commandCenter.notice.${notice.kind}` as ShellKey, {
               value: notice.value ?? "",
+              subject: notice.subject ?? "",
             })}
           </Link>
         </li>

@@ -164,7 +164,7 @@ export async function GET() {
   const calibration = await getConfidenceCalibration(org);
 
   // Veri durumu — yönetici boş/bayat/başarısız veriyi ekranda dürüstçe görür.
-  const [lastObservation, syncState, pendingQuality] = await Promise.all([
+  const [lastObservation, syncState, pendingQuality, undefinedKpis] = await Promise.all([
     db.query<{ at: string | Date | null }>(
       "SELECT max(created_at) AS at FROM kpi_values WHERE org_id = $1",
       [org]
@@ -185,6 +185,22 @@ export async function GET() {
       "SELECT count(*)::int AS n FROM data_quality_issues WHERE org_id = $1 AND status = 'pending'",
       [org]
     ),
+    // Açık KPI aykırılık sinyali olup onaylı tanımı olmayan metrikler:
+    // bunlar tasarım gereği sınıflandırılmamış kalır.
+    db.query<{ label: string; total: number }>(
+      `SELECT s.payload->>'label' AS label, count(*) OVER ()::int AS total
+         FROM signals s
+        WHERE s.org_id = $1 AND s.status = 'open' AND s.category_id = 'kpi_anomaly'
+          AND s.payload->>'label' IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM kpi_definitions d
+             WHERE d.org_id = s.org_id AND d.name = s.payload->>'label'
+               AND d.governance_state = 'approved')
+        GROUP BY s.payload->>'label'
+        ORDER BY count(*) DESC, s.payload->>'label' ASC
+        LIMIT 5`,
+      [org]
+    ),
   ]);
   const aiConfig = await withAiReachability(describeAiProviderConfig());
   const toIso = (value: string | Date | null | undefined) =>
@@ -195,6 +211,10 @@ export async function GET() {
     failingConnectors: Number(syncState.rows[0]?.failing ?? 0),
     pipelineFailures: Number(syncState.rows[0]?.pipeline_failed ?? 0),
     pendingQualityIssues: Number(pendingQuality.rows[0]?.n ?? 0),
+    undefinedKpis: {
+      total: Number(undefinedKpis.rows[0]?.total ?? 0),
+      labels: undefinedKpis.rows.map((row) => row.label),
+    },
     ai: aiConfig.deterministicOnly
       ? "deterministic"
       : aiConfig.reachable === false && !aiConfig.configured

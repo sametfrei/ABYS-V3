@@ -35,6 +35,9 @@ const { SESSION_COOKIE } = await import("../src/lib/auth/core");
 const kpiRoute = await import("../src/app/api/kpi-values/route");
 const { GET: forecastGET } = await import("../src/app/api/forecast/route");
 const { GET: commandCenterGET } = await import("../src/app/api/command-center/route");
+const kpiDefinitionsRoute = await import("../src/app/api/kpi-definitions/route");
+const { POST: validateDefinitionPOST } = await import("../src/app/api/kpi-definitions/[id]/validate/route");
+const { POST: approveDefinitionPOST } = await import("../src/app/api/kpi-definitions/[id]/approve/route");
 
 const ORG_A = "org-kv-a";
 const ORG_B = "org-kv-b";
@@ -212,6 +215,91 @@ describe("KPI değer girişi ve tahmin entegrasyonu", () => {
     nextHeaders.__setTestCookie(SESSION_COOKIE, ceoB);
     const ccB = (await (await commandCenterGET()).json()) as { signals: { total: number } };
     expect(ccB.signals.total).toBe(0);
+  });
+
+  it("tanımsız metrik → tanım oluştur → doğrula → onayla → yeni gözlem risk olarak sınıflanır", async () => {
+    const label = "Günlük iade adedi";
+    type CC = { dataStatus?: { undefinedKpis?: { total: number; labels: string[] } } };
+    // Önceki testin aykırılığı tanımsız: Komuta Merkezi tanım akışına yönlendirir.
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const before = (await (await commandCenterGET()).json()) as CC;
+    expect(before.dataStatus?.undefinedKpis?.labels).toContain(label);
+    const unclassified = await getDb().query<{ payload: { classification: string } }>(
+      "SELECT payload FROM signals WHERE org_id = $1 AND payload->>'label' = $2",
+      [ORG_A, label]
+    );
+    expect(unclassified.rows.every((row) => row.payload.classification === "unclassified")).toBe(true);
+
+    // Okuma yetkili ama KPI düzenleme yetkisiz rol tanım oluşturamaz.
+    nextHeaders.__setTestCookie(SESSION_COOKIE, guestA);
+    const definitionBody = {
+      name: label,
+      formulaText: "iade kayıtları / gün",
+      unit: "adet",
+      target: 90,
+      warnThreshold: 150,
+      criticalThreshold: 200,
+      updateFrequency: "günlük",
+    };
+    const definitionReq = () =>
+      new Request("http://localhost/api/kpi-definitions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(definitionBody),
+      }) as unknown as Parameters<typeof kpiDefinitionsRoute.POST>[0];
+    expect((await kpiDefinitionsRoute.POST(definitionReq())).status).toBe(403);
+
+    // CEO (edit_kpi) tanımı oluşturur; KPI ekranındaki form bu yolu kullanır.
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const created = await kpiDefinitionsRoute.POST(definitionReq());
+    const createdText = await created.text();
+    expect(created.status, createdText).toBe(200);
+    const { id } = JSON.parse(createdText) as { id: string };
+    const params = { params: Promise.resolve({ id }) };
+
+    // Henüz onaylı değil: Komuta Merkezi hâlâ tanımsız sayar.
+    const pending = (await (await commandCenterGET()).json()) as CC;
+    expect(pending.dataStatus?.undefinedKpis?.labels).toContain(label);
+
+    nextHeaders.__setTestCookie(SESSION_COOKIE, dataA);
+    const validated = await validateDefinitionPOST(new Request("http://localhost", { method: "POST" }), params);
+    expect(validated.status, await validated.clone().text()).toBe(200);
+    // data_admin onaylayamaz; onay ayrı yetkidir.
+    expect((await approveDefinitionPOST(new Request("http://localhost", { method: "POST" }), params)).status).toBe(403);
+
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const approved = await approveDefinitionPOST(new Request("http://localhost", { method: "POST" }), params);
+    expect(approved.status, await approved.clone().text()).toBe(200);
+
+    const after = (await (await commandCenterGET()).json()) as CC;
+    expect(after.dataStatus?.undefinedKpis?.labels ?? []).not.toContain(label);
+
+    // Onaydan sonraki gözlemler tanım sürümüyle damgalanır; kritik eşiği aşan
+    // aykırılık risk/kritik olarak sınıflanır. Geçmiş gözlemler yeniden etiketlenmez.
+    nextHeaders.__setTestCookie(SESSION_COOKIE, dataA);
+    const values = [100, 102, 98, 101, 99, 100, 103, 97, 100, 101, 260];
+    const entries = values.map((value, i) => ({
+      value,
+      observedAt: new Date(Date.UTC(2026, 3, i + 1)).toISOString(),
+    }));
+    const post = await kpiRoute.POST(kpiReq("POST", { label, entries }));
+    const postText = await post.text();
+    expect(post.status, postText).toBe(200);
+    expect((JSON.parse(postText) as { intelligence: { status: string } }).intelligence.status).toBe("success");
+
+    const classified = await getDb().query<{ severity: string; category_id: string; payload: { classification: string; crossed: string | null } }>(
+      `SELECT severity, category_id, payload FROM signals
+        WHERE org_id = $1 AND payload->>'label' = $2 AND payload->>'classification' = 'risk'`,
+      [ORG_A, label]
+    );
+    expect(classified.rows).toHaveLength(1);
+    expect(classified.rows[0]).toMatchObject({ severity: "critical", category_id: "kpi_anomaly" });
+    expect(classified.rows[0].payload.crossed).toBe("critical");
+    const oldValues = await getDb().query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM kpi_values WHERE org_id = $1 AND label = $2 AND definition_id IS NULL",
+      [ORG_A, label]
+    );
+    expect(oldValues.rows[0].n).toBe(values.length);
   });
 
   it("toplu KPI girişi atomiktir: veritabanı bir satırı reddederse hiçbiri yazılmaz", async () => {

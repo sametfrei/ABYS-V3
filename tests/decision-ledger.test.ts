@@ -39,6 +39,7 @@ const { GET: ledger } = await import("../src/app/api/decision-ledger/route");
 const { GET: listDecisionCases } = await import("../src/app/api/decision-cases/route");
 const { GET: commandCenter } = await import("../src/app/api/command-center/route");
 const {
+  isCommandData,
   selectCriticalIntelligence,
   selectDecisionCenter,
   selectExecutiveOverview,
@@ -517,8 +518,30 @@ describe("Decision Value Ledger API'si", () => {
       [ORG_A]
     );
 
+    // Tanımsız KPI aykırılıkları: onaylı tanımı olan metrik ve başka kurumun
+    // tanımı listeyi etkilememeli.
+    for (const [id, org, label] of [
+      ["kpi-undef-1", ORG_A, "Tanımsız metrik"],
+      ["kpi-undef-2", ORG_A, "Tanımsız metrik"],
+      ["kpi-defined-1", ORG_A, "Onaylı metrik"],
+    ] as const) {
+      await db.query(
+        `INSERT INTO signals (id, org_id, sector_id, category_id, severity, title, status, payload)
+         VALUES ($1, $2, 'aviation', 'kpi_anomaly', 'info', $3, 'open', $4::jsonb)`,
+        [id, org, `KPI aykırısı: ${label}`, JSON.stringify({ label, classification: "unclassified" })]
+      );
+    }
+    await db.query(
+      `INSERT INTO kpi_definitions (id, org_id, name, governance_state) VALUES
+         ('def-approved-a', $1, 'Onaylı metrik', 'approved'),
+         ('def-other-org', $2, 'Tanımsız metrik', 'approved')`,
+      [ORG_A, ORG_B]
+    );
+
     nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
     const ownBody = (await (await commandCenter()).json()) as CommandData;
+    expect(ownBody.dataStatus?.undefinedKpis).toEqual({ total: 1, labels: ["Tanımsız metrik"] });
+    expect(isCommandData(ownBody)).toBe(true);
     expect(ownBody.opportunities?.total).toBe(1);
     expect(ownBody.opportunities?.top.map((item) => item.title)).toEqual(["Yalnızca A fırsatı"]);
     expect(selectCriticalIntelligence(ownBody).opportunities).toHaveLength(1);
@@ -537,6 +560,7 @@ describe("Decision Value Ledger API'si", () => {
       failingConnectors: 0,
       pipelineFailures: 0,
       pendingQualityIssues: 0,
+      undefinedKpis: { total: 0, labels: [] },
     });
     expect(body.brief).toBeNull();
     expect(body.decisions).toHaveLength(0);
