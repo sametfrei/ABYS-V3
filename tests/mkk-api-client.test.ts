@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MkkApiClient, MkkApiError } from "../src/lib/integrations/mkk/client";
+import { MAX_RETRY_WAIT_MS, MkkApiClient, MkkApiError, retryWaitMs } from "../src/lib/integrations/mkk/client";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -57,5 +57,28 @@ describe("MKK VYK API istemcisi", () => {
     );
     const client = new MkkApiClient({ username: "u", password: "p", fetchImpl: fetchMock as typeof fetch, minIntervalMs: 0 });
     await expect(client.getLastDisclosureIndex()).rejects.toBeInstanceOf(MkkApiError);
+  });
+
+  it("ağ hatasını kimlik bilgisi sızdırmadan network_error olarak sınıflandırır", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("fetch failed user:secret-pass"));
+    const client = new MkkApiClient({ username: "u", password: "secret-pass", fetchImpl: fetchMock as typeof fetch, minIntervalMs: 0 });
+    const error = await client.getMembers().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(MkkApiError);
+    expect(error).toMatchObject({ code: "network_error" });
+    expect((error as Error).message).not.toContain("secret-pass");
+  });
+
+  it("zaman aşımını timeout olarak sınıflandırır", async () => {
+    const timeout = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    const fetchMock = vi.fn().mockRejectedValue(timeout);
+    const client = new MkkApiClient({ username: "u", password: "p", fetchImpl: fetchMock as typeof fetch, minIntervalMs: 0 });
+    await expect(client.getLastDisclosureIndex()).rejects.toMatchObject({ code: "timeout" });
+  });
+
+  it("Retry-After beklemesini üst sınırla kısıtlar", () => {
+    expect(retryWaitMs("5")).toBe(5_000);
+    expect(retryWaitMs(null)).toBe(60_000);
+    expect(retryWaitMs("abc")).toBe(60_000);
+    expect(retryWaitMs("3600")).toBe(MAX_RETRY_WAIT_MS);
   });
 });

@@ -1,10 +1,19 @@
 const DEFAULT_BASE_URL = "https://apigwdev.mkk.com.tr/api/vyk";
 const REQUEST_TIMEOUT_MS = 20_000;
+/** Sunucu çok uzun Retry-After dönerse istemci süresiz beklemez; çağıran yeniden dener. */
+export const MAX_RETRY_WAIT_MS = 120_000;
 
 export class MkkApiError extends Error {
   constructor(
     message: string,
-    readonly code: "credentials_missing" | "rate_limited" | "http_error" | "api_error" | "invalid_response",
+    readonly code:
+      | "credentials_missing"
+      | "rate_limited"
+      | "http_error"
+      | "api_error"
+      | "invalid_response"
+      | "network_error"
+      | "timeout",
     readonly status?: number
   ) {
     super(message);
@@ -18,6 +27,26 @@ export interface MkkApiClientOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   minIntervalMs?: number;
+}
+
+/** Ağ/zaman aşımı hatalarını sınıflandırılmış MkkApiError'a çevirir (kimlik bilgisi içermez). */
+async function guardedFetch(fetchImpl: typeof fetch, url: string | URL, init: RequestInit): Promise<Response> {
+  try {
+    return await fetchImpl(url, init);
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "";
+    if (name === "TimeoutError" || name === "AbortError") {
+      throw new MkkApiError("MKK API isteği zaman aşımına uğradı.", "timeout");
+    }
+    throw new MkkApiError("MKK API'ye ağ üzerinden erişilemedi.", "network_error");
+  }
+}
+
+/** Retry-After (saniye) değerini güvenli bekleme süresine çevirir. */
+export function retryWaitMs(header: string | null): number {
+  const seconds = Number(header);
+  const waitMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1_000 : 60_000;
+  return Math.min(waitMs, MAX_RETRY_WAIT_MS);
 }
 
 type MkkFault = {
@@ -89,7 +118,7 @@ export class MkkApiClient {
 
     const send = async (): Promise<Response> => {
       await this.reserveSlot();
-      return this.fetchImpl(url, {
+      return guardedFetch(this.fetchImpl, url, {
         method: "GET",
         headers: {
           Accept: "application/json",
@@ -104,8 +133,7 @@ export class MkkApiClient {
     if (response.status === 429) {
       this.intervalMs = 10_000;
       this.rateFallbackApplied = true;
-      const retryAfter = Number(response.headers.get("retry-after"));
-      const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1_000 : 60_000;
+      const waitMs = retryWaitMs(response.headers.get("retry-after"));
       await new Promise((resolve) => setTimeout(resolve, waitMs));
       response = await send();
     }
@@ -179,7 +207,7 @@ export class MkkApiClient {
     }
     const url = `${this.baseUrl}/downloadAttachment/${encodeURIComponent(id)}`;
     await this.reserveSlot();
-    const response = await this.fetchImpl(url, {
+    const response = await guardedFetch(this.fetchImpl, url, {
       headers: {
         Authorization: `Basic ${Buffer.from(`${this.username}:${this.password}`).toString("base64")}`,
       },

@@ -1,7 +1,13 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { forecastSeries } from "../src/lib/forecasting";
 type Row={ticker:string;period:string;adjusted_close:number};
-const lines=readFileSync(".data/benchmark-public/bist-quarterly-adjusted-close.csv","utf8").trim().split(/\r?\n/);
+const INPUT=".data/benchmark-public/bist-quarterly-adjusted-close.csv";
+if(!existsSync(INPUT)){
+  // Veri yerel ve git dışıdır; yoksa uydurma sonuç üretmeden net hata ver.
+  console.error(JSON.stringify({ok:false,code:"input_missing",input:INPUT,message:"Benchmark girdisi yok. Önce çeyreklik gözlemleri indirin (docs/benchmark/README.md)."},null,2));
+  process.exit(1);
+}
+const lines=readFileSync(INPUT,"utf8").trim().split(/\r?\n/);
 const rows:Row[]=lines.slice(1).map(line=>{const [ticker,period,value]=line.split(",");return {ticker,period,adjusted_close:Number(value)};});
 const periods=Array.from({length:11},(_,i)=>`${2024+Math.floor(i/4)}-Q${i%4+1}`);
 const results:Array<Record<string,string|number>>=[];
