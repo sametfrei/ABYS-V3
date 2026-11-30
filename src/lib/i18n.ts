@@ -429,6 +429,9 @@ export type ShellKey =
   | "connectors.history"
   | "connectors.mappingApproval"
   | "connectors.syncNow"
+  | "connectors.uploadFile"
+  | "connectors.fileKindLabel"
+  | "connectors.fileHelp"
   | "connectors.scheduleLabel"
   | "connectors.scheduleIntervalWithMinutes"
   | "connectors.nextScheduled"
@@ -2875,6 +2878,12 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "connectors.history": { tr: "Geçmiş", en: "History" },
   "connectors.mappingApproval": { tr: "Eşleme onayı", en: "Mapping approval" },
   "connectors.syncNow": { tr: "Senkronize et", en: "Sync now" },
+  "connectors.uploadFile": { tr: "Dosya yükle", en: "Upload file" },
+  "connectors.fileKindLabel": { tr: "Dosya (CSV / Excel / JSON)", en: "File (CSV / Excel / JSON)" },
+  "connectors.fileHelp": {
+    tr: "Kaydettikten sonra listedeki \"Dosya yükle\" ile CSV, TSV, XLSX, XLS veya JSON yükleyin (en fazla 5 MB). İlk satır sütun adlarıdır; JSON kökü dizi ya da records/data/items olmalı. Eşleme yukarıdaki sütun adlarına göre yapılır; geçersiz satırlar karantinaya alınır, aynı dosya tekrar yüklenirse kayıt çoğalmaz.",
+    en: "After saving, use \"Upload file\" in the list to upload CSV, TSV, XLSX, XLS or JSON (max 5 MB). The first row holds column names; a JSON root must be an array or records/data/items. Mapping uses the column names above; invalid rows are quarantined and re-uploading the same file does not duplicate records.",
+  },
   "connectors.scheduleLabel": { tr: "Zamanlama", en: "Schedule" },
   "connectors.scheduleIntervalWithMinutes": {
     tr: "{interval} ({minutes} dk aralık)",

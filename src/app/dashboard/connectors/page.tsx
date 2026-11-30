@@ -37,7 +37,7 @@ interface ConnectorConfigRow {
   lastScheduledAt: string | null;
   createdAt: string;
   config: {
-    kind?: "rest" | "sql";
+    kind?: "rest" | "sql" | "file";
     driver?: "postgres" | "mssql" | "mysql";
     baseUrl?: string;
     path?: string;
@@ -325,6 +325,10 @@ export default function ConnectorsPage() {
     };
   }, []);
 
+  const isSqlSelected = ["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "");
+  const isFileSelected = selectedId === "file-import";
+  const isRestSelected = !isSqlSelected && !isFileSelected;
+
   async function createConfig() {
     setBusy(true);
     setError("");
@@ -364,7 +368,21 @@ export default function ConnectorsPage() {
         body: JSON.stringify({
           connectorId: selectedId,
           name: name.trim() || t(locale, "connectors.defaultConnectorName"),
-          config: ["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "")
+          config: isFileSelected
+            ? {
+                kind: "file",
+                entity,
+                idField,
+                updatedAtField: updatedAtField || undefined,
+                fieldMap,
+                kpiFieldMap: Object.keys(kpiFieldMap).length > 0 ? kpiFieldMap : undefined,
+                computedKpiMap: Object.keys(computedKpiMap).length > 0 ? computedKpiMap : undefined,
+                kpiObservedAtField: kpiObservedAtField || undefined,
+                eventTypeField: eventTypeField || undefined,
+                eventSubjectField: eventSubjectField || undefined,
+                eventTimeField: eventTimeField || undefined,
+              }
+            : isSqlSelected
             ? {
                 kind: "sql",
                 driver: selectedId === "postgresql" ? "postgres" : selectedId === "sqlserver" ? "mssql" : "mysql",
@@ -424,63 +442,87 @@ export default function ConnectorsPage() {
     }
   }
 
+  type SyncResponse = {
+    error?: string;
+    fetchedCount: number;
+    canonicalizedCount: number;
+    kpiObservationCount: number;
+    computedKpiObservationCount?: number;
+    processEventCount: number;
+    skippedCount: number;
+    quarantinedCount?: number;
+    warnings?: string[];
+    intelligence?: {
+      status: "success" | "skipped" | "failed";
+      signals?: { generated: number };
+      decisionCases?: { generated: number };
+    };
+  };
+
+  /** Senkron ve dosya içe aktarma aynı yanıt biçimini ve özeti paylaşır. */
+  async function applySyncResponse(id: string, res: Response) {
+    const body = (await res.json()) as SyncResponse;
+    if (!res.ok) {
+      throw new Error(
+        body.error ?? formatMessage(locale, "connectors.syncFailedHttp", { status: res.status })
+      );
+    }
+    const syncSummary = formatMessage(locale, "connectors.syncSummary", {
+      fetched: body.fetchedCount,
+      canonicalized: body.canonicalizedCount,
+      kpi: body.kpiObservationCount,
+      computed: body.computedKpiObservationCount ?? 0,
+      events: body.processEventCount,
+      skipped: body.skippedCount,
+      quarantined: body.quarantinedCount ?? 0,
+      warnings: body.warnings?.length ?? 0,
+    });
+    const intelligenceSummary = body.intelligence?.status === "success"
+      ? formatMessage(locale, "connectors.intelligenceGenerated", {
+          signals: body.intelligence.signals?.generated ?? 0,
+          cases: body.intelligence.decisionCases?.generated ?? 0,
+        })
+      : body.intelligence?.status === "skipped"
+        ? t(locale, "connectors.intelligenceSkipped")
+        : body.intelligence?.status === "failed"
+          ? t(locale, "connectors.intelligenceFailed")
+          : "";
+    setMessage([syncSummary, intelligenceSummary].filter(Boolean).join(" "));
+    const runsRes = await fetch(`/api/connectors/${id}/runs`, { cache: "no-store" });
+    if (runsRes.ok) {
+      const runsBody = (await runsRes.json()) as {
+        runs: SyncRun[];
+        records: { entity: string; count: number }[];
+        promotion: PromotionCounts;
+      };
+      setRunsByConfig((prev) => ({ ...prev, [id]: runsBody }));
+    }
+  }
+
   async function sync(id: string) {
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      const res = await fetch(`/api/connectors/${id}/sync`, { method: "POST" });
-      const body = (await res.json()) as {
-        error?: string;
-        fetchedCount: number;
-        canonicalizedCount: number;
-        kpiObservationCount: number;
-        computedKpiObservationCount?: number;
-        processEventCount: number;
-        skippedCount: number;
-        quarantinedCount?: number;
-        warnings?: string[];
-        intelligence?: {
-          status: "success" | "skipped" | "failed";
-          signals?: { generated: number };
-          decisionCases?: { generated: number };
-        };
-      };
-      if (!res.ok) {
-        throw new Error(
-          body.error ?? formatMessage(locale, "connectors.syncFailedHttp", { status: res.status })
-        );
-      }
-      const syncSummary = formatMessage(locale, "connectors.syncSummary", {
-        fetched: body.fetchedCount,
-        canonicalized: body.canonicalizedCount,
-        kpi: body.kpiObservationCount,
-        computed: body.computedKpiObservationCount ?? 0,
-        events: body.processEventCount,
-        skipped: body.skippedCount,
-        quarantined: body.quarantinedCount ?? 0,
-        warnings: body.warnings?.length ?? 0,
-      });
-      const intelligenceSummary = body.intelligence?.status === "success"
-        ? formatMessage(locale, "connectors.intelligenceGenerated", {
-            signals: body.intelligence.signals?.generated ?? 0,
-            cases: body.intelligence.decisionCases?.generated ?? 0,
-          })
-        : body.intelligence?.status === "skipped"
-          ? t(locale, "connectors.intelligenceSkipped")
-          : body.intelligence?.status === "failed"
-            ? t(locale, "connectors.intelligenceFailed")
-            : "";
-      setMessage([syncSummary, intelligenceSummary].filter(Boolean).join(" "));
-      const runsRes = await fetch(`/api/connectors/${id}/runs`, { cache: "no-store" });
-      if (runsRes.ok) {
-        const runsBody = (await runsRes.json()) as {
-          runs: SyncRun[];
-          records: { entity: string; count: number }[];
-          promotion: PromotionCounts;
-        };
-        setRunsByConfig((prev) => ({ ...prev, [id]: runsBody }));
-      }
+      await applySyncResponse(id, await fetch(`/api/connectors/${id}/sync`, { method: "POST" }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "connectors.syncFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadFile(id: string, file: File) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      await applySyncResponse(
+        id,
+        await fetch(`/api/connectors/${id}/import`, { method: "POST", body: form })
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : t(locale, "connectors.syncFailed"));
     } finally {
@@ -810,8 +852,8 @@ export default function ConnectorsPage() {
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t(locale, "connectors.connectionName")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
-              {!["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "") && <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={t(locale, "connectors.baseUrlPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />}
-              {!["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "") && <input value={apiPath} onChange={(e) => setApiPath(e.target.value)} placeholder={t(locale, "connectors.apiPathPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />}
+              {isRestSelected && <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={t(locale, "connectors.baseUrlPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />}
+              {isRestSelected && <input value={apiPath} onChange={(e) => setApiPath(e.target.value)} placeholder={t(locale, "connectors.apiPathPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />}
               <select value={entity} onChange={(e) => setEntity(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
                 {ENTITIES.map((item) => (
                   <option key={item.value} value={item.value}>
@@ -819,15 +861,15 @@ export default function ConnectorsPage() {
                   </option>
                 ))}
               </select>
-              {!["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "") && <select value={authType} onChange={(e) => setAuthType(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
+              {isRestSelected && <select value={authType} onChange={(e) => setAuthType(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
                 <option value="none">{t(locale, "connectors.authNone")}</option>
                 <option value="bearer_token">{t(locale, "connectors.authBearer")}</option>
                 <option value="api_key">{t(locale, "connectors.authApiKey")}</option>
                 <option value="basic">{t(locale, "connectors.authBasic")}</option>
                 <option value="oauth2_client_credentials">{t(locale, "connectors.authOAuth2")}</option>
               </select>}
-              {!["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "") && <input value={secretEnvVar} onChange={(e) => setSecretEnvVar(e.target.value)} placeholder={authType === "oauth2_client_credentials" ? t(locale, "connectors.secretOAuthPlaceholder") : t(locale, "connectors.secretEnvPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />}
-              {!["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "") && authType === "oauth2_client_credentials" && (
+              {isRestSelected && <input value={secretEnvVar} onChange={(e) => setSecretEnvVar(e.target.value)} placeholder={authType === "oauth2_client_credentials" ? t(locale, "connectors.secretOAuthPlaceholder") : t(locale, "connectors.secretEnvPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />}
+              {isRestSelected && authType === "oauth2_client_credentials" && (
                 <>
                   <input value={oauth2TokenUrl} onChange={(e) => setOauth2TokenUrl(e.target.value)} placeholder="https://login.example.com/oauth2/token" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 sm:col-span-2" />
                   <input value={oauth2ClientIdEnvVar} onChange={(e) => setOauth2ClientIdEnvVar(e.target.value)} placeholder={t(locale, "connectors.oauthClientIdPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
@@ -836,7 +878,7 @@ export default function ConnectorsPage() {
               )}
               <input value={idField} onChange={(e) => setIdField(e.target.value)} placeholder={t(locale, "connectors.idFieldPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
               <input value={updatedAtField} onChange={(e) => setUpdatedAtField(e.target.value)} placeholder={t(locale, "connectors.updatedAtFieldPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
-              {["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "") ? (
+              {isSqlSelected ? (
                 <>
                   <input value={sqlConnectionStringEnvVar} onChange={(e) => setSqlConnectionStringEnvVar(e.target.value)} placeholder="ERP_READONLY_DATABASE_URL" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 sm:col-span-2" />
                   <textarea value={sqlQuery} onChange={(e) => setSqlQuery(e.target.value)} rows={5} placeholder={selectedId === "sqlserver" ? "SELECT id, name, updated_at FROM dbo.source_table WHERE updated_at > @p1" : selectedId === "mysql" ? "SELECT id, name, updated_at FROM source_table WHERE updated_at > ?" : "SELECT id, name, updated_at FROM source_table WHERE updated_at > $1"} className="text-sm font-mono rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 sm:col-span-2" />
@@ -846,14 +888,16 @@ export default function ConnectorsPage() {
                   </label>
                   <p className="sm:col-span-2 text-[11px] text-abys-muted">Bağlantı bilgisi ABYS veritabanına kaydedilmez; yalnızca ortam değişkeni adı saklanır. SQL Server için SELECT-only kullanıcı zorunlu; diğerlerinde de SELECT-only hesap kullanın. En fazla 5.000 satır okunur.</p>
                 </>
+              ) : isFileSelected ? (
+                <p className="sm:col-span-2 text-[11px] text-abys-muted">{t(locale, "connectors.fileHelp")}</p>
               ) : (
                 <input value={recordsPath} onChange={(e) => setRecordsPath(e.target.value)} placeholder={t(locale, "connectors.recordsPathPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
               )}
-              {!["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "") && <select value={paginationType} onChange={(e) => setPaginationType(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
+              {isRestSelected && <select value={paginationType} onChange={(e) => setPaginationType(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
                 <option value="page">{t(locale, "connectors.paginationPage")}</option>
                 <option value="none">{t(locale, "connectors.paginationNone")}</option>
               </select>}
-              {!["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "") && paginationType === "page" && (
+              {isRestSelected && paginationType === "page" && (
                 <>
                   <input value={pageParam} onChange={(e) => setPageParam(e.target.value)} placeholder="page" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
                   <input value={limitParam} onChange={(e) => setLimitParam(e.target.value)} placeholder="limit" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
@@ -1003,11 +1047,11 @@ export default function ConnectorsPage() {
                       <div>
                         <p className="text-sm text-abys-ink">{c.name}</p>
                         <p className="text-[11px] text-abys-muted">
-                          {c.connectorId} · v{c.configVersion} · {c.config.entity} · {c.config.kind === "sql" ? (c.config.driver || "SQL") : `${c.config.baseUrl || "REST/OData"}${c.config.path || ""}`}
+                          {c.connectorId} · v{c.configVersion} · {c.config.entity} · {c.config.kind === "file" ? t(locale, "connectors.fileKindLabel") : c.config.kind === "sql" ? (c.config.driver || "SQL") : `${c.config.baseUrl || "REST/OData"}${c.config.path || ""}`}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <button
+                        {c.config.kind !== "file" && <button
                           onClick={() => void testConnection(c.id)}
                           disabled={testBusyId !== null}
                           className="text-xs rounded-full border border-abys-cream-border px-3 py-1 text-abys-muted hover:text-abys-ink disabled:opacity-40"
@@ -1015,16 +1059,35 @@ export default function ConnectorsPage() {
                           {testBusyId === c.id
                             ? t(locale, "connectors.testingConnection")
                             : t(locale, "connectors.testConnection")}
-                        </button>
+                        </button>}
                         <button onClick={() => void loadRuns(c.id)} className="text-xs rounded-full border border-abys-cream-border px-3 py-1 text-abys-muted hover:text-abys-ink">
                           {t(locale, "connectors.history")}
                         </button>
                         <button onClick={() => void openMapping(c.id)} className="text-xs rounded-full border border-abys-cream-border px-3 py-1 text-abys-muted hover:text-abys-ink">
                           {t(locale, "connectors.mappingApproval")}
                         </button>
-                        <button onClick={() => void sync(c.id)} disabled={busy} className="text-xs rounded-full bg-abys-accent text-white px-3 py-1 hover:opacity-90 disabled:opacity-40">
-                          {t(locale, "connectors.syncNow")}
-                        </button>
+                        {c.config.kind === "file" ? (
+                          <label
+                            className={`text-xs rounded-full bg-abys-accent text-white px-3 py-1 hover:opacity-90 cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-abys-accent ${busy ? "pointer-events-none opacity-40" : ""}`}
+                          >
+                            {t(locale, "connectors.uploadFile")}
+                            <input
+                              type="file"
+                              accept=".csv,.tsv,.txt,.xlsx,.xls,.json,text/csv,application/json"
+                              className="sr-only"
+                              disabled={busy}
+                              onChange={(event) => {
+                                const file = event.target.files?.[0];
+                                event.target.value = "";
+                                if (file) void uploadFile(c.id, file);
+                              }}
+                            />
+                          </label>
+                        ) : (
+                          <button onClick={() => void sync(c.id)} disabled={busy} className="text-xs rounded-full bg-abys-accent text-white px-3 py-1 hover:opacity-90 disabled:opacity-40">
+                            {t(locale, "connectors.syncNow")}
+                          </button>
+                        )}
                       </div>
                     </div>
                     {probesByConfig[c.id] && (
@@ -1061,6 +1124,7 @@ export default function ConnectorsPage() {
                         )}
                       </div>
                     )}
+                    {c.config.kind !== "file" && (
                     <div className="mt-3 rounded-lg border border-abys-cream-border bg-abys-cream/60 px-3 py-2">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="text-[11px] text-abys-muted space-y-0.5">
@@ -1125,6 +1189,7 @@ export default function ConnectorsPage() {
                         {t(locale, "connectors.scheduleHelp")}
                       </p>
                     </div>
+                    )}
                     {detail && (
                       <div className="mt-2 text-[11px] text-abys-muted space-y-1">
                         {(() => {
