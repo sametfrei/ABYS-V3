@@ -240,6 +240,8 @@ function iso(value: unknown): string | null {
 
 /** Saf: AI bileşen durumunu yapılandırma ve son koşulardan türetir. */
 export function deriveAiState(config: AiProviderConfigStatus, runs: ModelRunSummary): ComponentState {
+  // Yapılandırılmış ama yoklamada yanıt vermeyen yerel motor: "erişilemiyor".
+  if (config.reachable === false && !config.configured) return "down";
   if (config.deterministicOnly || !config.configured) return "not_configured";
   if (runs.total === 0) return "no_data";
   if (runs.invalid > 0 && runs.valid === 0) return "down";

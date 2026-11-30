@@ -132,7 +132,7 @@ describe("Yerel AI erişilebilirliği", () => {
     const status = await withAiReachability(describeAiProviderConfig({}, "LOCAL_ONLY"), async () => false);
     expect(status).toMatchObject({ configured: false, reachable: false });
     expect(status.issue).toMatch(/Ollama.*erişilemiyor/);
-    expect(deriveAiState(status, { windowHours: 24, total: 0, valid: 0, invalid: 0, lastRunAt: null, lastValidRunAt: null, lastProvider: null, lastModel: null, lastValidRealProviderAt: null })).toBe("not_configured");
+    expect(deriveAiState(status, { windowHours: 24, total: 0, valid: 0, invalid: 0, lastRunAt: null, lastValidRunAt: null, lastProvider: null, lastModel: null, lastValidRealProviderAt: null })).toBe("down");
   });
 
   it("Ollama açıksa erişilebilir; bulut yedeği varsa durum dürüstçe belirtilir", async () => {

@@ -36,6 +36,8 @@ const copy = {
     credential: "Kimlik bilgisi",
     credentialSet: "tanımlı",
     credentialMissing: "eksik",
+    reachable: "erişilebilir",
+    unreachable: "erişilemiyor",
     runs24h: "Son 24 saatte AI koşusu",
     validRuns: "geçerli",
     failedRuns: "başarısız",
@@ -95,6 +97,8 @@ const copy = {
     credential: "Credential",
     credentialSet: "configured",
     credentialMissing: "missing",
+    reachable: "reachable",
+    unreachable: "unreachable",
     runs24h: "AI runs in last 24h",
     validRuns: "valid",
     failedRuns: "failed",
@@ -240,7 +244,6 @@ export default function OperationsPage() {
   }
 
   const ai = status?.ai;
-  const primary = ai?.providers[0];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10">
@@ -289,19 +292,24 @@ export default function OperationsPage() {
             <Row title={c.ai} state={ai.state} stateLabel={c.states[ai.state]}>
               <p>
                 {c.policy}: <span className="font-mono">{ai.policy}</span>
-                {primary && (
-                  <>
-                    {" · "}
-                    {c.model}: <span className="font-mono">{primary.id}/{primary.model}</span>
-                    {primary.credentialConfigured !== null && (
-                      <>
-                        {" · "}
-                        {c.credential}: {primary.credentialConfigured ? c.credentialSet : c.credentialMissing}
-                      </>
-                    )}
-                  </>
-                )}
               </p>
+              {ai.providers.map((provider) => (
+                <p key={provider.id}>
+                  {c.model}: <span className="font-mono">{provider.id}/{provider.model}</span>
+                  {provider.credentialConfigured !== null && (
+                    <>
+                      {" · "}
+                      {c.credential}: {provider.credentialConfigured ? c.credentialSet : c.credentialMissing}
+                    </>
+                  )}
+                  {provider.id === "ollama" && ai.reachable != null && (
+                    <>
+                      {" · "}
+                      {ai.reachable ? c.reachable : c.unreachable}
+                    </>
+                  )}
+                </p>
+              ))}
               {ai.issue && <p className="text-amber-800">{ai.issue}</p>}
               <p>
                 {c.runs24h}: {ai.runs.total} ({ai.runs.valid} {c.validRuns}, {ai.runs.invalid} {c.failedRuns})
