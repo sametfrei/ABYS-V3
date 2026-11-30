@@ -227,7 +227,9 @@ async function main() {
     ["senaryo laboratuvarı", "/dashboard/scenarios"],
     ["organizasyon", "/dashboard/organization"],
     ["iş keşfi", "/dashboard/discovery"],
-    ["veri kaynakları", "/dashboard/integrations"],
+    // Eski entegrasyon ekranı bilerek konnektör kaydına yönlenir; hedef ekran doğrulanır.
+    ["veri kaynakları", "/dashboard/connectors"],
+    ["operasyon durumu", "/dashboard/operations"],
   ]) {
     const r = await req(path, { cookie });
     expectStatus(`${name} ekranı`, r.status, 200);
@@ -237,6 +239,25 @@ async function main() {
   const commandCenter = await req("/api/command-center", { cookie });
   expectStatus("komuta merkezi verisi", commandCenter.status, 200);
   const commandJson = commandCenter.json;
+  if (commandJson && commandJson.dataStatus && typeof commandJson.dataStatus.ai === "string") {
+    ok("komuta merkezi veri durumu", `ai=${commandJson.dataStatus.ai}`);
+  } else {
+    bad("komuta merkezi veri durumu", "dataStatus eksik");
+  }
+  if (commandJson && commandJson.opportunities && Number.isFinite(commandJson.opportunities.total)) {
+    ok("komuta merkezi fırsatları", `${commandJson.opportunities.total} açık fırsat`);
+  } else {
+    bad("komuta merkezi fırsatları", "opportunities eksik");
+  }
+  const opsStatus = await req("/api/operations/status", { cookie });
+  expectStatus("operasyon durumu", opsStatus.status, 200);
+  if (opsStatus.json?.database?.state === "ok" && typeof opsStatus.json?.ai?.state === "string") {
+    ok("operasyon durumu içeriği", `db=ok ai=${opsStatus.json.ai.state} pipeline=${opsStatus.json.pipeline?.state}`);
+  } else {
+    bad("operasyon durumu içeriği", "database/ai alanları eksik");
+  }
+  const opsAnon = await req("/api/operations/status");
+  expectStatus("operasyon durumu anonim erişim -> 401", opsAnon.status, 401);
   if (commandJson && commandJson.calibration && Array.isArray(commandJson.calibration.buckets)) {
     ok("komuta merkezi kalibrasyonu", `${commandJson.calibration.buckets.length} güven kovası`);
   } else {
@@ -305,11 +326,17 @@ async function main() {
 
   // 7c) CSV dışa aktarma sözleşmesi: tam başlık satırı, indirme başlığı,
   // anonim erişim reddi ve limit doğrulaması.
+  // src/lib/ledger-csv.ts LEDGER_CSV_HEADER ile birebir (KPI kanıt sütunları dahil).
   const ledgerHeader =
     "decision_id,case_id,title,severity,confidence,business_impact,choice,decided_by,decided_at," +
     "decision_state,action_id,action_title,action_owner,action_status,action_due_at,expected_value," +
-    "expected_currency,actual_value,actual_currency,variance_value,variance_pct,outcome,outcome_note," +
-    "lesson,recorded_by,recorded_at";
+    "expected_currency,actual_value,actual_currency,variance_value,variance_pct,outcome," +
+    "outcome_note,lesson,recorded_by,recorded_at,kpi_label,kpi_before_value,kpi_before_at," +
+    "kpi_after_value,kpi_after_at,kpi_delta,kpi_pct_change,kpi_result,kpi_before_source," +
+    "kpi_after_source,kpi_verified,kpi_unit,kpi_definition_source,kpi_definition_ref," +
+    "kpi_formula_hash,kpi_definition_id,kpi_formula_text,kpi_version_known," +
+    "kpi_definition_captured_at,decided_by_id,decided_role,approval_permission,approval_source," +
+    "approved_at,approval_audit_id";
   const auditHeader = "id,created_at,actor,type,summary,detail,prev_hash,entry_hash";
   const snapshotHeader =
     "snapshot_id,label,model,horizon,series_points,p10,p50,p90,last_observed_at,created_by," +
