@@ -104,7 +104,7 @@ export interface DataStatus {
   /** Son senkron sonrası zekâ hattı başarısız olan konnektör sayısı. */
   pipelineFailures: number;
   pendingQualityIssues: number;
-  ai: "configured" | "not_configured" | "deterministic";
+  ai: "configured" | "not_configured" | "deterministic" | "unreachable";
 }
 
 export type DataNoticeKind =
@@ -113,7 +113,8 @@ export type DataNoticeKind =
   | "sync_failed"
   | "pipeline_failed"
   | "quality_pending"
-  | "ai_unavailable";
+  | "ai_unavailable"
+  | "ai_unreachable";
 
 export interface DataNotice {
   kind: DataNoticeKind;
@@ -151,7 +152,9 @@ export function deriveDataNotices(status: DataStatus | undefined, now: number = 
   if (status.pendingQualityIssues > 0) {
     notices.push({ kind: "quality_pending", severity: "info", value: status.pendingQualityIssues, href: "/dashboard/data-quality" });
   }
-  if (status.ai !== "configured") {
+  if (status.ai === "unreachable") {
+    notices.push({ kind: "ai_unreachable", severity: "warning", value: null, href: "/dashboard/operations" });
+  } else if (status.ai !== "configured") {
     notices.push({ kind: "ai_unavailable", severity: "info", value: null, href: "/dashboard/operations" });
   }
   const rank = { critical: 0, warning: 1, info: 2 } as const;
@@ -166,7 +169,10 @@ function isDataStatus(value: unknown): value is DataStatus {
     typeof value.failingConnectors === "number" &&
     typeof value.pipelineFailures === "number" &&
     typeof value.pendingQualityIssues === "number" &&
-    (value.ai === "configured" || value.ai === "not_configured" || value.ai === "deterministic")
+    (value.ai === "configured" ||
+      value.ai === "not_configured" ||
+      value.ai === "deterministic" ||
+      value.ai === "unreachable")
   );
 }
 

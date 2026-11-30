@@ -7,7 +7,7 @@ import { isOverdue, overdueDays } from "@/lib/action-deadline";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { localizedErrorFromCookies } from "@/lib/api-i18n";
-import { describeAiProviderConfig } from "@/lib/operations/status";
+import { describeAiProviderConfig, withAiReachability } from "@/lib/operations/status";
 import type { DataStatus } from "@/lib/command-center/model";
 
 /**
@@ -186,7 +186,7 @@ export async function GET() {
       [org]
     ),
   ]);
-  const aiConfig = describeAiProviderConfig();
+  const aiConfig = await withAiReachability(describeAiProviderConfig());
   const toIso = (value: string | Date | null | undefined) =>
     value ? new Date(value).toISOString() : null;
   const dataStatus: DataStatus = {
@@ -195,7 +195,13 @@ export async function GET() {
     failingConnectors: Number(syncState.rows[0]?.failing ?? 0),
     pipelineFailures: Number(syncState.rows[0]?.pipeline_failed ?? 0),
     pendingQualityIssues: Number(pendingQuality.rows[0]?.n ?? 0),
-    ai: aiConfig.deterministicOnly ? "deterministic" : aiConfig.configured ? "configured" : "not_configured",
+    ai: aiConfig.deterministicOnly
+      ? "deterministic"
+      : aiConfig.reachable === false && !aiConfig.configured
+        ? "unreachable"
+        : aiConfig.configured
+          ? "configured"
+          : "not_configured",
   };
 
   const signalTotals = signalCounts.rows.reduce(

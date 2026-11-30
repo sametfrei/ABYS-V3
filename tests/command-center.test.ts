@@ -347,6 +347,13 @@ describe("Veri durumu bildirimleri", () => {
     expect(all[0]).toMatchObject({ severity: "critical", value: 2 });
   });
 
+  it("erişilemeyen AI'ı yapılandırılmamış AI'dan ayırır", () => {
+    expect(deriveDataNotices({ ...healthy, ai: "unreachable" }, now)).toEqual([
+      expect.objectContaining({ kind: "ai_unreachable", severity: "warning" }),
+    ]);
+    expect(deriveDataNotices({ ...healthy, ai: "deterministic" }, now).map((n) => n.kind)).toEqual(["ai_unavailable"]);
+  });
+
   it("6 günlük veri bayat sayılmaz (eşik 7 gün)", () => {
     expect(deriveDataNotices({ ...healthy, lastObservationAt: "2026-11-24T13:00:00Z" }, now)).toEqual([]);
   });

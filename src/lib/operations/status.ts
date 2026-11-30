@@ -33,6 +33,57 @@ export interface AiProviderConfigStatus {
   configured: boolean;
   /** Yapılandırma eksikse operatöre net açıklama (TR). */
   issue: string | null;
+  /**
+   * Yerel sağlayıcı (Ollama) için canlı erişilebilirlik: true/false yoklandı,
+   * null = yoklanmadı (bulut sağlayıcılarda anahtar varlığı yeterli kabul edilir;
+   * gerçek doğrulama model_runs kaydından gelir).
+   */
+  reachable?: boolean | null;
+}
+
+/**
+ * Yapılandırmaya canlı erişilebilirlik ekler: politika yalnızca yerel Ollama'ya
+ * dayanıyorsa ve Ollama yanıt vermiyorsa AI "yapılandırılmış" GÖSTERİLMEZ.
+ * Yoklama sonucu 30 sn önbelleğe alınır (her ekran yüklemesinde 1,5 sn beklenmesin).
+ */
+let ollamaProbe: { at: number; up: boolean } | null = null;
+const OLLAMA_PROBE_TTL_MS = 30_000;
+
+export function resetAiReachabilityCache(): void {
+  ollamaProbe = null;
+}
+
+export async function withAiReachability(
+  config: AiProviderConfigStatus,
+  probe: () => Promise<boolean> = async () => {
+    const { isOllamaAvailable } = await import("@/lib/ai/providers/ollama");
+    return isOllamaAvailable();
+  },
+  now: () => number = Date.now
+): Promise<AiProviderConfigStatus> {
+  const usesOllama = config.providers.some((provider) => provider.id === "ollama");
+  if (!usesOllama || config.deterministicOnly) return { ...config, reachable: null };
+  if (!ollamaProbe || now() - ollamaProbe.at > OLLAMA_PROBE_TTL_MS) {
+    ollamaProbe = { at: now(), up: await probe().catch(() => false) };
+  }
+  const up = ollamaProbe.up;
+  if (up) return { ...config, reachable: true };
+  const cloudFallback = config.providers.find(
+    (provider) => provider.id === "gemini" && provider.credentialConfigured === true
+  );
+  if (cloudFallback) {
+    return {
+      ...config,
+      reachable: false,
+      issue: "Yerel Ollama erişilemiyor; istekler bulut yedeğine (Gemini) yönlenir.",
+    };
+  }
+  return {
+    ...config,
+    reachable: false,
+    configured: false,
+    issue: `Yerel AI motoru (Ollama, ${config.providers.find((p) => p.id === "ollama")?.endpoint}) erişilemiyor; AI analizi şu anda kullanılamaz.`,
+  };
 }
 
 type Env = Record<string, string | undefined>;
@@ -228,7 +279,7 @@ export async function getOperationsStatus(orgId: string): Promise<OperationsStat
     database = { state: "down", latencyMs: null, error: "database_unavailable" };
   }
 
-  const config = describeAiProviderConfig();
+  const config = await withAiReachability(describeAiProviderConfig());
 
   if (database.state === "down") {
     const emptyRuns: ModelRunSummary = {

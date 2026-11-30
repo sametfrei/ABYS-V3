@@ -32,7 +32,14 @@ const { createSession, hashPassword, SESSION_COOKIE } = await import("../src/lib
 const { logModelRun } = await import("../src/lib/db/repos/model-runs");
 const { GET: statusRoute } = await import("../src/app/api/operations/status/route");
 const { POST: aiTestRoute } = await import("../src/app/api/operations/ai-test/route");
-const { describeAiProviderConfig, deriveAiState, deriveConnectorState, derivePipelineState } = await import(
+const {
+  describeAiProviderConfig,
+  deriveAiState,
+  deriveConnectorState,
+  derivePipelineState,
+  withAiReachability,
+  resetAiReachabilityCache,
+} = await import(
   "../src/lib/operations/status"
 );
 const { withModelRunLogging, assessOutput, TASK_TYPES } = await import("../src/lib/ai/instrumented");
@@ -116,6 +123,45 @@ describe("AI sağlayıcı yapılandırma özeti (saf)", () => {
     expect(deriveConnectorState(snap({ connectorCount: 2, failingCount: 1 }))).toBe("degraded");
     expect(deriveConnectorState(snap({ connectorCount: 1 }))).toBe("no_data");
     expect(deriveConnectorState(snap({ connectorCount: 1, lastSuccessAt: "2026-01-01T00:00:00Z" }))).toBe("ok");
+  });
+});
+
+describe("Yerel AI erişilebilirliği", () => {
+  it("Ollama kapalıysa LOCAL_ONLY yapılandırılmış GÖSTERİLMEZ", async () => {
+    resetAiReachabilityCache();
+    const status = await withAiReachability(describeAiProviderConfig({}, "LOCAL_ONLY"), async () => false);
+    expect(status).toMatchObject({ configured: false, reachable: false });
+    expect(status.issue).toMatch(/Ollama.*erişilemiyor/);
+    expect(deriveAiState(status, { windowHours: 24, total: 0, valid: 0, invalid: 0, lastRunAt: null, lastValidRunAt: null, lastProvider: null, lastModel: null, lastValidRealProviderAt: null })).toBe("not_configured");
+  });
+
+  it("Ollama açıksa erişilebilir; bulut yedeği varsa durum dürüstçe belirtilir", async () => {
+    resetAiReachabilityCache();
+    const up = await withAiReachability(describeAiProviderConfig({}, "LOCAL_ONLY"), async () => true);
+    expect(up).toMatchObject({ configured: true, reachable: true });
+    resetAiReachabilityCache();
+    const fallback = await withAiReachability(
+      describeAiProviderConfig({ GEMINI_API_KEY: "k" }, "CLOUD_ALLOWED"),
+      async () => false
+    );
+    expect(fallback).toMatchObject({ configured: true, reachable: false });
+    expect(fallback.issue).toMatch(/bulut yedeğine/);
+  });
+
+  it("bulut/uyumlu sağlayıcılarda yoklama yapılmaz; sonuç 30 sn önbellekte tutulur", async () => {
+    resetAiReachabilityCache();
+    const probe = vi.fn(async () => true);
+    const cloud = await withAiReachability(describeAiProviderConfig({ EVREN_API_KEY: "k" }, "EVREN_ONLY"), probe);
+    expect(cloud.reachable).toBeNull();
+    expect(probe).not.toHaveBeenCalled();
+    let t = 0;
+    await withAiReachability(describeAiProviderConfig({}, "LOCAL_ONLY"), probe, () => t);
+    t = 10_000;
+    await withAiReachability(describeAiProviderConfig({}, "LOCAL_ONLY"), probe, () => t);
+    expect(probe).toHaveBeenCalledTimes(1);
+    t = 40_000;
+    await withAiReachability(describeAiProviderConfig({}, "LOCAL_ONLY"), probe, () => t);
+    expect(probe).toHaveBeenCalledTimes(2);
   });
 });
 

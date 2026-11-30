@@ -1788,6 +1788,7 @@ export type ShellKey =
   | "commandCenter.notice.pipeline_failed"
   | "commandCenter.notice.quality_pending"
   | "commandCenter.notice.ai_unavailable"
+  | "commandCenter.notice.ai_unreachable"
   | "commandCenter.focusKickerRecommended"
   | "commandCenter.focusKickerNext"
   | "commandCenter.briefDetail"
@@ -4915,6 +4916,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.notice.quality_pending": {
     tr: "{value} kayıt veri kalitesi karantinasında bekliyor (hesaplara dahil değil).",
     en: "{value} record(s) waiting in data-quality quarantine (excluded from calculations).",
+  },
+  "commandCenter.notice.ai_unreachable": {
+    tr: "AI motoru yapılandırılmış ancak şu anda erişilemiyor: AI yorumları üretilemez; sayılar ve sinyaller deterministik hesaplanır.",
+    en: "AI engine is configured but currently unreachable: no AI interpretations; numbers and signals are computed deterministically.",
   },
   "commandCenter.notice.ai_unavailable": {
     tr: "AI sağlayıcı yapılandırılmadı: AI yorumları yok; sayılar ve sinyaller deterministik hesaplanır.",

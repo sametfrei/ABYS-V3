@@ -6,7 +6,7 @@ import { localizedErrorFromCookies } from "@/lib/api-i18n";
 import { getLoggedProvider } from "@/lib/ai/instrumented";
 import { checkApiKeyRate } from "@/lib/rate-limit";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { describeAiProviderConfig } from "@/lib/operations/status";
+import { describeAiProviderConfig, withAiReachability } from "@/lib/operations/status";
 
 /**
  * POST — AI sağlayıcıya GERÇEK, küçük bir test isteği gönderir.
@@ -33,7 +33,7 @@ export async function POST() {
     return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
   }
 
-  const config = describeAiProviderConfig();
+  const config = await withAiReachability(describeAiProviderConfig());
   if (config.deterministicOnly || !config.configured) {
     return NextResponse.json(
       { ok: false, state: "not_configured", policy: config.policy, issue: config.issue },
