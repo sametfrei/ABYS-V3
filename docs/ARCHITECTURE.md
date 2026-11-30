@@ -51,6 +51,23 @@ Dış gözlem verisi `external_context_sources` ve `external_context_observation
 
 `/api/kpi-definitions` tenant oturumuyla tanımları listeler/yazar; `/validate` `validate_kpi_definition` izniyle formül/birim/eşik/hedef yapısal tutarlılığını kontrol eder; `/approve` yalnızca `approve_kpi_definition` izniyle doğrulanmış revision için insan onayı alır. Migration 41 eski tanımları revision 1 olarak arşivler. Tanım revizyonları DB trigger'ıyla append-only kaydedilir; onay, en son revision hash/revision, aktör, rol, izin ve audit-event kimliğine aynı transaction içinde bağlanır. İçerik alanlarından biri değişince BEFORE UPDATE trigger onay/doğrulama durumunu `calculable` durumuna çeker; AFTER UPDATE trigger yeni revision yazar. Yapısal doğrulama formülü çalıştırmaz; çalıştırılabilirlik/gerçek veri doğrulaması ayrı kalır. `evaluateAgainstThresholds`, anomaly classification ve KPI outcome evidence yalnızca `approved` tanımları kullanır. Düzenleme onay durumunu `calculable`'a çeker.
 
+### Veri girişi → zekâ hattı ve operasyon gözlemi
+
+- Konnektör senkronu (manuel ve zamanlanmış aynı yol, `src/lib/connectors/sync-execution.ts`) ve
+  `POST /api/kpi-values` yeni KPI gözlemi yazınca `runKpiIntelligenceSafely` çağrılır:
+  KPI aykırılık sinyali → karar vakası taslağı. Hata aşama etiketlidir (`kpi_anomaly_signals` |
+  `decision_cases`), fırlatmaz; commit edilmiş kaynak veri korunur. Sonuç `connector_sync_runs.intelligence_*`
+  sütunlarına (migration 47) yazılır, başarısızlık denetlenir. Toplu KPI girişi tek transaction'dır.
+- `GET /api/operations/status`: veritabanı, AI politikası ve kimlik bilgisi varlığı (değer asla dönmez),
+  son 24 saat `model_runs`, son doğrulanmış gerçek sağlayıcı yanıtı, konnektör sağlığı, karantina,
+  7 günlük zekâ hattı sonucu. `POST /api/operations/ai-test`: sentetik veriyle gerçek sağlayıcı isteği
+  (kurum başına dakikada 2, denetimli). Oturumlu tüm AI çağrıları başarı/başarısızlık dahil
+  `withModelRunLogging` (`src/lib/ai/instrumented.ts`) ile `model_runs`'a yazılır.
+- Komuta Merkezi `dataStatus` döndürür; boş/bayat (≥7 gün) veri, başarısız senkron/hat, karantina ve
+  AI yokluğu yöneticiye bildirim olarak gösterilir.
+- Prompt-injection sınırı: içe aktarılan veri `"""` blokları içinde `fenceUntrusted` ile nötrleştirilir;
+  `UNTRUSTED_DATA_RULE` tüm sağlayıcılara sistem talimatı olarak gider (`src/lib/ai/untrusted.ts`).
+
 ## Kimlik, oturum ve güvenlik
 
 - Parola: scrypt; ortak politika min 12 karakter, trim yok; self-service değişimde diğer oturumlar iptal edilir

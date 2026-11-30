@@ -1,7 +1,7 @@
 # ABYS-V3 — Veri Modeli
 
 Tek doğruluk kaynağı `src/lib/db/migrations.ts` dosyasıdır. Bu doküman ondan türetilmiştir
-(46 sıralı, append-only migration; **58 uygulama tablosu** (57 iş tablosu + ilk kurulum kilidi); ayrıca istemcinin oluşturduğu `_migrations` defteri).
+(47 sıralı, append-only migration; 47: `connector_sync_runs.intelligence_status/intelligence_detail/intelligence_finished_at` — senkron sonrası zekâ hattı sonucu; **58 uygulama tablosu** (57 iş tablosu + ilk kurulum kilidi); ayrıca istemcinin oluşturduğu `_migrations` defteri).
 
 ## Kurallar
 

@@ -29,8 +29,23 @@
 | 8 | P1 | Agent oturum durumu gerçek süreçlerden | ✅ İncelendi: 'working' yalnızca canlı süreç + 90 sn etkinlikle; sınırlama: kimlik argümanı olmayan süreç yanlış-negatif |
 | 9 | P1 | MKK eksik kimlik / dış hata güvenliği | ✅ network/timeout sınıflandırma, Retry-After ≤120 sn, benchmark girdi kontrolü |
 | 10 | P1 | Senkron sonrası otomatik zekâ hattı (KPI→sinyal→vaka) | ✅ Mevcuttu; aşama sonucu kalıcı (migration 47), KPI girişi de tetikliyor, toplu KPI yazımı atomik |
-| 11 | P2 | Uçtan uca kabul senaryoları 1–7 testleri | ⏳ |
-| 12 | P3 | Dokümantasyon güncellemeleri | ⏳ |
+| 11 | P2 | Uçtan uca kabul senaryoları | ⏳ Kısmi — bkz. aşağıdaki senaryo tablosu |
+| 13 | P0 | AI prompt-injection sınırı tüm sağlayıcılarda | ✅ `fenceUntrusted` + `UNTRUSTED_DATA_RULE` |
+| 14 | P1 | Oturumsuz dış çağrı ucu (`/api/market-pulse`) | ✅ Oturum zorunlu |
+| 15 | P1 | Komuta Merkezi veri durumu bildirimleri | ✅ boş/bayat/başarısız senkron/hat/karantina/AI |
+| 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
+
+## Kabul senaryoları
+
+| # | Senaryo | Durum | Kanıt |
+|---|---------|-------|-------|
+| 1 | Geçerli veri → KPI → sinyal → Komuta Merkezi | ✅ | `tests/kpi-values.test.ts`, `tests/connectors.test.ts` (REST senkron → KPI/olay → sinyal/vaka → tahmin) |
+| 2 | Geçersiz veri karantina, geçerli kayıt kullanılabilir | ✅ (mevcut) | `tests/connectors.test.ts` sözleşme ihlali → `data_quality_issues` |
+| 3 | Gerçek AI sağlayıcı isteği | ✅ CLI testiyle | 2026-11-30 `ABYS_LIVE_AI_TEST=1 … -t generateBriefing` EVREN yanıtı yapılandırılmış (2 sentetik istek). Uygulama içi `/api/operations/ai-test` başarı yolu canlı uygulamada henüz tıklanmadı |
+| 4 | AI erişilemez → sistem çalışır, durum dürüst | ✅ | `tests/operations-status.test.ts` (kapalı port → 502, model_runs başarısız, durum `down`) |
+| 5 | Karar öner → onay → takip → sonuç | ✅ (mevcut) | `tests/decision-ledger.test.ts`, karar yaşam döngüsü testleri |
+| 6 | İki kurum izolasyonu | ✅ | tenant-isolation, decision-ledger, kpi-values, operations-status testleri |
+| 7 | Boş/bayat/başarısız/kısmi senkron iletişimi | ✅ | `deriveDataNotices` testleri + API `dataStatus` |
 
 ## Tamamlanan işler / commit'ler
 
@@ -41,10 +56,14 @@
 - `ecc9ccf` fix(mkk): ağ/zaman aşımı sınıflandırma, Retry-After sınırı
 - `139fbd8` feat(pipeline): zekâ aşama sonucu kalıcı (migration 47)
 - `3f778e9` feat(pipeline): KPI girişi hattı tetikler; toplu yazım atomik
+- `fe34f4d` fix(ai): prompt-injection sınırı tüm sağlayıcılarda
+- `28e59ff` fix(api): market-pulse oturum zorunlu
+- `8283eb6` feat(command-center): veri durumu bildirimleri
+- Push: `origin/main` = `8283eb6`; CI `f9dcbfd` başarılı.
 
 ## Son doğrulama
 
-- 2026-11-30 19:31 — vitest 137 dosya / 1210 geçti / 15 atlandı (canlı EVREN dahil, beklenen); tsc 0; eslint 0.
+- 2026-11-30 19:39 — vitest 139 dosya / 1218 geçti / 15 atlandı (canlı EVREN kapılı); tsc 0; eslint 0; next build 0.
 
 ## Commit edilmemiş değişiklikler
 
@@ -52,11 +71,13 @@
 
 ## Sıradaki ilk işlem
 
-- Production build + push + CI doğrulaması; ardından güvenlik taraması (AI prompt-injection sınırı, API rate limit) ve Senaryo 2/7 testleri.
+- `8283eb6` CI sonucunu doğrula. Sonra: AI çıktılarının kanıt/olgu-yorum ayrımı (P2), uygulama içi AI testi başarı yolunun canlı doğrulanması (kullanıcı uygulamayı EVREN anahtarıyla başlatınca).
 
 ## Riskler ve engeller
 
 - Gerçek AI sağlayıcı doğrulaması kimlik bilgisi gerektirir (`EVREN_API_KEY` vb.); bu oturumda canlı istek
   yalnızca kullanıcı onayı ve yapılandırma varsa yapılır.
 - `gh` CLI kurulu değil; CI durumu GitHub REST API ile (kimliksiz) okunuyor.
+- Docker yerelde kurulu değil; konteyner doğrulaması yalnızca CI'da (`ci-release.yml`).
+- Dağıtım: üretim dağıtımı açık insan onayı gerektirir (CLAUDE.md); yapılmadı.
 - Migration 18, üretim dağıtımı ve canlı müşteri verisi işlemleri açık insan onayı ister.
