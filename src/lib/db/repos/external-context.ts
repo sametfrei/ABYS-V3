@@ -87,8 +87,27 @@ export async function ingestExternalContext(params: {
   role: string;
   input: ExternalContextInput;
 }): Promise<{ id: string; duplicate: boolean }> {
-  await migrate();
   if (!hasPermission(params.role, "ingest_data")) throw new Error("Role is not permitted to ingest external context.");
+  return ingestExternalContextInternal(params);
+}
+
+/**
+ * Yalnızca SUNUCU İÇİ sağlayıcı senkronu (hava/haber/makro) için: kullanıcı rolü yoktur, eylemi yapan `system:external-sync`
+ * olarak kaydedilir. HTTP rotalarından çağrılmaz; mevcut insan inceleme (candidate → accepted/rejected) akışı aynen geçerlidir:
+ * sistem ile alınan hiçbir gözlem otomatik kabul edilmiş sayılmaz.
+ */
+export async function ingestExternalContextAsSystem(params: { orgId: string; actorName?: string; input: ExternalContextInput }): Promise<{ id: string; duplicate: boolean }> {
+  return ingestExternalContextInternal({ orgId: params.orgId, actorId: "system:external-sync", actorName: params.actorName ?? "system:external-sync", role: "system", input: params.input });
+}
+
+async function ingestExternalContextInternal(params: {
+  orgId: string;
+  actorId: string;
+  actorName: string;
+  role: string;
+  input: ExternalContextInput;
+}): Promise<{ id: string; duplicate: boolean }> {
+  await migrate();
   const source = params.input.source;
   const observation = params.input.observation;
   const provider = requiredText(source.provider, "provider", 120);
@@ -288,4 +307,24 @@ export async function listLinkedExternalContext(orgId: string, caseId: string): 
     [orgId, caseId]
   );
   return result.rows.map((row) => mapObservation(row as Record<string, unknown>));
+}
+
+export interface ExternalObservationWithPayload extends ExternalContextObservation {
+  payload: Record<string, unknown>;
+}
+
+/**
+ * Sağlayıcı bazlı (hava/haber/makro) gözlemleri yük (payload) ile listeler; yalnızca bu kurum. Reddedilenler dışarıda kalır.
+ * Dış verinin yönetici özetine ve tahmin bağlamına beslenmesi için kullanılır.
+ */
+export async function listProviderObservations(orgId: string, providers: string[], limit = 300): Promise<ExternalObservationWithPayload[]> {
+  await migrate();
+  const result = await getDb().query(
+    `SELECT x.*, o.payload FROM (${OBSERVATION_SELECT} WHERE o.org_id=$1 AND s.provider = ANY($2)) x
+       JOIN external_context_observations o ON o.id = x.id AND o.org_id = $1
+      WHERE x.review_status <> 'rejected'
+      ORDER BY x.observed_at DESC LIMIT $3`,
+    [orgId, providers, Math.max(1, Math.min(500, limit))]
+  );
+  return result.rows.map((row) => ({ ...mapObservation(row as Record<string, unknown>), payload: ((row as Record<string, unknown>).payload ?? {}) as Record<string, unknown> }));
 }

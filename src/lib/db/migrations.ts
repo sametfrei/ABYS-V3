@@ -1668,4 +1668,62 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE fx_rates ADD COLUMN IF NOT EXISTS provider_details JSONB;
     `,
   },
+  {
+    id: 55,
+    name: "dis veri saglayicilari: kurum ayarlari, senkron kayitlari, ortak API onbellegi ve istek araligi",
+    sql: `
+      -- Yıkıcı değil: yalnızca yeni tablolar. Dış bağlam gözlemleri mevcut external_context_* tablolarında kalır.
+      -- external_source_settings / external_sync_runs kurum (org_id) kapsamlıdır; external_api_cache ve
+      -- external_api_state kamuya açık sağlayıcı verisi/istek hızı içindir (kurum verisi içermez).
+      CREATE TABLE external_source_settings (
+        org_id           TEXT NOT NULL REFERENCES organizations(id),
+        provider         TEXT NOT NULL CHECK (provider IN ('weatherapi','gdelt','worldbank')),
+        enabled          BOOLEAN NOT NULL DEFAULT false,
+        config           JSONB NOT NULL DEFAULT '{}'::jsonb,
+        interval_minutes INTEGER NOT NULL CHECK (interval_minutes BETWEEN 15 AND 43200),
+        state            JSONB NOT NULL DEFAULT '{}'::jsonb,
+        next_run_at      TIMESTAMPTZ,
+        updated_by       TEXT NOT NULL,
+        updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (org_id, provider)
+      );
+      CREATE TABLE external_sync_runs (
+        id             TEXT PRIMARY KEY,
+        org_id         TEXT NOT NULL REFERENCES organizations(id),
+        provider       TEXT NOT NULL,
+        trigger        TEXT NOT NULL CHECK (trigger IN ('manual','scheduled')),
+        status         TEXT NOT NULL CHECK (status IN ('running','success','partial','failed','skipped')),
+        started_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+        finished_at    TIMESTAMPTZ,
+        api_calls      INTEGER NOT NULL DEFAULT 0,
+        cache_hits     INTEGER NOT NULL DEFAULT 0,
+        fetched        INTEGER NOT NULL DEFAULT 0,
+        ingested       INTEGER NOT NULL DEFAULT 0,
+        duplicates     INTEGER NOT NULL DEFAULT 0,
+        skipped        INTEGER NOT NULL DEFAULT 0,
+        rate_limited   BOOLEAN NOT NULL DEFAULT false,
+        error_code     TEXT,
+        error_message  TEXT,
+        actor          TEXT NOT NULL
+      );
+      CREATE INDEX external_sync_runs_org ON external_sync_runs(org_id, provider, started_at DESC);
+      CREATE TABLE external_api_cache (
+        provider   TEXT NOT NULL,
+        cache_key  TEXT NOT NULL,
+        body       JSONB NOT NULL,
+        fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (provider, cache_key)
+      );
+      CREATE INDEX external_api_cache_expiry ON external_api_cache(expires_at);
+      CREATE TABLE external_api_state (
+        provider        TEXT PRIMARY KEY,
+        next_allowed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        backoff_until   TIMESTAMPTZ,
+        failures        INTEGER NOT NULL DEFAULT 0,
+        last_status     INTEGER,
+        updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
