@@ -57,6 +57,7 @@
 | 38 | P2 | Sinyal kanıtında veri soyu + dil tutarlılığı | ✅ Kaynak (konnektör/veri seti) ve kayıt (varlık · dış kimlik) her zaman; kanıt satırları ve KPI sinyal başlıkları kullanıcının dilinde (tarayıcıda TR/EN doğrulandı) |
 | 39 | P1 | EVREN gerçek AI entegrasyonu (kullanıcı izniyle, 2026-12-01) | ✅ Model/maliyet araştırması (meta veri, token yok); token/kredi takibi (migration 48), `reasoning_effort` kontrolü, Operasyon kullanım satırı; seçilen model `qwen3.8-flash-next`. 4 gerçek test + 2 yerel test geçti — bkz. `docs/EVREN_LIVE_TESTS_2026-12-01.md` |
 | 40 | P1 | Sektörel İstihbarat modülü (vizyon genişlemesi, 2026-12-01) | ✅ NACE Rev. 2 tam envanter (21/88 + 10 odak alt sektör); 21 bölüm + 9 alt sektör dosyası; 26 doğrulanmış kaynak; 9 deterministik çözüm aracı; ilk kullanım akışı; kullanıcı verisi → karar vakası; migration 49. Tarayıcıda uçtan uca doğrulandı |
+| 41 | P1 | Sektörel İstihbarat kabul denetimi | ✅ Yanlış dosyaya düşen alanlar (biyoteknoloji, medya, telekom) düzeltildi; 404 kaynak bağlantıları değiştirildi, bağlantı kontrolü kaydı; Karar Merkezi görünürlüğü ve aksiyon vadesi hataları giderildi; kapsam tablosu `docs/SECTOR_INTEL_COVERAGE.md`. Sınırlama: 75 düğüm bölüm düzeyi analiz devralır |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
@@ -144,6 +145,7 @@
 - `df61ee4` feat(ai): sağlayıcı bildirimli token/kredi takibi + reasoning_effort (migration 48)
 - `aa51b71` feat(ai): varsayılan EVREN modeli qwen3.8-flash-next (canlı testlerle seçildi)
 - `6d04b6b` feat(sector-intel): Sektörel İstihbarat modülü
+- (kabul denetimi) fix(sector-intel): uyumsuz dosyalar, kırık bağlantılar, vaka görünürlüğü, aksiyon vadesi
 - CI: `13d9173` ✅, `341b54c` ✅ (tüm bu oturum değişiklikleri dahil; ESLint, TS, tam süit, build, GHCR imajı)
 - Push: bkz. git log; CI `8708c23`, `001de25`, `c052791` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
