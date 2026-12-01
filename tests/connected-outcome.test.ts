@@ -123,7 +123,7 @@ describe("Bağlı veri → sektör aracı → karar → aksiyon → veriyle öl�
     const none = await runRoute.POST(json({ source: "connected" }), p({ toolId: "receivables_risk" }));
     expect(none.status).toBe(422);
     expect(((await none.json()) as { code: string }).code).toBe("connected_no_data");
-    const unsupported = await runRoute.POST(json({ source: "connected" }), p({ toolId: "inventory_health" }));
+    const unsupported = await runRoute.POST(json({ source: "connected" }), p({ toolId: "demand_forecast" }));
     expect(unsupported.status).toBe(400);
   });
 
@@ -291,6 +291,42 @@ describe("bağlı veriyle tedarikçi yoğunlaşması", () => {
     // Satın alma siparişleri müşteri kaybı analizine girmez.
     const churn = await runRoute.POST(json({ source: "connected" }), p({ toolId: "customer_churn" }));
     expect(churn.status).toBe(422); // kurum B'de satış siparişi yok
+  });
+});
+
+describe("bağlı veriyle ürün kârlılığı ve stok sağlığı", () => {
+  it("sipariş satırlarından kâr, stok bakiyesinden stoksuzluk/fazla stok hesaplar; eksik maliyet/tedarik süresi uydurulmaz", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, await createSession("co-admin-a", ORG_A));
+    const prod = await createFileConnector("PL ürün", "product", "id", { name: "name", unit_cost: "cost", price: "price", lead_time_days: "lead" });
+    const ord = await createFileConnector("PL sipariş", "order", "id", { status: "status", total_amount: "total" });
+    const line = await createFileConnector("PL satır", "order_line", "id", { orderId: "order_id", productId: "product_id", quantity: "qty", line_amount: "amount", unit_cost: "cost", order_date: "date" });
+    const inv = await createFileConnector("PL stok", "inventory", "id", { productId: "product_id", quantity: "qty" });
+    await importCsv(prod, ["id,name,cost,price,lead", "P1,Kalem A,60,100,5", "P2,Kalem B,100,150,10", "P3,Kalem C,,120,7", "P4,Kalem D,50,80,"].join("\n"), "p.csv");
+    await importCsv(ord, ["id,status,total", "O1,open,1000", "O2,open,1000", "O3,open,400", "O4,open,300", "O9,cancelled,99999"].join("\n"), "o.csv");
+    await importCsv(line, ["id,order_id,product_id,qty,amount,cost,date",
+      `L1,O1,P1,10,1000,60,${day(-10)}`, `L2,O2,P1,10,1000,60,${day(-20)}`, `L3,O3,P2,5,400,,${day(-15)}`, `L4,O4,P3,3,300,,${day(-5)}`, `L5,O9,P1,1000,99999,60,${day(-3)}`].join("\n"), "l.csv");
+    await importCsv(inv, ["id,product_id,qty", "W1-P1,P1,1", "W2-P1,P1,1", "W1-P2,P2,5000", "W1-P4,P4,10"].join("\n"), "i.csv");
+
+    nextHeaders.__setTestCookie(SESSION_COOKIE, await createSession("co-ceo-a", ORG_A));
+    const pr = await runRoute.POST(json({ source: "connected" }), p({ toolId: "product_profitability" }));
+    const prText = await pr.text();
+    expect(pr.status, prText).toBe(200);
+    const prRun = (JSON.parse(prText) as { run: { result: { metrics: { key: string; value: number }[]; issues: string[] } } }).run;
+    const pm = (k: string) => prRun.result.metrics.find((x) => x.key === k)?.value;
+    expect(pm("revenue")).toBe(2400); // iptal siparişin satırı dışlandı, maliyetsiz P3 dışlandı
+    expect(pm("contribution")).toBe(700); // P1 +800, P2 -100 (maliyet üründen)
+    expect(pm("loss_makers")).toBe(1);
+    expect(prRun.result.issues.join(" ")).toMatch(/1 ürün için birim maliyet bilinmediğinden/);
+
+    const iv = await runRoute.POST(json({ source: "connected" }), p({ toolId: "inventory_health" }));
+    const ivText = await iv.text();
+    expect(iv.status, ivText).toBe(200);
+    const ivRun = (JSON.parse(ivText) as { run: { result: { metrics: { key: string; value: number }[]; issues: string[]; table: { rows: unknown[][] } } } }).run;
+    const im = (k: string) => ivRun.result.metrics.find((x) => x.key === k)?.value;
+    expect(im("stockout_risk")).toBe(1); // P1: 2 adet / (20 adet / 30 gün) = 3 gün < 5 gün tedarik
+    expect(im("overstock")).toBe(1); // P2
+    expect(ivRun.result.issues.join(" ")).toMatch(/tedarik süresi \(lead_time_days\) bilinmediğinden/);
+    expect(ivRun.result.table.rows.map((r) => r[0])).toEqual(expect.arrayContaining(["Kalem A", "Kalem B"]));
   });
 });
 

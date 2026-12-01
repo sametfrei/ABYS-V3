@@ -42,6 +42,7 @@ const ENTITIES: CanonicalEntity[] = [
   "account",
   "project",
   "inventory",
+  "order_line",
   "event",
 ];
 

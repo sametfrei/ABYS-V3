@@ -195,6 +195,7 @@ const ENTITIES = [
   { value: "account", labelKey: "connectors.entityAccount" },
   { value: "project", labelKey: "connectors.entityProject" },
   { value: "inventory", labelKey: "connectors.entityInventory" },
+  { value: "order_line", labelKey: "connectors.entityOrderLine" },
   { value: "event", labelKey: "connectors.entityEvent" },
 ] as const;
 

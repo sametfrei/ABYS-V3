@@ -35,6 +35,7 @@ const restConfigSchema = z.object({
     "account",
     "project",
     "inventory",
+    "order_line",
     "event",
   ]),
   recordsPath: z.string().trim().max(300).optional(),
@@ -79,7 +80,7 @@ const sqlConfigSchema = z.object({
   checkpointParam: z.boolean().optional(),
   entity: z.enum([
     "customer", "supplier", "employee", "product", "order", "invoice",
-    "payment", "account", "project", "inventory", "event",
+    "payment", "account", "project", "inventory", "order_line", "event",
   ]),
   idField: z.string().trim().min(1).max(300),
   updatedAtField: z.string().trim().max(300).optional(),
@@ -97,7 +98,7 @@ const fileConfigSchema = z.object({
   kind: z.literal("file"),
   entity: z.enum([
     "customer", "supplier", "employee", "product", "order", "invoice",
-    "payment", "account", "project", "inventory", "event",
+    "payment", "account", "project", "inventory", "order_line", "event",
   ]),
   idField: z.string().trim().min(1).max(300),
   updatedAtField: z.string().trim().max(300).optional(),

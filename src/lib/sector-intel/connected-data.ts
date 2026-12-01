@@ -19,7 +19,7 @@ import type { Row } from "./tools";
  * - Yeterli veri yoksa null döner — hiçbir değer uydurulmaz.
  */
 
-export const CONNECTED_TOOL_IDS = ["receivables_risk", "customer_churn", "supplier_concentration"] as const;
+export const CONNECTED_TOOL_IDS = ["receivables_risk", "customer_churn", "supplier_concentration", "product_profitability", "inventory_health"] as const;
 export type ConnectedToolId = (typeof CONNECTED_TOOL_IDS)[number];
 
 export function supportsConnectedData(toolId: string): toolId is ConnectedToolId {
@@ -35,6 +35,14 @@ export const CONNECTED_REQUIREMENTS: Record<ConnectedToolId, { entities: string[
   customer_churn: {
     entities: ["order", "customer"],
     description: "Satış siparişi (müşteri, tarih, tutar; yön 'purchase' olanlar hariç) ve müşteri kayıtları",
+  },
+  product_profitability: {
+    entities: ["order_line", "order", "product"],
+    description: "Sipariş satırları (ürün, miktar, satır tutarı, birim maliyet; maliyet yoksa üründen) ve ürün kayıtları",
+  },
+  inventory_health: {
+    entities: ["inventory", "order_line", "order", "product"],
+    description: "Stok bakiyesi, son 90 günün sipariş satırları (satış hızı) ve ürün (tedarik süresi, maliyet, fiyat) kayıtları",
   },
   supplier_concentration: {
     entities: ["order", "supplier"],
@@ -199,6 +207,7 @@ export async function buildConnectedRows(orgId: string, toolId: string): Promise
   }
 
   // customer_churn
+  if (toolId === "product_profitability" || toolId === "inventory_health") return buildProductRows(toolId, data, counts, notes);
   const allOrders = data.get("order") ?? [];
   if (toolId === "supplier_concentration") return buildSupplierRows(allOrders, data.get("supplier") ?? [], counts, notes);
   const ordersAll = allOrders.filter((o) => !EXCLUDED_STATUS.has(status(o.fields)) && !isPurchase(o.fields));
@@ -249,6 +258,93 @@ function buildSupplierRows(orders: Rec[], suppliers: Rec[], counts: Record<strin
     rows.push({ supplier: names.get(o.configId, id)?.value ?? id, item: null, spend: num(o.fields.total_amount) });
   }
   if (missingSupplier > 0) notes.push(`${missingSupplier} satın alma siparişinde tedarikçi yok; analize alınmadı.`);
+  if (rows.length === 0) return null;
+  return { rows, sourceName: sourceLabel(counts, configs.size), counts, configCount: configs.size, notes };
+}
+
+const DAY = 86_400_000;
+const parseDay = (v: unknown) => {
+  const t = Date.parse(str(v));
+  return Number.isFinite(t) ? t : null;
+};
+
+function buildProductRows(toolId: "product_profitability" | "inventory_health", data: Map<string, Rec[]>, counts: Record<string, number>, notes: string[]): ConnectedDataset | null {
+  const products = new Map<string, { name: string; cost: number | null; price: number | null; lead: number | null }>();
+  for (const p of data.get("product") ?? []) {
+    products.set(p.externalId, { name: str(p.fields.name) || p.externalId, cost: num(p.fields.unit_cost), price: num(p.fields.price), lead: num(p.fields.lead_time_days) });
+  }
+  const badOrders = new Set((data.get("order") ?? []).filter((o) => EXCLUDED_STATUS.has(status(o.fields))).map((o) => o.externalId));
+  const linesAll = (data.get("order_line") ?? []).filter((l) => !EXCLUDED_STATUS.has(status(l.fields)) && !badOrders.has(str(l.fields.orderId)));
+  const { currency, excluded } = dominantCurrency(linesAll);
+  if (excluded > 0) notes.push(`${excluded} sipariş satırı farklı para biriminde olduğu için dışlandı; yalnızca ${currency} işlendi.`);
+  const lines = linesAll.filter((l) => !currency || !str(l.fields.currency) || str(l.fields.currency).toUpperCase() === currency);
+  const configs = new Set(lines.map((l) => l.configId));
+
+  if (toolId === "product_profitability") {
+    if (lines.length === 0) return null;
+    const agg = new Map<string, { revenue: number; cost: number; qty: number; costKnownQty: number; qtyTotal: number }>();
+    for (const l of lines) {
+      const pid = str(l.fields.productId);
+      const qty = num(l.fields.quantity);
+      const amount = num(l.fields.line_amount);
+      if (!pid || amount === null) continue;
+      const unitCost = num(l.fields.unit_cost) ?? products.get(pid)?.cost ?? null;
+      const a = agg.get(pid) ?? { revenue: 0, cost: 0, qty: 0, costKnownQty: 0, qtyTotal: 0 };
+      a.revenue += amount;
+      a.qtyTotal += qty ?? 0;
+      if (unitCost !== null && qty !== null) { a.cost += unitCost * qty; a.costKnownQty += qty; }
+      a.qty += qty ?? 0;
+      agg.set(pid, a);
+    }
+    const rows: Row[] = [];
+    let noCost = 0;
+    for (const [pid, a] of agg) {
+      // Maliyet yalnızca satırların tamamında biliniyorsa kullanılır; kısmi maliyetle kâr uydurulmaz.
+      if (a.qtyTotal === 0 || a.costKnownQty < a.qtyTotal) { noCost++; continue; }
+      rows.push({ product: products.get(pid)?.name ?? pid, revenue: a.revenue, variable_cost: a.cost, quantity: a.qty });
+    }
+    if (noCost > 0) notes.push(`${noCost} ürün için birim maliyet bilinmediğinden kârlılığa alınmadı (satırda veya üründe unit_cost eşleyin).`);
+    if (rows.length === 0) return null;
+    return { rows, sourceName: sourceLabel(counts, configs.size), counts, configCount: configs.size, notes };
+  }
+
+  // inventory_health: stok bakiyesi (depolar toplanır) + son 90 günlük satış hızı
+  const now = Date.now();
+  const windowStart = now - 90 * DAY;
+  const sold = new Map<string, number>();
+  let firstSale = now;
+  for (const l of lines) {
+    const t = parseDay(l.fields.order_date);
+    const qty = num(l.fields.quantity);
+    const pid = str(l.fields.productId);
+    if (t === null || qty === null || !pid || t < windowStart || t > now) continue;
+    sold.set(pid, (sold.get(pid) ?? 0) + qty);
+    firstSale = Math.min(firstSale, t);
+  }
+  const span = Math.max(30, Math.min(90, Math.ceil((now - firstSale) / DAY)));
+  const stock = new Map<string, number>();
+  for (const inv of data.get("inventory") ?? []) {
+    const pid = str(inv.fields.productId);
+    const q = num(inv.fields.quantity);
+    if (!pid || q === null) continue;
+    stock.set(pid, (stock.get(pid) ?? 0) + q);
+    configs.add(inv.configId);
+  }
+  if (stock.size === 0) return null;
+  let noLead = 0, noCost = 0, noSales = 0;
+  const rows: Row[] = [];
+  for (const [pid, onHand] of stock) {
+    const pr = products.get(pid);
+    const unitSold = sold.get(pid) ?? 0;
+    if (!pr || pr.lead === null) { noLead++; continue; }
+    if (pr.cost === null) { noCost++; continue; }
+    if (unitSold <= 0) { noSales++; }
+    rows.push({ sku: pr.name, on_hand: onHand, avg_daily_sales: unitSold / span, lead_time_days: pr.lead, unit_cost: pr.cost, unit_price: pr.price });
+  }
+  if (noLead > 0) notes.push(`${noLead} ürün için tedarik süresi (lead_time_days) bilinmediğinden stok analizine alınmadı.`);
+  if (noCost > 0) notes.push(`${noCost} ürün için birim maliyet bilinmediğinden stok analizine alınmadı.`);
+  if (noSales > 0) notes.push(`${noSales} üründe son ${span} günde satış satırı yok; satışı sıfır görünüyor (satış satırı konnektörünü kontrol edin).`);
+  notes.push(`Satış hızı son ${span} günün sipariş satırlarından hesaplandı.`);
   if (rows.length === 0) return null;
   return { rows, sourceName: sourceLabel(counts, configs.size), counts, configCount: configs.size, notes };
 }

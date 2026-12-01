@@ -18,6 +18,7 @@ const ENTITIES = new Set<CanonicalEntity>([
   "account",
   "project",
   "inventory",
+  "order_line",
   "event",
 ]);
 

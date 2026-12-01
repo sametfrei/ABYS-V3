@@ -44,6 +44,7 @@ export type CanonicalEntity =
   | "account"
   | "project"
   | "inventory"
+  | "order_line"
   | "event";
 
 export interface CanonicalRecord {

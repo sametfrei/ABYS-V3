@@ -344,6 +344,7 @@ export type ShellKey =
   | "connectors.entityAccount"
   | "connectors.entityProject"
   | "connectors.entityInventory"
+  | "connectors.entityOrderLine"
   | "connectors.entityEvent"
   | "connectors.authNone"
   | "connectors.authBearer"
@@ -2911,6 +2912,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "connectors.entityAccount": { tr: "Hesap", en: "Account" },
   "connectors.entityProject": { tr: "Proje", en: "Project" },
   "connectors.entityInventory": { tr: "Envanter", en: "Inventory" },
+  "connectors.entityOrderLine": { tr: "Sipariş satırı", en: "Order line" },
   "connectors.entityEvent": { tr: "Olay", en: "Event" },
   "connectors.authNone": { tr: "Kimlik yok", en: "No authentication" },
   "connectors.authBearer": { tr: "Bearer token", en: "Bearer token" },

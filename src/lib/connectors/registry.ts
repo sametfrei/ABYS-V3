@@ -26,6 +26,7 @@ const VENDOR_ENTITIES = [
   "employee",
   "project",
   "inventory",
+  "order_line",
 ] as const;
 
 export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [

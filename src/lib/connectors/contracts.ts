@@ -89,6 +89,7 @@ export const CANONICAL_CONTRACTS: Record<CanonicalEntity, CanonicalEntityContrac
     category: { type: "string" },
     price: { type: "number" },
     unit_cost: { type: "number", aliases: ["unitCost"] },
+    lead_time_days: { type: "number", description: "Tedarik süresi (gün); stok analizi için", aliases: ["leadTimeDays", "lead_time"] },
     currency: { type: "string" },
   }),
   order: entity("order", "Satış veya satın alma siparişi", {
@@ -139,6 +140,16 @@ export const CANONICAL_CONTRACTS: Record<CanonicalEntity, CanonicalEntityContrac
     quantity: { type: "number" },
     unit_cost: { type: "number", aliases: ["unitCost"] },
     currency: { type: "string" },
+  }),
+  order_line: entity("order_line", "Sipariş / satış satırı (ürün bazında miktar, tutar ve maliyet)", {
+    orderId: { type: "reference", referenceEntity: "order", aliases: ["order_id"] },
+    productId: { type: "reference", referenceEntity: "product", aliases: ["product_id"] },
+    quantity: { type: "number", aliases: ["qty"] },
+    line_amount: { type: "number", description: "Satır geliri (miktar × birim fiyat, indirim sonrası)", aliases: ["lineAmount", "amount"] },
+    unit_cost: { type: "number", aliases: ["unitCost"] },
+    order_date: { type: "date", aliases: ["orderDate", "date"] },
+    currency: { type: "string" },
+    status: { type: "string" },
   }),
   event: entity("event", "Süreç veya iş olayı", {
     event_type: { type: "string", required: true, aliases: ["eventType", "type"] },

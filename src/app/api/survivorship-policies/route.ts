@@ -25,6 +25,7 @@ const ENTITY = z.enum([
   "account",
   "project",
   "inventory",
+  "order_line",
   "event",
 ]);
 

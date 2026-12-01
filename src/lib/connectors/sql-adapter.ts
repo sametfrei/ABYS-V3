@@ -16,7 +16,7 @@ import { observeSourceSchema } from "./schema-discovery";
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ENTITIES: CanonicalEntity[] = [
   "customer", "supplier", "employee", "product", "order", "invoice",
-  "payment", "account", "project", "inventory", "event",
+  "payment", "account", "project", "inventory", "order_line", "event",
 ];
 const QUERY_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_ROWS = 5_000;
