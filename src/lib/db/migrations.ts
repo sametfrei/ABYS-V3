@@ -1649,4 +1649,23 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    id: 53,
+    name: "kur: referans kur turu (ECB) icin kisit genisletme",
+    sql: `
+      -- Yıkıcı değil: yalnızca CHECK kısıtları 'reference' değerini de kabul edecek şekilde genişler; veri değişmez.
+      ALTER TABLE fx_rates DROP CONSTRAINT IF EXISTS fx_rates_rate_type_check;
+      ALTER TABLE fx_rates ADD CONSTRAINT fx_rates_rate_type_check CHECK (rate_type IN ('forex_buying','forex_selling','reference'));
+      ALTER TABLE fx_settings DROP CONSTRAINT IF EXISTS fx_settings_rate_type_check;
+      ALTER TABLE fx_settings ADD CONSTRAINT fx_settings_rate_type_check CHECK (rate_type IN ('forex_buying','forex_selling','reference'));
+    `,
+  },
+  {
+    id: 54,
+    name: "kur: kur basina saglayici katki ayrintilari (Frankfurter)",
+    sql: `
+      -- Yıkıcı değil: yalnızca boş bırakılabilir JSONB sütunu eklenir; TCMB/ECB satırları NULL kalır.
+      ALTER TABLE fx_rates ADD COLUMN IF NOT EXISTS provider_details JSONB;
+    `,
+  },
 ];

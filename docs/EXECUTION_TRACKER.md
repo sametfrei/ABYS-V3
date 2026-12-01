@@ -29,7 +29,7 @@
 | 8 | P1 | Agent oturum durumu gerçek süreçlerden | ✅ İncelendi: 'working' yalnızca canlı süreç + 90 sn etkinlikle; sınırlama: kimlik argümanı olmayan süreç yanlış-negatif |
 | 9 | P1 | MKK eksik kimlik / dış hata güvenliği | ✅ network/timeout sınıflandırma, Retry-After ≤120 sn, benchmark girdi kontrolü |
 | 10 | P1 | Senkron sonrası otomatik zekâ hattı (KPI→sinyal→vaka) | ✅ Mevcuttu; aşama sonucu kalıcı (migration 47), KPI girişi de tetikliyor, toplu KPI yazımı atomik |
-| 11 | P2 | Uçtan uca kabul senaryoları | ⏳ Kısmi — bkz. aşağıdaki senaryo tablosu |
+| 11 | P2 | Uçtan uca kabul senaryoları | ✅ 10 senaryo (7 ana + bağlı veri, otomatik sonuç takibi, kur dönüşümü) — bkz. "Kabul senaryoları" tablosu |
 | 13 | P0 | AI prompt-injection sınırı tüm sağlayıcılarda | ✅ `fenceUntrusted` + `UNTRUSTED_DATA_RULE` |
 | 14 | P1 | Oturumsuz dış çağrı ucu (`/api/market-pulse`) | ✅ Oturum zorunlu |
 | 15 | P1 | Komuta Merkezi veri durumu bildirimleri | ✅ boş/bayat/başarısız senkron/hat/karantina/AI |
@@ -180,6 +180,9 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 | 5 | Karar öner → onay → takip → sonuç | ✅ (mevcut) | `tests/decision-ledger.test.ts`, karar yaşam döngüsü testleri |
 | 6 | İki kurum izolasyonu | ✅ | tenant-isolation, decision-ledger, kpi-values, operations-status testleri |
 | 7 | Boş/bayat/başarısız/kısmi senkron iletişimi | ✅ | `deriveDataNotices` testleri + API `dataStatus` |
+| 8 | Bağlı veriyle sektör aracı (17/17), eksik alan uydurulmaz | ✅ | `tests/connected-tools.test.ts` (elle hesaplı beklentiler; veri yoksa 422 + gereken varlıklar) |
+| 9 | Senkron sonrası otomatik sonuç takibi (karar → ölçüm, idempotent, hata yalıtımı) | ✅ | `tests/connected-outcome.test.ts` |
+| 10 | Yabancı para birimli kayıt: işlem tarihli kurla dönüşüm, eski/eksik kur dışlanır, ECB `reference` alış/satış diye sunulmaz | ✅ | `tests/fx.test.ts` (19) |
 
 ## Tamamlanan işler / commit'ler
 
@@ -269,8 +272,10 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
   kayıt başına yarım yukarı yuvarlama, orijinal tutar/para birimi korunur (kaynak kayıtlar değişmez), kur kaynağı/bülten/kur
   aralığı analiz sonucunda (`provenance.fx`). Kurum ayarları ve `/api/fx/{settings,rate,refresh}`. Sabit/örnek kur yok;
   sağlayıcı kapalı veya kur yoksa kayıt açık uyarıyla dışlanır. Testler: `tests/fx.test.ts` (14).
-- **P2 (açık):** çoklu sağlayıcı (ör. ECB); bankalararası/ödeme günü gerçek işlem kuru alanı.
-- **P3:** 3100'deki 5 test karar vakasının akıbeti (kullanıcı kararı bekliyor); eski tarihli kaynakların tazelenmesi.
+- ✅ **ECB sağlayıcısı (2026-12-01):** `src/lib/fx/ecb.ts` (SDMX CSV, EUR bazlı), kur türü `reference` (alış/satış/banka işlem kuru DEĞİL), Migration 53 (yalnızca CHECK genişletme, yıkıcı değil), `/api/fx/settings` `provider`. Canlı ECB yanıtı bu oturumda doğrulanmadı (yalnız sahte fetch/fikstür).
+- ✅ **Frankfurter sağlayıcısı (2026-12-01):** `src/lib/fx/frankfurter.ts` (v2 `/rates?base=EUR&expand=providers&quotes=…`; `/currencies?scope=all` tarihsel ISO para birimi kataloğu, katı ayrıştırıcı, EUR bazlı, kur türü `reference` = karma orta referans; alış/satış/canlı/banka icra kuru DEĞİL), Migration 54 (yalnızca boş bırakılabilir `fx_rates.provider_details` JSONB; Migration 18 değil), kaynak katkıları `StoredRate → FxLookup → __fx` ile taşınır, `/api/fx/settings` `provider ∈ {tcmb, ecb, frankfurter}`, varsayılan TCMB, sağlayıcı önbellekleri ayrı. Katalog ve gerçek kur yanıtı 2026-12-01 tarihinde canlı doğrulandı; otomatik testler sahte fetch/fikstür kullanır; SLA yok.
+- **P2 (açık, veri bekliyor):** bankanın/ödeme gününün gerçek işlem kuru alanı — banka kaynak verisi (ekstre/dekont) olmadan eklenmez; gerçekleşmiş kur uydurulmaz.
+- **P3:** 3100'deki 5 test karar vakasının akıbeti (kullanıcı kararı bekliyor; dokunulmadı). Eski kaynak tazeleme: ✅ kısmen — What a Waste 3.0 (2026, Dünya Bankası) 2018 baskısının yerine; FAO SDG 12.3.1 (2023) eklendi (ikisi de resmî sayfa özetinden, `confidence: medium`, notta belirtildi). Kalan 2017–2023 tarihli kaynaklar etiketli/yaşlanıyor göstergeli.
 - **Kullanıcı kararı / erişim:** dört göz kuralı, Migration 18, üretim dağıtımı, canlı site, ERP12 kurulumu,
   sunucu ortamında `ABYS_TRUSTED_ORIGINS` / `BITRIX24_WEBHOOK_ORG_ID`.
 
@@ -283,11 +288,9 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 
 ## Sıradaki ilk işlem
 
-- Sektörel İstihbarat dalga 3, CSRF Origin kontrolü, ilk kullanım akışı ve 4 yeni araç tamam (bkz. madde 44).
-  Kalanlar kullanıcı kararına bağlı (dört göz, Migration 18, üretim dağıtımı, canlı site, ERP12).
-- Kod kapsamı tamam; CI `341b54c` yeşil. Kalanlar kullanıcı kararına bağlı (dört göz, Migration 18, üretim
-  dağıtımı, AI sağlayıcı yapılandırması). Karar gelince ilgili dilimi uygula; yoksa nihai raporu süre sonunda tamamla.
-  Sık push ara koşuları iptal ettiği için push'lar CI tamamlandıktan sonra toplu yapılır.
+- Kod kapsamı tamam (madde 44–46 + ECB). Kalanlar kullanıcı kararı/erişimine bağlı: dört göz, Migration 18, üretim dağıtımı,
+  canlı site ayarları, ERP12 kurulumu, banka işlem kuru verisi, 3100'deki 5 test vakası. Karar gelince ilgili dilimi uygula.
+  Push'lar CI tamamlandıktan sonra toplu yapılır (her push önceki koşuyu iptal eder).
 
 ## AI sağlayıcı durumu (dürüst beyan)
 
@@ -325,7 +328,7 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 - Sektörel araştırma: kaynakların bir kısmı 2018–2023 tarihli; arayüz bunları "yaşlanıyor/eski" olarak işaretler.
   TÜİK işgücü verisi resmî PDF'ten doğrulandı; bazı TÜİK/bakanlık/TSB/UNCTAD/Lancet verileri ikincil aktarım olarak
   etiketli. Kapsam (2026-12-01, dalga 3 sonrası): 84 kendi dosyası, 12 benzer dosya, 0 yalnızca bölüm düzeyi,
-  2 gerekçeli kapsam dışı (98, 99). Kaynak kayıtları elle güncellenir (otomatik veri çekme yok).
+  2 gerekçeli kapsam dışı (98, 99). Kaynak kayıtları elle güncellenir (otomatik veri çekme yok); 2026-12-01'de 90 kayıt.
 
 - Gerçek AI sağlayıcı doğrulaması kimlik bilgisi gerektirir (`EVREN_API_KEY` vb.); canlı istek yalnızca kullanıcı
   onayı ve yapılandırma varsa yapılır (2026-12-01 EVREN testleri bu onayla yapıldı).

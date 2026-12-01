@@ -46,6 +46,7 @@ export function createTcmbProvider(fetchImpl: typeof fetch = fetch): FxProvider 
   return {
     id: "tcmb",
     quoteCurrency: "TRY",
+    rateTypes: ["forex_buying", "forex_selling"],
     async fetchBulletin(date: string): Promise<FxBulletin | null> {
       const url = tcmbUrl(date);
       const res = await fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: "application/xml,text/xml" }, redirect: "error" });

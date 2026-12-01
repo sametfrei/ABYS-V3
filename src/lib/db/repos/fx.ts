@@ -1,6 +1,6 @@
 import type { Transaction } from "@electric-sql/pglite";
 import { getDb, migrate } from "../client";
-import { DEFAULT_FX_SETTINGS, type FxBulletin, type FxRateType, type FxSettings } from "@/lib/fx/types";
+import { DEFAULT_FX_SETTINGS, type FxBulletin, type FxProviderDetail, type FxRateType, type FxSettings } from "@/lib/fx/types";
 
 export async function saveBulletin(provider: string, bulletin: FxBulletin | { date: string; absent: true }): Promise<void> {
   await migrate();
@@ -20,12 +20,12 @@ export async function saveBulletin(provider: string, bulletin: FxBulletin | { da
       [provider, bulletin.date, bulletin.bulletinNo, bulletin.sourceUrl]
     );
     for (const r of bulletin.rates) {
-      for (const [type, value] of [["forex_buying", r.forexBuying], ["forex_selling", r.forexSelling]] as const) {
+      for (const [type, value] of [["forex_buying", r.forexBuying], ["forex_selling", r.forexSelling], ["reference", r.reference ?? null]] as const) {
         if (value === null) continue;
         await tx.query(
-          `INSERT INTO fx_rates (provider, bulletin_date, currency, rate_type, rate, unit) VALUES ($1, $2, $3, $4, $5, $6)
+          `INSERT INTO fx_rates (provider, bulletin_date, currency, rate_type, rate, unit, provider_details) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
            ON CONFLICT (provider, bulletin_date, currency, rate_type) DO NOTHING`,
-          [provider, bulletin.date, r.currency, type, value / r.unit, r.unit]
+          [provider, bulletin.date, r.currency, type, value / r.unit, r.unit, r.providerDetails && r.providerDetails.length > 0 ? JSON.stringify(r.providerDetails) : null]
         );
       }
     }
@@ -51,20 +51,22 @@ export interface StoredRate {
   rate: number;
   bulletinDate: string;
   bulletinNo: string | null;
+  /** Yalnızca Frankfurter satırlarında; diğerlerinde bulunmaz. */
+  providerDetails?: FxProviderDetail[];
 }
 
 /** `cutoff` tarihine kadar (dahil) yayımlanmış en son bülten kuru (birim başına). */
 export async function latestRate(provider: string, currency: string, rateType: FxRateType, cutoff: string): Promise<StoredRate | null> {
   await migrate();
-  const r = await getDb().query<{ rate: string; d: string; no: string | null }>(
-    `SELECT x.rate::text AS rate, x.bulletin_date::text AS d, b.bulletin_no AS no
+  const r = await getDb().query<{ rate: string; d: string; no: string | null; details: FxProviderDetail[] | null }>(
+    `SELECT x.rate::text AS rate, x.bulletin_date::text AS d, b.bulletin_no AS no, x.provider_details AS details
        FROM fx_rates x JOIN fx_bulletins b ON b.provider = x.provider AND b.bulletin_date = x.bulletin_date
       WHERE x.provider = $1 AND x.currency = $2 AND x.rate_type = $3 AND x.bulletin_date <= $4
       ORDER BY x.bulletin_date DESC LIMIT 1`,
     [provider, currency, rateType, cutoff]
   );
   const row = r.rows[0];
-  return row ? { rate: Number(row.rate), bulletinDate: row.d, bulletinNo: row.no } : null;
+  return row ? { rate: Number(row.rate), bulletinDate: row.d, bulletinNo: row.no, ...(row.details ? { providerDetails: row.details } : {}) } : null;
 }
 
 export async function latestPublishedDate(provider: string): Promise<string | null> {

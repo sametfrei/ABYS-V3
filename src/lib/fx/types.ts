@@ -1,6 +1,21 @@
 /** Sağlayıcıdan bağımsız kur modeli. Kur = 1 birim `currency`'nin `quote` para birimi karşılığı. */
 
-export type FxRateType = "forex_buying" | "forex_selling";
+/**
+ * forex_buying / forex_selling: TCMB döviz alış/satış kurları.
+ * reference: tek yönlü referans kur (ECB resmî euro referans kuru; Frankfurter karma orta referans kuru). Alış/satış, canlı
+ * piyasa kuru veya bankanın gerçek işlem kuru DEĞİLDİR.
+ */
+export type FxRateType = "forex_buying" | "forex_selling" | "reference";
+
+/** Karma sağlayıcıların (Frankfurter) para birimi başına katkı kaydı; denetim izi için korunur. */
+export interface FxProviderDetail {
+  key: string;
+  /** Katkıda bulunan kaynağın gözlem tarihi (YYYY-MM-DD). */
+  date: string;
+  /** Kaynağın yayımladığı ham kur: 1 EUR = rate yabancı para. */
+  rate: number;
+  excluded: boolean;
+}
 
 export interface FxBulletinRate {
   currency: string;
@@ -8,6 +23,10 @@ export interface FxBulletinRate {
   unit: number;
   forexBuying: number | null;
   forexSelling: number | null;
+  /** Yalnızca tek referans kur yayımlayan sağlayıcılar (ECB); `quoteCurrency` cinsinden birim başına. */
+  reference?: number | null;
+  /** Yalnızca Frankfurter: bu para birimine ait kaynak katkıları (varsa). */
+  providerDetails?: FxProviderDetail[];
 }
 
 export interface FxBulletin {
@@ -22,6 +41,8 @@ export interface FxProvider {
   id: string;
   /** Kurların ifade edildiği para birimi (TCMB: TRY). */
   quoteCurrency: string;
+  /** Sağlayıcının yayımladığı kur türleri; ilki, ayardaki tür desteklenmiyorsa kullanılan türdür. */
+  rateTypes: FxRateType[];
   /** Bülten yoksa (hafta sonu/resmî tatil) null; ağ/ayrıştırma hatasında fırlatır. */
   fetchBulletin(date: string): Promise<FxBulletin | null>;
 }
@@ -57,5 +78,7 @@ export type FxLookup =
       ageDays: number;
       /** İşlem tarihi gelecekteyse (planlanan hareket) son bülten kullanılır; açıkça işaretlenir. */
       projected: boolean;
+      /** Kullanılan kurun bacağı başına sağlayıcı katkıları (yalnızca Frankfurter; yoksa alan bulunmaz). */
+      providerDetails?: { currency: string; contributions: FxProviderDetail[] }[];
     }
   | { ok: false; reason: "no_provider" | "missing" | "stale" | "unsupported"; detail: string };

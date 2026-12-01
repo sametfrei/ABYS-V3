@@ -28,9 +28,12 @@ vi.mock("next/headers", () => {
 const nextHeaders = (await import("next/headers")) as unknown as { __setTestCookie: (n: string, v: string | undefined) => void };
 const { migrate, getDb } = await import("../src/lib/db/client");
 const { createSession, hashPassword, SESSION_COOKIE } = await import("../src/lib/auth/core");
+const { parseEcbCsv, ecbUrl, createEcbProvider } = await import("../src/lib/fx/ecb");
+const { parseFrankfurterRates, parseFrankfurterCurrencies, frankfurterUrl, createFrankfurterProvider } = await import("../src/lib/fx/frankfurter");
+const { effectiveRateType, resolveProvider } = await import("../src/lib/fx/service");
 const { parseTcmbXml, tcmbUrl, createTcmbProvider } = await import("../src/lib/fx/tcmb");
 const { lookupRate, ensureBulletins, roundMoney, setFxProviderOverride, addDays } = await import("../src/lib/fx/service");
-const { saveBulletin } = await import("../src/lib/db/repos/fx");
+const { saveBulletin, latestRate } = await import("../src/lib/db/repos/fx");
 const { DEFAULT_FX_SETTINGS } = await import("../src/lib/fx/types");
 const connectorsRoute = await import("../src/app/api/connectors/route");
 const importRoute = await import("../src/app/api/connectors/[id]/import/route");
@@ -47,6 +50,7 @@ function fakeProvider(opts: { holidays?: (d: string) => boolean; failOn?: (d: st
   return {
     id: "fake",
     quoteCurrency: "TRY",
+    rateTypes: ["forex_buying", "forex_selling"],
     calls,
     async fetchBulletin(date: string): Promise<Bulletin | null> {
       calls.push(date);
@@ -87,6 +91,222 @@ describe("TCMB adapter", () => {
     expect(await mk(404).fetchBulletin("2026-11-28")).toBeNull();
     await expect(mk(503).fetchBulletin("2026-11-27")).rejects.toThrow(/HTTP 503/);
     expect((await mk(200, FIXTURE_XML).fetchBulletin("2026-11-27"))?.rates).toHaveLength(2);
+  });
+});
+
+const ECB_CSV = `KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE,OBS_STATUS,TITLE
+EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-11-27,1.25,A,"US dollar/Euro, ECB reference rate"
+EXR.D.TRY.EUR.SP00.A,D,TRY,EUR,SP00,A,2026-11-27,50,A,"Turkish lira/Euro, ECB reference rate"
+EXR.D.JPY.EUR.SP00.A,D,JPY,EUR,SP00,A,2026-11-27,,A,"Japanese yen/Euro"
+`;
+
+describe("ECB adapter (EUR bazlı resmî referans kuru)", () => {
+  it("URL, EUR başına yabancı kuru EUR cinsinden birim kura çevirir, boş gözlemi atlar", () => {
+    expect(ecbUrl("2026-11-27")).toBe("https://data-api.ecb.europa.eu/service/data/EXR/D..EUR.SP00.A?startPeriod=2026-11-27&endPeriod=2026-11-27&format=csvdata");
+    const b = parseEcbCsv(ECB_CSV, "2026-11-27", "x")!;
+    expect(b.rates.map((r) => r.currency)).toEqual(["USD", "TRY"]); // JPY boş: kur uydurulmadı
+    expect(b.rates[0]).toMatchObject({ reference: 0.8, forexBuying: null, forexSelling: null, unit: 1 });
+    expect(b.rates[1].reference).toBe(0.02);
+  });
+
+  it("tarih/payda uyuşmazlığı ve bozuk başlık hata; boş yanıt → bülten yok", () => {
+    expect(() => parseEcbCsv(ECB_CSV, "2026-11-26", "x")).toThrow(/uyuşmuyor/);
+    expect(() => parseEcbCsv("a,b\n1,2", "2026-11-27", "x")).toThrow(/ayrıştırılamadı/);
+    expect(() => parseEcbCsv(ECB_CSV.replace(/,EUR,SP00/g, ",USD,SP00"), "2026-11-27", "x")).toThrow(/EUR değil/);
+    expect(parseEcbCsv("", "2026-11-27", "x")).toBeNull();
+  });
+
+  it("HTTP 404/204 → bülten yok; 5xx → hata; kur türü yalnızca reference", async () => {
+    const mk = (status: number, body = "") => createEcbProvider((async () => new Response(status === 204 ? null : body, { status })) as typeof fetch);
+    expect(await mk(404).fetchBulletin("2026-11-28")).toBeNull();
+    expect(await mk(204).fetchBulletin("2026-11-28")).toBeNull();
+    await expect(mk(500).fetchBulletin("2026-11-27")).rejects.toThrow(/HTTP 500/);
+    const p = mk(200, ECB_CSV);
+    expect((await p.fetchBulletin("2026-11-27"))?.rates).toHaveLength(2);
+    expect(p.rateTypes).toEqual(["reference"]);
+    expect(effectiveRateType(p, "forex_buying")).toBe("reference");
+    expect(effectiveRateType(createTcmbProvider(), "forex_selling")).toBe("forex_selling");
+  });
+
+  it("kur seçimi: USD→TRY çapraz kur EUR üzerinden; tür 'reference' olarak raporlanır; alış/satış gibi sunulmaz", async () => {
+    const calls: string[] = [];
+    const provider: Provider = {
+      id: "ecb-fake",
+      quoteCurrency: "EUR",
+      rateTypes: ["reference"],
+      async fetchBulletin(date) {
+        calls.push(date);
+        return { date, bulletinNo: null, sourceUrl: `fixture://${date}`, rates: [{ currency: "USD", unit: 1, forexBuying: null, forexSelling: null, reference: 0.8 }, { currency: "TRY", unit: 1, forexBuying: null, forexSelling: null, reference: 0.02 }] };
+      },
+    };
+    const r = await lookupRate({ settings: { ...DEFAULT_FX_SETTINGS, provider: "ecb-fake" }, provider, from: "USD", to: "TRY", date: "2026-10-13" });
+    expect(r).toMatchObject({ ok: true, rateType: "reference", provider: "ecb-fake", bulletinDate: "2026-10-12" });
+    expect(r.ok && r.rate).toBeCloseTo(40, 8);
+    const eur = await lookupRate({ settings: { ...DEFAULT_FX_SETTINGS, provider: "ecb-fake" }, provider, from: "EUR", to: "TRY", date: "2026-10-13" });
+    expect(eur.ok && eur.rate).toBeCloseTo(50, 8);
+    // ECB'nin yayımlamadığı para birimi: kur uydurulmaz.
+    expect(await lookupRate({ settings: { ...DEFAULT_FX_SETTINGS, provider: "ecb-fake" }, provider, from: "XXX", to: "TRY", date: "2026-10-13" })).toMatchObject({ ok: false, reason: "missing" });
+  });
+});
+
+const FF_ROWS = [
+  { date: "2026-11-27", base: "EUR", quote: "EUR", rate: 1 },
+  { date: "2026-11-27", base: "EUR", quote: "USD", rate: 1.25, providers: [{ key: "ECB", date: "2026-11-27", rate: 1.25 }, { key: "BOC", date: "2026-11-26", rate: 1.3, excluded: true }] },
+  { date: "2026-11-27", base: "EUR", quote: "TRY", rate: 50 },
+];
+
+const FF_ALLOWED = new Set(["EUR", "USD", "TRY"]);
+const FF_CATALOG = [
+  { iso_code: "EUR", iso_numeric: "978", type: "currency" },
+  { iso_code: "USD", iso_numeric: "840", type: "currency" },
+  { iso_code: "TRY", iso_numeric: "949", type: "currency" },
+  { iso_code: "ADA", iso_numeric: null, type: "crypto" },
+  { iso_code: "AAVE", iso_numeric: null, type: "crypto" },
+  { iso_code: "XAU", iso_numeric: "959", type: "metal" },
+  { iso_code: "XAG", iso_numeric: null, type: "metal" },
+  { iso_code: "XDR", iso_numeric: null, type: "currency" },
+];
+/** Katalog + kur uçlarını yönlendiren sahte fetch; çağrıları kaydeder. */
+const ffFetch = (rates: () => Response, catalog: () => Response = () => new Response(JSON.stringify(FF_CATALOG))) => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const f = (async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    return url.startsWith("https://api.frankfurter.dev/v2/currencies") ? catalog() : rates();
+  }) as unknown as typeof fetch;
+  return { f, calls };
+};
+
+describe("Frankfurter adapter (karma orta referans kuru)", () => {
+  it("katalog: yalnız type=currency + ISO alfa + ISO sayısal kabul edilir; kripto/maden/boş iso_numeric dışlanır; EUR zorunlu", () => {
+    expect([...parseFrankfurterCurrencies(FF_CATALOG)].sort()).toEqual(["EUR", "TRY", "USD"]);
+    // 3 harfli kripto ve maden (iso_numeric dolu olsa bile) dışlanır
+    expect(parseFrankfurterCurrencies([...FF_CATALOG, { iso_code: "BTC", iso_numeric: "123", type: "crypto" }]).has("BTC")).toBe(false);
+    expect(parseFrankfurterCurrencies(FF_CATALOG).has("XAU")).toBe(false);
+    expect(parseFrankfurterCurrencies(FF_CATALOG).has("ADA")).toBe(false);
+    expect(parseFrankfurterCurrencies(FF_CATALOG).has("XDR")).toBe(false);
+    expect(() => parseFrankfurterCurrencies(FF_CATALOG.filter((c) => c.iso_code !== "EUR"))).toThrow(/EUR/);
+    expect(() => parseFrankfurterCurrencies({})).toThrow(/dizi/);
+    expect(() => parseFrankfurterCurrencies([1])).toThrow(/nesne/);
+    expect(() => parseFrankfurterCurrencies([{ iso_code: "EUR" }])).toThrow(/eksik/);
+  });
+
+  it("katalog bir kez istenir; rates URL'sine sıralı süzülmüş quotes eklenir; beklenmeyen satır reddedilir", async () => {
+    const { f, calls } = ffFetch(() => new Response(JSON.stringify(FF_ROWS.map((r) => ({ ...r, date: new URL(calls[calls.length - 1].url).searchParams.get("date") })))));
+    const p = createFrankfurterProvider(f);
+    await p.fetchBulletin("2026-11-27");
+    await p.fetchBulletin("2026-11-26");
+    expect(calls.filter((c) => c.url.startsWith("https://api.frankfurter.dev/v2/currencies"))).toHaveLength(1);
+    const rateCalls = calls.filter((c) => c.url.startsWith("https://api.frankfurter.dev/v2/rates?"));
+    expect(rateCalls).toHaveLength(2);
+    expect(new URL(rateCalls[0].url).searchParams.get("quotes")).toBe("EUR,TRY,USD");
+    const cat = calls[0];
+    expect(cat.url).toBe("https://api.frankfurter.dev/v2/currencies?scope=all");
+    expect(cat.init).toMatchObject({ redirect: "error", headers: { accept: "application/json" } });
+    expect(cat.init?.signal).toBeInstanceOf(AbortSignal);
+    const bad = createFrankfurterProvider(ffFetch(() => new Response(JSON.stringify([...FF_ROWS, { date: "2026-11-27", base: "EUR", quote: "ADA", rate: 2 }]))).f);
+    await expect(bad.fetchBulletin("2026-11-27")).rejects.toThrow(/beklenmeyen/);
+    expect(() => parseFrankfurterRates([{ date: "2026-11-27", base: "EUR", quote: "AAVE", rate: 2 }], "2026-11-27", "x", FF_ALLOWED)).toThrow(/geçersiz/);
+  });
+
+  it("katalog hatası (HTTP/JSON/boş) kur isteği yapmadan hata verir ve sonraki çağrıda yeniden denenir", async () => {
+    for (const [mkCat, re] of [
+      [() => new Response("", { status: 500 }), /HTTP 500/],
+      [() => new Response("<html>"), /JSON/],
+      [() => new Response("", { status: 404 }), /HTTP 404/],
+    ] as const) {
+      const { f, calls } = ffFetch(() => new Response(JSON.stringify(FF_ROWS)), mkCat);
+      await expect(createFrankfurterProvider(f).fetchBulletin("2026-11-27")).rejects.toThrow(re);
+      expect(calls.some((c) => c.url.includes("/v2/rates"))).toBe(false);
+    }
+    let fail = true;
+    const { f, calls } = ffFetch(() => new Response(JSON.stringify(FF_ROWS)), () => (fail ? new Response("", { status: 503 }) : new Response(JSON.stringify(FF_CATALOG))));
+    const p = createFrankfurterProvider(f);
+    await expect(p.fetchBulletin("2026-11-27")).rejects.toThrow(/HTTP 503/);
+    fail = false;
+    expect((await p.fetchBulletin("2026-11-27"))?.rates).toHaveLength(2);
+    expect(calls.filter((c) => new URL(c.url).pathname === "/v2/currencies")).toHaveLength(2);
+  });
+
+  it("URL sabit HTTPS host ve URLSearchParams; EUR başına kur 1/r'a çevrilir, EUR kimliği saklanmaz, katkılar korunur", () => {
+    const u = new URL(frankfurterUrl("2026-11-27", ["USD", "EUR", "TRY"]));
+    expect(u.origin + u.pathname).toBe("https://api.frankfurter.dev/v2/rates");
+    expect(Object.fromEntries(u.searchParams)).toEqual({ date: "2026-11-27", base: "EUR", expand: "providers", quotes: "EUR,TRY,USD" });
+    const b = parseFrankfurterRates(FF_ROWS, "2026-11-27", "x", FF_ALLOWED)!;
+    expect(b.rates.map((r) => r.currency)).toEqual(["USD", "TRY"]);
+    expect(b.rates[0]).toMatchObject({ reference: 0.8, forexBuying: null, forexSelling: null, unit: 1 });
+    expect(b.rates[0].providerDetails).toEqual([{ key: "ECB", date: "2026-11-27", rate: 1.25, excluded: false }, { key: "BOC", date: "2026-11-26", rate: 1.3, excluded: true }]);
+    expect(b.rates[1].reference).toBe(0.02);
+    expect(b.rates[1].providerDetails).toBeUndefined();
+    expect(b.sourceUrl).toBe("x");
+  });
+
+  it("bozuk tarih/baz/değer/biçim hata verir; boş dizi → bülten yok; kur uydurulmaz", () => {
+    const row = (o: object) => [{ ...FF_ROWS[1], ...o }];
+    expect(() => parseFrankfurterRates(row({ date: "2026-11-26" }), "2026-11-27", "x", FF_ALLOWED)).toThrow(/uyuşmuyor/);
+    expect(() => parseFrankfurterRates(row({ base: "USD" }), "2026-11-27", "x", FF_ALLOWED)).toThrow(/EUR değil/);
+    expect(() => parseFrankfurterRates(row({ quote: "usd" }), "2026-11-27", "x", FF_ALLOWED)).toThrow(/geçersiz/);
+    for (const rate of [0, -1, "1.2", null, Number.NaN, Infinity]) expect(() => parseFrankfurterRates(row({ rate }), "2026-11-27", "x", FF_ALLOWED)).toThrow(/geçersiz/);
+    expect(() => parseFrankfurterRates(row({ providers: [{ key: "A", date: "bad", rate: 1 }] }), "2026-11-27", "x", FF_ALLOWED)).toThrow(/geçersiz/);
+    expect(() => parseFrankfurterRates(row({ providers: [{ key: "A", date: "2026-11-27", rate: 0 }] }), "2026-11-27", "x", FF_ALLOWED)).toThrow(/geçersiz/);
+    expect(() => parseFrankfurterRates([FF_ROWS[1], FF_ROWS[1]], "2026-11-27", "x", FF_ALLOWED)).toThrow(/birden çok/);
+    expect(() => parseFrankfurterRates([{ ...FF_ROWS[0], rate: 2 }], "2026-11-27", "x", FF_ALLOWED)).toThrow(/özdeşlik/);
+    expect(() => parseFrankfurterRates({ message: "not found" }, "2026-11-27", "x", FF_ALLOWED)).toThrow(/ayrıştırılamadı/);
+    expect(parseFrankfurterRates([], "2026-11-27", "x", FF_ALLOWED)).toBeNull();
+    expect(parseFrankfurterRates([FF_ROWS[0]], "2026-11-27", "x", FF_ALLOWED)).toBeNull();
+  });
+
+  it("HTTP: 404/204 → bülten yok; 5xx → hata; geçersiz JSON → hata; istek ayarları güvenli; tür yalnızca reference", async () => {
+    let seen: { url: string; init?: RequestInit } | undefined;
+    const mk = (status: number, body: string | null = "") =>
+      createFrankfurterProvider((async (url: string, init?: RequestInit) => {
+        if (new URL(url).pathname === "/v2/currencies") return new Response(JSON.stringify(FF_CATALOG));
+        seen = { url, init };
+        return new Response(status === 204 ? null : body, { status });
+      }) as unknown as typeof fetch);
+    expect(await mk(404).fetchBulletin("2026-11-28")).toBeNull();
+    expect(await mk(204).fetchBulletin("2026-11-28")).toBeNull();
+    expect(await mk(200, "[]").fetchBulletin("2026-11-28")).toBeNull();
+    await expect(mk(500).fetchBulletin("2026-11-27")).rejects.toThrow(/HTTP 500/);
+    await expect(mk(429).fetchBulletin("2026-11-27")).rejects.toThrow(/HTTP 429/);
+    await expect(mk(200, "<html>").fetchBulletin("2026-11-27")).rejects.toThrow(/JSON/);
+    const p = mk(200, JSON.stringify(FF_ROWS));
+    expect((await p.fetchBulletin("2026-11-27"))?.rates).toHaveLength(2);
+    expect(seen?.url.startsWith("https://api.frankfurter.dev/v2/rates?")).toBe(true);
+    expect(seen?.init).toMatchObject({ redirect: "error", headers: { accept: "application/json" } });
+    expect(seen?.init?.signal).toBeInstanceOf(AbortSignal);
+    expect(p.id).toBe("frankfurter");
+    expect(p.quoteCurrency).toBe("EUR");
+    expect(p.rateTypes).toEqual(["reference"]);
+    expect(effectiveRateType(p, "forex_buying")).toBe("reference");
+  });
+
+  it("resolveProvider üç sağlayıcıyı ayırır; varsayılan TCMB kalır", () => {
+    const prev = process.env.ABYS_FX_PROVIDER;
+    delete process.env.ABYS_FX_PROVIDER; // test ortamı sağlayıcıyı kapatır; seçimi doğrudan sınarız
+    try {
+      expect(resolveProvider("tcmb")?.id).toBe("tcmb");
+      expect(resolveProvider("ecb")?.id).toBe("ecb");
+      expect(resolveProvider("frankfurter")?.id).toBe("frankfurter");
+      expect(resolveProvider("bilinmeyen")).toBeNull();
+    } finally {
+      if (prev !== undefined) process.env.ABYS_FX_PROVIDER = prev;
+    }
+    expect(DEFAULT_FX_SETTINGS.provider).toBe("tcmb");
+  });
+
+  it("EUR pivot çapraz kur ve katkı izi lookup sonucuna taşınır; TRY/EUR sağlayıcıları karışmaz", async () => {
+    const provider = createFrankfurterProvider(ffFetch(() => new Response(JSON.stringify(FF_ROWS))).f);
+    const settings = { ...DEFAULT_FX_SETTINGS, provider: "frankfurter", rateType: "reference" as const };
+    const r = await lookupRate({ settings, provider, from: "USD", to: "TRY", date: "2026-11-30", today: "2026-11-30" });
+    expect(r).toMatchObject({ ok: true, provider: "frankfurter", rateType: "reference", bulletinDate: "2026-11-27" });
+    expect(r.ok && r.rate).toBeCloseTo(40, 8);
+    expect(r.ok && r.providerDetails).toEqual([{ currency: "USD", contributions: [{ key: "ECB", date: "2026-11-27", rate: 1.25, excluded: false }, { key: "BOC", date: "2026-11-26", rate: 1.3, excluded: true }] }]);
+    const eur = await lookupRate({ settings, provider, from: "EUR", to: "TRY", date: "2026-11-30", today: "2026-11-30" });
+    expect(eur.ok && eur.rate).toBeCloseTo(50, 8);
+    expect(eur.ok && eur.providerDetails).toBeUndefined();
+    expect(await lookupRate({ settings, provider, from: "GBP", to: "TRY", date: "2026-11-30", today: "2026-11-30" })).toMatchObject({ ok: false, reason: "missing" });
+    // Frankfurter önbelleği ECB/TCMB'ye sızmaz.
+    expect(await latestRate("ecb", "USD", "reference", "2026-11-30")).not.toMatchObject({ bulletinDate: "2026-11-27", rate: 0.8 });
   });
 });
 
@@ -283,5 +503,29 @@ describe("analizde kur dönüşümü (uçtan uca)", () => {
     expect(rate.status).toBe(200);
     expect(body.lookup).toMatchObject({ ok: true, rate: 40.22, rateType: "forex_selling", bulletinDate: "2026-10-12" });
     expect((await rateRoute.GET(new NextRequest("http://localhost/api/fx/rate?from=US&date=x"))).status).toBe(400);
+  });
+  it("ECB referans kuru kalıcılaşır (kısıt genişletildi) ve ayarlarla seçilebilir; TCMB verisi karışmaz", async () => {
+    await saveBulletin("ecb", { date: "2026-10-12", bulletinNo: null, sourceUrl: "fixture://x", rates: [{ currency: "USD", unit: 1, forexBuying: null, forexSelling: null, reference: 0.8 }, { currency: "TRY", unit: 1, forexBuying: null, forexSelling: null, reference: 0.02 }] });
+    const { latestRate } = await import("../src/lib/db/repos/fx");
+    expect(await latestRate("ecb", "USD", "reference", "2026-10-13")).toMatchObject({ rate: 0.8, bulletinDate: "2026-10-12" });
+    expect(await latestRate("ecb", "USD", "forex_buying", "2026-10-13")).toBeNull(); // referans, alış kuru olarak sunulmaz
+    nextHeaders.__setTestCookie(SESSION_COOKIE, admin);
+    expect((await settingsRoute.PUT(put({ baseCurrency: "TRY", provider: "bogus", rateType: "reference", maxStalenessDays: 5, sameDayRule: false }))).status).toBe(400);
+    const ff = await settingsRoute.PUT(put({ baseCurrency: "TRY", provider: "frankfurter", rateType: "reference", maxStalenessDays: 5, sameDayRule: false }));
+    expect(ff.status).toBe(200);
+    expect(((await ff.json()) as { settings: { provider: string } }).settings.provider).toBe("frankfurter");
+    expect((await settingsRoute.PUT(put({ baseCurrency: "TRY", provider: "nope", rateType: "reference", maxStalenessDays: 5, sameDayRule: false }))).status).toBe(400);
+    await saveBulletin("frankfurter", { date: "2026-10-12", bulletinNo: null, sourceUrl: "fixture://ff", rates: [{ currency: "USD", unit: 1, forexBuying: null, forexSelling: null, reference: 0.8, providerDetails: [{ key: "ECB", date: "2026-10-12", rate: 1.25, excluded: false }, { key: "BOC", date: "2026-10-11", rate: 1.3, excluded: true }] }, { currency: "TRY", unit: 1, forexBuying: null, forexSelling: null, reference: 0.02 }] });
+    expect(await latestRate("frankfurter", "USD", "reference", "2026-10-13")).toMatchObject({ rate: 0.8, providerDetails: [{ key: "ECB", rate: 1.25, excluded: false }, { key: "BOC", date: "2026-10-11", excluded: true }] });
+    const tryRate = await latestRate("frankfurter", "TRY", "reference", "2026-10-13");
+    expect(tryRate && "providerDetails" in tryRate).toBe(false); // ayrıntı yoksa alan yok (nullable)
+    expect(await latestRate("ecb", "USD", "reference", "2026-10-13")).toMatchObject({ rate: 0.8 });
+    expect((await latestRate("ecb", "USD", "reference", "2026-10-13"))?.providerDetails).toBeUndefined();
+    const lk = await lookupRate({ settings: { ...DEFAULT_FX_SETTINGS, provider: "frankfurter", rateType: "reference" }, provider: { id: "frankfurter", quoteCurrency: "EUR", rateTypes: ["reference"], fetchBulletin: async () => null }, from: "USD", to: "TRY", date: "2026-10-13", today: "2026-10-13" });
+    expect(lk.ok && lk.providerDetails?.[0]).toMatchObject({ currency: "USD", contributions: [{ key: "ECB" }, { key: "BOC", excluded: true }] });
+    const ok = await settingsRoute.PUT(put({ baseCurrency: "TRY", provider: "ecb", rateType: "reference", maxStalenessDays: 5, sameDayRule: false }));
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { settings: { provider: string; rateType: string } }).settings).toMatchObject({ provider: "ecb", rateType: "reference" });
+    await settingsRoute.PUT(put({ baseCurrency: "TRY", provider: "tcmb", rateType: "forex_selling", maxStalenessDays: 5, sameDayRule: false }));
   });
 });

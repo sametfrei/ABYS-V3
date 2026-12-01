@@ -8,7 +8,8 @@ import { requireSession } from "../../sector-intel/session";
 
 const schema = z.object({
   baseCurrency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Para birimi üç harfli ISO kodu olmalı."),
-  rateType: z.enum(["forex_buying", "forex_selling"]),
+  rateType: z.enum(["forex_buying", "forex_selling", "reference"]),
+  provider: z.enum(["tcmb", "ecb", "frankfurter"]).optional(),
   maxStalenessDays: z.number().int().min(1).max(30),
   sameDayRule: z.boolean(),
 });

@@ -1,6 +1,8 @@
 import { getKnownBulletins, latestRate, saveBulletin } from "@/lib/db/repos/fx";
+import { createEcbProvider } from "./ecb";
+import { createFrankfurterProvider } from "./frankfurter";
 import { createTcmbProvider } from "./tcmb";
-import type { FxLookup, FxProvider, FxSettings } from "./types";
+import type { FxLookup, FxProvider, FxProviderDetail, FxRateType, FxSettings } from "./types";
 
 /**
  * Kur servisi: bülten önbelleği + işlem tarihine göre kur seçimi.
@@ -24,6 +26,8 @@ export function resolveProvider(settingsProvider: string): FxProvider | null {
   const id = forced || settingsProvider;
   if (id === "none") return null;
   if (id === "tcmb") return createTcmbProvider();
+  if (id === "ecb") return createEcbProvider();
+  if (id === "frankfurter") return createFrankfurterProvider();
   return null;
 }
 
@@ -92,10 +96,15 @@ export async function ensureBulletins(provider: FxProvider, from: string, to: st
   return result;
 }
 
+/** Ayardaki kur türü sağlayıcıda yoksa sağlayıcının kendi türü kullanılır (ör. ECB → reference); asla başka tür uydurulmaz. */
+export function effectiveRateType(provider: FxProvider, requested: FxRateType): FxRateType {
+  return provider.rateTypes.includes(requested) ? requested : provider.rateTypes[0];
+}
+
 async function legRate(provider: FxProvider, currency: string, settings: FxSettings, cutoff: string) {
-  if (currency === provider.quoteCurrency) return { rate: 1, bulletinDate: null as string | null, bulletinNo: null as string | null };
-  const r = await latestRate(provider.id, currency, settings.rateType, cutoff);
-  return r ? { rate: r.rate, bulletinDate: r.bulletinDate, bulletinNo: r.bulletinNo } : null;
+  if (currency === provider.quoteCurrency) return { rate: 1, bulletinDate: null as string | null, bulletinNo: null as string | null, providerDetails: undefined as FxProviderDetail[] | undefined };
+  const r = await latestRate(provider.id, currency, effectiveRateType(provider, settings.rateType), cutoff);
+  return r ? { rate: r.rate, bulletinDate: r.bulletinDate, bulletinNo: r.bulletinNo, providerDetails: r.providerDetails } : null;
 }
 
 /** Önbellekten (gerekirse bülten alarak) işlem tarihi için kur seçer. */
@@ -125,7 +134,9 @@ export async function lookupRate(params: { settings: FxSettings; provider: FxPro
   if (ageDays > settings.maxStalenessDays) {
     return { ok: false, reason: "stale", detail: `En yakın kur ${bulletinDate} tarihli; işlem tarihinden ${ageDays} gün önce (sınır ${settings.maxStalenessDays}).` };
   }
-  return { ok: true, from, to, rate: a.rate / b.rate, rateType: settings.rateType, provider: provider.id, bulletinDate, bulletinNo: (a.bulletinNo ?? b.bulletinNo), ageDays, projected };
+  const providerDetails = [{ currency: from, contributions: a.providerDetails }, { currency: to, contributions: b.providerDetails }]
+    .filter((x): x is { currency: string; contributions: FxProviderDetail[] } => !!x.contributions && x.contributions.length > 0);
+  return { ok: true, from, to, rate: a.rate / b.rate, rateType: effectiveRateType(provider, settings.rateType), provider: provider.id, bulletinDate, bulletinNo: (a.bulletinNo ?? b.bulletinNo), ageDays, projected, ...(providerDetails.length > 0 ? { providerDetails } : {}) };
 }
 
 /** Finansal yuvarlama: iki ondalık, sıfırdan uzağa yarım yukarı (her kayıt kendi tutarında). */

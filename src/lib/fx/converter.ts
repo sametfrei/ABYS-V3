@@ -1,6 +1,6 @@
 import { getFxSettings } from "@/lib/db/repos/fx";
-import { resolveProvider, lookupRate, roundMoney } from "./service";
-import type { FxProvider, FxRateType, FxSettings } from "./types";
+import { effectiveRateType, resolveProvider, lookupRate, roundMoney } from "./service";
+import type { FxProvider, FxProviderDetail, FxRateType, FxSettings } from "./types";
 import type { Rec } from "@/lib/sector-intel/connected-util";
 
 /**
@@ -48,6 +48,8 @@ export interface FxMeta {
   rateType: FxRateType;
   provider: string;
   projected: boolean;
+  /** Yalnızca Frankfurter: kurun bacakları için kaynak katkıları (denetim izi). */
+  providerDetails?: { currency: string; contributions: FxProviderDetail[] }[];
 }
 
 const isoDate = (v: unknown): string | null => {
@@ -65,7 +67,7 @@ export class FxConverter {
     this.sum = {
       baseCurrency: settings.baseCurrency,
       provider: provider?.id ?? null,
-      rateType: settings.rateType,
+      rateType: provider ? effectiveRateType(provider, settings.rateType) : settings.rateType,
       sameDayRule: settings.sameDayRule,
       maxStalenessDays: settings.maxStalenessDays,
       rounding: "2 ondalık, sıfırdan uzağa yarım yukarı; kayıt başına",
@@ -132,7 +134,7 @@ export class FxConverter {
         if (v !== null) fields[f] = roundMoney(v * lk.rate);
       }
       fields.currency = base;
-      const meta: FxMeta = { originalCurrency: cur, original, rate: lk.rate, rateDate: lk.bulletinDate, bulletinNo: lk.bulletinNo, rateType: lk.rateType, provider: lk.provider, projected: lk.projected };
+      const meta: FxMeta = { originalCurrency: cur, original, rate: lk.rate, rateDate: lk.bulletinDate, bulletinNo: lk.bulletinNo, rateType: lk.rateType, provider: lk.provider, projected: lk.projected, ...(lk.providerDetails ? { providerDetails: lk.providerDetails } : {}) };
       fields.__fx = meta;
       out.push({ ...r, fields });
       this.sum.converted++;
@@ -181,7 +183,7 @@ export class FxConverter {
     const s = this.summary();
     if (!s) return;
     for (const p of s.pairs) {
-      const tag = this.settings.rateType === "forex_buying" ? "döviz alış" : "döviz satış";
+      const tag = s.rateType === "forex_buying" ? "döviz alış" : s.rateType === "forex_selling" ? "döviz satış" : s.provider === "frankfurter" ? "karma orta referans kuru (alış/satış, canlı piyasa veya banka işlem kuru değildir)" : "resmî referans kuru (alış/satış veya banka işlem kuru değildir)";
       this.notes.push(
         `${p.count} kayıt ${p.from}→${p.to} dönüştürüldü (kaynak: ${s.provider?.toUpperCase()} ${tag}; işlem tarihi itibarıyla bülten ${p.bulletinFrom}${p.bulletinTo !== p.bulletinFrom ? `–${p.bulletinTo}` : ""}; kur ${p.rateMin === p.rateMax ? p.rateMin : `${p.rateMin}–${p.rateMax}`}). Orijinal tutarlar korunur.`
       );

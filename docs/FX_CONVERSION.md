@@ -1,11 +1,34 @@
 # Çoklu para birimi ve kur dönüşümü
 
 Sektörel İstihbarat araçları bağlı veriyle çalışırken yabancı para birimli kayıtlar artık dışlanmaz; kurumun
-baz para birimine **işlem tarihindeki resmî kurla** dönüştürülür. Kaynak kayıtlar hiçbir zaman değiştirilmez.
+baz para birimine **seçili sağlayıcının işlem tarihi için yayımladığı kurla** dönüştürülür. Kaynak kayıtlar hiçbir zaman değiştirilmez.
 
 ## Kaynak
 - Varsayılan sağlayıcı: **T.C. Merkez Bankası günlük döviz kurları** — `https://www.tcmb.gov.tr/kurlar/YYYYMM/DDMMYYYY.xml`
   (resmî, API anahtarı gerektirmez). Hafta sonu ve resmî tatilde dosya yoktur (HTTP 404 → "bülten yok").
+- İkinci sağlayıcı: **ECB euro referans kurları** (`provider: "ecb"`) — ECB Data Portal SDMX API
+  (`https://data-api.ecb.europa.eu/service/data/EXR/D..EUR.SP00.A?startPeriod=…&endPeriod=…&format=csvdata`, anahtarsız).
+  EUR bazlıdır (`quoteCurrency = EUR`); kurlar "1 EUR = x yabancı para" biçiminde yayımlanır, burada EUR cinsinden birim kura (1/x) çevrilir.
+  **Kur türü `reference`'tır: ECB'nin tek, gösterge niteliğindeki günlük referans kurudur. TCMB döviz alış/satış kuru ya da bankanın gerçek
+  işlem kuru değildir ve öyle sunulmaz.** ECB tek kur yayımladığından alış/satış ayrımı yoktur: ayardaki tür sağlayıcıda yoksa
+  (`effectiveRateType`) `reference` kullanılır ve sonuçta/notta gerçek tür yazılır. ECB'nin yayımlamadığı para birimi için kur uydurulmaz
+  (`missing`). Hafta sonu ve TARGET tatilinde veri yoktur (404/204/boş → "bülten yok"). Seçim kuralları (önceki bülten, bayatlık, projected)
+  sağlayıcıdan bağımsız aynıdır. Not: ECB adapter'ı birim testlerle (sahte fetch, SDMX CSV fikstürü) doğrulandı; canlı ECB yanıtına karşı
+  bu oturumda doğrulanmadı (ağ komutları kısıtlıydı) — ilk canlı kullanımda `GET /api/fx/rate` ile kontrol edin.
+- Üçüncü sağlayıcı: **Frankfurter v2 karma orta referans kurları** (`provider: "frankfurter"`) —
+  `GET https://api.frankfurter.dev/v2/rates?date=YYYY-MM-DD&base=EUR&expand=providers&quotes=<izinli kodlar>` (anahtarsız, SLA yok; v1 kullanımdan kalkmıştır).
+  Süzme: adaptör önce `GET /v2/currencies?scope=all` kataloğunu (sağlayıcı örneği başına bir kez; hata olursa önbellek temizlenir) okur; `scope=all` tedavülden kalkmış tarihsel ISO kodlarını da kapsar. Yalnız
+  `type = currency` + ISO alfa (3 harf) + ISO sayısal (3 rakam) kodlu kayıtları izin listesine alır; **kripto (ör. AAVE, ADA) ve maden (ör. XAU) hariç tutulur**.
+  `quotes` yalnız bu sıralı listeyle istenir; listede olmayan satır gelirse yanıt reddedilir.
+  EUR bazlıdır; yanıt `{date, base, quote, rate, providers?}` dizisidir ("1 EUR = rate yabancı para"), burada 1/rate olarak EUR cinsinden
+  birim kura çevrilir. Kur türü `reference`'tır: birden çok kaynağın **harmanlanmış orta kuru**dur — alış/satış (bid/ask) içermez, canlı
+  işlem kuru ya da banka icra kuru DEĞİLDİR. Ayrıştırıcı katıdır: tarih/baz/para birimi kodu/kur değeri bozuksa hata verir, eksik para birimi
+  için kur uydurulmaz; EUR özdeşlik satırı saklanmaz. 404/204/boş dizi → "bülten yok".
+  `expand=providers` ile gelen kaynak katkıları (`key`, gözlem `date`, ham `rate`, `excluded`) **para birimi başına** `fx_rates.provider_details`
+  (JSONB, boş bırakılabilir; Migration 54, yıkıcı değil) alanında saklanır ve `FxLookup.providerDetails` → dönüştürülmüş kaydın `__fx.providerDetails`
+  alanına taşınır (TCMB/ECB satırlarında alan yoktur). API kataloğu ve 30.11.2026 kur yanıtı 01.12.2026 tarihinde canlı olarak kontrol edildi; otomatik adapter testleri yine de sahte fetch/fixtür kullanır. Örneğin 31.12.2001 tarihinde DEM satırı da döndü. Katkı kayıtlarında `excluded: true` kaynakları harmana dahil edilmiş saymayız; yalnız denetim izi olarak saklarız. Frankfurter'ın harman oranı ticari kullanım için sunulsa da tekil katkı verilerinin yeniden dağıtımı ilgili kaynakların kullanım koşullarına tabidir.
+- Sağlayıcı ayrımı: **TCMB** = döviz alış/satış (TRY); **ECB** = resmî euro referans kuru (EUR); **Frankfurter** = karma orta referans (EUR).
+  Her sağlayıcının kendi ABYS önbelleği vardır; doğrudan TCMB ve ECB kayıtları Frankfurter önbelleğine karışmaz. Bununla birlikte Frankfurter kendi harmanının kaynak katkıları arasında TCMB ve ECB gibi kurumları içerebilir; bunlar ayrı Frankfurter serisinin bileşenleridir. Varsayılan sağlayıcı TCMB'dir.
 - Mimari sağlayıcıdan bağımsızdır: `FxProvider` arayüzü (`src/lib/fx/types.ts`). Yeni sağlayıcı = `fetchBulletin(date)` uygulaması.
 - `ABYS_FX_PROVIDER=none` kuru kapatır (hava boşluklu kurulum, testler). Kapalıyken yabancı para birimli kayıtlar
   "kur bulunamadı" notuyla dışlanır; **hiçbir sabit/örnek kur kullanılmaz**.
@@ -14,7 +37,8 @@ baz para birimine **işlem tarihindeki resmî kurla** dönüştürülür. Kaynak
 | Ayar | Varsayılan | Anlamı |
 |---|---|---|
 | `baseCurrency` | TRY | Analizlerin dönüştürüldüğü para birimi |
-| `rateType` | `forex_buying` | TCMB döviz alış (alternatif: döviz satış) |
+| `provider` | `tcmb` | `tcmb`, `ecb` veya `frankfurter` (isteğe bağlı; `ABYS_FX_PROVIDER` ortam değişkeni önceliklidir) |
+| `rateType` | `forex_buying` | TCMB döviz alış (alternatif: döviz satış); ECB ve Frankfurter için yalnızca `reference` |
 | `maxStalenessDays` | 10 | İşlem tarihinden bu kadar günden eski bülten kullanılmaz (uzun bayram tatillerini karşılar) |
 | `sameDayRule` | false | false: işlem tarihinden ÖNCEKİ son bülten; true: aynı günün bülteni de kabul |
 
@@ -52,6 +76,6 @@ sıfırdan uzağa yarım yukarı** yuvarlanır; toplamlar yuvarlanmış kayıtla
 - `GET /api/fx/rate?from=USD&date=2026-11-27` seçilen kuru ve kaynağını gösterir (şeffaflık).
 
 ## Bilinen sınırlar
-- Tek sağlayıcı (TCMB) uygulandı; çapraz kurlar TRY üzerinden hesaplanır (TCMB'nin çapraz kur sütunları kullanılmaz).
+- Sağlayıcılar: TCMB, ECB ve Frankfurter (SLA yok; ticari kullanım izinli; v2 karma kur. Kaynak katkılarının yeniden dağıtımında her kaynağın kendi kullanım koşulları geçerlidir). Çapraz kurlar sağlayıcının baz para birimi (TRY/EUR/EUR) üzerinden hesaplanır (TCMB'nin çapraz kur sütunları kullanılmaz). Sağlayıcı değişince bülten önbelleği sağlayıcıya göre ayrıdır; kurlar karıştırılmaz.
 - Resmî tatil takvimi tutulmaz; tatil, bültenin yokluğundan (404) anlaşılır.
-- Bankalarla yapılan gerçek işlem kuru bülten kurundan farklı olabilir; bu bir muhasebe/vergi kuru değil, analiz kuru bilgisidir.
+- Banka kaynak verisi (dekont/ekstre işlem kuru) olmadan gerçekleşmiş kur **uydurulmaz**; bankanın/ödeme gününün gerçek işlem kuru alanı ancak banka verisi içe aktarılırsa eklenebilir (henüz yok). Bankalarla yapılan gerçek işlem kuru bülten kurundan farklı olabilir; bu bir muhasebe/vergi kuru değil, analiz kuru bilgisidir.
