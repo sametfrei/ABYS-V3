@@ -45,8 +45,9 @@ describe("nonce tabanlı sayfa CSP'si (proxy)", async () => {
     expect(new Set(Array.from({ length: 50 }, () => createNonce())).size).toBe(50);
   });
 
-  it("API, statik dosyalar ve prefetch istekleri proxy dışında kalır", () => {
-    const matcher = config.matcher[0];
+  it("sayfa CSP eşleyicisi API, statik dosya ve prefetch isteklerini dışlar; API ayrı eşleyiciyle (CSRF) girer", () => {
+    expect(config.matcher[0]).toBe("/api/:path*");
+    const matcher = config.matcher[1] as { source: string; missing: { key: string }[] };
     const pattern = new RegExp(`^${matcher.source}$`);
     expect(pattern.test("/dashboard/kpi")).toBe(true);
     expect(pattern.test("/api/health")).toBe(false);

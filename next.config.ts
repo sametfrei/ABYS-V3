@@ -49,6 +49,10 @@ const nextConfig: NextConfig = {
     // Başlangıçta tüm sayfa modüllerini önceden yüklemek yerel bellek
     // tabanını gereksiz büyütüyordu; talep üzerine yükleme yeterli.
     preloadEntriesOnStart: false,
+    // src/proxy.ts /api isteklerinde (CSRF Origin kontrolü) de çalışır ve gövdeyi
+    // tamponlar. Varsayılan 10 MB, 10 MB'lık belge yüklemesini (multipart ek yükü
+    // ile) kesebilirdi; en büyük yükleme sınırının üstünde tutulur.
+    proxyClientMaxBodySize: "12mb",
   },
   // Güvenli varsayılan başlıklar. Buradaki CSP tüm yanıtlar (API dahil) için
   // taban politikadır. Sayfa yanıtlarında src/proxy.ts her istekte nonce'lu

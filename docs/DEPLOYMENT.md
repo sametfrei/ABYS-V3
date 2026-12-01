@@ -67,6 +67,20 @@ curl -s http://127.0.0.1:3000/api/health | jq '.build'
 > Kod güncellenir, eski imaj çalışmaya devam eder. `--build` zorunludur.
 > `--force-recreate` olmadan da eski konteyner ayakta kalabilir.
 
+### Ters proxy, CSRF ve webhook güvenlik ayarları
+
+| Değişken | Ne zaman | Davranış |
+|---|---|---|
+| `ABYS_TRUSTED_ORIGINS` | Uygulama bir alan adı / ters proxy arkasındaysa **zorunlu** (ör. `https://abys.ornek.com`) | Durum değiştiren `/api` isteklerinde (POST/PUT/PATCH/DELETE) yalnızca bu origin'ler kabul edilir; Host başlığına bakılmaz. Tanımsızsa yalnızca sunucunun gördüğü `protokol://Host` ile birebir aynı origin kabul edilir; proxy Host'u değiştiriyorsa tarayıcı istekleri **403 `origin_not_trusted`** alır (güvenli tarafta kalır). |
+| `ABYS_TRUST_PROXY` | Yalnızca güvenilen proxy `X-Forwarded-*` ekliyorsa `1` | IP hız sınırı ve (liste yoksa) origin hesabı `X-Forwarded-For/Host/Proto` kullanır. Doğrudan yayında `0` kalmalı. |
+| `BITRIX24_WEBHOOK_TOKEN` + `BITRIX24_WEBHOOK_ORG_ID` | Bitrix24 giden webhook'u kullanılacaksa ikisi birlikte | Token tek kuruma bağlıdır. `?orgId=` farklıysa **403**, `BITRIX24_WEBHOOK_ORG_ID` tanımsızsa **503** (olay işlenmez). Kurum kimliği `organizations.id` değeridir; gerçek değer yalnızca sunucu ortamına yazılır, repoya girmez. |
+
+Makine uçları (`/api/webhook/<orgId>`, `/api/integration/events`,
+`/api/integrations/bitrix24/events`) çerez kullanmaz; imza / API anahtarı /
+uygulama token'ı ile doğrulandıkları için Origin kontrolünden muaftır.
+Tarayıcı dışı istemciler (curl, sunucu-sunucu) Origin göndermediğinde kabul
+edilir; tarayıcı `Sec-Fetch-Site: cross-site|same-site` gönderirse reddedilir.
+
 ### Docker Compose: kalıcı DB ve migration kabulü
 
 `docker-compose.yml`, aşağıdaki değişkenleri `abys` konteynerine aktarır:
@@ -126,6 +140,10 @@ iken zamanlanmış konnektör varsa satır "Kısmi" olur.
    karar kanıtı, tahmin şeffaflığı, aksiyon yürütme durumu, Bitrix24 bağlayıcı
    senkron durumu, veri kalitesi paneli, TR/EN dil değiştirici.
 4. Ters proxy doğru porta bakıyor mu: `curl -sI https://SUNUCU/ | head -1`.
+5. CSRF ayarı: tarayıcıdan giriş yapılabiliyor olmalı (403 `origin_not_trusted`
+   görülüyorsa `ABYS_TRUSTED_ORIGINS` genel adresle ayarlanmamıştır). Negatif
+   kontrol: `curl -s -X POST -H 'Origin: https://baska-site.example' https://SUNUCU/api/auth/logout`
+   → 403.
 
 ## 6. Geri alma
 
