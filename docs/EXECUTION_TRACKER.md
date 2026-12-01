@@ -60,6 +60,7 @@
 | 41 | P1 | Sektörel İstihbarat kabul denetimi | ✅ Yanlış dosyaya düşen alanlar (biyoteknoloji, medya, telekom) düzeltildi; 404 kaynak bağlantıları değiştirildi, bağlantı kontrolü kaydı; Karar Merkezi görünürlüğü ve aksiyon vadesi hataları giderildi; kapsam tablosu `docs/SECTOR_INTEL_COVERAGE.md`. İkinci tur: 8 yeni kaynaklı alt bölüm dosyası (49, 51, 20, 24, 03, 87, 65, 78), 35 kaynak. Sınırlama: 61 düğüm bölüm düzeyi analiz devralır (liste kapsam belgesinde) |
 | 42 | P1 | Sektörel İstihbarat derinleştirme dalga 1–2 (2026-12-01) | ✅ Dalga 1: 12 alt bölüm dosyası + 4 yeni araç (toplam 13). Dalga 2: 13 dosya (42, 23, 27, 26, 79, 71, 69, 33, 53, 77, 81, 80, tesis-yonetimi), 14 yeni kaynak (55 toplam; 14 bağlantı HTTP 200 kontrol edildi; ikincil aktarımlar etiketli). Kapsam: kendi dosyası 50 · benzer 12 · bölüm düzeyi 36. Regresyon: her dalga düğümü kendi dosyasına çözülür, kaynaklı bulgu taşır, bağlı araçlar örnek veride çalışır (`tests/sector-catalog.test.ts`). Kapsam belgesi `npx tsx scripts/sector-coverage.ts` ile üretilir. Kalan: 36 alt bölüm bölüm düzeyi analiz devralır |
 | 43 | P1 | Güvenlik denetimi (2026-12-01) | ✅ Bulgular ve düzeltmeler: (1) Bitrix24 gelen webhook token'ı dağıtım genelindeydi, kurum `?orgId=` ile seçiliyordu → token sahibi başka kurumun denetim zincirine yazabiliyordu; artık `BITRIX24_WEBHOOK_ORG_ID` ile tek kuruma bağlı (eşleşmezse 403, bağlama yoksa 503), regresyon testi. (2) Sektörel araç çalıştırma (5 MB dosya ayrıştırma) hız sınırsızdı → kurum başına dakikada 30 (`checkOrgRate`), 429 + Retry-After, diğer kurum etkilenmez testi. Temiz bulunanlar: oturumsuz uçlar imza/API anahtarı/token korumalı; oturumlu uçların hepsinde izin kontrolü veya kendi-kullanıcı kapsamı; `WHERE id = $1` sorguları yalnızca organizations tablosunda; AI uçlarında zaman aşımı, max_tokens bütçesi ve kurum başı hız sınırı; log/repo'da sır yok. Doğrulama: vitest 1345 geçti/15 atlandı, tsc, eslint 0 hata, next build, API smoke 86/86, tarayıcı 77/77, konnektör 19/19 (atılabilir DB, 3236). Çalıştırılmadı: role-tenant tarayıcı smoke (iki kurumlu bootstrap gerektirir) |
+| 44 | P1 | Ürün tamamlama: dalga 3, CSRF, ilk kullanım, yeni araçlar (2026-12-01) | ✅ **Tamamlanan:** (1) Kalan 36 bölüm düzeyi düğümden 35'i kaynaklı kendi dosyasına kavuştu (≥4 sorun, 6/12/24 ay görünüm, operasyonel süreçler, KPI sözlüğü); 98 gerekçeli kapsam dışı. 34 yeni kaynak (toplam 89), rakamlar yayıncı metninden (PDF'ler yerel okunarak) doğrulandı, ikincil aktarımlar etiketli. Kapsam: 84 kendi · 12 benzer · 0 bölüm düzeyi · 2 kapsam dışı. (2) 4 yeni araç: nakit akışı/likidite açığı, vardiya kapsaması, sağlam z-skorlu anomali erken uyarı, IWA su dengesi (NRW) — toplam 17; yalnızca çözdükleri sorunlara bağlandı. (3) CSRF: `/api/*` durum değiştiren isteklerde güvenilir Origin kontrolü (`ABYS_TRUSTED_ORIGINS`, `ABYS_TRUST_PROXY`), makine uçları muaf, `docs/DEPLOYMENT.md`. (4) İlk kullanım: Yönetim Merkezi sektör kartı, '30 saniyede sektörünüz' (≤3 kaynaklı bulgu + tek birincil aksiyon), süreçler, kapsam dışı uyarısı. (5) 3100 DB: test akışlarının ayarladığı sektör odağı denetim kaydıyla kaldırıldı (09:08 yedeğinde odak yoktu); test vakaları silinmedi (listesi rapor edildi). **Doğrulama (yeni sonuçlar):** vitest 1431 geçti / 15 atlandı (5 canlı EVREN kapılı, 10 Migration 18 hiyerarşi) / 0 başarısız; tsc 0; eslint 0 hata; next build 0; API smoke 86/86, tarayıcı 77/77, konnektör 19/19, rol-kurum 188/188, ilk kullanım 14/14 (iki ayrı sentetik kurumda), canlı CSRF negatif kontrolleri 403; `git diff --check` temiz. Tüm smoke'lar atılabilir `/private/tmp/abys-*` DB'lerinde, deterministik AI ile; DB'ler silindi. **Tamamlanmayan / onay gerektiren:** dört göz kuralı, Migration 18, üretim dağıtımı ve canlı site ayarları, ERP12 kurulumu, gerçek `BITRIX24_WEBHOOK_ORG_ID` ve `ABYS_TRUSTED_ORIGINS` değerleri (sunucu ortamında tanımlanmalı) |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
@@ -237,7 +238,8 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 
 ## Sıradaki ilk işlem
 
-- EVREN entegrasyonu tamam (CI `12cd13a` ✅). Kalanlar kullanıcı kararına bağlı (aşağıda).
+- Sektörel İstihbarat dalga 3, CSRF Origin kontrolü, ilk kullanım akışı ve 4 yeni araç tamam (bkz. madde 44).
+  Kalanlar kullanıcı kararına bağlı (dört göz, Migration 18, üretim dağıtımı, canlı site, ERP12).
 - Kod kapsamı tamam; CI `341b54c` yeşil. Kalanlar kullanıcı kararına bağlı (dört göz, Migration 18, üretim
   dağıtımı, AI sağlayıcı yapılandırması). Karar gelince ilgili dilimi uygula; yoksa nihai raporu süre sonunda tamamla.
   Sık push ara koşuları iptal ettiği için push'lar CI tamamlandıktan sonra toplu yapılır.
@@ -249,9 +251,13 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
   `free_until: 2026-12-01`, sonrası fiyat API'de yok). Kalan bakiye 1149,9701 CR. Varsayılan çalıştırma
   politikası değişmedi (`.env.example`: DEMO_DETERMINISTIC); EVREN ortam değişkeniyle seçilir.
 
-- Bu makinede varsayılan çalıştırma için **kullanılabilir bir AI sağlayıcısı yapılandırılmış değil**: Ollama kapalı,
-  `GEMINI_API_KEY` ve `AI_OPENAI_*` tanımsız. EVREN anahtarı yerel dosyada var ancak kullanıcı talimatıyla artık
-  çağrılmıyor. Arayüz bunu "erişilemiyor / yapılandırılmadı" olarak gösterir; sahte bağlantı yok.
+- **Güncel durum (2026-12-01, düzeltildi):** Önceki "kullanılabilir AI sağlayıcısı yok / EVREN artık çağrılmıyor"
+  ifadesi 2026-11-30 tarihliydi ve 2026-12-01 canlı testleriyle (bkz. `docs/EVREN_LIVE_TESTS_2026-12-01.md`) geçersiz
+  kaldı. Doğru durum: EVREN gerçek API ile test edildi ve çalışıyor; yerel 3100 önizlemesi `AI_POLICY=EVREN_ONLY`
+  ile çalışır. Repo varsayılanı (`.env.example`) hâlâ `DEMO_DETERMINISTIC`'tir. Ollama kapalı; `GEMINI_API_KEY` ve
+  `AI_OPENAI_*` tanımsız. EVREN yalnızca kullanıcının izin verdiği görevlerde, kredi tasarrufu kurallarıyla çağrılır;
+  diğer tüm testler deterministik sahte sağlayıcıyla koşar. 2026-12-01 öğleden sonraki ürün/güvenlik oturumunda
+  EVREN'e **hiç istek gönderilmedi** (tüm smoke'lar `AI_POLICY=DEMO_DETERMINISTIC`).
 - Yapılandırma seçenekleri: `AI_POLICY=LOCAL_ONLY` + çalışan Ollama; `CLOUD_ONLY` + `GEMINI_API_KEY`;
   `OPENAI_COMPATIBLE` + `AI_OPENAI_BASE_URL`/`AI_OPENAI_MODEL` (+ anahtar).
 
@@ -265,17 +271,19 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 - 2026-12-01: EVREN bu görev kapsamında açıkça izinli (kredi tasarrufu kurallarıyla). Önceki "EVREN'e istek
   gönderme" talimatı bu görev için geçersiz.
 
-- 2026-11-30: EVREN'e artık canlı istek gönderilmez (kullanıcı talimatı). AI doğrulaması tamamlandı; sonraki
-  oturumlarda yalnızca sahte/deterministik testler kullanılır.
+- 2026-11-30 (2026-12-01'de kısmen geçersiz kılındı): "EVREN'e canlı istek gönderilmez" talimatı, kullanıcının
+  2026-12-01 EVREN entegrasyon görevi için verdiği açık izinle o görev kapsamında kaldırıldı. Genel kural: canlı
+  EVREN yalnızca kullanıcının izin verdiği görevde; diğer işlerde deterministik test.
 
 ## Riskler ve engeller
 
 - Sektörel araştırma: kaynakların bir kısmı 2018–2023 tarihli; arayüz bunları "yaşlanıyor/eski" olarak işaretler.
-  TÜİK işgücü verisi ikincil aktarımdır (resmî bülten teyidi önerilir). Derin alt sektör dosyası 9 alt sektörde;
-  diğerleri bölüm düzeyi. Kaynak kayıtları elle güncellenir (otomatik veri çekme yok).
+  TÜİK işgücü verisi resmî PDF'ten doğrulandı; bazı TÜİK/bakanlık/TSB/UNCTAD/Lancet verileri ikincil aktarım olarak
+  etiketli. Kapsam (2026-12-01, dalga 3 sonrası): 84 kendi dosyası, 12 benzer dosya, 0 yalnızca bölüm düzeyi,
+  2 gerekçeli kapsam dışı (98, 99). Kaynak kayıtları elle güncellenir (otomatik veri çekme yok).
 
-- Gerçek AI sağlayıcı doğrulaması kimlik bilgisi gerektirir (`EVREN_API_KEY` vb.); bu oturumda canlı istek
-  yalnızca kullanıcı onayı ve yapılandırma varsa yapılır.
+- Gerçek AI sağlayıcı doğrulaması kimlik bilgisi gerektirir (`EVREN_API_KEY` vb.); canlı istek yalnızca kullanıcı
+  onayı ve yapılandırma varsa yapılır (2026-12-01 EVREN testleri bu onayla yapıldı).
 - `gh` CLI kurulu değil; CI durumu GitHub REST API ile (kimliksiz) okunuyor.
 - Docker yerelde kurulu değil; konteyner doğrulaması yalnızca CI'da (`ci-release.yml`).
 - Dağıtım: üretim dağıtımı açık insan onayı gerektirir (CLAUDE.md); yapılmadı.
@@ -286,9 +294,9 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
   öncesi yakalandı ve düzeltildi. Doğrulama artık borusuz `&&` zinciriyle yapılır.
 - Süreç notu: 20:40'ta bir komut zincirinde `;` nedeniyle `c62e33d` build çalışmadan push edildi; build hemen
   ardından çalıştırıldı ve başarılı (0). Push artık yalnızca `&&` ile doğrulama sonrası yapılır.
-- Rol/kurum tarayıcı smoke'u (`role-tenant-browser-smoke.mjs`) çalıştırılmadı: betik `/private/tmp/abys-*`
-  doğrudan alt dizininde atılabilir DB şart koşuyor; oturum kuralı sistem tmp kullanımını kısıtlıyor. RBAC/kurum
-  izolasyonu birim/API testleriyle kapsanıyor; kullanıcı isterse bu smoke ayrıca çalıştırılabilir.
+- Rol/kurum tarayıcı smoke'u (`role-tenant-browser-smoke.mjs`) 2026-12-01'de atılabilir
+  `/private/tmp/abys-role-tenant-*` DB'sinde çalıştırıldı: 188/188 (9 rol × 2 kurum). Sunucu `TMPDIR=/private/tmp`
+  ile başlatılmalıdır (health kimlik kontrolü `os.tmpdir()` kullanır). Test DB'si iş bitiminde silindi.
 - CI eşzamanlılık: her push önceki koşuyu iptal eder; `ebd4814`…`ee29c27` ara koşuları bu nedenle "cancelled"
   (başarısız değil). Son başarılı tam koşu: `c052791`.
 - Port 3100: 2026-12-01'de kullanıcı onayıyla eski sürüm (6ff1d91) durduruldu, güncel kodla EVREN etkin yeniden
