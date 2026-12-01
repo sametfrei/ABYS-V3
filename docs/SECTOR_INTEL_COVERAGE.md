@@ -3,17 +3,17 @@
 Bu tablo koddan üretildi (`src/lib/sector-intel`). Sütunlar: S=sorun, Q=cevapsız soru, N=ihtiyaç, O=fırsat, R=risk,
 G=gelecek görünümü, V=kaynaklı bulgu, K=atıf yapılan kaynak, T=bağlı çözüm aracı.
 
-**Özet:** 21 bölüm + 88 alt bölüm (NACE Rev. 2 tam) + 10 odak alt sektör. Alt bölüm/odak düğümlerinden
-12 kendi dosyasına, 11 benzer alt sektör dosyasına sahip; **75 düğüm yalnızca bölüm düzeyi
-analizi devralır** (arayüzde etiketli). T ve U bölümleri ticari karar zekâsı kapsamı dışındadır (içerik yok, açıkça belirtilir).
-Kaynak: 29 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumasına takılanlar: unep-fwi-2024, oecd-sme-2023, oecd-hag-2025, oecd-eag-2024, mgi-construction-2017, ihl-distortion-2023, allianz-chips-2022, gartner-procurement-2024.
+**Özet:** 21 bölüm + 88 alt bölüm (NACE Rev. 2 tam) + 10 odak alt sektör = 98 alt düğüm.
+Kendi dosyası: 25 · benzer alt sektör dosyası: 12 · **yalnızca bölüm düzeyi analiz: 61** (arayüzde etiketli).
+T ve U bölümleri ticari karar zekâsı kapsamı dışındadır (içerik yok, açıkça belirtilir).
+Kaynak: 35 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumasına takılanlar (10): unep-fwi-2024, oecd-sme-2023, oecd-hag-2025, oecd-eag-2024, oecd-steel-2025, oecd-ltc-2023, mgi-construction-2017, ihl-distortion-2023, allianz-chips-2022, gartner-procurement-2024.
 
 | Kod | Sektör | Kapsam | S | Q | N | O | R | G | V | K | T |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | **A** | Tarım, ormancılık ve balıkçılık | Kendi dosyası | 3 | 5 | 3 | 3 | 3 | 3 | 3 | 3 | 5 |
 | 01 | Bitkisel ve hayvansal üretim, avcılık | Bölüm düzeyi (A) | 3 | 5 | 3 | 3 | 3 | 3 | 3 | 3 | 5 |
 | 02 | Ormancılık ve tomrukçuluk | Bölüm düzeyi (A) | 3 | 5 | 3 | 3 | 3 | 3 | 3 | 3 | 5 |
-| 03 | Balıkçılık ve su ürünleri yetiştiriciliği | Bölüm düzeyi (A) | 3 | 5 | 3 | 3 | 3 | 3 | 3 | 3 | 5 |
+| 03 | Balıkçılık ve su ürünleri yetiştiriciliği | Kendi dosyası | 3 | 3 | 1 | 1 | 2 | 1 | 4 | 2 | 4 |
 | **B** | Madencilik ve taş ocakçılığı | Kendi dosyası | 3 | 4 | 2 | 2 | 2 | 2 | 2 | 1 | 4 |
 | 05 | Kömür ve linyit çıkartılması | Bölüm düzeyi (B) | 3 | 4 | 2 | 2 | 2 | 2 | 2 | 1 | 4 |
 | 06 | Ham petrol ve doğal gaz çıkarımı | Bölüm düzeyi (B) | 3 | 4 | 2 | 2 | 2 | 2 | 2 | 1 | 4 |
@@ -31,11 +31,11 @@ Kaynak: 29 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumas
 | 17 | Kâğıt ve kâğıt ürünleri imalatı | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
 | 18 | Kayıtlı medyanın basılması ve çoğaltılması | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
 | 19 | Kok ve rafine petrol ürünleri imalatı | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
-| 20 | Kimyasalların ve kimyasal ürünlerin imalatı | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
+| 20 | Kimyasalların ve kimyasal ürünlerin imalatı | Kendi dosyası | 3 | 3 | 1 | 1 | 2 | 1 | 4 | 2 | 4 |
 | 21 | Temel eczacılık ürünleri ve preparatları imalatı | Kendi dosyası | 4 | 4 | 2 | 2 | 2 | 1 | 4 | 2 | 5 |
 | 22 | Kauçuk ve plastik ürünlerin imalatı | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
 | 23 | Diğer metalik olmayan mineral ürünlerin imalatı | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
-| 24 | Ana metal sanayii | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
+| 24 | Ana metal sanayii | Kendi dosyası | 3 | 3 | 1 | 1 | 2 | 1 | 2 | 1 | 5 |
 | 25 | Fabrikasyon metal ürünleri imalatı (makine ve teçhizat hariç) | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
 | 26 | Bilgisayar, elektronik ve optik ürünlerin imalatı | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
 | 27 | Elektrikli teçhizat imalatı | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
@@ -46,7 +46,7 @@ Kaynak: 29 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumas
 | 32 | Diğer imalatlar | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
 | 33 | Makine ve ekipmanların kurulumu ve onarımı | Bölüm düzeyi (C) | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 4 |
 | **D** | Elektrik, gaz, buhar ve iklimlendirme üretimi ve dağıtımı | Kendi dosyası | 3 | 3 | 2 | 2 | 2 | 2 | 3 | 1 | 4 |
-| 35 | Elektrik, gaz, buhar ve iklimlendirme üretimi ve dağıtımı | Bölüm düzeyi (D) | 3 | 3 | 2 | 2 | 2 | 2 | 3 | 1 | 4 |
+| 35 | Elektrik, gaz, buhar ve iklimlendirme üretimi ve dağıtımı | Kendi dosyası | 3 | 3 | 2 | 2 | 2 | 2 | 3 | 1 | 4 |
 | **E** | Su temini; kanalizasyon, atık yönetimi ve iyileştirme | Kendi dosyası | 3 | 3 | 2 | 2 | 2 | 1 | 2 | 1 | 4 |
 | 36 | Suyun toplanması, arıtılması ve dağıtılması | Bölüm düzeyi (E) | 3 | 3 | 2 | 2 | 2 | 1 | 2 | 1 | 4 |
 | 37 | Kanalizasyon | Bölüm düzeyi (E) | 3 | 3 | 2 | 2 | 2 | 1 | 2 | 1 | 4 |
@@ -61,9 +61,9 @@ Kaynak: 29 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumas
 | 46 | Toptan ticaret (motorlu taşıtlar hariç) | Kendi dosyası | 3 | 4 | 1 | 1 | 1 | 1 | 3 | 2 | 3 |
 | 47 | Perakende ticaret (motorlu taşıtlar hariç) | Kendi dosyası | 4 | 5 | 3 | 2 | 2 | 2 | 5 | 2 | 4 |
 | **H** | Ulaştırma ve depolama | Kendi dosyası | 3 | 3 | 1 | 2 | 2 | 2 | 3 | 2 | 4 |
-| 49 | Kara taşımacılığı ve boru hattı taşımacılığı | Bölüm düzeyi (H) | 3 | 3 | 1 | 2 | 2 | 2 | 3 | 2 | 4 |
+| 49 | Kara taşımacılığı ve boru hattı taşımacılığı | Kendi dosyası | 3 | 4 | 1 | 2 | 2 | 1 | 4 | 2 | 3 |
 | 50 | Su yolu taşımacılığı | Bölüm düzeyi (H) | 3 | 3 | 1 | 2 | 2 | 2 | 3 | 2 | 4 |
-| 51 | Hava yolu taşımacılığı | Bölüm düzeyi (H) | 3 | 3 | 1 | 2 | 2 | 2 | 3 | 2 | 4 |
+| 51 | Hava yolu taşımacılığı | Kendi dosyası | 3 | 3 | 1 | 2 | 2 | 1 | 4 | 2 | 5 |
 | 52 | Taşımacılık için depolama ve destekleyici faaliyetler | Bölüm düzeyi (H) | 3 | 3 | 1 | 2 | 2 | 2 | 3 | 2 | 4 |
 | 53 | Posta ve kurye faaliyetleri | Bölüm düzeyi (H) | 3 | 3 | 1 | 2 | 2 | 2 | 3 | 2 | 4 |
 | **I** | Konaklama ve yiyecek hizmeti faaliyetleri | Kendi dosyası | 3 | 4 | 2 | 2 | 3 | 2 | 4 | 2 | 4 |
@@ -78,10 +78,10 @@ Kaynak: 29 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumas
 | 63 | Bilgi hizmet faaliyetleri | Bölüm düzeyi (J) | 3 | 4 | 1 | 2 | 2 | 2 | 3 | 2 | 2 |
 | **K** | Finans ve sigorta faaliyetleri | Kendi dosyası | 3 | 3 | 1 | 2 | 2 | 2 | 6 | 3 | 2 |
 | 64 | Finansal hizmet faaliyetleri (sigorta ve emeklilik fonları hariç) | Bölüm düzeyi (K) | 3 | 3 | 1 | 2 | 2 | 2 | 6 | 3 | 2 |
-| 65 | Sigorta, reasürans ve emeklilik fonları | Bölüm düzeyi (K) | 3 | 3 | 1 | 2 | 2 | 2 | 6 | 3 | 2 |
+| 65 | Sigorta, reasürans ve emeklilik fonları | Kendi dosyası | 3 | 3 | 1 | 1 | 1 | 1 | 4 | 3 | 1 |
 | 66 | Finansal hizmetler ve sigorta faaliyetleri için yardımcı faaliyetler | Bölüm düzeyi (K) | 3 | 3 | 1 | 2 | 2 | 2 | 6 | 3 | 2 |
 | **L** | Gayrimenkul faaliyetleri | Kendi dosyası | 3 | 4 | 1 | 2 | 2 | 1 | 2 | 2 | 2 |
-| 68 | Gayrimenkul faaliyetleri | Bölüm düzeyi (L) | 3 | 4 | 1 | 2 | 2 | 1 | 2 | 2 | 2 |
+| 68 | Gayrimenkul faaliyetleri | Kendi dosyası | 3 | 4 | 1 | 2 | 2 | 1 | 2 | 2 | 2 |
 | **M** | Mesleki, bilimsel ve teknik faaliyetler | Kendi dosyası | 4 | 3 | 1 | 2 | 2 | 1 | 3 | 2 | 3 |
 | 69 | Hukuk ve muhasebe faaliyetleri | Bölüm düzeyi (M) | 4 | 3 | 1 | 2 | 2 | 1 | 3 | 2 | 3 |
 | 70 | İdare merkezi faaliyetleri; idari danışmanlık | Bölüm düzeyi (M) | 4 | 3 | 1 | 2 | 2 | 1 | 3 | 2 | 3 |
@@ -92,18 +92,18 @@ Kaynak: 29 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumas
 | 75 | Veterinerlik hizmetleri | Bölüm düzeyi (M) | 4 | 3 | 1 | 2 | 2 | 1 | 3 | 2 | 3 |
 | **N** | İdari ve destek hizmet faaliyetleri | Kendi dosyası | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 3 |
 | 77 | Kiralama ve leasing faaliyetleri | Bölüm düzeyi (N) | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 3 |
-| 78 | İstihdam faaliyetleri | Bölüm düzeyi (N) | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 3 |
+| 78 | İstihdam faaliyetleri | Kendi dosyası | 3 | 3 | 1 | 1 | 1 | 1 | 4 | 4 | 3 |
 | 79 | Seyahat acentesi, tur operatörü ve rezervasyon hizmetleri | Bölüm düzeyi (N) | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 3 |
 | 80 | Güvenlik ve soruşturma faaliyetleri | Bölüm düzeyi (N) | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 3 |
 | 81 | Binalar ile ilgili hizmetler ve çevre düzenlemesi | Bölüm düzeyi (N) | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 3 |
 | 82 | Büro yönetimi, büro destek ve diğer iş destek faaliyetleri | Bölüm düzeyi (N) | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 3 |
 | **O** | Kamu yönetimi ve savunma; zorunlu sosyal güvenlik | Kendi dosyası | 2 | 3 | 2 | 1 | 1 | 1 | 2 | 1 | 3 |
-| 84 | Kamu yönetimi ve savunma; zorunlu sosyal güvenlik | Bölüm düzeyi (O) | 2 | 3 | 2 | 1 | 1 | 1 | 2 | 1 | 3 |
+| 84 | Kamu yönetimi ve savunma; zorunlu sosyal güvenlik | Kendi dosyası | 2 | 3 | 2 | 1 | 1 | 1 | 2 | 1 | 3 |
 | **P** | Eğitim | Kendi dosyası | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 1 | 4 |
-| 85 | Eğitim | Bölüm düzeyi (P) | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 1 | 4 |
+| 85 | Eğitim | Kendi dosyası | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 1 | 4 |
 | **Q** | İnsan sağlığı ve sosyal hizmet faaliyetleri | Kendi dosyası | 4 | 4 | 1 | 2 | 2 | 2 | 3 | 2 | 5 |
 | 86 | İnsan sağlığı hizmetleri | Bölüm düzeyi (Q) | 4 | 4 | 1 | 2 | 2 | 2 | 3 | 2 | 5 |
-| 87 | Yatılı bakım faaliyetleri | Bölüm düzeyi (Q) | 4 | 4 | 1 | 2 | 2 | 2 | 3 | 2 | 5 |
+| 87 | Yatılı bakım faaliyetleri | Kendi dosyası | 3 | 3 | 1 | 1 | 1 | 1 | 3 | 1 | 3 |
 | 88 | Barınacak yer sağlanmaksızın verilen sosyal yardım | Bölüm düzeyi (Q) | 4 | 4 | 1 | 2 | 2 | 2 | 3 | 2 | 5 |
 | **R** | Kültür, sanat, eğlence, dinlence ve spor | Kendi dosyası | 2 | 3 | 1 | 2 | 2 | 1 | 2 | 1 | 3 |
 | 90 | Yaratıcı sanatlar, gösteri sanatları ve eğlence | Bölüm düzeyi (R) | 2 | 3 | 1 | 2 | 2 | 1 | 2 | 1 | 3 |
@@ -118,14 +118,78 @@ Kaynak: 29 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumas
 | 97 | Ev içi çalışan personelin işverenleri olarak hanehalklarının faaliyetleri | Bölüm düzeyi (T) | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 98 | Hanehalklarının kendi kullanımlarına yönelik mal ve hizmet üretim faaliyetleri | Bölüm düzeyi (T) | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **U** | Uluslararası örgütler ve temsilciliklerinin faaliyetleri | Kendi dosyası | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
-| 99 | Uluslararası örgütler ve temsilciliklerinin faaliyetleri | Bölüm düzeyi (U) | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 99 | Uluslararası örgütler ve temsilciliklerinin faaliyetleri | Kendi dosyası | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
 | ★ eticaret | E-ticaret | Kendi dosyası | 4 | 4 | 2 | 2 | 2 | 2 | 3 | 2 | 5 |
 | ★ savunma-havacilik | Savunma sanayii ve havacılık | Kendi dosyası | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 3 |
 | ★ otomotiv-yan-sanayi | Otomotiv yan sanayi | Benzer alt sektör (29) | 3 | 3 | 1 | 2 | 2 | 1 | 2 | 2 | 5 |
 | ★ biyoteknoloji | Biyoteknoloji | Benzer alt sektör (21) | 4 | 4 | 2 | 2 | 2 | 1 | 4 | 2 | 5 |
 | ★ turizm | Turizm (konaklama + seyahat) | Benzer alt sektör (I) | 3 | 4 | 2 | 2 | 3 | 2 | 4 | 2 | 4 |
-| ★ ik-ise-alim | İnsan kaynakları ve işe alım | Bölüm düzeyi (N) | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 3 |
+| ★ ik-ise-alim | İnsan kaynakları ve işe alım | Benzer alt sektör (78) | 3 | 3 | 1 | 1 | 1 | 1 | 4 | 4 | 3 |
 | ★ tesis-yonetimi | Tesis yönetimi ve güvenlik hizmetleri | Bölüm düzeyi (N) | 3 | 3 | 1 | 1 | 1 | 1 | 2 | 2 | 3 |
 | ★ medya-reklam | Medya, reklam ve yaratıcı endüstriler | Kendi dosyası | 3 | 3 | 1 | 2 | 2 | 1 | 5 | 3 | 4 |
 | ★ yerel-yonetim | Kamu hizmetleri ve yerel yönetimler | Bölüm düzeyi (O) | 2 | 3 | 2 | 1 | 1 | 1 | 2 | 1 | 3 |
 | ★ afet-acil | Afet yönetimi ve acil durum hizmetleri | Kendi dosyası | 3 | 3 | 2 | 1 | 1 | 1 | 3 | 2 | 3 |
+
+## Yalnızca bölüm düzeyi analiz alan alt sektörler (61)
+
+- 01 Bitkisel ve hayvansal üretim, avcılık
+- 02 Ormancılık ve tomrukçuluk
+- 05 Kömür ve linyit çıkartılması
+- 06 Ham petrol ve doğal gaz çıkarımı
+- 07 Metal cevherleri madenciliği
+- 08 Diğer madencilik ve taş ocakçılığı
+- 09 Madenciliği destekleyici hizmet faaliyetleri
+- 12 Tütün ürünleri imalatı
+- 16 Ağaç, ağaç ürünleri ve mantar ürünleri imalatı (mobilya hariç)
+- 17 Kâğıt ve kâğıt ürünleri imalatı
+- 18 Kayıtlı medyanın basılması ve çoğaltılması
+- 19 Kok ve rafine petrol ürünleri imalatı
+- 22 Kauçuk ve plastik ürünlerin imalatı
+- 23 Diğer metalik olmayan mineral ürünlerin imalatı
+- 25 Fabrikasyon metal ürünleri imalatı (makine ve teçhizat hariç)
+- 26 Bilgisayar, elektronik ve optik ürünlerin imalatı
+- 27 Elektrikli teçhizat imalatı
+- 28 Başka yerde sınıflandırılmamış makine ve ekipman imalatı
+- 30 Diğer ulaşım araçlarının imalatı
+- 31 Mobilya imalatı
+- 32 Diğer imalatlar
+- 33 Makine ve ekipmanların kurulumu ve onarımı
+- 36 Suyun toplanması, arıtılması ve dağıtılması
+- 37 Kanalizasyon
+- 38 Atığın toplanması, ıslahı ve bertarafı; maddelerin geri kazanımı
+- 39 İyileştirme faaliyetleri ve diğer atık yönetimi hizmetleri
+- 41 Bina inşaatı
+- 42 Bina dışı yapıların inşaatı
+- 43 Özel inşaat faaliyetleri
+- 45 Motorlu kara taşıtları ticareti ve onarımı
+- 50 Su yolu taşımacılığı
+- 52 Taşımacılık için depolama ve destekleyici faaliyetler
+- 53 Posta ve kurye faaliyetleri
+- 62 Bilgisayar programlama, danışmanlık ve ilgili faaliyetler
+- 63 Bilgi hizmet faaliyetleri
+- 64 Finansal hizmet faaliyetleri (sigorta ve emeklilik fonları hariç)
+- 66 Finansal hizmetler ve sigorta faaliyetleri için yardımcı faaliyetler
+- 69 Hukuk ve muhasebe faaliyetleri
+- 70 İdare merkezi faaliyetleri; idari danışmanlık
+- 71 Mimarlık ve mühendislik; teknik test ve analiz
+- 72 Bilimsel araştırma ve geliştirme
+- 74 Diğer mesleki, bilimsel ve teknik faaliyetler
+- 75 Veterinerlik hizmetleri
+- 77 Kiralama ve leasing faaliyetleri
+- 79 Seyahat acentesi, tur operatörü ve rezervasyon hizmetleri
+- 80 Güvenlik ve soruşturma faaliyetleri
+- 81 Binalar ile ilgili hizmetler ve çevre düzenlemesi
+- 82 Büro yönetimi, büro destek ve diğer iş destek faaliyetleri
+- 86 İnsan sağlığı hizmetleri
+- 88 Barınacak yer sağlanmaksızın verilen sosyal yardım
+- 90 Yaratıcı sanatlar, gösteri sanatları ve eğlence
+- 91 Kütüphaneler, arşivler, müzeler ve diğer kültürel faaliyetler
+- 92 Kumar ve müşterek bahis faaliyetleri
+- 93 Spor faaliyetleri, eğlence ve dinlence faaliyetleri
+- 94 Üye olunan kuruluşların faaliyetleri
+- 95 Bilgisayarların, kişisel ve ev eşyalarının onarımı
+- 96 Diğer hizmet faaliyetleri
+- 97 Ev içi çalışan personelin işverenleri olarak hanehalklarının faaliyetleri
+- 98 Hanehalklarının kendi kullanımlarına yönelik mal ve hizmet üretim faaliyetleri
+- tesis-yonetimi Tesis yönetimi ve güvenlik hizmetleri
+- yerel-yonetim Kamu hizmetleri ve yerel yönetimler

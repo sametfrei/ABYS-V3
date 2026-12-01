@@ -21,6 +21,7 @@ const ALIASES: Record<string, string> = {
   "59": "medya-reklam",
   "60": "medya-reklam",
   "73": "medya-reklam",
+  "ik-ise-alim": "78",
 };
 
 export interface ResolvedDossier {
@@ -43,6 +44,12 @@ export function resolveDossier(code: string): ResolvedDossier | null {
   }
   const section = SECTION_BY_CODE.get(node.section);
   if (!section) return null;
+  // Tek alt bölümlü bölümlerde (D→35, L→68, O→84, P→85, U→99) bölüm dosyası
+  // tam olarak o alt bölümün dosyasıdır.
+  const divisions = NACE_NODES.filter((n) => n.section === node.section && n.level === "division");
+  if (node.level === "division" && divisions.length === 1) {
+    return { node, dossier: section, scope: "specific", scopeFrom: node };
+  }
   return { node, dossier: section, scope: "section", scopeFrom: NACE_BY_CODE.get(node.section) };
 }
 
