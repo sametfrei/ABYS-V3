@@ -11,6 +11,7 @@ import {
   productionEfficiencyTool,
 } from "./operations";
 import { assetReliabilityTool, costPassThroughTool, projectVarianceTool, workforceTurnoverTool } from "./projects";
+import { cashFlowRunwayTool, metricAnomalyTool, shiftCoverageTool, waterBalanceTool } from "./planning";
 
 export const SOLUTION_TOOLS: SolutionTool[] = [
   inventoryHealthTool,
@@ -26,6 +27,10 @@ export const SOLUTION_TOOLS: SolutionTool[] = [
   workforceTurnoverTool,
   costPassThroughTool,
   assetReliabilityTool,
+  cashFlowRunwayTool,
+  shiftCoverageTool,
+  metricAnomalyTool,
+  waterBalanceTool,
 ];
 
 export const TOOL_BY_ID = new Map(SOLUTION_TOOLS.map((t) => [t.id, t]));

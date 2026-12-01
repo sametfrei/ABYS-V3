@@ -242,3 +242,64 @@ describe("yeni araçlar (proje, personel, fiyat yansıtma, ekipman)", () => {
     expect(r.table.rows[0]).toEqual(["M1", 2, 16, 8, 352]); // pencere 30 gün=720 saat; (720−16)/2
   });
 });
+
+describe("planlama ve erken uyarı araçları", () => {
+  it("nakit akışı: ilk açık dönemi ve finansman açığını hesaplar", () => {
+    const r = getTool("cash_flow_runway")!.run([
+      { tarih: "2026-12-07", tahsilat: "100.000", odeme: "50.000", acilis_nakdi: "20.000" },
+      { tarih: "2026-12-14", tahsilat: 10000, odeme: 120000 },
+      { tarih: "2026-12-21", tahsilat: 90000, odeme: 10000 },
+    ]);
+    expect(r.ok).toBe(true);
+    // 20k +50k = 70k; 70k −110k = −40k; −40k +80k = 40k
+    expect(metric(r, "min_balance")).toBe(-40000);
+    expect(metric(r, "first_negative")).toBe("2026-12-14");
+    expect(metric(r, "funding_gap")).toBe(40000);
+    expect(r.findings[0].severity).toBe("critical");
+    expect(r.recommendation?.dueInDays).toBe(7);
+  });
+
+  it("nakit akışı: açılış nakdi yoksa 0 kabul edildiğini açıkça söyler", () => {
+    const r = getTool("cash_flow_runway")!.run([{ tarih: "2026-12-07", giris: 10, cikis: 5 }]);
+    expect(metric(r, "opening_cash")).toBeNull();
+    expect(r.findings.some((f) => f.title.includes("Açılış nakdi verilmedi"))).toBe(true);
+  });
+
+  it("vardiya: kapsama, eksik/fazla saat ve kaydırılabilir kapasite", () => {
+    const r = getTool("shift_coverage")!.run([
+      { vardiya: "A", gereken: 10, planlanan: 8, saat: 8, saatlik_maliyet: 100 },
+      { vardiya: "B", gereken: 5, planlanan: 8, saat: 12, saatlik_maliyet: 100 },
+    ]);
+    expect(metric(r, "coverage")).toBe(86.7); // (8+5)/15
+    expect(metric(r, "under_hours")).toBe(16);
+    expect(metric(r, "over_hours")).toBe(36);
+    expect(metric(r, "over_cost")).toBe(3600);
+    expect(metric(r, "transferable")).toBe(2);
+    expect(r.findings[0].severity).toBe("critical");
+  });
+
+  it("anomali: sabit gürültülü seride sıçramayı yakalar, olağan seride alarm vermez", () => {
+    const rows = [10, 11, 10, 12, 11, 10, 11, 12, 10, 11, 30].map((v, i) => ({ tarih: `2026-11-${String(10 + i).padStart(2, "0")}`, gosterge: "Arıza", deger: v }));
+    const calm = [10, 11, 10, 12, 11, 10, 11, 12, 10, 11, 11].map((v, i) => ({ tarih: `2026-11-${String(10 + i).padStart(2, "0")}`, gosterge: "Şikâyet", deger: v }));
+    const r = getTool("metric_anomaly")!.run([...rows, ...calm]);
+    expect(metric(r, "current_anomalies")).toBe(1);
+    expect(r.findings[0].evidence[0]).toMatch(/^Arıza: 30/);
+    const short = getTool("metric_anomaly")!.run(rows.slice(0, 5));
+    expect(short.ok).toBe(false);
+  });
+
+  it("su dengesi: NRW, kayıp ve km başı kayıp; tutarsız satırı reddeder", () => {
+    const r = getTool("water_balance")!.run([
+      { bolge: "A", sisteme_giren: 1000, faturalanan: 700, ucretsiz: 50, sebeke_km: 10, gun: 30, tarife: 20 },
+      { bolge: "B", sisteme_giren: 1000, faturalanan: 900 },
+      { bolge: "Hatalı", sisteme_giren: 100, faturalanan: 500 },
+    ]);
+    expect(metric(r, "nrw")).toBe(400);
+    expect(metric(r, "nrw_rate")).toBe(20);
+    expect(metric(r, "water_losses")).toBe(350);
+    expect(r.table.rows[0][0]).toBe("A");
+    expect(r.table.rows[0][5]).toBe(0.8); // 250 / 10 / 30
+    expect(r.table.rows[0][6]).toBe(6000);
+    expect(r.rowsRejected).toBe(1);
+  });
+});
