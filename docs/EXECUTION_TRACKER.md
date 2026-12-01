@@ -56,6 +56,7 @@
 | 37 | P3 | Komuta Merkezi bildirim bağlantıları rol farkındalıklı | ✅ Yetkisiz rol (ör. yönetim kurulu) 403 veren sayfaya yönlendirilmez; bildirim düz metin |
 | 38 | P2 | Sinyal kanıtında veri soyu + dil tutarlılığı | ✅ Kaynak (konnektör/veri seti) ve kayıt (varlık · dış kimlik) her zaman; kanıt satırları ve KPI sinyal başlıkları kullanıcının dilinde (tarayıcıda TR/EN doğrulandı) |
 | 39 | P1 | EVREN gerçek AI entegrasyonu (kullanıcı izniyle, 2026-12-01) | ✅ Model/maliyet araştırması (meta veri, token yok); token/kredi takibi (migration 48), `reasoning_effort` kontrolü, Operasyon kullanım satırı; seçilen model `qwen3.8-flash-next`. 4 gerçek test + 2 yerel test geçti — bkz. `docs/EVREN_LIVE_TESTS_2026-12-01.md` |
+| 40 | P1 | Sektörel İstihbarat modülü (vizyon genişlemesi, 2026-12-01) | ✅ NACE Rev. 2 tam envanter (21/88 + 10 odak alt sektör); 21 bölüm + 9 alt sektör dosyası; 26 doğrulanmış kaynak; 9 deterministik çözüm aracı; ilk kullanım akışı; kullanıcı verisi → karar vakası; migration 49. Tarayıcıda uçtan uca doğrulandı |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
@@ -80,6 +81,7 @@
 | Dört göz (hazırlayan ≠ onaylayan) | NOT IMPLEMENTED — kullanıcı kararı bekliyor | Yürütme niyeti ve KPI tanım onayı için öneri hazır |
 | Migration 18 (organizasyon hiyerarşisi) | BLOCKED — açık insan onayı gerekli | `ABYS_MIGRATION_18_APPROVED` |
 | Üretim dağıtımı | BLOCKED — açık insan onayı gerekli | CI imajı GHCR'a yayınlanıyor; dağıtım yapılmadı |
+| Sektörel İstihbarat (NACE envanteri, kaynaklı dosyalar, çözüm araçları, ilk kullanım) | IMPLEMENTED AND VERIFIED | `tests/sector-*.test.ts`; tarayıcı akışı. Sınırlama: 88 bölümün 79'u bölüm düzeyi dosyayı devralır (arayüzde etiketli); içerik Türkçe, arayüz TR/EN |
 | Sektör paketleri | PARTIAL (kapsam bilinçli) | Paket: finance/manufacturing/retail (+technology); diğer 7 ürün sektörü taslak profil yolunda |
 
 ## Açık işler (kalan kapsam)
@@ -141,6 +143,7 @@
 - `3c77abf` fix(command-center): yerelleştirilmiş KPI sinyal başlıkları
 - `df61ee4` feat(ai): sağlayıcı bildirimli token/kredi takibi + reasoning_effort (migration 48)
 - `aa51b71` feat(ai): varsayılan EVREN modeli qwen3.8-flash-next (canlı testlerle seçildi)
+- `6d04b6b` feat(sector-intel): Sektörel İstihbarat modülü
 - CI: `13d9173` ✅, `341b54c` ✅ (tüm bu oturum değişiklikleri dahil; ESLint, TS, tam süit, build, GHCR imajı)
 - Push: bkz. git log; CI `8708c23`, `001de25`, `c052791` başarılı (ESLint, TS, tam süit, Migration 18 izole test, audit, build).
 
@@ -192,6 +195,10 @@
   oturumlarda yalnızca sahte/deterministik testler kullanılır.
 
 ## Riskler ve engeller
+
+- Sektörel araştırma: kaynakların bir kısmı 2018–2023 tarihli; arayüz bunları "yaşlanıyor/eski" olarak işaretler.
+  TÜİK işgücü verisi ikincil aktarımdır (resmî bülten teyidi önerilir). Derin alt sektör dosyası 9 alt sektörde;
+  diğerleri bölüm düzeyi. Kaynak kayıtları elle güncellenir (otomatik veri çekme yok).
 
 - Gerçek AI sağlayıcı doğrulaması kimlik bilgisi gerektirir (`EVREN_API_KEY` vb.); bu oturumda canlı istek
   yalnızca kullanıcı onayı ve yapılandırma varsa yapılır.

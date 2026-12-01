@@ -78,6 +78,15 @@ andaki tanım sürümüyle damgalanır; onaydan önce yazılmış gözlemler ses
 - Prompt-injection sınırı: içe aktarılan veri `"""` blokları içinde `fenceUntrusted` ile nötrleştirilir;
   `UNTRUSTED_DATA_RULE` tüm sağlayıcılara sistem talimatı olarak gider (`src/lib/ai/untrusted.ts`).
 
+### Sektörel İstihbarat (migration 49)
+
+`src/lib/sector-intel/`: NACE Rev. 2 envanteri (`nace.ts`), doğrulanmış kaynak kaydı (`sources.ts`, öncelik 1–6, güncellik
+hesaplanır), bölüm/alt sektör dosyaları (`dossiers-*.ts`; bulgu düzeyi `verified` yalnızca kayıtlı kaynakla, aksi halde
+`inference`/`hypothesis` — testle zorunlu), deterministik çözüm araçları (`tools/`). API `/api/sector-intel/*`
+(oturum + izin; org_id oturumdan). Akış: sektör odağı (`sector_focus`) → araç çalıştırma (`solution_runs`, `sample` |
+`upload`) → yalnızca kullanıcı verisiyle karar vakası (`decision_cases`, `origin.kind = sector_solution`) → mevcut karar →
+aksiyon → sonuç yaşam döngüsü. AI kullanılmaz; sayılar araçta hesaplanır.
+
 ## Kimlik, oturum ve güvenlik
 
 - Parola: scrypt; ortak politika min 12 karakter, trim yok; self-service değişimde diğer oturumlar iptal edilir
