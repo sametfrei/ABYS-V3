@@ -1,0 +1,20 @@
+{
+  "status": "UNVERIFIED_TEMPLATE",
+  "note": "ERP12'nin gerçek dışa aktarım biçimi, veritabanı şeması veya API'si doğrulanmadı. Aşağıdaki kaynak sütun adları (cari_kodu, fatura_no ...) YER TUTUCUDUR; ERP12 sağlayıcısından/yetkili BT kişisinden gelen gerçek, anonimleştirilmiş örnek dışa aktarımla karşılaştırılıp güncellenmelidir. Kanonik alan adları (soldaki) sabittir.",
+  "method": "file-import (CSV/Excel/JSON dışa aktarımı; salt okunur, ERP'ye geri yazım yok)",
+  "connectors": [
+    { "name": "ERP12 cariler", "entity": "customer", "idField": "cari_kodu", "fieldMap": { "name": "unvan" } },
+    { "name": "ERP12 faturalar", "entity": "invoice", "idField": "fatura_no", "updatedAtField": "fatura_tarihi",
+      "fieldMap": { "customerId": "cari_kodu", "invoice_number": "fatura_no", "amount": "tutar", "invoice_date": "fatura_tarihi", "due_date": "vade_tarihi", "currency": "para_birimi", "status": "durum" } },
+    { "name": "ERP12 tahsilatlar", "entity": "payment", "idField": "tahsilat_no",
+      "fieldMap": { "invoiceId": "fatura_no", "amount": "tutar", "currency": "para_birimi", "status": "durum" } },
+    { "name": "ERP12 stok kartları", "entity": "product", "idField": "stok_kodu",
+      "fieldMap": { "name": "stok_adi", "unit_cost": "birim_maliyet", "price": "satis_fiyati", "lead_time_days": "tedarik_suresi_gun", "currency": "para_birimi" } },
+    { "name": "ERP12 stok bakiyeleri", "entity": "inventory", "idField": "bakiye_id",
+      "fieldMap": { "productId": "stok_kodu", "quantity": "miktar" } },
+    { "name": "ERP12 siparişler", "entity": "order", "idField": "siparis_no",
+      "fieldMap": { "order_date": "tarih", "total_amount": "tutar", "status": "durum", "currency": "para_birimi", "direction": "yon" } },
+    { "name": "ERP12 sipariş satırları", "entity": "order_line", "idField": "satir_id",
+      "fieldMap": { "orderId": "siparis_no", "productId": "stok_kodu", "quantity": "miktar", "line_amount": "satir_tutari", "order_date": "tarih", "currency": "para_birimi" } }
+  ]
+}

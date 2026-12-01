@@ -82,23 +82,18 @@ try {
   const again = await imp(pay, `${payBase}\nP2,INV-1,100000,completed`, "t2.csv");
   check("Yeni tahsilat senkronlandı", again.status === 200);
 
+  // Yeni tahsilat senkronu sonucu OTOMATİK ölçer (elle "Sonucu ölç" gerekmez).
+  check("Senkron sonrası otomatik sonuç ölçümü", again.body.outcomeFollowUp?.measured === 1, JSON.stringify(again.body.outcomeFollowUp));
   await page.goto(`${BASE}/dashboard/sector-intel`, { waitUntil: "networkidle" });
   await prob.waitFor();
   await prob.getByRole("button", { name: /Alacak riski/ }).first().click();
   await prob.getByTestId("si-run-connected").click();
   await prob.locator('[data-run-source="connected"]').waitFor();
-  const m = prob.getByTestId("si-measure");
-  await m.waitFor();
-  check("İzleme analizinde 'Sonucu ölç' önerisi", (await m.innerText()).includes(title));
-  await m.getByRole("button", { name: /Sonucu ölç/ }).click();
-  await m.getByRole("status").waitFor();
-  const note = await m.getByRole("status").innerText();
-  check("Sonuç veriyle ölçüldü ve karara bağlandı", /72,2 % → 37,5 %/.test(note) && note.includes("iyileşti"), note.slice(0, 140));
-  await page.screenshot({ path: `${out}/cu-2-measured.png`, fullPage: true });
+  check("Ölçülen karar için 'Sonucu ölç' önerisi artık yok", (await prob.getByTestId("si-measure").count()) === 0);
   await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle" });
   await page.waitForTimeout(1500);
   const cc = await page.evaluate(async () => (await (await fetch("/api/command-center", { cache: "no-store" })).json()));
-  check("Komuta Merkezi ölçülen sonucu raporluyor", cc.outcomesImprovedTotal === 1 && (cc.outcomes?.[0]?.note ?? "").startsWith("Veriyle ölçülen"));
+  check("Komuta Merkezi ölçülen sonucu raporluyor (otomatik izleme, kanıtlı)", cc.outcomesImprovedTotal === 1 && (cc.outcomes?.[0]?.note ?? "").startsWith("Otomatik izleme") && /72,2 % → 37,5 %/.test(cc.outcomes?.[0]?.note ?? ""));
   const body = await page.locator("body").innerText();
   check("Yönetici özetinde iyileşen sonuç sayısı görünür", /1\s*\n?\s*İyileşme sağlanan sonuç/.test(body));
   check("Bağlı veri varken 'veri bağlayın' denmez; KPI eşlemesi istenir", !body.includes("veri bağlandığında oluşur") && body.includes("Bağlı veri var ancak KPI gözlemi yok"));
