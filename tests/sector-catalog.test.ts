@@ -35,6 +35,11 @@ describe("NACE Rev. 2 envanteri", () => {
     expect(resolveDossier("47")?.scope).toBe("specific");
     expect(resolveDossier("14")?.scope).toBe("shared");
     expect(resolveDossier("17")?.scope).toBe("section");
+    // Yanlış dosyaya düşen odak alanlar artık kendi/uygun dosyasında
+    expect(resolveDossier("biyoteknoloji")?.dossier.code).toBe("21");
+    expect(resolveDossier("medya-reklam")?.scope).toBe("specific");
+    expect(resolveDossier("73")?.dossier.code).toBe("medya-reklam");
+    expect(resolveDossier("61")?.scope).toBe("specific");
   });
 });
 
@@ -56,6 +61,8 @@ describe("kanıt bütünlüğü", () => {
       expect(s.proves.length, s.id).toBeGreaterThan(30);
       expect(s.tier >= 1 && s.tier <= 6, s.id).toBe(true);
       expect(s.geography, s.id).toBeTruthy();
+      expect(["ok", "blocked"], s.id).toContain(s.linkCheck.status);
+      expect(s.linkCheck.checkedAt, s.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
     expect(SOURCES.some((s) => s.tier === 1)).toBe(true);
     expect(SOURCES.some((s) => s.tier === 2)).toBe(true);
@@ -80,6 +87,17 @@ describe("kanıt bütünlüğü", () => {
     }
     const questionTexts = ALL.flatMap((d) => d.questions.map((q) => q.text));
     expect(new Set(questionTexts).size).toBe(questionTexts.length);
+  });
+
+  it("kaynaksız bulgu sayısal iddia içermez (uydurma benchmark yok)", () => {
+    for (const d of ALL) {
+      for (const f of findings(d)) {
+        // Teknoloji adları (ör. "5G") sayısal iddia değildir.
+        const claim = f.text.replace(/\b\d+G\b/g, "");
+        if (f.evidence !== "verified") expect(/\d/.test(claim), `${d.code}/${f.id}: ${f.text}`).toBe(false);
+      }
+      for (const p of d.problems) if (p.evidence !== "verified") expect(/\d/.test(p.impact), `${p.id} impact`).toBe(false);
+    }
   });
 
   it("ticari bölümlerin (A–S) her birinde kanıtlı en az bir bulgu ve en az iki sorun var", () => {

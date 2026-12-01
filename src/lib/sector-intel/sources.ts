@@ -17,6 +17,7 @@ export const SOURCES: SourceRef[] = [
     tier: 1,
     proves:
       "2024'te işsizlik oranı %8,7; genç (15-24) işsizlik %16,3; atıl işgücü oranı %26,7 (3,9 puan artış).",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "medium",
     note: "TÜİK bülteninin haber aktarımı (ikincil); resmî bülten data.tuik.gov.tr üzerinden teyit edilmeli.",
   },
@@ -31,6 +32,7 @@ export const SOURCES: SourceRef[] = [
     tier: 1,
     proves:
       "2024'te e-ticaret hacmi %61,7 artışla 3 trilyon TL'yi aştı; genel ticarete oranı %19,1; 600.800 işletme e-ticaret yaptı; hızlı ticaretin payı %8,32.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -44,6 +46,7 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "Üretilen gıdanın ekonomik değer bazında yaklaşık %13,8'i hasat sonrasından perakende öncesine kadar (perakende hariç) kayboluyor.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
     note: "Ağırlık değil ekonomik değer bazlı; perakende ve tüketici israfı hariç.",
   },
@@ -51,13 +54,14 @@ export const SOURCES: SourceRef[] = [
     id: "fao-sofa-2023",
     name: "The State of Food and Agriculture 2023: Revealing the true cost of food",
     publisher: "FAO",
-    url: "https://www.fao.org/agrifood-economics/publications/detail/en/c/1661488/",
+    url: "https://www.fao.org/3/cc7724en/online/state-of-food-and-agriculture-2023/hidden-costs-global-level.html",
     publishedAt: "2023-11-06",
     dataPeriod: "2020",
     geography: "Küresel (154 ülke)",
     tier: 2,
     proves:
       "Tarım-gıda sistemlerinin gizli maliyetleri en az 10 trilyon (merkezi tahmin 12,7 trilyon) 2020 SAGP doları; %70'ten fazlası sağlıksız beslenme kaynaklı.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -71,18 +75,20 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "2022'de 1,05 milyar ton gıda israf edildi (tüketiciye sunulan gıdanın %19'u); hanehalkı %60, yiyecek hizmetleri %28, perakende %12.",
+    linkCheck: { status: "blocked", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
     id: "wb-lpi-2023",
     name: "Logistics Performance Index 2023 (Connecting to Compete 2023)",
     publisher: "Dünya Bankası",
-    url: "https://lpi.worldbank.org/international/global",
+    url: "https://documents1.worldbank.org/curated/en/099042123145531599/pdf/P17146804a6a570ac0a4f80895e320dda1e.pdf",
     publishedAt: "2023-04",
     dataPeriod: "2022-2023",
     geography: "Türkiye / Küresel",
     tier: 2,
     proves: "Türkiye 139 ülke arasında 3,4 puanla 38. sırada; zamanında teslim alt endeksi 3,6.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
     note: "2023 metodolojisi 2018'den farklı; sıralamalar doğrudan karşılaştırılamaz.",
   },
@@ -97,6 +103,7 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "6 Şubat depremlerinin doğrudan fiziksel hasarı 34,2 milyar ABD doları (2021 GSYH'nin %4'ü); hasarın %53'ü (18 milyar $) konut binalarında; yeniden yapım maliyeti bunun iki katına çıkabilir.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -110,6 +117,7 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "2016'da 2,01 milyar ton belediye katı atığı; iş-her-zamanki-gibi senaryoda 2050'de 3,40 milyar ton (%70 artış); en az %33'ü çevresel olarak güvenli yönetilmiyor.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
     note: "Eski veri; daha yeni bir baskı (What a Waste 3.0) ikincil kaynaklarda anılıyor, doğrulanmadı.",
   },
@@ -124,6 +132,7 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "Bulut hizmeti satın alma: küçük işletme %39,3, orta %55,5, büyük %72,5; birçok ülkede küçük işletmelerin %10'undan azı çalışanına BİT eğitimi veriyor (büyüklerde %40-80).",
+    linkCheck: { status: "blocked", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -137,6 +146,7 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "Tedavi edici yatak doluluk oranı OECD ortalaması %72; ~%85 yatak sıkıntısı riskini sınırlamak için sık kullanılan üst sınır (NICE, 2018).",
+    linkCheck: { status: "blocked", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -150,6 +160,7 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "Verisi olan 21 ülkeden 18'i nitelikli ortaöğretim öğretmeni açığı bildiriyor; Türkiye açık bildirmeyen istisnalar arasında. Öğretmenlerin yaşı yükseliyor (lise düzeyinde %41'i 50+).",
+    linkCheck: { status: "blocked", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -162,6 +173,7 @@ export const SOURCES: SourceRef[] = [
     geography: "Küresel",
     tier: 2,
     proves: "Küresel işsizlik 2024'te %5'te sabit; genç işsizliği %12,6 ile yüksek kalmaya devam ediyor.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -175,6 +187,7 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "2019'da 2,93 milyon işle ilgili ölüm; ölümcül iş kazası oranına göre en tehlikeli sektörler madencilik/taş ocakçılığı, inşaat ve kamu hizmetleri (utilities).",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -188,6 +201,7 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "2010'dan beri elektrik talebi yılda ortalama %2,7, toplam enerji talebi %1,4 arttı; elektrik talep artışının (soğutma, elektrikli ulaşım, veri merkezleri) hızlanması bekleniyor.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -201,6 +215,7 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "2024'te ~1,4 milyar uluslararası turist (2023'e göre +%11); salgın öncesi seviyenin %99'u.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -214,8 +229,54 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "Kültür ve yaratıcı sektörler küresel GSYH'nin %3,1'i ve istihdamın %6,2'si; 2020'de bu sektörlerde küresel olarak 10 milyon iş kaybedildi.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "medium",
     note: "İstihdam verisi 2014'e ait ve güncellenmemiş; GSYH payı 77 ülkeye dayanıyor.",
+  },
+  {
+    id: "efpia-figures-2024",
+    name: "The Pharmaceutical Industry in Figures — Key Data 2024",
+    publisher: "EFPIA",
+    url: "https://efpia.eu/media/2rxdkn43/the-pharmaceutical-industry-in-figures-2024.pdf",
+    publishedAt: "2024-06",
+    dataPeriod: "2022",
+    geography: "Avrupa",
+    tier: 3,
+    proves:
+      "Yeni bir ilacın pazara ulaşması ilk sentezden itibaren ortalama 12-13 yıl sürüyor; laboratuvarda sentezlenen her 10.000 maddeden yalnızca 1-2'si tüm geliştirme aşamalarını geçiyor; sektör 2022'de Avrupa'da 47 milyar €'dan fazla Ar-Ge yatırımı yaptı.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
+    confidence: "high",
+    note: "Sektör birliği yayını; maliyet tahmini 2025 baskısında 3.296 milyon $ (2022 $).",
+  },
+  {
+    id: "itu-ff-2024",
+    name: "Facts and Figures 2024 — Internet use",
+    publisher: "ITU",
+    url: "https://www.itu.int/itu-d/reports/statistics/2024/11/10/ff24-internet-use/",
+    publishedAt: "2024-11",
+    dataPeriod: "2024",
+    geography: "Küresel",
+    tier: 2,
+    proves:
+      "2024'te dünya nüfusunun %68'i (5,5 milyar) çevrim içi, %32'si (2,6 milyar) çevrim dışı; kentte kullanım %83, kırsalda %48.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
+    confidence: "medium",
+    note: "ITU Facts and Figures 2025, 2024 tahminini 2,3 milyar çevrim dışı (%29) olarak revize etti.",
+  },
+  {
+    id: "rd-medya-2024",
+    name: "Türkiye'de Tahmini Medya ve Reklam Yatırımları 2024 Raporu",
+    publisher: "Reklamcılar Derneği / IAB Türkiye / MMA (Deloitte)",
+    url: "https://rd.org.tr/haber/tu%CC%88rkiyede-2024-yilsonu-medya-ve-reklam-yatirimlari-raporu-yayinlandi",
+    publishedAt: "2025-04",
+    dataPeriod: "2024",
+    geography: "Türkiye",
+    tier: 3,
+    proves:
+      "2024'te medya ve reklam yatırımları %78,9 artışla 253,6 milyar TL; en büyük pay %74,2 ile dijitalde (158 milyar TL+); TV payı %18,3.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
+    confidence: "high",
+    note: "Rapor gövdesinde toplam (organize + direkt) dijital pay %74,6 olarak da geçiyor.",
   },
   {
     id: "eurostat-ict-2024",
@@ -228,6 +289,7 @@ export const SOURCES: SourceRef[] = [
     tier: 2,
     proves:
       "2023'te BİT uzmanı işe almaya çalışan AB işletmelerinin %57,5'i bu pozisyonları doldurmakta zorlandı.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -240,6 +302,7 @@ export const SOURCES: SourceRef[] = [
     geography: "Avrupa",
     tier: 3,
     proves: "Yarı iletken kıtlığı nedeniyle Avrupa binek otomobil üretimi 2021'de %5,7 daraldı.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -253,6 +316,7 @@ export const SOURCES: SourceRef[] = [
     tier: 3,
     proves:
       "Avrupa'da enerji maliyetleri Asya ve Kuzey Amerika'ya göre kalıcı olarak yüksek; tekstil üretimi üst üste 11. çeyrek düştü.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "medium",
     note: "Birlik raporunun üye kuruluş aktarımı.",
   },
@@ -267,6 +331,7 @@ export const SOURCES: SourceRef[] = [
     tier: 5,
     proves:
       "İnşaatta işgücü verimliliği artışı yılda ortalama %1 (toplam ekonomi %2,8, imalat %3,6).",
+    linkCheck: { status: "blocked", checkedAt: "2026-12-01" },
     confidence: "medium",
     note: "Eski veri; yön göstergesi olarak kullanılmalı.",
   },
@@ -281,6 +346,7 @@ export const SOURCES: SourceRef[] = [
     tier: 5,
     proves:
       "Stok dengesizliği perakendeye 1,77 trilyon $ maliyet: stoksuzluk 1,2 trilyon $ (%68), fazla stok 562 milyar $; en büyük neden tedarikçi sorunları (418 milyar $).",
+    linkCheck: { status: "blocked", checkedAt: "2026-12-01" },
     confidence: "medium",
     note: "Danışmanlık tahmini; fazla stok rakamı bazı kaynaklarda 572 milyar $.",
   },
@@ -295,6 +361,7 @@ export const SOURCES: SourceRef[] = [
     tier: 5,
     proves:
       "Türkiye'de B2B faturaların ortalama %61'i geç ödeniyor (önceki yıla göre artış); şüpheli alacaklar faturaların ~%10'u; tarım-gıdada geç ödeme %59.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "medium",
     note: "Kredi sigortacısı anketi; örneklem büyüklüğü raporda.",
   },
@@ -309,6 +376,7 @@ export const SOURCES: SourceRef[] = [
     tier: 5,
     proves:
       "Çip kıtlığı Avrupa otomotivine 2021-2022'de ~100 milyar € katma değer kaybettirdi; küresel üretim açığı 2019'a göre 18 milyon aracın üzerinde.",
+    linkCheck: { status: "blocked", checkedAt: "2026-12-01" },
     confidence: "medium",
   },
   {
@@ -322,6 +390,7 @@ export const SOURCES: SourceRef[] = [
     tier: 5,
     proves:
       "Ortalama veri ihlali maliyeti 4,88 milyon $; finans sektöründe 6,08 milyon $ (ortalamanın %22 üstü); sağlıkta 9,77 milyon $.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "medium",
     note: "2025 raporu ortalamayı 4,44 milyon $ olarak verdi (ikincil kaynak).",
   },
@@ -336,6 +405,7 @@ export const SOURCES: SourceRef[] = [
     tier: 5,
     proves:
       "2024'te doğal afet sigortalı kayıpları 137 milyar $; ekonomik kayıplar 318 milyar $, bunun %57'si sigortasız (181 milyar $ koruma açığı).",
+    linkCheck: { status: "ok", checkedAt: "2026-12-01" },
     confidence: "high",
   },
   {
@@ -349,6 +419,7 @@ export const SOURCES: SourceRef[] = [
     tier: 5,
     proves:
       "Satın alma liderlerinin %42'si tedarik kesintisini en büyük ilk üç risk arasında sayıyor; makroekonomik riskler %33.",
+    linkCheck: { status: "blocked", checkedAt: "2026-12-01" },
     confidence: "medium",
   },
 ];

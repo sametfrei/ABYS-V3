@@ -55,8 +55,8 @@ export async function recordHumanDecision(params: {
   await migrate();
   const writeAudit = params.auditWriter ?? recordAuditEventInTransaction;
   return getDb().transaction(async (tx) => {
-    const ownedCase = await tx.query<{ sector_id: string }>(
-      "SELECT sector_id FROM decision_cases WHERE id = $1 AND org_id = $2",
+    const ownedCase = await tx.query<{ sector_id: string; due_in_days: string | null }>(
+      "SELECT sector_id, payload->'origin'->>'dueInDays' AS due_in_days FROM decision_cases WHERE id = $1 AND org_id = $2",
       [params.caseId, params.orgId]
     );
     const caseRow = ownedCase.rows[0];
@@ -135,11 +135,19 @@ export async function recordHumanDecision(params: {
     let actionId: string | null = null;
     if (params.choice === "accepted" || params.choice === "modified") {
       const title = params.chosenAction?.trim() || "Onaylanan kararın uygulanması";
+      // Çözüm aracından gelen vakada önerilen hedef süre aksiyonun vadesi olur
+      // (takip ve gecikme uyarısı için); diğer vakalarda davranış değişmez.
+      const dueInDays = Number(caseRow.due_in_days);
+      const dueAt =
+        Number.isInteger(dueInDays) && dueInDays > 0 && dueInDays <= 365
+          ? new Date(Date.now() + dueInDays * 86_400_000).toISOString()
+          : null;
       actionId = await createActionInTransaction(tx, {
         orgId: params.orgId,
         decisionId: recordId,
         caseId: params.caseId,
         title,
+        dueAt,
         owner: params.actorName,
         actorId: params.actorId,
         actorName: params.actorName,

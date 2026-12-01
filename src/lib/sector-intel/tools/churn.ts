@@ -21,7 +21,7 @@ export const customerChurnTool: SolutionTool = {
   method: METHOD,
   successKpi: "Risk altındaki müşteri sayısı ve önceki dönem cirosu",
   columns: [
-    { key: "customer", label: "Müşteri", aliases: ["musteri", "müşteri", "client", "cari"], type: "string", required: true, description: "" },
+    { key: "customer", label: "Müşteri", aliases: ["musteri", "müşteri", "client", "cari", "customer", "abone", "uye", "üye", "ogrenci", "öğrenci", "kiraci", "kiracı", "reklamveren", "bayi", "hasta"], type: "string", required: true, description: "" },
     { key: "order_date", label: "Sipariş tarihi", aliases: ["tarih", "siparis_tarihi", "date"], type: "date", required: true, description: "" },
     { key: "amount", label: "Tutar", aliases: ["tutar", "ciro", "total"], type: "number", required: true, description: "TL" },
   ],

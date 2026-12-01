@@ -13,7 +13,7 @@ export const receivablesRiskTool: SolutionTool = {
   method: METHOD,
   successKpi: "Vadesi geçmiş alacak tutarı ve 90+ gün oranı",
   columns: [
-    { key: "customer", label: "Müşteri", aliases: ["musteri", "müşteri", "cari", "client"], type: "string", required: true, description: "Müşteri adı/kodu" },
+    { key: "customer", label: "Müşteri", aliases: ["musteri", "müşteri", "cari", "client", "customer", "kurum", "bayi", "kiraci", "kiracı", "abone", "isveren", "işveren", "ogrenci", "öğrenci", "veli"], type: "string", required: true, description: "Müşteri adı/kodu" },
     { key: "invoice_id", label: "Fatura no", aliases: ["fatura", "fatura_no", "invoice"], type: "string", required: false, description: "" },
     { key: "amount", label: "Fatura tutarı", aliases: ["tutar", "tutar_tl", "total"], type: "number", required: true, description: "TL" },
     { key: "due_date", label: "Vade tarihi", aliases: ["vade", "vade_tarihi", "due"], type: "date", required: true, description: "YYYY-AA-GG veya GG.AA.YYYY" },

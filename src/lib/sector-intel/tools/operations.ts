@@ -16,7 +16,7 @@ export const productionEfficiencyTool: SolutionTool = {
   method: OEE_METHOD,
   successKpi: "Hat bazında OEE ve en büyük kayıp bileşeni",
   columns: [
-    { key: "line", label: "Hat / makine", aliases: ["hat", "makine", "machine", "station"], type: "string", required: true, description: "" },
+    { key: "line", label: "Hat / makine", aliases: ["hat", "makine", "machine", "station", "ekipman", "equipment", "line"], type: "string", required: true, description: "" },
     { key: "planned_minutes", label: "Planlı süre (dk)", aliases: ["planli_sure", "planned_time"], type: "number", required: true, description: "" },
     { key: "downtime_minutes", label: "Duruş (dk)", aliases: ["durus", "duruş", "downtime"], type: "number", required: true, description: "" },
     { key: "ideal_cycle_seconds", label: "İdeal çevrim (sn/adet)", aliases: ["ideal_cevrim", "cycle_time"], type: "number", required: true, description: "" },
@@ -116,8 +116,8 @@ export const capacityUtilizationTool: SolutionTool = {
   successKpi: "Ortalama doluluk ve kapasite başına gelir",
   columns: [
     { key: "date", label: "Tarih", aliases: ["tarih", "gun", "day"], type: "date", required: true, description: "" },
-    { key: "capacity", label: "Kapasite (birim)", aliases: ["kapasite", "oda_sayisi", "yatak", "available"], type: "number", required: true, description: "Satılabilir oda/yatak/araç" },
-    { key: "used", label: "Kullanılan (birim)", aliases: ["dolu", "kullanilan", "sold", "occupied"], type: "number", required: true, description: "" },
+    { key: "capacity", label: "Kapasite (birim)", aliases: ["kapasite", "oda_sayisi", "yatak", "available", "yatak_sayisi", "arac", "araç", "koltuk", "kontenjan", "masa", "randevu_kapasitesi"], type: "number", required: true, description: "Satılabilir oda/yatak/araç" },
+    { key: "used", label: "Kullanılan (birim)", aliases: ["dolu", "kullanilan", "sold", "occupied", "dolu_yatak", "satilan", "satılan", "kayitli", "kayıtlı", "dolu_randevu"], type: "number", required: true, description: "" },
     { key: "revenue", label: "Gelir", aliases: ["gelir", "ciro", "revenue"], type: "number", required: false, description: "TL" },
   ],
   sampleRows: () => {
@@ -206,7 +206,7 @@ export const deliveryReliabilityTool: SolutionTool = {
   method: DEL_METHOD,
   successKpi: "Zamanında teslim oranı (OTD) ve P90 gecikme",
   columns: [
-    { key: "order_id", label: "Sipariş no", aliases: ["siparis", "sipariş", "order"], type: "string", required: true, description: "" },
+    { key: "order_id", label: "Sipariş no", aliases: ["siparis", "sipariş", "order", "sevkiyat", "gorev", "görev", "is_emri", "kilometre_tasi", "teslimat"], type: "string", required: true, description: "" },
     { key: "promised_date", label: "Söz verilen tarih", aliases: ["soz_tarihi", "planlanan", "promised"], type: "date", required: true, description: "" },
     { key: "delivered_date", label: "Teslim tarihi", aliases: ["teslim", "teslim_tarihi", "delivered"], type: "date", required: true, description: "" },
     { key: "carrier", label: "Taşıyıcı / rota", aliases: ["tasiyici", "taşıyıcı", "rota", "route"], type: "string", required: false, description: "" },

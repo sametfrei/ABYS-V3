@@ -36,6 +36,12 @@ export interface SourceRef {
   confidence: "high" | "medium" | "low";
   /** Doğrulama notu: birincil/ikincil, bilinen tutarsızlıklar. */
   note?: string;
+  /**
+   * Bağlantı kontrolü: "ok" = otomatik istekte sayfa açıldı; "blocked" = sayfa
+   * bot korumasıyla (403 / Cloudflare / bağlantı reddi) otomatik kontrolü
+   * engelledi — içerik web aramasıyla doğrulandı, bağlantı tarayıcıda açılmalı.
+   */
+  linkCheck: { status: "ok" | "blocked"; checkedAt: string };
 }
 
 export interface Finding {

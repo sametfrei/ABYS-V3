@@ -11,6 +11,7 @@ import { requireSession } from "../../../session";
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireSession(["run_analysis"]);
   if (auth.error) return auth.error;
+  const session = auth.session;
   const { id } = await params;
   const run = await getSolutionRun(auth.session.orgId, id);
   if (!run) return NextResponse.json({ error: "Çözüm aracı çalıştırması bulunamadı." }, { status: 404 });
@@ -19,7 +20,9 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       orgId: auth.session.orgId,
       runId: id,
       actor: auth.session.displayName,
-      sectorId: productSectorFor(run.naceCode),
+      // Karar Merkezi vakaları kurumun sektörüne göre listeler; vaka kurum
+      // sektörüyle kaydedilir (NACE kökeni payload.origin.naceCode'da kalır).
+      sectorId: session.sectorId || productSectorFor(run.naceCode),
       buildCase: buildSolutionCase,
     });
     return NextResponse.json(out, { status: out.created ? 201 : 200 });

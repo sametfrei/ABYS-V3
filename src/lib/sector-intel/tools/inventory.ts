@@ -23,7 +23,7 @@ export const inventoryHealthTool: SolutionTool = {
   method: METHOD,
   successKpi: "Stoksuzluk riski taşıyan SKU sayısı ve fazla stokta bağlı sermaye (TL)",
   columns: [
-    { key: "sku", label: "Ürün / SKU", aliases: ["urun", "ürün", "product", "stok_kodu", "item"], type: "string", required: true, description: "Ürün kodu veya adı" },
+    { key: "sku", label: "Ürün / SKU", aliases: ["urun", "ürün", "product", "stok_kodu", "item", "malzeme", "material", "ilac", "ilaç", "parca", "parça", "kalem", "hammadde"], type: "string", required: true, description: "Ürün kodu veya adı" },
     { key: "on_hand", label: "Eldeki stok", aliases: ["stok", "stock", "eldeki_stok", "quantity_on_hand"], type: "number", required: true, description: "Adet" },
     { key: "avg_daily_sales", label: "Ort. günlük satış", aliases: ["gunluk_satis", "günlük_satış", "daily_sales"], type: "number", required: true, description: "Son 30-90 gün ortalaması, adet/gün" },
     { key: "lead_time_days", label: "Tedarik süresi (gün)", aliases: ["tedarik_suresi", "lead_time"], type: "number", required: true, description: "Siparişten teslime gün" },

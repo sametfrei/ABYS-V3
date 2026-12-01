@@ -13,7 +13,7 @@ export const productProfitabilityTool: SolutionTool = {
   method: METHOD,
   successKpi: "Toplam katkı payı ve zarar eden ürünlerin katkıya etkisi",
   columns: [
-    { key: "product", label: "Ürün / hizmet", aliases: ["urun", "ürün", "hizmet", "service", "item"], type: "string", required: true, description: "" },
+    { key: "product", label: "Ürün / hizmet / proje / müşteri", aliases: ["urun", "ürün", "hizmet", "service", "item", "proje", "project", "kampanya", "campaign", "musteri", "müşteri", "customer", "client", "musteri_kampanya", "is", "job", "sozlesme", "contract", "parca", "part_number", "menu_kalemi"], type: "string", required: true, description: "Kârlılığın ölçüleceği birim: ürün, hizmet, proje, kampanya, müşteri veya sözleşme" },
     { key: "revenue", label: "Gelir", aliases: ["ciro", "gelir", "satis", "sales"], type: "number", required: true, description: "TL, dönem" },
     { key: "variable_cost", label: "Değişken maliyet", aliases: ["maliyet", "cogs", "degisken_maliyet", "cost"], type: "number", required: true, description: "Malzeme, komisyon, kargo vb." },
     { key: "quantity", label: "Adet", aliases: ["adet", "miktar", "qty"], type: "number", required: false, description: "" },

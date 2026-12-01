@@ -132,6 +132,19 @@ describe("ürün kârlılığı", () => {
   });
 });
 
+describe("ürün kârlılığı — sektöre göre birim", () => {
+  it("proje/kampanya/müşteri başlıklarını kârlılık birimi olarak kabul eder (TR sayı biçimiyle)", () => {
+    const r = getTool("product_profitability")!.run([
+      { "Müşteri/Kampanya": "Marka A", Gelir: "1.250.000", Maliyet: "910.000" },
+      { "Müşteri/Kampanya": "Marka B", Gelir: "480.000", Maliyet: "512.000" },
+    ]);
+    expect(r.ok).toBe(true);
+    expect(r.rowsUsed).toBe(2);
+    expect(metric(r, "contribution")).toBe(308000);
+    expect(metric(r, "loss_makers")).toBe(1);
+  });
+});
+
 describe("OEE", () => {
   it("bileşenleri ve en büyük kaybı hesaplar", () => {
     const r = getTool("production_efficiency")!.run([

@@ -20,11 +20,11 @@ interface Focus { naceCode: string; scale: string; operatingModel: string; prior
 interface Finding { id: string; text: string; evidence: Evidence; sourceIds?: string[]; toolIds?: string[] }
 interface Problem extends Finding { category: string; impact: string; cause: string; toolIds: string[]; action: string; successKpi: string }
 interface Outlook extends Finding { horizon: 6 | 12 | 24; theme: string }
-interface Source { id: string; name: string; publisher: string; url: string; publishedAt: string; dataPeriod: string; geography: string; tier: number; proves: string; confidence: string; note?: string; freshness: "current" | "aging" | "stale" }
+interface Source { id: string; name: string; publisher: string; url: string; publishedAt: string; dataPeriod: string; geography: string; tier: number; proves: string; confidence: string; note?: string; freshness: "current" | "aging" | "stale"; linkCheck: { status: "ok" | "blocked"; checkedAt: string } }
 interface Column { key: string; label: string; required: boolean; description: string; type: string }
 interface Tool { id: string; name: string; problem: string; method: string; successKpi: string; columns: Column[]; sample: Record<string, unknown>[] }
 interface SectorView {
-  node: { code: string; nameTr: string; nameEn: string; level: string };
+  node: { code: string; nameTr: string; nameEn: string; level: string; naceRefs?: string[] };
   scope: "specific" | "shared" | "section";
   scopeFrom: { code: string; nameTr: string } | null;
   children: { code: string; nameTr: string; level: string }[];
@@ -456,7 +456,7 @@ export default function SectorIntelPage() {
             <section className="rounded-2xl border border-abys-cream-border bg-abys-cream/60 p-5 space-y-3" data-testid="si-overview">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-mono text-xs text-abys-muted">NACE {view.node.code}</p>
+                  <p className="font-mono text-xs text-abys-muted">{view.node.level === "focus" ? `${tx(locale, "si.focusArea")} · NACE ${(view.node.naceRefs ?? []).join(", ")}` : `NACE ${view.node.code}`}</p>
                   <h2 className="font-serif text-2xl text-abys-navy">{locale === "tr" ? view.node.nameTr : view.node.nameEn}</h2>
                 </div>
                 <div className="flex min-w-0 max-w-full flex-wrap gap-2 text-xs">
@@ -577,6 +577,9 @@ export default function SectorIntelPage() {
                       </p>
                       <p className="text-abys-ink">{tx(locale, "si.proves")}: {s.proves}</p>
                       {s.note && <p className="text-abys-muted">{s.note}</p>}
+                      <p className={s.linkCheck.status === "ok" ? "text-abys-muted" : "text-amber-800"}>
+                        {tx(locale, s.linkCheck.status === "ok" ? "si.link.ok" : "si.link.blocked", { date: s.linkCheck.checkedAt })}
+                      </p>
                     </li>
                   ))}
                 </ul>

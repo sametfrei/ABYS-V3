@@ -16,6 +16,11 @@ const ALIASES: Record<string, string> = {
   turizm: "I",
   "55": "I",
   "11": "10",
+  biyoteknoloji: "21",
+  "58": "medya-reklam",
+  "59": "medya-reklam",
+  "60": "medya-reklam",
+  "73": "medya-reklam",
 };
 
 export interface ResolvedDossier {

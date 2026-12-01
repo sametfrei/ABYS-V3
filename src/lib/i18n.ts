@@ -1821,6 +1821,9 @@ export type ShellKey =
   | "si.recentSample"
   | "si.recentUpload"
   | "si.recentCase"
+  | "si.focusArea"
+  | "si.link.ok"
+  | "si.link.blocked"
   | "ops.usage24h"
   | "ops.notReported"
   | "ops.creditsRemaining"
@@ -5146,6 +5149,9 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "si.recentSample": { tr: "örnek veri", en: "sample data" },
   "si.recentUpload": { tr: "kendi veri", en: "own data" },
   "si.recentCase": { tr: "vakaya dönüştü", en: "became a case" },
+  "si.focusArea": { tr: "Odak alt sektör", en: "Focus subsector" },
+  "si.link.ok": { tr: "Bağlantı {date} tarihinde otomatik kontrolde açıldı.", en: "Link opened in automated check on {date}." },
+  "si.link.blocked": { tr: "Bağlantı {date} otomatik kontrolünde bot korumasına takıldı; içerik web aramasıyla doğrulandı, tarayıcıda açılmalı.", en: "Link blocked automated check on {date} (bot protection); content verified via web search — open in a browser." },
   "ops.usage24h": { tr: "Son 24 saat kullanım: girdi {prompt} · çıktı {completion} (düşünme {reasoning}) token · kredi {credits}", en: "Last 24h usage: input {prompt} · output {completion} (reasoning {reasoning}) tokens · credits {credits}" },
   "ops.notReported": { tr: "sağlayıcı bildirmedi", en: "not reported by provider" },
   "ops.creditsRemaining": { tr: "kalan kredi {value}", en: "credits remaining {value}" },

@@ -36,7 +36,7 @@ export function buildSolutionCase(run: SolutionRun): AiDecisionCase & { origin: 
 
   const metricsLine = result.metrics
     .filter((m) => m.value !== null)
-    .map((m) => `${m.label}: ${m.value}${m.unit ? ` ${m.unit}` : ""}`)
+    .map((m) => `${m.label}: ${typeof m.value === "number" ? m.value.toLocaleString("tr-TR") : m.value}${m.unit ? ` ${m.unit}` : ""}`)
     .join(" · ");
 
   return {

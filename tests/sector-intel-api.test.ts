@@ -32,6 +32,8 @@ const focusRoute = await import("../src/app/api/sector-intel/focus/route");
 const runRoute = await import("../src/app/api/sector-intel/tools/[toolId]/run/route");
 const caseRoute = await import("../src/app/api/sector-intel/runs/[id]/case/route");
 const { listCasesForOrg } = await import("../src/lib/db/repos/decisions");
+const { SOLUTION_TOOLS } = await import("../src/lib/sector-intel/tools");
+const decisionsRoute = await import("../src/app/api/decisions/route");
 
 const ORG_A = "org-si-a";
 const ORG_B = "org-si-b";
@@ -140,7 +142,9 @@ describe("Sektörel İstihbarat API", () => {
 
     const cases = await listCasesForOrg(ORG_A);
     const created = cases.find((c) => c.id === caseId)!;
+    // Kurum sektörüyle kaydedilir (Karar Merkezi kurum sektörüne göre listeler).
     expect(created.sectorId).toBe("retail");
+    expect((await listCasesForOrg(ORG_A, "retail")).some((c) => c.id === caseId)).toBe(true);
     expect(created.case.categoryId).toBe("sector_solution:inventory_health");
     expect(created.case.businessImpact).toContain("46.900");
     expect(created.case.evidence.some((e) => e.source.includes("IHL"))).toBe(true);
@@ -149,6 +153,47 @@ describe("Sektörel İstihbarat API", () => {
 
     const audit = await getDb().query<{ n: number }>("SELECT count(*)::int AS n FROM audit_events WHERE org_id = $1 AND type = 'solution_case_created'", [ORG_A]);
     expect(audit.rows[0].n).toBe(1);
+  });
+
+  it("9 aracın hepsi kullanıcı verisiyle (JSON dosyası) analiz → karar vakası üretir", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    for (const tool of SOLUTION_TOOLS) {
+      const form = new FormData();
+      form.set("file", new File([JSON.stringify(tool.sampleRows())], `${tool.id}.json`, { type: "application/json" }));
+      form.set("naceCode", "C");
+      const res = await runRoute.POST(new Request("http://localhost", { method: "POST", body: form }), p({ toolId: tool.id }));
+      const text = await res.text();
+      expect(res.status, `${tool.id}: ${text.slice(0, 200)}`).toBe(200);
+      const body = JSON.parse(text) as { run: { id: string; dataSource: string }; canCreateCase: boolean };
+      expect(body.run.dataSource, tool.id).toBe("upload");
+      expect(body.canCreateCase, tool.id).toBe(true);
+      const conv = await caseRoute.POST(new Request("http://localhost", { method: "POST" }), p({ id: body.run.id }));
+      expect(conv.status, tool.id).toBe(201);
+    }
+    const cases = await listCasesForOrg(ORG_A);
+    const toolIds = new Set(cases.map((c) => c.case.categoryId).filter((id) => id.startsWith("sector_solution:")));
+    expect(toolIds.size).toBe(SOLUTION_TOOLS.length);
+    // Vaka mevcut yönetişimli akışla karara ve sorumlu atanmış aksiyona dönüşür.
+    const target = cases.find((c) => c.case.categoryId === "sector_solution:receivables_risk")!;
+    const decide = await decisionsRoute.POST(new Request("http://localhost/api/decisions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ caseId: target.id, sectorId: target.sectorId, choice: "accepted", chosenAction: target.case.options[0].title, reason: "Kabul testi" }),
+    }) as never);
+    const decideText = await decide.text();
+    expect(decide.status, decideText).toBe(200);
+    const actions = await getDb().query<{ title: string; status: string; due_at: string | Date | null }>("SELECT title, status, due_at FROM actions WHERE org_id = $1 AND case_id = $2", [ORG_A, target.id]);
+    expect(actions.rows).toHaveLength(1);
+    // Alacak aracının önerdiği hedef süre: 7 gün → aksiyon vadesi
+    const dueDays = (new Date(actions.rows[0].due_at!).getTime() - Date.now()) / 86_400_000;
+    expect(dueDays).toBeGreaterThan(6.9);
+    expect(dueDays).toBeLessThan(7.1);
+    expect(actions.rows[0]).toMatchObject({ title: target.case.options[0].title, status: "open" });
+    for (const c of cases.filter((x) => x.case.categoryId.startsWith("sector_solution:"))) {
+      expect(c.sectorId).toBe("retail"); // kurum sektörü (NACE "C" olsa da)
+      expect(c.case.options.some((o) => o.feasible), c.case.categoryId).toBe(true);
+      expect(c.case.evidence.every((e) => e.reliability === "verified"), c.case.categoryId).toBe(true);
+    }
   });
 
   it("eksik sütunlu dosyada sonuç uydurmaz (422) ve vaka oluşturmaz", async () => {
