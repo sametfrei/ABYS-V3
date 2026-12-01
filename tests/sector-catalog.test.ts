@@ -120,3 +120,25 @@ describe("sektör görünümü", () => {
     expect(getSectorView("yok")).toBeNull();
   });
 });
+
+describe("derinleştirme dalgaları", () => {
+  const WAVE1 = ["41", "43", "62", "64", "45", "52", "25", "22", "28", "86", "01", "31"];
+  const WAVE2 = ["42", "23", "27", "26", "79", "71", "69", "33", "53", "77", "81", "80", "tesis-yonetimi"];
+  it.each([...WAVE1, ...WAVE2])("%s kendi dosyasına çözülür, kaynaklı bulgu taşır ve araçları örnek veride çalışır", (code) => {
+    const r = resolveDossier(code)!;
+    expect(r.scope).toBe("specific");
+    expect(r.dossier.code).toBe(code);
+    expect(r.dossier.problems.length).toBeGreaterThanOrEqual(3);
+    const verified = findings(r.dossier).filter((f) => f.evidence === "verified");
+    expect(verified.length).toBeGreaterThan(0);
+    const view = getSectorView(code, new Date("2026-12-01T00:00:00Z"))!;
+    expect(view.sources.length).toBeGreaterThan(0);
+    expect(view.tools.length).toBeGreaterThanOrEqual(2);
+    for (const t of view.tools) {
+      const tool = TOOL_BY_ID.get(t.id)!;
+      const out = tool.run(tool.sampleRows(), { asOf: "2026-12-01" });
+      expect(out.ok, `${code}/${t.id}`).toBe(true);
+      expect(out.rowsUsed, `${code}/${t.id}`).toBeGreaterThan(0);
+    }
+  });
+});

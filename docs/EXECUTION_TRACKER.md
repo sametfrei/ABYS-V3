@@ -58,6 +58,7 @@
 | 39 | P1 | EVREN gerçek AI entegrasyonu (kullanıcı izniyle, 2026-12-01) | ✅ Model/maliyet araştırması (meta veri, token yok); token/kredi takibi (migration 48), `reasoning_effort` kontrolü, Operasyon kullanım satırı; seçilen model `qwen3.8-flash-next`. 4 gerçek test + 2 yerel test geçti — bkz. `docs/EVREN_LIVE_TESTS_2026-12-01.md` |
 | 40 | P1 | Sektörel İstihbarat modülü (vizyon genişlemesi, 2026-12-01) | ✅ NACE Rev. 2 tam envanter (21/88 + 10 odak alt sektör); 21 bölüm + 9 alt sektör dosyası; 26 doğrulanmış kaynak; 9 deterministik çözüm aracı; ilk kullanım akışı; kullanıcı verisi → karar vakası; migration 49. Tarayıcıda uçtan uca doğrulandı |
 | 41 | P1 | Sektörel İstihbarat kabul denetimi | ✅ Yanlış dosyaya düşen alanlar (biyoteknoloji, medya, telekom) düzeltildi; 404 kaynak bağlantıları değiştirildi, bağlantı kontrolü kaydı; Karar Merkezi görünürlüğü ve aksiyon vadesi hataları giderildi; kapsam tablosu `docs/SECTOR_INTEL_COVERAGE.md`. İkinci tur: 8 yeni kaynaklı alt bölüm dosyası (49, 51, 20, 24, 03, 87, 65, 78), 35 kaynak. Sınırlama: 61 düğüm bölüm düzeyi analiz devralır (liste kapsam belgesinde) |
+| 42 | P1 | Sektörel İstihbarat derinleştirme dalga 1–2 (2026-12-01) | ✅ Dalga 1: 12 alt bölüm dosyası + 4 yeni araç (toplam 13). Dalga 2: 13 dosya (42, 23, 27, 26, 79, 71, 69, 33, 53, 77, 81, 80, tesis-yonetimi), 14 yeni kaynak (55 toplam; 14 bağlantı HTTP 200 kontrol edildi; ikincil aktarımlar etiketli). Kapsam: kendi dosyası 50 · benzer 12 · bölüm düzeyi 36. Regresyon: her dalga düğümü kendi dosyasına çözülür, kaynaklı bulgu taşır, bağlı araçlar örnek veride çalışır (`tests/sector-catalog.test.ts`). Kapsam belgesi `npx tsx scripts/sector-coverage.ts` ile üretilir. Kalan: 36 alt bölüm bölüm düzeyi analiz devralır |
 | 22 | P1 | Gerçek uygulama smoke testleri | ✅ API smoke 86/86, tarayıcı smoke 77/77 (atılabilir DB, port 3101, güncel build `65e24de`) |
 | 12 | P3 | Dokümantasyon güncellemeleri | ✅ ARCHITECTURE, DATA_MODEL |
 
@@ -114,19 +115,19 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 | 52 | Depolama ve destekleyici | 4 | 4 | 3 | 5 | 16 | 1 | ✅ Kendi dosyası — wb-lpi, ihl; araç: asset_reliability, workforce_turnover |
 | 25 | Fabrikasyon metal ürünleri | 4 | 4 | 3 | 5 | 16 | 1 | ✅ Kendi dosyası — oecd-steel; araç: cost_pass_through, asset_reliability |
 | 31 | Mobilya imalatı | 4 | 4 | 3 | 5 | 16 | 1 | ✅ Kendi dosyası — kolayihracat-mobilya, atradius; araç: cost_pass_through |
-| 23 | Metalik olmayan mineral (çimento, seramik, cam) | 4 | 4 | 4 | 4 | 16 | 2 | Bölüm düzeyi (bekliyor) |
-| 27 | Elektrikli teçhizat | 4 | 4 | 3 | 5 | 16 | 2 | Bölüm düzeyi (bekliyor) |
-| 26 | Bilgisayar, elektronik, optik | 4 | 4 | 4 | 4 | 16 | 2 | Bölüm düzeyi (bekliyor) |
-| 79 | Seyahat acentesi, tur operatörü | 4 | 4 | 4 | 4 | 16 | 2 | Bölüm düzeyi (bekliyor) |
-| 53 | Posta ve kurye | 4 | 4 | 3 | 5 | 16 | 2 | Bölüm düzeyi (bekliyor) |
-| 42 | Bina dışı yapılar | 4 | 4 | 3 | 4 | 15 | 2 | Bölüm düzeyi (bekliyor) |
-| 71 | Mimarlık ve mühendislik | 4 | 3 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
-| 69 | Hukuk ve muhasebe | 4 | 3 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
-| 33 | Makine kurulum ve onarımı | 3 | 4 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
-| 77 | Kiralama ve leasing | 4 | 3 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
-| 81 | Binalara hizmet, çevre düzenleme | 3 | 4 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
-| tesis-yonetimi | Tesis yönetimi ve güvenlik (odak) | 3 | 4 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
-| 80 | Güvenlik ve soruşturma | 3 | 4 | 3 | 4 | 14 | 2 | Bölüm düzeyi (bekliyor) |
+| 23 | Metalik olmayan mineral (çimento, seramik, cam) | 4 | 4 | 4 | 4 | 16 | 2 | ✅ Kendi dosyası — iea-cement-2023; araç: cost_pass_through, asset_reliability, production_efficiency, demand_forecast |
+| 27 | Elektrikli teçhizat | 4 | 4 | 3 | 5 | 16 | 2 | ✅ Kendi dosyası — iea-grids-2023, iea-transmission-2025, gartner; araç: delivery_reliability, cost_pass_through, supplier_concentration |
+| 26 | Bilgisayar, elektronik, optik | 4 | 4 | 4 | 4 | 16 | 2 | ✅ Kendi dosyası — wsts-2024-12, acea-2021, allianz-chips; araç: supplier_concentration, inventory_health, demand_forecast, cost_pass_through |
+| 79 | Seyahat acentesi, tur operatörü | 4 | 4 | 4 | 4 | 16 | 2 | ✅ Kendi dosyası — tuik-turizm-2024 (ikincil), untourism; araç: capacity_utilization, product_profitability, receivables_risk, customer_churn |
+| 53 | Posta ve kurye | 4 | 4 | 3 | 5 | 16 | 2 | ✅ Kendi dosyası — btk-posta-2024 (ikincil), ticaret-eticaret; araç: capacity_utilization, delivery_reliability, workforce_turnover, product_profitability |
+| 42 | Bina dışı yapılar | 4 | 4 | 3 | 4 | 15 | 2 | ✅ Kendi dosyası — gihub-outlook, iea-grids/transmission, wb-grade, mgi; araç: project_variance, asset_reliability, delivery_reliability, receivables_risk |
+| 71 | Mimarlık ve mühendislik | 4 | 3 | 3 | 5 | 15 | 2 | ✅ Kendi dosyası — ace-2024, atradius; araç: project_variance, capacity_utilization, receivables_risk |
+| 69 | Hukuk ve muhasebe | 4 | 3 | 3 | 5 | 15 | 2 | ✅ Kendi dosyası — tr-future-prof-2024 (beklenti anketi), atradius; araç: capacity_utilization, receivables_risk, customer_churn, workforce_turnover |
+| 33 | Makine kurulum ve onarımı | 3 | 4 | 3 | 5 | 15 | 2 | ✅ Kendi dosyası — siemens-downtime-2024 (ikincil); araç: asset_reliability, delivery_reliability, product_profitability, inventory_health |
+| 77 | Kiralama ve leasing | 4 | 3 | 3 | 5 | 15 | 2 | ✅ Kendi dosyası — fkb-leasing-2024; araç: capacity_utilization, receivables_risk, asset_reliability, customer_churn |
+| 81 | Binalara hizmet, çevre düzenleme | 3 | 4 | 3 | 5 | 15 | 2 | ✅ Kendi dosyası — efci-manifesto-2024, tuik-isgucu ikincil; araç: workforce_turnover, product_profitability, cost_pass_through, delivery_reliability |
+| tesis-yonetimi | Tesis yönetimi ve güvenlik (odak) | 3 | 4 | 3 | 5 | 15 | 2 | ✅ Kendi dosyası — efci, aa-ozelguvenlik (ikincil); araç: asset_reliability, delivery_reliability, product_profitability, workforce_turnover |
+| 80 | Güvenlik ve soruşturma | 3 | 4 | 3 | 4 | 14 | 2 | ✅ Kendi dosyası — aa-ozelguvenlik-2025, iskur-2024-guvenlik (ikincil), atradius; araç: workforce_turnover, capacity_utilization, product_profitability, receivables_risk |
 | 38 | Atık toplama ve geri kazanım | 3 | 4 | 4 | 4 | 15 | 3 | Bölüm düzeyi (bekliyor) |
 | 36 | Su toplama, arıtma, dağıtım | 3 | 5 | 4 | 3 | 15 | 3 | Bölüm düzeyi (bekliyor) |
 | 16 | Ağaç ve ağaç ürünleri | 3 | 3 | 3 | 5 | 14 | 3 | Bölüm düzeyi (bekliyor) |
