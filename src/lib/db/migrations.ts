@@ -1537,4 +1537,39 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE model_runs ADD COLUMN call_count INTEGER;
     `,
   },
+  {
+    id: 49,
+    name: "sektorel istihbarat: kurum sektor odagi ve cozum araci calismalari",
+    sql: `
+      -- Yıkıcı değil: yalnızca yeni tablolar. Kurumun seçtiği NACE sektörü,
+      -- ölçek, çalışma modeli ve öncelikli sorunları; çözüm aracı çalıştırma
+      -- sonuçları (örnek veri / yüklenen veri ayrımıyla) ve bağlandığı karar vakası.
+      CREATE TABLE sector_focus (
+        org_id          TEXT PRIMARY KEY REFERENCES organizations(id),
+        nace_code       TEXT NOT NULL,
+        scale           TEXT NOT NULL CHECK (scale IN ('micro','small','medium','large')),
+        operating_model TEXT NOT NULL CHECK (operating_model IN ('b2b','b2c','mixed','public')),
+        priorities      JSONB NOT NULL DEFAULT '[]'::jsonb,
+        updated_by      TEXT NOT NULL,
+        updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE solution_runs (
+        id            TEXT PRIMARY KEY,
+        org_id        TEXT NOT NULL REFERENCES organizations(id),
+        tool_id       TEXT NOT NULL,
+        nace_code     TEXT,
+        problem_id    TEXT,
+        data_source   TEXT NOT NULL CHECK (data_source IN ('sample','upload')),
+        source_name   TEXT,
+        rows_used     INTEGER NOT NULL,
+        rows_rejected INTEGER NOT NULL,
+        ok            BOOLEAN NOT NULL,
+        result        JSONB NOT NULL,
+        case_id       TEXT,
+        created_by    TEXT NOT NULL,
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX solution_runs_org ON solution_runs(org_id, created_at DESC);
+    `,
+  },
 ];

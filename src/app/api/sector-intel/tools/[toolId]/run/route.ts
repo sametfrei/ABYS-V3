@@ -1,0 +1,82 @@
+import { NextResponse } from "next/server";
+import { FILE_MAX_BYTES, parseUploadedRows } from "@/lib/connectors/file-adapter";
+import { resolveDossier } from "@/lib/sector-intel/catalog";
+import { getTool, type Row } from "@/lib/sector-intel/tools";
+import { recordSolutionRun } from "@/lib/db/repos/sector-intel";
+import { requireSession } from "../../../session";
+
+const MAX_ROWS = 20_000;
+
+/**
+ * POST — çözüm aracını çalıştırır.
+ * - JSON `{ source: "sample", naceCode?, problemId? }`: açıkça etiketli örnek veriyle.
+ * - multipart `file` (CSV/TSV/XLSX/XLS/JSON) + `naceCode`, `problemId`: kullanıcı verisiyle.
+ * Sonuç kurum adına kaydedilir; örnek veri sonucu karar vakasına dönüştürülemez.
+ */
+export async function POST(req: Request, { params }: { params: Promise<{ toolId: string }> }) {
+  const auth = await requireSession(["run_analysis", "ingest_data"]);
+  if (auth.error) return auth.error;
+  const { toolId } = await params;
+  const tool = getTool(toolId);
+  if (!tool) return NextResponse.json({ error: "Çözüm aracı bulunamadı." }, { status: 404 });
+
+  let rows: Row[];
+  let dataSource: "sample" | "upload";
+  let sourceName: string | null;
+  let naceCode: string | null = null;
+  let problemId: string | null = null;
+  const contentType = req.headers.get("content-type") ?? "";
+
+  if (contentType.includes("multipart/form-data")) {
+    if (Number(req.headers.get("content-length") ?? 0) > FILE_MAX_BYTES + 64 * 1024) {
+      return NextResponse.json({ error: "Dosya 5 MB sınırını aşıyor." }, { status: 413 });
+    }
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      return NextResponse.json({ error: "multipart/form-data okunamadı." }, { status: 400 });
+    }
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) return NextResponse.json({ error: "'file' alanında dosya bekleniyordu." }, { status: 400 });
+    if (file.size > FILE_MAX_BYTES) return NextResponse.json({ error: "Dosya 5 MB sınırını aşıyor." }, { status: 413 });
+    try {
+      rows = parseUploadedRows(Buffer.from(await file.arrayBuffer()), file.type || "", file.name).rows;
+    } catch (err) {
+      return NextResponse.json({ error: err instanceof Error ? err.message : "Dosya ayrıştırılamadı." }, { status: 400 });
+    }
+    dataSource = "upload";
+    sourceName = file.name.slice(0, 200);
+    naceCode = typeof form.get("naceCode") === "string" ? String(form.get("naceCode")) : null;
+    problemId = typeof form.get("problemId") === "string" ? String(form.get("problemId")) : null;
+  } else {
+    const body = (await req.json().catch(() => null)) as { source?: unknown; naceCode?: unknown; problemId?: unknown } | null;
+    if (!body || body.source !== "sample") {
+      return NextResponse.json({ error: "Örnek veri için { source: 'sample' } veya dosya yükleyin." }, { status: 400 });
+    }
+    rows = tool.sampleRows();
+    dataSource = "sample";
+    sourceName = "ABYS örnek verisi (gerçek işletme verisi değildir)";
+    naceCode = typeof body.naceCode === "string" ? body.naceCode : null;
+    problemId = typeof body.problemId === "string" ? body.problemId : null;
+  }
+
+  if (rows.length === 0) return NextResponse.json({ error: "Veri satırı yok." }, { status: 400 });
+  if (rows.length > MAX_ROWS) return NextResponse.json({ error: `En fazla ${MAX_ROWS} satır işlenir.` }, { status: 400 });
+  if (naceCode !== null && !resolveDossier(naceCode)) naceCode = null;
+  if (problemId !== null && (problemId.length > 60 || !naceCode || !resolveDossier(naceCode)?.dossier.problems.some((p) => p.id === problemId))) problemId = null;
+
+  // Örnek veri, aynı sonucu her zaman üretmesi için sabit tarihe göre değerlendirilir.
+  const result = tool.run(rows, dataSource === "sample" ? { asOf: "2026-12-01" } : undefined);
+  const run = await recordSolutionRun({
+    orgId: auth.session.orgId,
+    actor: auth.session.displayName,
+    toolId: tool.id,
+    naceCode,
+    problemId,
+    dataSource,
+    sourceName,
+    result,
+  });
+  return NextResponse.json({ run, canCreateCase: dataSource === "upload" && result.ok && result.recommendation !== null }, { status: result.ok ? 200 : 422 });
+}

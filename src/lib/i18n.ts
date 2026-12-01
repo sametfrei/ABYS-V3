@@ -1735,6 +1735,92 @@ export type ShellKey =
   | "kpi.colTime"
   | "kpi.colValue"
   | "kpi.delete"
+  | "nav.sectorIntel"
+  | "si.eyebrow"
+  | "si.title"
+  | "si.titleAccent"
+  | "si.subtitle"
+  | "si.loading"
+  | "si.loadFailed"
+  | "si.step1"
+  | "si.step2"
+  | "si.step3"
+  | "si.searchPlaceholder"
+  | "si.subsector"
+  | "si.wholeSection"
+  | "si.scale"
+  | "si.scale.micro"
+  | "si.scale.small"
+  | "si.scale.medium"
+  | "si.scale.large"
+  | "si.model"
+  | "si.model.b2b"
+  | "si.model.b2c"
+  | "si.model.mixed"
+  | "si.model.public"
+  | "si.pickPriorities"
+  | "si.save"
+  | "si.saving"
+  | "si.change"
+  | "si.browse"
+  | "si.backToMine"
+  | "si.scopeSection"
+  | "si.scopeShared"
+  | "si.evidenceSummary"
+  | "si.ev.verified"
+  | "si.ev.inference"
+  | "si.ev.hypothesis"
+  | "si.topProblems"
+  | "si.yourPriority"
+  | "si.chain.evidence"
+  | "si.chain.impact"
+  | "si.chain.cause"
+  | "si.chain.solution"
+  | "si.chain.action"
+  | "si.chain.kpi"
+  | "si.noSource"
+  | "si.analyze"
+  | "si.noTool"
+  | "si.questions"
+  | "si.needs"
+  | "si.opportunities"
+  | "si.risks"
+  | "si.outlook"
+  | "si.months"
+  | "si.kpis"
+  | "si.costDrivers"
+  | "si.decisions"
+  | "si.sources"
+  | "si.tier"
+  | "si.fresh.current"
+  | "si.fresh.aging"
+  | "si.fresh.stale"
+  | "si.proves"
+  | "si.data"
+  | "si.tool.required"
+  | "si.tool.optional"
+  | "si.tool.method"
+  | "si.tool.runSample"
+  | "si.tool.upload"
+  | "si.tool.downloadSample"
+  | "si.tool.running"
+  | "si.tool.sampleBanner"
+  | "si.tool.uploadBanner"
+  | "si.tool.recommendation"
+  | "si.tool.owner"
+  | "si.tool.due"
+  | "si.tool.successKpi"
+  | "si.tool.target"
+  | "si.tool.impact"
+  | "si.tool.createCase"
+  | "si.tool.caseCreated"
+  | "si.tool.openDecisions"
+  | "si.tool.failed"
+  | "si.tool.close"
+  | "si.recent"
+  | "si.recentSample"
+  | "si.recentUpload"
+  | "si.recentCase"
   | "ops.usage24h"
   | "ops.notReported"
   | "ops.creditsRemaining"
@@ -1922,6 +2008,7 @@ export type ShellKey =
   | "commandCenter.notice.pipeline_failed"
   | "commandCenter.notice.quality_pending"
   | "commandCenter.notice.kpi_undefined"
+  | "commandCenter.notice.sector_focus_missing"
   | "commandCenter.notice.ai_unavailable"
   | "commandCenter.notice.ai_unreachable"
   | "commandCenter.focusKickerRecommended"
@@ -4973,6 +5060,92 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.colTime": { tr: "Zaman", en: "Time" },
   "kpi.colValue": { tr: "Değer", en: "Value" },
   "kpi.delete": { tr: "Sil", en: "Delete" },
+  "nav.sectorIntel": { tr: "Sektörel İstihbarat", en: "Sector Intelligence" },
+  "si.eyebrow": { tr: "SEKTÖREL İSTİHBARAT", en: "SECTOR INTELLIGENCE" },
+  "si.title": { tr: "Sektörünüzün sorunları,", en: "Your sector's problems," },
+  "si.titleAccent": { tr: "kanıtıyla ve çözümüyle.", en: "with evidence and solutions." },
+  "si.subtitle": { tr: "NACE Rev. 2'nin tüm sektörleri. Her sorun kaynağıyla birlikte; çözülebilir olanı işletme verinizle analiz edip karar ve aksiyona dönüştürün.", en: "Every NACE Rev. 2 sector. Each problem with its source; analyse the solvable ones with your own data and turn them into decisions and actions." },
+  "si.loading": { tr: "Yükleniyor…", en: "Loading…" },
+  "si.loadFailed": { tr: "Sektör verisi yüklenemedi.", en: "Sector data could not be loaded." },
+  "si.step1": { tr: "1 · Sektörünüz", en: "1 · Your sector" },
+  "si.step2": { tr: "2 · İşletmeniz", en: "2 · Your business" },
+  "si.step3": { tr: "3 · Önceliğiniz", en: "3 · Your priority" },
+  "si.searchPlaceholder": { tr: "Sektör ara (ör. perakende, gıda, otel, inşaat)", en: "Search sector (e.g. retail, food, hotel, construction)" },
+  "si.subsector": { tr: "Alt sektör", en: "Subsector" },
+  "si.wholeSection": { tr: "Bölümün tamamı", en: "Whole section" },
+  "si.scale": { tr: "Ölçek", en: "Scale" },
+  "si.scale.micro": { tr: "Mikro (1–9)", en: "Micro (1–9)" },
+  "si.scale.small": { tr: "Küçük (10–49)", en: "Small (10–49)" },
+  "si.scale.medium": { tr: "Orta (50–249)", en: "Medium (50–249)" },
+  "si.scale.large": { tr: "Büyük (250+)", en: "Large (250+)" },
+  "si.model": { tr: "Çalışma modeli", en: "Operating model" },
+  "si.model.b2b": { tr: "İşletmelere satış (B2B)", en: "Sells to businesses (B2B)" },
+  "si.model.b2c": { tr: "Tüketiciye satış (B2C)", en: "Sells to consumers (B2C)" },
+  "si.model.mixed": { tr: "Karma", en: "Mixed" },
+  "si.model.public": { tr: "Kamu / kâr amacı gütmeyen", en: "Public / non-profit" },
+  "si.pickPriorities": { tr: "Size en çok dokunan sorunları seçin (en fazla 3).", en: "Pick the problems that matter most to you (max 3)." },
+  "si.save": { tr: "Başla", en: "Start" },
+  "si.saving": { tr: "Kaydediliyor…", en: "Saving…" },
+  "si.change": { tr: "Sektörü değiştir", en: "Change sector" },
+  "si.browse": { tr: "Başka sektöre göz at", en: "Browse another sector" },
+  "si.backToMine": { tr: "Kendi sektörüme dön", en: "Back to my sector" },
+  "si.scopeSection": { tr: "Bu alt sektör için bölüm düzeyi analiz gösteriliyor ({name}).", en: "Section-level analysis shown for this subsector ({name})." },
+  "si.scopeShared": { tr: "Benzer alt sektörün dosyası kullanılıyor ({name}).", en: "Using the dossier of a similar subsector ({name})." },
+  "si.evidenceSummary": { tr: "{verified} kaynaklı · {inference} çıkarım · {hypothesis} hipotez", en: "{verified} sourced · {inference} inference · {hypothesis} hypothesis" },
+  "si.ev.verified": { tr: "Kaynaklı", en: "Sourced" },
+  "si.ev.inference": { tr: "Çıkarım", en: "Inference" },
+  "si.ev.hypothesis": { tr: "Hipotez", en: "Hypothesis" },
+  "si.topProblems": { tr: "ÖNE ÇIKAN SORUNLAR", en: "TOP PROBLEMS" },
+  "si.yourPriority": { tr: "Önceliğiniz", en: "Your priority" },
+  "si.chain.evidence": { tr: "Kanıt", en: "Evidence" },
+  "si.chain.impact": { tr: "Etki", en: "Impact" },
+  "si.chain.cause": { tr: "Neden", en: "Cause" },
+  "si.chain.solution": { tr: "ABYS çözümü", en: "ABYS solution" },
+  "si.chain.action": { tr: "Aksiyon", en: "Action" },
+  "si.chain.kpi": { tr: "Sonuç ölçümü", en: "Outcome measure" },
+  "si.noSource": { tr: "Kaynak yok — doğrulanmış gerçek olarak sunulmaz.", en: "No source — not presented as a verified fact." },
+  "si.analyze": { tr: "Analiz et", en: "Analyse" },
+  "si.noTool": { tr: "Bu sorun için henüz veri tabanlı ABYS aracı yok; aksiyon ve ölçüm yönetim takibiyle yürütülür.", en: "No data-driven ABYS tool yet; action and measurement run through management follow-up." },
+  "si.questions": { tr: "CEVAPSIZ SORULAR", en: "UNANSWERED QUESTIONS" },
+  "si.needs": { tr: "KARŞILANMAYAN İHTİYAÇLAR", en: "UNMET NEEDS" },
+  "si.opportunities": { tr: "FIRSATLAR", en: "OPPORTUNITIES" },
+  "si.risks": { tr: "RİSKLER", en: "RISKS" },
+  "si.outlook": { tr: "GELECEK GÖRÜNÜMÜ", en: "OUTLOOK" },
+  "si.months": { tr: "{n} ay", en: "{n} months" },
+  "si.kpis": { tr: "SEKTÖR KPI SÖZLÜĞÜ", en: "SECTOR KPI DICTIONARY" },
+  "si.costDrivers": { tr: "Maliyet sürücüleri", en: "Cost drivers" },
+  "si.decisions": { tr: "Kritik kararlar", en: "Key decisions" },
+  "si.sources": { tr: "ARAŞTIRMA KAYNAKLARI", en: "RESEARCH SOURCES" },
+  "si.tier": { tr: "Öncelik {n}", en: "Tier {n}" },
+  "si.fresh.current": { tr: "güncel", en: "current" },
+  "si.fresh.aging": { tr: "yaşlanıyor", en: "aging" },
+  "si.fresh.stale": { tr: "eski — güncellenmeli", en: "stale — needs update" },
+  "si.proves": { tr: "Kanıtladığı", en: "Proves" },
+  "si.data": { tr: "Veri dönemi", en: "Data period" },
+  "si.tool.required": { tr: "Gerekli veri (sütunlar)", en: "Required data (columns)" },
+  "si.tool.optional": { tr: "isteğe bağlı", en: "optional" },
+  "si.tool.method": { tr: "Analiz yöntemi", en: "Method" },
+  "si.tool.runSample": { tr: "Örnek veriyle dene", en: "Try with sample data" },
+  "si.tool.upload": { tr: "Kendi dosyamı yükle (CSV/XLSX/JSON)", en: "Upload my file (CSV/XLSX/JSON)" },
+  "si.tool.downloadSample": { tr: "Örnek CSV indir", en: "Download sample CSV" },
+  "si.tool.running": { tr: "Analiz ediliyor…", en: "Analysing…" },
+  "si.tool.sampleBanner": { tr: "ÖRNEK VERİ — gerçek işletme verisi değildir. Karar vakası için kendi verinizi yükleyin.", en: "SAMPLE DATA — not real business data. Upload your own data to create a decision case." },
+  "si.tool.uploadBanner": { tr: "Kendi veriniz: {name} · {used} satır kullanıldı, {rejected} satır reddedildi.", en: "Your data: {name} · {used} rows used, {rejected} rejected." },
+  "si.tool.recommendation": { tr: "KARAR ÖNERİSİ", en: "RECOMMENDATION" },
+  "si.tool.owner": { tr: "Sorumlu", en: "Owner" },
+  "si.tool.due": { tr: "Hedef süre: {n} gün", en: "Due in {n} days" },
+  "si.tool.successKpi": { tr: "Başarı KPI'ı", en: "Success KPI" },
+  "si.tool.target": { tr: "Hedef", en: "Target" },
+  "si.tool.impact": { tr: "Hesaplanan etki", en: "Calculated impact" },
+  "si.tool.createCase": { tr: "Karar vakasına dönüştür", en: "Turn into a decision case" },
+  "si.tool.caseCreated": { tr: "Karar vakası oluşturuldu. Karar Merkezi'nde karar verip aksiyonu sorumluya atayabilirsiniz.", en: "Decision case created. Decide in the Decision Center and assign the action to an owner." },
+  "si.tool.openDecisions": { tr: "Karar Merkezi'ne git →", en: "Go to Decision Center →" },
+  "si.tool.failed": { tr: "Analiz yapılamadı", en: "Analysis failed" },
+  "si.tool.close": { tr: "Kapat", en: "Close" },
+  "si.recent": { tr: "SON ANALİZLER", en: "RECENT ANALYSES" },
+  "si.recentSample": { tr: "örnek veri", en: "sample data" },
+  "si.recentUpload": { tr: "kendi veri", en: "own data" },
+  "si.recentCase": { tr: "vakaya dönüştü", en: "became a case" },
   "ops.usage24h": { tr: "Son 24 saat kullanım: girdi {prompt} · çıktı {completion} (düşünme {reasoning}) token · kredi {credits}", en: "Last 24h usage: input {prompt} · output {completion} (reasoning {reasoning}) tokens · credits {credits}" },
   "ops.notReported": { tr: "sağlayıcı bildirmedi", en: "not reported by provider" },
   "ops.creditsRemaining": { tr: "kalan kredi {value}", en: "credits remaining {value}" },
@@ -5189,6 +5362,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "{value} kayıt veri kalitesi karantinasında bekliyor (hesaplara dahil değil).",
     en: "{value} record(s) waiting in data-quality quarantine (excluded from calculations).",
   },
+  "commandCenter.notice.sector_focus_missing": { tr: "Sektörünüzü seçin: ABYS sektörünüzün kanıtlı sorunlarını gösterir ve ilk analizinizi örnek veya kendi verinizle yapar →", en: "Choose your sector: ABYS shows your sector's evidence-backed problems and runs your first analysis with sample or your own data →" },
   "commandCenter.notice.kpi_undefined": {
     tr: "{value} metrikte aykırılık var ancak onaylı KPI tanımı yok (ör. {subject}): risk/fırsat sınıflandırılamaz. Hedef ve eşikleri tanımlayın →",
     en: "{value} metric(s) show anomalies but have no approved KPI definition (e.g. {subject}): risk/opportunity cannot be classified. Define targets and thresholds →",

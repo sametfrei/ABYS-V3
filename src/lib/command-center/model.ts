@@ -116,6 +116,8 @@ export interface DataStatus {
    * denmez); yönetici tanım akışına yönlendirilir.
    */
   undefinedKpis?: { total: number; labels: string[] };
+  /** Kurum Sektörel İstihbarat'ta sektör odağını seçti mi? (yoksa ilk kullanım akışına yönlendirilir) */
+  sectorFocus?: boolean;
 }
 
 export type DataNoticeKind =
@@ -125,6 +127,7 @@ export type DataNoticeKind =
   | "pipeline_failed"
   | "quality_pending"
   | "kpi_undefined"
+  | "sector_focus_missing"
   | "ai_unavailable"
   | "ai_unreachable";
 
@@ -194,6 +197,9 @@ export function deriveDataNotices(status: DataStatus | undefined, now: number = 
       subject: first,
     });
   }
+  if (status.sectorFocus === false) {
+    notices.push({ kind: "sector_focus_missing", severity: "info", value: null, href: "/dashboard/sector-intel" });
+  }
   if (status.ai === "unreachable") {
     notices.push({ kind: "ai_unreachable", severity: "warning", value: null, href: "/dashboard/operations" });
   } else if (status.ai !== "configured") {
@@ -211,6 +217,7 @@ function isDataStatus(value: unknown): value is DataStatus {
     typeof value.failingConnectors === "number" &&
     typeof value.pipelineFailures === "number" &&
     typeof value.pendingQualityIssues === "number" &&
+    (value.sectorFocus === undefined || typeof value.sectorFocus === "boolean") &&
     (value.undefinedKpis === undefined ||
       (isRecord(value.undefinedKpis) &&
         typeof value.undefinedKpis.total === "number" &&

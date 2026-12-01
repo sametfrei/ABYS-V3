@@ -397,6 +397,14 @@ describe("Veri durumu bildirimleri", () => {
     expect(isCommandData(withKpi({ classification: "risk", label: "Ciro", direction: "sideways", score: 4.2 }))).toBe(false);
   });
 
+  it("sektör odağı yoksa ilk kullanım akışına yönlendirir; varsa bildirim yok", () => {
+    expect(deriveDataNotices({ ...healthy, sectorFocus: false }, now)).toEqual([
+      expect.objectContaining({ kind: "sector_focus_missing", href: "/dashboard/sector-intel" }),
+    ]);
+    expect(deriveDataNotices({ ...healthy, sectorFocus: true }, now)).toEqual([]);
+    expect(isCommandData({ ...data, dataStatus: { ...healthy, sectorFocus: "x" } })).toBe(false);
+  });
+
   it("6 günlük veri bayat sayılmaz (eşik 7 gün)", () => {
     expect(deriveDataNotices({ ...healthy, lastObservationAt: "2026-11-24T13:00:00Z" }, now)).toEqual([]);
   });

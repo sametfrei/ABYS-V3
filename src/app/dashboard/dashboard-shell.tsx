@@ -23,6 +23,7 @@ import {
 
 const ICONS: Record<string, (props: { className?: string }) => React.ReactElement> = {
   "/dashboard": DashboardIcon,
+  "/dashboard/sector-intel": AnalysisIcon,
   "/dashboard/operations": SettingsIcon,
   "/dashboard/organization": AdvisorsIcon,
   "/dashboard/decision-ledger": DecisionsIcon,
@@ -99,6 +100,7 @@ export function DashboardShell({
       return hasPermission(session.role, "edit_kpi");
     }
     if (
+      item.href === "/dashboard/sector-intel" ||
       item.href === "/dashboard/decision-ledger" ||
       item.href === "/dashboard/forecast" ||
       item.href === "/dashboard/process" ||

@@ -184,7 +184,7 @@ export async function GET() {
   const calibration = await getConfidenceCalibration(org);
 
   // Veri durumu — yönetici boş/bayat/başarısız veriyi ekranda dürüstçe görür.
-  const [lastObservation, syncState, pendingQuality, undefinedKpis] = await Promise.all([
+  const [lastObservation, syncState, pendingQuality, undefinedKpis, sectorFocus] = await Promise.all([
     db.query<{ at: string | Date | null }>(
       "SELECT max(created_at) AS at FROM kpi_values WHERE org_id = $1",
       [org]
@@ -221,6 +221,7 @@ export async function GET() {
         LIMIT 5`,
       [org]
     ),
+    db.query<{ n: number }>("SELECT count(*)::int AS n FROM sector_focus WHERE org_id = $1", [org]),
   ]);
   const aiConfig = await withAiReachability(describeAiProviderConfig());
   const toIso = (value: string | Date | null | undefined) =>
@@ -231,6 +232,7 @@ export async function GET() {
     failingConnectors: Number(syncState.rows[0]?.failing ?? 0),
     pipelineFailures: Number(syncState.rows[0]?.pipeline_failed ?? 0),
     pendingQualityIssues: Number(pendingQuality.rows[0]?.n ?? 0),
+    sectorFocus: Number(sectorFocus.rows[0]?.n ?? 0) > 0,
     undefinedKpis: {
       total: Number(undefinedKpis.rows[0]?.total ?? 0),
       labels: undefinedKpis.rows.map((row) => row.label),

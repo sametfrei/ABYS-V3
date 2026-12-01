@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { createCaseFromSolutionRun, getSolutionRun, SolutionCaseError } from "@/lib/db/repos/sector-intel";
+import { buildSolutionCase, productSectorFor } from "@/lib/sector-intel/solution-case";
+import { requireSession } from "../../../session";
+
+/**
+ * POST — kullanıcı verisiyle yapılan çözüm analizini karar vakasına çevirir.
+ * Vaka Karar Merkezi'ne düşer; karar → aksiyon (sorumlu, vade) → sonuç ölçümü
+ * mevcut yönetişimli akışla yürür. İdempotent.
+ */
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireSession(["run_analysis"]);
+  if (auth.error) return auth.error;
+  const { id } = await params;
+  const run = await getSolutionRun(auth.session.orgId, id);
+  if (!run) return NextResponse.json({ error: "Çözüm aracı çalıştırması bulunamadı." }, { status: 404 });
+  try {
+    const out = await createCaseFromSolutionRun({
+      orgId: auth.session.orgId,
+      runId: id,
+      actor: auth.session.displayName,
+      sectorId: productSectorFor(run.naceCode),
+      buildCase: buildSolutionCase,
+    });
+    return NextResponse.json(out, { status: out.created ? 201 : 200 });
+  } catch (err) {
+    if (err instanceof SolutionCaseError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.code === "not_found" ? 404 : 409 });
+    }
+    throw err;
+  }
+}

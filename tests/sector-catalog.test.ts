@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { NACE_NODES } from "../src/lib/sector-intel/nace";
+import { SECTION_DOSSIERS } from "../src/lib/sector-intel/dossiers-sections";
+import { SUBSECTOR_DOSSIERS } from "../src/lib/sector-intel/dossiers-subsectors";
+import { SOURCES, SOURCE_BY_ID, sourceFreshness } from "../src/lib/sector-intel/sources";
+import { TOOL_BY_ID } from "../src/lib/sector-intel/tools";
+import { getSectorView, listCatalog, resolveDossier } from "../src/lib/sector-intel/catalog";
+import type { Finding, SectorDossier } from "../src/lib/sector-intel/types";
+
+const ALL = [...SECTION_DOSSIERS, ...SUBSECTOR_DOSSIERS];
+const findings = (d: SectorDossier): Finding[] => [...d.problems, ...d.questions, ...d.unmetNeeds, ...d.opportunities, ...d.risks, ...d.outlook];
+
+describe("NACE Rev. 2 envanteri", () => {
+  it("21 bölüm ve 88 bölüm (division) eksiksiz", () => {
+    const sections = NACE_NODES.filter((n) => n.level === "section");
+    const divisions = NACE_NODES.filter((n) => n.level === "division");
+    expect(sections.map((s) => s.code).join("")).toBe("ABCDEFGHIJKLMNOPQRSTU");
+    expect(divisions).toHaveLength(88);
+    expect(new Set(NACE_NODES.map((n) => n.code)).size).toBe(NACE_NODES.length);
+    for (const d of divisions) expect(sections.some((s) => s.code === d.section), d.code).toBe(true);
+  });
+
+  it("istenen odak alanlar (e-ticaret, savunma-havacılık, afet, İK, medya…) ilgili NACE sınıflarına bağlı", () => {
+    for (const code of ["eticaret", "savunma-havacilik", "afet-acil", "ik-ise-alim", "medya-reklam", "biyoteknoloji", "yerel-yonetim", "tesis-yonetimi", "turizm"]) {
+      const node = NACE_NODES.find((n) => n.code === code);
+      expect(node?.naceRefs?.length, code).toBeGreaterThan(0);
+    }
+  });
+
+  it("her düğüm bir sektör dosyasına çözülür ve kapsamı (özgü/paylaşılan/bölüm) açıkça bildirilir", () => {
+    for (const node of NACE_NODES) {
+      const r = resolveDossier(node.code);
+      expect(r, node.code).not.toBeNull();
+    }
+    expect(resolveDossier("47")?.scope).toBe("specific");
+    expect(resolveDossier("14")?.scope).toBe("shared");
+    expect(resolveDossier("17")?.scope).toBe("section");
+  });
+});
+
+describe("kanıt bütünlüğü", () => {
+  it("'doğrulanmış' bulgu kaynaksız olamaz; atıf yapılan her kaynak kayıtlı", () => {
+    for (const d of ALL) {
+      for (const f of findings(d)) {
+        if (f.evidence === "verified") expect(f.sourceIds?.length, `${d.code}/${f.id}`).toBeGreaterThan(0);
+        for (const id of f.sourceIds ?? []) expect(SOURCE_BY_ID.has(id), `${d.code}/${f.id} → ${id}`).toBe(true);
+        if (f.evidence !== "verified") expect(f.sourceIds ?? [], `${d.code}/${f.id}`).toEqual([]);
+      }
+    }
+  });
+
+  it("kaynak kayıtları zorunlu alanları taşır ve öncelik sırası 1–6", () => {
+    for (const s of SOURCES) {
+      expect(s.url, s.id).toMatch(/^https:\/\//);
+      expect(s.publishedAt, s.id).toMatch(/^\d{4}(-\d{2}){0,2}$/);
+      expect(s.proves.length, s.id).toBeGreaterThan(30);
+      expect(s.tier >= 1 && s.tier <= 6, s.id).toBe(true);
+      expect(s.geography, s.id).toBeTruthy();
+    }
+    expect(SOURCES.some((s) => s.tier === 1)).toBe(true);
+    expect(SOURCES.some((s) => s.tier === 2)).toBe(true);
+  });
+
+  it("güncellik bugüne göre hesaplanır", () => {
+    const now = new Date("2026-12-01T00:00:00Z");
+    expect(sourceFreshness("2026-06", now)).toBe("current");
+    expect(sourceFreshness("2024-10-16", now)).toBe("aging");
+    expect(sourceFreshness("2018-09", now)).toBe("stale");
+  });
+
+  it("bulgu kimlikleri tekil; sorunlar mevcut çözüm araçlarına bağlı; sorular sektörler arasında kopyalanmamış", () => {
+    const ids = ALL.flatMap((d) => findings(d).map((f) => f.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const d of ALL) {
+      for (const p of d.problems) {
+        for (const t of p.toolIds) expect(TOOL_BY_ID.has(t), `${p.id} → ${t}`).toBe(true);
+        expect(p.impact && p.cause && p.action && p.successKpi, p.id).toBeTruthy();
+      }
+      for (const q of d.questions) for (const t of q.toolIds ?? []) expect(TOOL_BY_ID.has(t), `${q.id} → ${t}`).toBe(true);
+    }
+    const questionTexts = ALL.flatMap((d) => d.questions.map((q) => q.text));
+    expect(new Set(questionTexts).size).toBe(questionTexts.length);
+  });
+
+  it("ticari bölümlerin (A–S) her birinde kanıtlı en az bir bulgu ve en az iki sorun var", () => {
+    for (const d of SECTION_DOSSIERS.filter((x) => !["T", "U"].includes(x.code))) {
+      expect(findings(d).some((f) => f.evidence === "verified"), d.code).toBe(true);
+      expect(d.problems.length, d.code).toBeGreaterThanOrEqual(2);
+      expect(d.kpis.length, d.code).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
+describe("sektör görünümü", () => {
+  it("kaynakları, kanıt sayısını ve çözüm araçlarını döndürür", () => {
+    const view = getSectorView("47", new Date("2026-12-01T00:00:00Z"))!;
+    expect(view.dossier.problems.length).toBeGreaterThanOrEqual(3);
+    expect(view.sources.map((s) => s.id)).toContain("ihl-distortion-2023");
+    expect(view.tools.map((t) => t.id)).toContain("inventory_health");
+    expect(view.evidence.verified).toBeGreaterThan(0);
+    expect(listCatalog().length).toBe(NACE_NODES.length);
+    expect(getSectorView("yok")).toBeNull();
+  });
+});

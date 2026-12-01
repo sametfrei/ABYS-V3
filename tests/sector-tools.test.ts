@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+import { SOLUTION_TOOLS, getTool } from "../src/lib/sector-intel/tools";
+import { resolveColumns, toDateMs, toNumber } from "../src/lib/sector-intel/tools/framework";
+
+const metric = (r: ReturnType<NonNullable<ReturnType<typeof getTool>>["run"]>, key: string) =>
+  r.metrics.find((m) => m.key === key)?.value;
+
+describe("çözüm aracı çerçevesi", () => {
+  it("TR/EN sayı ve tarih biçimlerini çözer", () => {
+    expect(toNumber("1.234,5")).toBe(1234.5);
+    expect(toNumber("1,234.5")).toBe(1234.5);
+    expect(toNumber("%12")).toBe(12);
+    expect(toNumber("12.500 TL")).toBe(12500);
+    expect(toNumber("abc")).toBeNull();
+    expect(toNumber("12,5")).toBe(12.5);
+    expect(toNumber("12.5")).toBe(12.5);
+    expect(toNumber("1.234.567")).toBe(1234567);
+    expect(toDateMs("05.03.2026")).toBe(Date.UTC(2026, 2, 5));
+    expect(toDateMs("2026-03-05")).toBe(Date.UTC(2026, 2, 5));
+  });
+
+  it("sütunları Türkçe takma adlar ve aksan farkıyla eşler; eksik zorunlu sütunu söyler", () => {
+    const { mapping, missing } = resolveColumns(
+      [{ "Ürün": "x", "Eldeki Stok": 1, "Günlük Satış": 1, "Tedarik Süresi": 2 }],
+      getTool("inventory_health")!.columns
+    );
+    expect(mapping.get("sku")).toBe("Ürün");
+    expect(mapping.get("on_hand")).toBe("Eldeki Stok");
+    expect(missing.map((c) => c.key)).toEqual(["unit_cost"]);
+  });
+
+  it("her aracın örnek verisi çalışır, örnek veri sonuç üretir ve öneri/KPI taşır", () => {
+    for (const tool of SOLUTION_TOOLS) {
+      const result = tool.run(tool.sampleRows(), { asOf: "2026-12-01" });
+      expect(result.ok, tool.id).toBe(true);
+      expect(result.findings.length, tool.id).toBeGreaterThan(0);
+      expect(result.recommendation?.successKpi, tool.id).toBeTruthy();
+      expect(result.method.length, tool.id).toBeGreaterThan(40);
+    }
+  });
+
+  it("eksik sütunda sonuç uydurmaz", () => {
+    for (const tool of SOLUTION_TOOLS) {
+      const result = tool.run([{ alakasiz: 1 }]);
+      expect(result.ok, tool.id).toBe(false);
+      expect(result.issues.join(" "), tool.id).toMatch(/Eksik zorunlu sütun/);
+      expect(result.metrics, tool.id).toEqual([]);
+    }
+  });
+});
+
+describe("stok sağlığı", () => {
+  it("stoksuzluk riski, fazla stok ve bağlı sermayeyi doğru hesaplar", () => {
+    const r = getTool("inventory_health")!.run([
+      { sku: "A", on_hand: 10, avg_daily_sales: 5, lead_time_days: 4, unit_cost: 10, unit_price: 20 }, // kapsama 2 < 4
+      { sku: "B", on_hand: 1000, avg_daily_sales: 2, lead_time_days: 10, unit_cost: 50 }, // kapsama 500 > 90
+      { sku: "C", on_hand: 100, avg_daily_sales: 4, lead_time_days: 5, unit_cost: 1 }, // 25 gün, dengeli
+      { sku: "D", on_hand: "x", avg_daily_sales: 1, lead_time_days: 1, unit_cost: 1 }, // reddedilir
+    ]);
+    expect(metric(r, "stockout_risk")).toBe(1);
+    expect(metric(r, "overstock")).toBe(1);
+    // B: hedef kapsama 10+7+14=31 gün → fazla = 1000 − 62 = 938 adet × 50 = 46.900 TL
+    expect(metric(r, "tied_capital")).toBe(46900);
+    // A: (4 − 2) gün × 5 adet × 20 TL = 200 TL
+    expect(metric(r, "sales_at_risk")).toBe(200);
+    expect(r.rowsRejected).toBe(1);
+    expect(r.table.rows[0][0]).toBe("A");
+    // A önerilen sipariş: 5 × 25 − 10 = 115
+    expect(r.table.rows[0][4]).toBe(115);
+  });
+});
+
+describe("alacak riski", () => {
+  it("yaşlandırma, kısmi ödeme ve tahsilat önceliği", () => {
+    const r = getTool("receivables_risk")!.run(
+      [
+        { customer: "X", amount: 1000, due_date: "2026-08-01", paid: 400 }, // 600, 122 gün
+        { customer: "Y", amount: 500, due_date: "2026-11-21" }, // 10 gün
+        { customer: "Z", amount: 300, due_date: "2026-12-15" }, // vadesi gelmemiş
+        { customer: "W", amount: 200, due_date: "2026-09-01", paid: 200 }, // kapalı
+      ],
+      { asOf: "2026-12-01" }
+    );
+    expect(metric(r, "open_balance")).toBe(1400);
+    expect(metric(r, "overdue")).toBe(1100);
+    expect(metric(r, "over_90")).toBe(600);
+    expect(r.table.rows[0][1]).toBe("X");
+    expect(r.findings[0].severity).toBe("critical");
+  });
+});
+
+describe("tedarikçi yoğunlaşması", () => {
+  it("HHI, en büyük pay ve tek kaynaklı kalem", () => {
+    const r = getTool("supplier_concentration")!.run([
+      { supplier: "A", item: "k1", spend: 600 },
+      { supplier: "B", item: "k2", spend: 300 },
+      { supplier: "C", item: "k2", spend: 100 },
+    ]);
+    // paylar 60/30/10 → HHI 3600+900+100 = 4600
+    expect(metric(r, "hhi")).toBe(4600);
+    expect(metric(r, "top_share")).toBe(60);
+    expect(metric(r, "single_source_items")).toBe(1);
+    expect(metric(r, "single_source_spend")).toBe(600);
+  });
+});
+
+describe("müşteri kaybı", () => {
+  it("ritmi bozulan müşteriyi işaretler, düzenli müşteriyi işaretlemez", () => {
+    const day = 86400000;
+    const asOf = Date.UTC(2026, 11, 1);
+    const rows: Record<string, unknown>[] = [];
+    for (let i = 0; i < 12; i++) rows.push({ customer: "Düzenli", order_date: new Date(asOf - i * 14 * day).toISOString().slice(0, 10), amount: 100 });
+    for (const d of [100, 115, 130, 145, 160, 175]) rows.push({ customer: "Kaçan", order_date: new Date(asOf - d * day).toISOString().slice(0, 10), amount: 500 });
+    const r = getTool("customer_churn")!.run(rows, { asOf: "2026-12-01" });
+    expect(metric(r, "at_risk")).toBe(1);
+    expect(r.table.rows[0][0]).toBe("Kaçan");
+    expect(metric(r, "revenue_at_risk")).toBe(3000);
+  });
+});
+
+describe("ürün kârlılığı", () => {
+  it("negatif katkıyı ve Pareto'yu hesaplar", () => {
+    const r = getTool("product_profitability")!.run([
+      { product: "A", revenue: 1000, variable_cost: 200 },
+      { product: "B", revenue: 500, variable_cost: 400 },
+      { product: "C", revenue: 300, variable_cost: 350 },
+    ]);
+    expect(metric(r, "contribution")).toBe(850);
+    expect(metric(r, "loss_makers")).toBe(1);
+    expect(r.financialImpact?.value).toBe(50);
+    expect(metric(r, "pareto")).toBe(1); // 800/900 ≥ %80
+  });
+});
+
+describe("OEE", () => {
+  it("bileşenleri ve en büyük kaybı hesaplar", () => {
+    const r = getTool("production_efficiency")!.run([
+      { line: "H1", planned_minutes: 100, downtime_minutes: 20, ideal_cycle_seconds: 60, total_units: 60, good_units: 54 },
+    ]);
+    // K 0,8 × P (60×60)/(80×60)=0,75 × Ka 0,9 = 0,54
+    expect(metric(r, "oee")).toBe(54);
+    expect(r.table.rows[0][5]).toBe("Hız (performans)");
+  });
+});
+
+describe("kapasite, teslimat, talep", () => {
+  it("kapasite doluluğu ve haftanın günü deseni", () => {
+    const r = getTool("capacity_utilization")!.run([
+      { date: "2026-11-02", capacity: 100, used: 40, revenue: 4000 },
+      { date: "2026-11-06", capacity: 100, used: 90, revenue: 9900 },
+    ]);
+    expect(metric(r, "occupancy")).toBe(65);
+    expect(metric(r, "full_days")).toBe(1);
+    expect(metric(r, "low_days")).toBe(1);
+  });
+
+  it("zamanında teslim ve taşıyıcı kırılımı", () => {
+    const r = getTool("delivery_reliability")!.run([
+      { order_id: "1", promised_date: "2026-11-01", delivered_date: "2026-11-01", carrier: "A" },
+      { order_id: "2", promised_date: "2026-11-01", delivered_date: "2026-11-04", carrier: "B" },
+      { order_id: "3", promised_date: "2026-11-01", delivered_date: "2026-10-31", carrier: "A" },
+      { order_id: "4", promised_date: "2026-11-01", delivered_date: "2026-11-02", carrier: "B" },
+    ]);
+    expect(metric(r, "otd")).toBe(50);
+    expect(r.table.rows[0][0]).toBe("B");
+  });
+
+  it("talep tahmini yetersiz veride uydurmaz; son dönem kırılmasını işaretler", () => {
+    const short = getTool("demand_forecast")!.run([{ date: "2026-01-01", value: 1 }, { date: "2026-02-01", value: 2 }]);
+    expect(short.ok).toBe(false);
+    expect(short.issues[0]).toMatch(/en az/);
+    const full = getTool("demand_forecast")!.run(getTool("demand_forecast")!.sampleRows());
+    expect(full.findings[0].title).toMatch(/beklenmedik artış/);
+  });
+});
