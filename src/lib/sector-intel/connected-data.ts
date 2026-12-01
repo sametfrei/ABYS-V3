@@ -19,7 +19,7 @@ import type { Row } from "./tools";
  * - Yeterli veri yoksa null döner — hiçbir değer uydurulmaz.
  */
 
-export const CONNECTED_TOOL_IDS = ["receivables_risk", "customer_churn"] as const;
+export const CONNECTED_TOOL_IDS = ["receivables_risk", "customer_churn", "supplier_concentration"] as const;
 export type ConnectedToolId = (typeof CONNECTED_TOOL_IDS)[number];
 
 export function supportsConnectedData(toolId: string): toolId is ConnectedToolId {
@@ -34,7 +34,11 @@ export const CONNECTED_REQUIREMENTS: Record<ConnectedToolId, { entities: string[
   },
   customer_churn: {
     entities: ["order", "customer"],
-    description: "Sipariş (müşteri, tarih, tutar) ve müşteri kayıtları",
+    description: "Satış siparişi (müşteri, tarih, tutar; yön 'purchase' olanlar hariç) ve müşteri kayıtları",
+  },
+  supplier_concentration: {
+    entities: ["order", "supplier"],
+    description: "Satın alma siparişi (direction='purchase', tedarikçi, tutar) ve tedarikçi kayıtları",
   },
 };
 
@@ -57,6 +61,8 @@ interface RecordRow {
 
 type Rec = { configId: string; externalId: string; fields: Record<string, unknown>; syncedAt: number };
 
+const PURCHASE = new Set(["purchase", "buy", "inbound", "satin_alma", "satınalma", "satın alma", "alim", "alım"]);
+const isPurchase = (f: Record<string, unknown>) => PURCHASE.has(str(f.direction).toLocaleLowerCase("tr-TR"));
 const EXCLUDED_STATUS = new Set(["cancelled", "canceled", "void", "voided", "draft", "iptal", "taslak", "deleted"]);
 const FAILED_PAYMENT = new Set(["failed", "cancelled", "canceled", "reversed", "refunded", "iptal", "başarısız", "basarisiz"]);
 const SETTLED_INVOICE = new Set(["paid", "closed", "settled", "ödendi", "odendi", "kapandı", "kapandi"]);
@@ -193,7 +199,13 @@ export async function buildConnectedRows(orgId: string, toolId: string): Promise
   }
 
   // customer_churn
-  const ordersAll = (data.get("order") ?? []).filter((o) => !EXCLUDED_STATUS.has(status(o.fields)));
+  const allOrders = data.get("order") ?? [];
+  if (toolId === "supplier_concentration") return buildSupplierRows(allOrders, data.get("supplier") ?? [], counts, notes);
+  const ordersAll = allOrders.filter((o) => !EXCLUDED_STATUS.has(status(o.fields)) && !isPurchase(o.fields));
+  if (allOrders.length - ordersAll.length > 0) {
+    const purchases = allOrders.filter((o) => isPurchase(o.fields)).length;
+    if (purchases > 0) notes.push(`${purchases} satın alma siparişi müşteri analizine dahil edilmedi.`);
+  }
   if (ordersAll.length === 0) return null;
   const { currency, excluded } = dominantCurrency(ordersAll);
   if (excluded > 0) notes.push(`${excluded} sipariş farklı para biriminde olduğu için dışlandı; yalnızca ${currency} işlendi.`);
@@ -213,4 +225,30 @@ export async function buildConnectedRows(orgId: string, toolId: string): Promise
 function sourceLabel(counts: Record<string, number>, configs: number): string {
   const parts = Object.entries(counts).map(([e, n]) => `${n} ${e}`).join(", ");
   return `Bağlı veri (${configs} konnektör): ${parts}`.slice(0, 200);
+}
+
+function buildSupplierRows(orders: Rec[], suppliers: Rec[], counts: Record<string, number>, notes: string[]): ConnectedDataset | null {
+  const purchases = orders.filter((o) => isPurchase(o.fields) && !EXCLUDED_STATUS.has(status(o.fields)));
+  const undirected = orders.filter((o) => !str(o.fields.direction)).length;
+  if (undirected > 0) notes.push(`${undirected} siparişte 'direction' boş olduğu için satın alma sayılmadı (yön alanını eşleyin).`);
+  if (purchases.length === 0) return null;
+  const { currency, excluded } = dominantCurrency(purchases);
+  if (excluded > 0) notes.push(`${excluded} satın alma farklı para biriminde olduğu için dışlandı; yalnızca ${currency} işlendi.`);
+  const names = new RefIndex<string>();
+  for (const sp of suppliers) {
+    const n = str(sp.fields.name);
+    if (n) names.add(sp.configId, sp.externalId, n);
+  }
+  const configs = new Set<string>();
+  let missingSupplier = 0;
+  const rows: Row[] = [];
+  for (const o of purchases.filter((x) => !currency || !str(x.fields.currency) || str(x.fields.currency).toUpperCase() === currency)) {
+    configs.add(o.configId);
+    const id = str(o.fields.supplierId);
+    if (!id) { missingSupplier++; continue; }
+    rows.push({ supplier: names.get(o.configId, id)?.value ?? id, item: null, spend: num(o.fields.total_amount) });
+  }
+  if (missingSupplier > 0) notes.push(`${missingSupplier} satın alma siparişinde tedarikçi yok; analize alınmadı.`);
+  if (rows.length === 0) return null;
+  return { rows, sourceName: sourceLabel(counts, configs.size), counts, configCount: configs.size, notes };
 }

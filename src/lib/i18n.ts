@@ -1808,6 +1808,7 @@ export type ShellKey =
   | "dash.sector.start"
   | "dash.sector.priority"
   | "dash.sector.continue"
+  | "dash.sector.measurable"
   | "si.tier"
   | "si.fresh.current"
   | "si.fresh.aging"
@@ -5154,6 +5155,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "dash.sector.start": { tr: "Sektörümü seç", en: "Choose my sector" },
   "dash.sector.priority": { tr: "Öncelikli sorununuz", en: "Your priority problem" },
   "dash.sector.continue": { tr: "Analize git", en: "Go to analysis" },
+  "dash.sector.measurable": { tr: "{n} kararın sonucu veriyle ölçülmeyi bekliyor: aynı analizi yeni verinizle tekrar çalıştırın.", en: "{n} decision(s) await data-based outcome measurement: re-run the same analysis on your new data." },
   "si.tier": { tr: "Öncelik {n}", en: "Tier {n}" },
   "si.fresh.current": { tr: "güncel", en: "current" },
   "si.fresh.aging": { tr: "yaşlanıyor", en: "aging" },

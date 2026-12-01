@@ -246,9 +246,10 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
   açar (kayıt yazılır, karantinaya alınmaz), başvurulan kayıt gelince `system:reference-check` ile otomatik kapanır; tekrar
   eden dosya mükerrer kayıt açmaz; kurumlar arası sızma yok (`tests/connected-outcome.test.ts`). Kalan: referansı kanonik
   kimliğe (canonical_entity_id) çevirmek model düzeyinde ayrı iştir.
-- **P1 — bağlı veri kapsamı:** ürün kârlılığı (sipariş satırı yok), stok sağlığı (stok hareketi/satış hızı yok),
-  tedarikçi yoğunlaşması (satın alma yönü yok) için kanonik modelde varlık/alan eksik; bu araçlar şimdilik dosyayla.
-- **P2:** senkron sonrası, ölçülebilir karar varsa izleme analizini otomatik çalıştırıp ölçüm önermek; çoklu para
+- **P1 — bağlı veri kapsamı (kısmen ✅):** tedarikçi yoğunlaşması artık bağlı veriden çalışıyor (sipariş sözleşmesine eklemeli
+  `direction`/`supplierId` alanları; müşteri kaybı analizi satın almaları dışlar). Ürün kârlılığı (sipariş satırı) ve stok
+  sağlığı (satış hızı) için kanonik modelde hâlâ varlık/alan yok; bu iki araç dosyayla.
+- **P2:** (✅ Yönetim Merkezi kartı ölçülmeyi bekleyen kararları gösteriyor) senkron sonrası izleme analizini otomatik çalıştırmak; çoklu para
   birimi için kur dönüşümü (şimdi azınlık para birimi dışlanıp bildiriliyor); karar defterinde ölçüm kanıtı görünümü.
 - **P3:** 3100'deki 5 test karar vakasının akıbeti (kullanıcı kararı bekliyor); eski tarihli kaynakların tazelenmesi.
 - **Kullanıcı kararı / erişim:** dört göz kuralı, Migration 18, üretim dağıtımı, canlı site, ERP12 kurulumu,

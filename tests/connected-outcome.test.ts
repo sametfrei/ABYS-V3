@@ -270,6 +270,30 @@ describe("Bağlı veri → sektör aracı → karar → aksiyon → veriyle öl�
   });
 });
 
+describe("bağlı veriyle tedarikçi yoğunlaşması", () => {
+  it("satın alma siparişlerinden hesaplanır; satış analizine karışmaz; yön boşsa uyarır", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, await createSession("co-admin-b", ORG_B));
+    const sup = await createFileConnector("SC tedarikçi", "supplier", "id", { name: "name" });
+    const po = await createFileConnector("SC satın alma", "order", "id", { supplierId: "supplier_id", direction: "type", total_amount: "total", order_date: "date", currency: "cur" });
+    await importCsv(sup, "id,name\nS1,Akın Çelik\nS2,Boran Plastik", "s.csv");
+    await importCsv(po, ["id,supplier_id,type,total,date,cur", "P1,S1,purchase,700000,2026-10-01,TRY", "P2,S1,purchase,100000,2026-11-01,TRY", "P3,S2,purchase,200000,2026-11-05,TRY", "P4,,purchase,5000,2026-11-06,TRY", "P5,S2,,9000,2026-11-07,TRY"].join("\n"), "po.csv");
+    nextHeaders.__setTestCookie(SESSION_COOKIE, await createSession("co-ceo-b", ORG_B));
+    const res = await runRoute.POST(json({ source: "connected" }), p({ toolId: "supplier_concentration" }));
+    const text = await res.text();
+    expect(res.status, text).toBe(200);
+    const run = (JSON.parse(text) as { run: { dataSource: string; result: { metrics: { key: string; value: number }[]; issues: string[] } } }).run;
+    const m = (k: string) => run.result.metrics.find((x) => x.key === k)?.value;
+    expect(run.dataSource).toBe("connected");
+    expect(m("suppliers")).toBe(2);
+    expect(m("top_share")).toBe(80); // 800.000 / 1.000.000
+    expect(run.result.issues.join(" ")).toMatch(/'direction' boş/);
+    expect(run.result.issues.join(" ")).toMatch(/tedarikçi yok/);
+    // Satın alma siparişleri müşteri kaybı analizine girmez.
+    const churn = await runRoute.POST(json({ source: "connected" }), p({ toolId: "customer_churn" }));
+    expect(churn.status).toBe(422); // kurum B'de satış siparişi yok
+  });
+});
+
 describe("kanonik referans bütünlüğü", () => {
   let adminA: string;
   let adminB: string;

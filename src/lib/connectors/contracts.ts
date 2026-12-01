@@ -93,6 +93,9 @@ export const CANONICAL_CONTRACTS: Record<CanonicalEntity, CanonicalEntityContrac
   }),
   order: entity("order", "Satış veya satın alma siparişi", {
     customerId: { type: "reference", referenceEntity: "customer", aliases: ["customer_id"] },
+    // Eklemeli (sürüm değişmez): yön boşsa satış siparişi varsayılmaz, bağlı veri analizleri bunu bildirir.
+    direction: { type: "string", description: "sales | purchase (satış / satın alma)", aliases: ["order_type", "orderType"] },
+    supplierId: { type: "reference", referenceEntity: "supplier", aliases: ["supplier_id", "vendor_id"] },
     total_amount: { type: "number", aliases: ["totalAmount"] },
     order_date: { type: "date", aliases: ["orderDate"] },
     status: { type: "string" },

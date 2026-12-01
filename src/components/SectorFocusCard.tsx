@@ -18,7 +18,7 @@ interface View {
  */
 export function SectorFocusCard() {
   const locale = useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
-  type CardState = { status: "loading" } | { status: "hidden" } | { status: "empty" } | { status: "focus"; name: string; problem: string | null };
+  type CardState = { status: "loading" } | { status: "hidden" } | { status: "empty" } | { status: "focus"; name: string; problem: string | null; measurable: number };
   const [state, setState] = useState<CardState>({ status: "loading" });
 
   useEffect(() => {
@@ -26,14 +26,14 @@ export function SectorFocusCard() {
     (async () => {
       const res = await fetch("/api/sector-intel", { cache: "no-store" });
       if (!res.ok) return { status: "hidden" as const };
-      const body = (await res.json()) as { focus: Focus | null };
+      const body = (await res.json()) as { focus: Focus | null; measurableBaselines?: unknown[] };
       if (!body.focus) return { status: "empty" as const };
       const vr = await fetch(`/api/sector-intel/${encodeURIComponent(body.focus.naceCode)}`, { cache: "no-store" });
       if (!vr.ok) return { status: "hidden" as const };
       const view = (await vr.json()) as View;
       const pri = body.focus.priorities;
       const problem = view.dossier.problems.find((p) => pri.includes(p.id)) ?? view.dossier.problems[0] ?? null;
-      return { status: "focus" as const, name: locale === "tr" ? view.node.nameTr : view.node.nameEn, problem: problem?.text ?? null };
+      return { status: "focus" as const, name: locale === "tr" ? view.node.nameTr : view.node.nameEn, problem: problem?.text ?? null, measurable: body.measurableBaselines?.length ?? 0 };
     })()
       .then((next) => { if (!cancelled) setState(next); })
       .catch(() => { if (!cancelled) setState({ status: "hidden" }); });
@@ -61,6 +61,9 @@ export function SectorFocusCard() {
                 <span className="text-abys-muted">{t(locale, "dash.sector.priority")}: </span>
                 {state.problem}
               </p>
+            )}
+            {state.measurable > 0 && (
+              <p className="mt-1 text-xs text-abys-muted" data-testid="sector-measurable">{t(locale, "dash.sector.measurable", { n: state.measurable })}</p>
             )}
           </div>
           <Link href="/dashboard/sector-intel" className="rounded-full bg-abys-navy px-4 py-2 text-sm font-medium text-white hover:opacity-90">
