@@ -93,7 +93,7 @@ export const SUBSECTOR_DOSSIERS: SectorDossier[] = [
     code: "10",
     summary: "Gıda imalatında hammadde fiyat oynaklığı, raf ömrü ve fire, üretim verimliliği (OEE), soğuk zincir ve perakende zincirlerine karşı tahsilat riski belirleyici.",
     problems: [
-      P("10-loss", "operational", "Hammadde ve ürün kaybı/fire", ev.v("fao-sofa-2019"),
+      P("10-loss", "operational", "Hammadde ve ürün kaybı/fire", ev.v("fao-sdg1231-2023", "fao-sofa-2019"),
         "Maliyet artışı ve kaynak israfı.", "Raf ömrü, depolama ve planlama.", ["inventory_health", "production_efficiency"], "Hammadde kapsama günü ve hat bazında kalite kaybı analizi.", "Fire oranı"),
       P("10-oee", "efficiency", "Hat duruşları ve temizlik/ayar süreleri kapasiteyi düşürüyor", ev.i,
         "Birim maliyet artışı.", "Ürün geçişlerinde uzun hazırlık, plansız arıza.", ["production_efficiency"], "Hat bazında OEE ve duruş nedeni.", "OEE (%)"),
@@ -396,7 +396,7 @@ export const SUBSECTOR_DOSSIERS: SectorDossier[] = [
       P("03-stocks", "supply", "Deniz stoklarının önemli kısmı sürdürülebilir sınırların dışında avlanıyor", ev.v("fao-sofia-2024"),
         "Av miktarında ve gelirde belirsizlik, düzenleyici kısıtlar.", "Aşırı avcılık.", ["demand_forecast"], "Av/satış serisinde talep ve arz tahmini; kotaya göre plan.", "Av planı sapması"),
       P("03-feed", "profitability", "Yetiştiricilikte yem maliyeti marjı belirliyor", ev.i, "Kilo başı maliyet artışı.", "Yem fiyatı ve yemden yararlanma oranı.", ["product_profitability", "supplier_concentration"], "Tür/kafes bazında katkı payı ve yem tedarikçi yoğunlaşması.", "Kilo başı katkı payı"),
-      P("03-cold", "operational", "Soğuk zincir ve depolama kaybı", ev.v("fao-sofa-2019"), "Satılabilir ürün kaybı.", "Depolama ve taşıma eksikliği.", ["inventory_health"], "Ürün bazında stok kapsaması ve fire takibi.", "Fire oranı"),
+      P("03-cold", "operational", "Soğuk zincir ve depolama kaybı", ev.v("fao-sdg1231-2023", "fao-sofa-2019"), "Satılabilir ürün kaybı.", "Depolama ve taşıma eksikliği.", ["inventory_health"], "Ürün bazında stok kapsaması ve fire takibi.", "Fire oranı"),
     ],
     questions: [
       Q("03-q1", "Hangi tür/çiftlik gerçekten kâr ediyor?", ["product_profitability"]),
@@ -718,7 +718,7 @@ export const SUBSECTOR_DOSSIERS: SectorDossier[] = [
     problems: [
       P("01-passthrough", "profitability", "Girdi (gübre, yem, enerji) artışı satış fiyatına yansıtılamıyor", ev.i,
         "Ürün başına marj erimesi.", "Fiyatı alıcının belirlemesi, zayıf pazarlık gücü.", ["cost_pass_through", "product_profitability"], "Ürün/dönem bazında maliyet ve satış fiyatı değişimini karşılaştır.", "Yansıtma oranı"),
-      P("01-loss", "operational", "Hasat sonrası kayıp", ev.v("fao-sofa-2019"), "Satılabilir ürün kaybı.", "Depolama ve soğuk zincir eksikliği.", ["inventory_health"], "Depo/ürün bazında kapsama ve kayıp kaydı.", "Kayıp oranı"),
+      P("01-loss", "operational", "Hasat sonrası kayıp", ev.v("fao-sdg1231-2023", "fao-sofa-2019"), "Satılabilir ürün kaybı.", "Depolama ve soğuk zincir eksikliği.", ["inventory_health"], "Depo/ürün bazında kapsama ve kayıp kaydı.", "Kayıp oranı"),
       P("01-ar", "financial", "Alıcıların geç ödemesi", ev.v("atradius-tr-2025"), "Girdi alımı için borçlanma.", "Vadeli satış.", ["receivables_risk"], "Alıcı bazında alacak yaşlandırma.", "Vadesi geçmiş alacak"),
     ],
     questions: [
@@ -1429,11 +1429,11 @@ export const SUBSECTOR_DOSSIERS: SectorDossier[] = [
     summary: "Atık toplama, ayrıştırma ve geri kazanımda atık hacmi artarken düzensiz depolama ve düşük geri kazanım sürüyor; toplama rotası verimi, araç arızaları, ikincil hammadde fiyatı ve belediye alacakları belirleyici.",
     processes: ["Toplama ve rota planlama", "Aktarma istasyonu", "Ayrıştırma / geri kazanım tesisi", "Düzenli depolama / bertaraf", "İkincil hammadde satışı"],
     problems: [
-      P("38-volume", "operational", "Atık hacmi büyüyor; işleme kapasitesi ve düzensiz döküm sorunu sürüyor", ev.v("tuik-atik-2022", "wb-whataswaste-2018"),
+      P("38-volume", "operational", "Atık hacmi büyüyor; işleme kapasitesi ve düzensiz döküm sorunu sürüyor", ev.v("tuik-atik-2022", "wb-whataswaste-2026"),
         "Kapasite yetersizliği ve çevresel yaptırım.", "Nüfus ve tüketim artışı.", ["capacity_utilization", "demand_forecast"], "Tesis/bölge bazında hacim tahmini ve kapasite kullanımı.", "Tesis doluluk oranı"),
       P("38-routes", "efficiency", "Toplama araçları verimsiz rotalarda", ev.i, "Akaryakıt ve işçilik maliyeti.", "Statik rota, doluluk bilinmeden toplama.", ["capacity_utilization", "asset_reliability"], "Araç bazında doluluk/sefer ve arıza analizi.", "Ton başı toplama maliyeti"),
       P("38-recyclate", "profitability", "İkincil hammadde fiyatı oynak; ayrıştırma kârlılığı belirsiz", ev.i, "Tesis zarar eder.", "Kirli/karışık girdi ve emtia fiyatı.", ["product_profitability", "cost_pass_through"], "Malzeme (PET, karton, metal) bazında katkı payı.", "Malzeme katkı payı"),
-      P("38-ar", "financial", "Belediye ve kurum alacakları gecikiyor", ev.v("wb-whataswaste-2018"), "Maaş ve yakıt ödemesinde sıkışma.", "Kamu ödeme takvimi.", ["receivables_risk", "cash_flow_runway"], "Kurum bazında alacak yaşlandırma ve nakit projeksiyonu.", "Vadesi geçmiş alacak"),
+      P("38-ar", "financial", "Belediye ve kurum alacakları gecikiyor", ev.i, "Maaş ve yakıt ödemesinde sıkışma.", "Kamu ödeme takvimi.", ["receivables_risk", "cash_flow_runway"], "Kurum bazında alacak yaşlandırma ve nakit projeksiyonu.", "Vadesi geçmiş alacak"),
     ],
     questions: [
       Q("38-q1", "Hangi toplama aracı sefer başına en az tonu taşıyor?", ["capacity_utilization"]),

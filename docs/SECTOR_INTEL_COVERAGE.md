@@ -6,7 +6,7 @@ G=gelecek görünümü, V=kaynaklı bulgu, K=atıf yapılan kaynak, T=bağlı ç
 **Özet:** 21 bölüm + 88 alt bölüm (NACE Rev. 2 tam) + 10 odak alt sektör = 98 alt düğüm.
 Kendi dosyası: 84 · benzer alt sektör dosyası: 12 · **yalnızca bölüm düzeyi analiz: 0** · kapsam dışı (gerekçeli): 2.
 Kapsam dışı: hanehalkının kendi kullanımı için üretimi (98) ve uluslararası örgütler (99) işletme karar zekâsı konusu değildir; içerik uydurulmaz, arayüzde açıkça belirtilir. 97 (ev içi çalışan istihdamı) ILO verisiyle kendi dosyasına sahiptir. Çözüm aracı: 17.
-Kaynak: 89 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumasına takılanlar (10): unep-fwi-2024, oecd-sme-2023, oecd-hag-2025, oecd-eag-2024, oecd-steel-2025, oecd-ltc-2023, mgi-construction-2017, ihl-distortion-2023, allianz-chips-2022, gartner-procurement-2024.
+Kaynak: 90 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumasına takılanlar (10): unep-fwi-2024, oecd-sme-2023, oecd-hag-2025, oecd-eag-2024, oecd-steel-2025, oecd-ltc-2023, mgi-construction-2017, ihl-distortion-2023, allianz-chips-2022, gartner-procurement-2024.
 
 | Kod | Sektör | Kapsam | S | Q | N | O | R | G | V | K | T |
 |---|---|---|---|---|---|---|---|---|---|---|---|

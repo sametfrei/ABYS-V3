@@ -12,7 +12,7 @@ export const SECTION_DOSSIERS: SectorDossier[] = [
     summary:
       "Hasat sonrası kayıp, girdi maliyeti oynaklığı, iklim ve su riski ile alıcıya karşı zayıf pazarlık gücü kârlılığı belirliyor; üretici çoğunlukla geç ve kayıt dışı veriyle karar veriyor.",
     problems: [
-      P("A-loss", "operational", "Hasat sonrası ve depolama/taşıma kayıpları", ev.v("fao-sofa-2019"),
+      P("A-loss", "operational", "Hasat sonrası ve depolama/taşıma kayıpları", ev.v("fao-sdg1231-2023", "fao-sofa-2019"),
         "Satılabilir ürün ve gelir kaybı; aynı girdiyle daha az satış.", "Soğuk zincir, depolama ve hasat zamanlaması eksikliği; talep-hasat uyumsuzluğu.",
         ["inventory_health", "demand_forecast"], "Ürün/depo bazında kayıp kaydı başlat, stok kapasite gününü izle, hasat ve satış planını talep tahminiyle eşle.", "Kayıp oranı (%) ve stok kapasite günü"),
       P("A-receivable", "financial", "Alıcıların geç ödemesi ve nakit sıkışması", ev.v("atradius-tr-2025"),
@@ -177,7 +177,7 @@ export const SECTION_DOSSIERS: SectorDossier[] = [
     code: "E",
     summary: "Atık hacmi büyüyor, güvenli bertaraf ve geri kazanım kapasitesi yetersiz; rota ve araç verimliliği maliyetin ana belirleyicisi.",
     problems: [
-      P("E-volume", "operational", "Atık hacmi artıyor, güvenli yönetim kapasitesi geride", ev.v("wb-whataswaste-2018"),
+      P("E-volume", "operational", "Atık hacmi artıyor, güvenli yönetim kapasitesi geride", ev.v("wb-whataswaste-2026"),
         "Kapasite yetersizliği ve çevre/ceza riski.", "Kentleşme ve tüketim artışı; tesis yatırımlarının gecikmesi.",
         ["capacity_utilization", "demand_forecast"], "Tesis ve araç kapasite kullanımı ile hacim tahmini.", "Tesis doluluk oranı"),
       P("E-route", "efficiency", "Toplama rotalarında araç kullanımı verimsiz", ev.i,
@@ -193,7 +193,7 @@ export const SECTION_DOSSIERS: SectorDossier[] = [
     ],
     unmetNeeds: [I("E-n1", "Konteyner doluluk verisi ve dinamik rota."), H("E-n2", "Geri kazanım değerinin malzeme bazında izlenmesi.")],
     opportunities: [I("E-o1", "Geri kazanım ve atıktan enerji gelir kaynağı olabilir."), I("E-o2", "Rota optimizasyonu ile yakıt maliyeti düşürülebilir.")],
-    risks: [V("E-r1", "Atıkların en az üçte biri çevresel olarak güvenli yönetilmiyor.", "wb-whataswaste-2018"), H("E-r2", "Genişletilmiş üretici sorumluluğu düzenlemelerinin iş modelini değiştirmesi.")],
+    risks: [V("E-r1", "Atığın yaklaşık üçte biri uygun biçimde toplanmıyor veya işlenmiyor.", "wb-whataswaste-2026"), H("E-r2", "Genişletilmiş üretici sorumluluğu düzenlemelerinin iş modelini değiştirmesi.")],
     outlook: [O("E-24", 24, "regulation", "Döngüsel ekonomi ve geri kazanım hedeflerinin sıkılaşması.")],
     kpis: [K("Geri kazanım oranı", "geri kazanılan / toplanan", "Çevre ve gelir"), K("Araç doluluk", "taşınan / kapasite", "Verimlilik"), K("Ton başı maliyet", "maliyet / ton", "Rekabet")],
     costDrivers: ["Yakıt", "İşçilik", "Araç bakımı", "Bertaraf ücretleri"],
