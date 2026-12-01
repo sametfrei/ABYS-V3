@@ -12,6 +12,7 @@ export const receivablesRiskTool: SolutionTool = {
   problem: "Geç ödenen faturalar nakit akışını sıkıştırıyor; hangi müşteriden önce tahsilat yapılacağı belirsiz.",
   method: METHOD,
   successKpi: "Vadesi geçmiş alacak tutarı ve 90+ gün oranı",
+  outcomeMetric: { key: "overdue_ratio", direction: "lower_is_better" },
   columns: [
     { key: "customer", label: "Müşteri", aliases: ["musteri", "müşteri", "cari", "client", "customer", "kurum", "bayi", "kiraci", "kiracı", "abone", "isveren", "işveren", "ogrenci", "öğrenci", "veli"], type: "string", required: true, description: "Müşteri adı/kodu" },
     { key: "invoice_id", label: "Fatura no", aliases: ["fatura", "fatura_no", "invoice"], type: "string", required: false, description: "" },

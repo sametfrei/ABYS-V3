@@ -1572,4 +1572,21 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX solution_runs_org ON solution_runs(org_id, created_at DESC);
     `,
   },
+  {
+    id: 50,
+    name: "sektorel istihbarat: bagli veri kaynagi ve veriyle olculen sonuc",
+    sql: `
+      -- Yıkıcı değil: mevcut satırlar korunur. (1) Çözüm aracı artık konnektörle
+      -- senkronlanmış kanonik veriden de çalışabilir ('connected'). (2) Karar
+      -- sonrası aynı aracın yeni veriyle yeniden çalıştırılması, başlangıç
+      -- çalıştırmasına bağlanarak sonucu veriyle ölçer (baseline_run_id).
+      ALTER TABLE solution_runs DROP CONSTRAINT IF EXISTS solution_runs_data_source_check;
+      ALTER TABLE solution_runs ADD CONSTRAINT solution_runs_data_source_check
+        CHECK (data_source IN ('sample','upload','connected'));
+      ALTER TABLE solution_runs ADD COLUMN baseline_run_id TEXT;
+      ALTER TABLE solution_runs ADD COLUMN outcome_id TEXT;
+      CREATE UNIQUE INDEX solution_runs_one_followup_per_baseline
+        ON solution_runs(org_id, baseline_run_id) WHERE baseline_run_id IS NOT NULL;
+    `,
+  },
 ];

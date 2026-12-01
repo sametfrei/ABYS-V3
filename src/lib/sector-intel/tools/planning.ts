@@ -18,6 +18,7 @@ export const cashFlowRunwayTool: SolutionTool = {
   problem: "Kâğıt üzerinde kârlı olsa da ödemeler tahsilatlardan önce geldiğinde nakit açığı oluşur; hangi hafta sıkışılacağı görünmüyor.",
   method: CASH_METHOD,
   successKpi: "En düşük öngörülen nakit bakiyesi ve finansman açığı (TL)",
+  outcomeMetric: { key: "min_balance", direction: "higher_is_better" },
   columns: [
     { key: "date", label: "Dönem / tarih", aliases: ["tarih", "hafta", "donem", "dönem", "period", "week", "ay"], type: "date", required: true, description: "Haftalık veya aylık dönem başlangıcı" },
     { key: "inflow", label: "Nakit girişi", aliases: ["giris", "giriş", "tahsilat", "inflow", "nakit_girisi", "gelir"], type: "number", required: true, description: "Beklenen tahsilat, TL" },
@@ -139,6 +140,7 @@ export const shiftCoverageTool: SolutionTool = {
   problem: "Bazı vardiyalar eksik personelle hizmet aksatırken başkaları fazla personelle maliyet yaratıyor; plan talebe göre yapılmıyor.",
   method: SHIFT_METHOD,
   successKpi: "Vardiya kapsama oranı ve eksik personel-saat",
+  outcomeMetric: { key: "coverage", direction: "higher_is_better" },
   columns: [
     { key: "slot", label: "Vardiya / saat dilimi", aliases: ["vardiya", "dilim", "saat_dilimi", "shift", "slot", "gun_vardiya"], type: "string", required: true, description: "ör. Pzt 08-16" },
     { key: "location", label: "Lokasyon / birim", aliases: ["lokasyon", "birim", "sube", "şube", "servis", "nokta", "location", "departman"], type: "string", required: false, description: "" },
@@ -249,6 +251,7 @@ export const metricAnomalyTool: SolutionTool = {
   problem: "Arıza, kayıp, şikâyet veya tüketim göstergelerindeki olağandışı sıçramalar fark edildiğinde iş işten geçmiş oluyor.",
   method: ANOMALY_METHOD,
   successKpi: "Güncel aykırı gösterge sayısı ve uyarıdan aksiyona geçen süre",
+  outcomeMetric: { key: "current_anomalies", direction: "lower_is_better" },
   columns: [
     { key: "date", label: "Tarih", aliases: ["tarih", "gun", "gün", "date", "donem", "dönem"], type: "date", required: true, description: "" },
     { key: "metric", label: "Gösterge", aliases: ["gosterge", "gösterge", "metric", "kpi", "olcum", "ölçüm", "seri", "sensor", "sensör"], type: "string", required: true, description: "ör. Günlük arıza çağrısı" },
@@ -355,6 +358,7 @@ export const waterBalanceTool: SolutionTool = {
   problem: "Üretilen suyun önemli bir kısmı faturalanmıyor; hangi bölgede fiziki kayıp, hangisinde sayaç/kaçak sorunu olduğu bilinmiyor.",
   method: WATER_METHOD,
   successKpi: "Gelir getirmeyen su oranı (%) ve bölge bazında kayıp hacmi (m³)",
+  outcomeMetric: { key: "nrw_rate", direction: "lower_is_better" },
   columns: [
     { key: "zone", label: "Bölge / DMA", aliases: ["bolge", "bölge", "dma", "zone", "izole_bolge", "mahalle", "hat"], type: "string", required: true, description: "İzole ölçüm bölgesi" },
     { key: "system_input", label: "Sisteme giren su (m³)", aliases: ["sisteme_giren", "giris_hacmi", "uretim", "üretim", "system_input", "verilen_su"], type: "number", required: true, description: "Dönem toplamı" },

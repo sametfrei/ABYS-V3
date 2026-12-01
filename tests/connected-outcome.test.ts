@@ -1,0 +1,290 @@
+import { randomUUID } from "node:crypto";
+import os from "node:os";
+import path from "node:path";
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+/**
+ * GERÇEK VERİ → KONNEKTÖR → KANONİK KAYIT → SEKTÖR ARACI → KARAR VAKASI →
+ * KARAR → AKSİYON → YENİ VERİ → VERİYLE ÖLÇÜLEN SONUÇ (uçtan uca, sentetik veri,
+ * ağ çağrısı yok). Kanonik veri dosya konnektörüyle gerçek içe aktarma
+ * hattından geçer; doğrudan tabloya yazılmaz.
+ */
+process.env.ABYS_DB_DIR = path.join(os.tmpdir(), `abys-connected-outcome-${process.pid}-${randomUUID()}`);
+
+vi.mock("next/headers", () => {
+  const store = new Map<string, string>();
+  return {
+    cookies: async () => ({
+      get: (name: string) => {
+        const value = store.get(name);
+        return value === undefined ? undefined : { name, value };
+      },
+      set: (name: string, value: string) => store.set(name, value),
+      delete: (name: string) => store.delete(name),
+    }),
+    __setTestCookie: (name: string, value: string | undefined) => {
+      if (value === undefined) store.delete(name);
+      else store.set(name, value);
+    },
+  };
+});
+
+const nextHeaders = (await import("next/headers")) as unknown as { __setTestCookie: (n: string, v: string | undefined) => void };
+const { migrate, getDb } = await import("../src/lib/db/client");
+const { createSession, hashPassword, SESSION_COOKIE } = await import("../src/lib/auth/core");
+const connectorsRoute = await import("../src/app/api/connectors/route");
+const importRoute = await import("../src/app/api/connectors/[id]/import/route");
+const runRoute = await import("../src/app/api/sector-intel/tools/[toolId]/run/route");
+const caseRoute = await import("../src/app/api/sector-intel/runs/[id]/case/route");
+const outcomeRoute = await import("../src/app/api/sector-intel/runs/[id]/outcome/route");
+const decisionsRoute = await import("../src/app/api/decisions/route");
+const { compareOutcome } = await import("../src/lib/sector-intel/outcome");
+const { GET: commandCenterGET } = await import("../src/app/api/command-center/route");
+const catalogRoute = await import("../src/app/api/sector-intel/route");
+const { getTool, SOLUTION_TOOLS } = await import("../src/lib/sector-intel/tools");
+
+const ORG_A = "org-co-a";
+const ORG_B = "org-co-b";
+const DAY = 86_400_000;
+const day = (offset: number) => new Date(Date.now() + offset * DAY).toISOString().slice(0, 10);
+
+const json = (body: unknown) =>
+  new NextRequest("http://localhost/api", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const p = <T extends Record<string, string>>(v: T) => ({ params: Promise.resolve(v) });
+const upload = (csv: string, name: string) => {
+  const form = new FormData();
+  form.append("file", new File([csv], name, { type: "text/csv" }));
+  return new Request("http://localhost/api/connectors/x/import", { method: "POST", body: form });
+};
+
+async function createFileConnector(name: string, entity: string, idField: string, fieldMap: Record<string, string>) {
+  const res = await connectorsRoute.POST(json({ connectorId: "file-import", name, config: { kind: "file", entity, idField, fieldMap } }));
+  const text = await res.text();
+  expect(res.status, text).toBe(200);
+  return (JSON.parse(text) as { id: string }).id;
+}
+
+async function importCsv(configId: string, csv: string, name: string) {
+  const res = await importRoute.POST(upload(csv, name), p({ id: configId }));
+  const text = await res.text();
+  expect(res.status, text).toBe(200);
+  return JSON.parse(text) as { writtenCount: number; quarantinedCount: number };
+}
+
+const CUSTOMERS = "id,name\nC1,Anadolu Gıda\nC2,Ege Market\nC3,Marmara Toptan";
+const invoicesCsv = () =>
+  [
+    "no,customer_id,amount,due_date,currency,status",
+    `INV-1,C1,100000,${day(-100)},TRY,open`,
+    `INV-2,C1,50000,${day(20)},TRY,open`,
+    `INV-3,C2,40000,${day(-10)},TRY,open`,
+    `INV-4,C2,25000,${day(-40)},TRY,paid`,
+    `INV-5,C3,10000,${day(-30)},USD,open`,
+    `INV-6,C3,99000,${day(-60)},TRY,cancelled`,
+  ].join("\n");
+const PAYMENTS_BASE = ["id,invoice_id,amount,status", "P1,INV-3,10000,completed", "P2,,5000,completed", "P3,INV-1,100000,failed"];
+
+describe("Bağlı veri → sektör aracı → karar → aksiyon → veriyle ölçülen sonuç", () => {
+  let adminA: string;
+  let ceoA: string;
+  let adminB: string;
+  let ceoB: string;
+  let paymentConfig: string;
+  let baselineRunId: string;
+  let caseId: string;
+
+  beforeAll(async () => {
+    await migrate();
+    const db = getDb();
+    for (const [id, name] of [[ORG_A, "Bağlı A"], [ORG_B, "Bağlı B"]]) {
+      await db.query("INSERT INTO organizations (id, name, sector_id) VALUES ($1, $2, 'retail')", [id, name]);
+    }
+    const pw = hashPassword("mevcut-parola-123");
+    for (const [id, org, role] of [["co-admin-a", ORG_A, "data_admin"], ["co-ceo-a", ORG_A, "ceo"], ["co-admin-b", ORG_B, "data_admin"], ["co-ceo-b", ORG_B, "ceo"]] as const) {
+      await db.query("INSERT INTO users (id, org_id, email, display_name, role, password_hash) VALUES ($1, $2, $3, $4, $5, $6)", [id, org, `${id}@co.test`, id, role, pw]);
+    }
+    adminA = await createSession("co-admin-a", ORG_A);
+    ceoA = await createSession("co-ceo-a", ORG_A);
+    adminB = await createSession("co-admin-b", ORG_B);
+    ceoB = await createSession("co-ceo-b", ORG_B);
+  });
+
+  afterAll(async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, undefined);
+    await getDb().close();
+  });
+
+  it("her aracın sonuç metriği örnek veride hesaplanır (ölçülebilirlik sözleşmesi)", () => {
+    for (const tool of SOLUTION_TOOLS) {
+      const r = tool.run(tool.sampleRows(), { asOf: "2026-12-01" });
+      const m = r.metrics.find((x) => x.key === tool.outcomeMetric.key);
+      expect(typeof m?.value, `${tool.id} → ${tool.outcomeMetric.key}`).toBe("number");
+    }
+  });
+
+  it("konnektör verisi yokken bağlı veri analizi dürüstçe reddedilir", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const none = await runRoute.POST(json({ source: "connected" }), p({ toolId: "receivables_risk" }));
+    expect(none.status).toBe(422);
+    expect(((await none.json()) as { code: string }).code).toBe("connected_no_data");
+    const unsupported = await runRoute.POST(json({ source: "connected" }), p({ toolId: "inventory_health" }));
+    expect(unsupported.status).toBe(400);
+  });
+
+  it("dosya konnektörleriyle müşteri, fatura ve tahsilat kanonik kayda yazılır (kurum B ayrı)", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, adminA);
+    const cust = await createFileConnector("Müşteriler", "customer", "id", { name: "name" });
+    const inv = await createFileConnector("Faturalar", "invoice", "no", { customerId: "customer_id", invoice_number: "no", amount: "amount", due_date: "due_date", currency: "currency", status: "status" });
+    paymentConfig = await createFileConnector("Tahsilatlar", "payment", "id", { invoiceId: "invoice_id", amount: "amount", status: "status" });
+    expect((await importCsv(cust, CUSTOMERS, "musteri.csv")).writtenCount).toBe(3);
+    expect((await importCsv(inv, invoicesCsv(), "fatura.csv")).writtenCount).toBe(6);
+    expect((await importCsv(paymentConfig, PAYMENTS_BASE.join("\n"), "tahsilat.csv")).writtenCount).toBe(3);
+
+    // Kurum B: kendi büyük gecikmiş faturası — A'nın analizine asla girmemeli.
+    nextHeaders.__setTestCookie(SESSION_COOKIE, adminB);
+    const invB = await createFileConnector("B faturalar", "invoice", "no", { customerId: "customer_id", amount: "amount", due_date: "due_date", currency: "currency" });
+    await importCsv(invB, `no,customer_id,amount,due_date,currency\nB-1,BX,9000000,${day(-200)},TRY`, "b.csv");
+  });
+
+  it("alacak riski bağlı veriden çalışır: iptal/döviz dışlanır, ödenmiş fatura kapanır, tenant izole", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const res = await runRoute.POST(json({ source: "connected", naceCode: "46", problemId: "46-ar" }), p({ toolId: "receivables_risk" }));
+    const text = await res.text();
+    expect(res.status, text).toBe(200);
+    const body = JSON.parse(text) as { run: { id: string; dataSource: string; sourceName: string; result: { metrics: { key: string; value: number }[]; issues: string[]; table: { rows: unknown[][] } } }; canCreateCase: boolean };
+    expect(body.run.dataSource).toBe("connected");
+    expect(body.run.sourceName).toMatch(/^Bağlı veri/);
+    const metric = (k: string) => body.run.result.metrics.find((m) => m.key === k)?.value;
+    // Açık: INV-1 100.000 + INV-2 50.000 + INV-3 30.000 = 180.000; gecikmiş: 130.000
+    expect(metric("open_balance")).toBe(180000);
+    expect(metric("overdue")).toBe(130000);
+    expect(metric("overdue_ratio")).toBe(72.2);
+    expect(body.run.result.issues.join(" ")).toMatch(/farklı para biriminde/);
+    expect(body.run.result.issues.join(" ")).toMatch(/bilinen bir faturaya bağlı olmadığı/);
+    // Müşteri adı kanonik müşteri kaydından çözülür; kurum B verisi yok.
+    const names = body.run.result.table.rows.map((r) => r[1]);
+    expect(names).toEqual(expect.arrayContaining(["Anadolu Gıda", "Ege Market"]));
+    expect(names).not.toContain("BX");
+    expect(body.canCreateCase).toBe(true);
+    baselineRunId = body.run.id;
+
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoB);
+    const resB = await runRoute.POST(json({ source: "connected" }), p({ toolId: "receivables_risk" }));
+    const bodyB = (await resB.json()) as { run: { result: { metrics: { key: string; value: number }[] } } };
+    expect(bodyB.run.result.metrics.find((m) => m.key === "overdue")?.value).toBe(9000000);
+  });
+
+  it("bağlı veri analizi karar vakasına ve kabul edilen karar aksiyona dönüşür", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const conv = await caseRoute.POST(new Request("http://localhost", { method: "POST" }), p({ id: baselineRunId }));
+    const convText = await conv.text();
+    expect(conv.status, convText).toBe(201);
+    caseId = (JSON.parse(convText) as { caseId: string }).caseId;
+
+    // Karar verilmeden ölçüm yapılamaz.
+    const early = await outcomeRoute.POST(json({ followUpRunId: baselineRunId }) as never, p({ id: baselineRunId }));
+    expect(early.status).toBe(404);
+
+    const decision = await decisionsRoute.POST(json({ caseId, sectorId: "retail", choice: "accepted", chosenAction: "Tahsilat önceliği listesine göre aranacak müşteriler", reason: "Bağlı veri testi" }) as never);
+    expect(decision.status, await decision.text()).toBe(200);
+    const actions = await getDb().query<{ status: string; due_at: string | Date | null }>("SELECT status, due_at FROM actions WHERE org_id = $1 AND case_id = $2", [ORG_A, caseId]);
+    expect(actions.rows).toHaveLength(1);
+    expect(actions.rows[0].due_at).not.toBeNull();
+    const cat = (await (await catalogRoute.GET()).json()) as { measurableBaselines: { runId: string; toolId: string }[] };
+    expect(cat.measurableBaselines).toEqual([expect.objectContaining({ runId: baselineRunId, toolId: "receivables_risk" })]);
+  });
+
+  it("örnek veriyle sonuç ölçülmez; başka kurum ölçemez", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const sample = await runRoute.POST(json({ source: "sample" }), p({ toolId: "receivables_risk" }));
+    const sampleRun = ((await sample.json()) as { run: { id: string } }).run.id;
+    const res = await outcomeRoute.POST(json({ followUpRunId: sampleRun }) as never, p({ id: baselineRunId }));
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { code: string }).code).toBe("sample_data");
+
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoB);
+    const foreign = await outcomeRoute.POST(json({ followUpRunId: sampleRun }) as never, p({ id: baselineRunId }));
+    expect(foreign.status).toBe(404);
+  });
+
+  it("yeni tahsilat senkronlanınca izleme analizi sonucu veriyle ölçer ve karar kaydına bağlar", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, adminA);
+    await importCsv(paymentConfig, [...PAYMENTS_BASE, "P4,INV-1,100000,completed"].join("\n"), "tahsilat-2.csv");
+
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const follow = await runRoute.POST(json({ source: "connected" }), p({ toolId: "receivables_risk" }));
+    const followBody = (await follow.json()) as { run: { id: string; result: { metrics: { key: string; value: number }[] } } };
+    expect(followBody.run.result.metrics.find((m) => m.key === "overdue_ratio")?.value).toBe(37.5); // 30.000 / 80.000
+
+    const res = await outcomeRoute.POST(json({ followUpRunId: followBody.run.id }) as never, p({ id: baselineRunId }));
+    const text = await res.text();
+    expect(res.status, text).toBe(201);
+    const out = JSON.parse(text) as { outcomeId: string; decisionId: string; result: string; note: string };
+    expect(out.result).toBe("improved");
+    expect(out.note).toMatch(/72,2 % → 37,5 %/);
+    expect(out.note).toMatch(/kanıtlanmış değildir/);
+
+    const db = getDb();
+    const outcome = await db.query<{ result: string; evidence: string }>("SELECT result, evidence FROM outcomes WHERE org_id = $1 AND id = $2", [ORG_A, out.outcomeId]);
+    expect(outcome.rows[0].result).toBe("improved");
+    expect(JSON.parse(outcome.rows[0].evidence)).toMatchObject({ baselineRunId, followUpRunId: followBody.run.id, baseline: 72.2, followUp: 37.5 });
+    const record = await db.query<{ outcome: { result: string } }>("SELECT outcome FROM decision_records WHERE org_id = $1 AND id = $2", [ORG_A, out.decisionId]);
+    expect(record.rows[0].outcome.result).toBe("improved");
+    const link = await db.query<{ baseline_run_id: string; outcome_id: string }>("SELECT baseline_run_id, outcome_id FROM solution_runs WHERE id = $1", [followBody.run.id]);
+    expect(link.rows[0]).toEqual({ baseline_run_id: baselineRunId, outcome_id: out.outcomeId });
+    const audit = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM audit_events WHERE org_id = $1 AND type = 'solution_outcome_measured'", [ORG_A]);
+    expect(audit.rows[0].n).toBe(1);
+
+    // Yönetici ekranı (Komuta Merkezi) aynı ölçülen sonucu gösterir; ölçülen karar artık "ölçülebilir" listesinde değil.
+    const cc = (await (await commandCenterGET()).json()) as { outcomes: { result: string; note: string }[]; outcomesImprovedTotal: number };
+    expect(cc.outcomesImprovedTotal).toBe(1);
+    expect(cc.outcomes[0]).toMatchObject({ result: "improved" });
+    expect(cc.outcomes[0].note).toMatch(/^Veriyle ölçülen sonuç/);
+    const cat = (await (await catalogRoute.GET()).json()) as { measurableBaselines: { runId: string }[] };
+    expect(cat.measurableBaselines.map((b) => b.runId)).not.toContain(baselineRunId);
+
+    // Aynı karar ikinci kez ölçülmez.
+    const again = await runRoute.POST(json({ source: "connected" }), p({ toolId: "receivables_risk" }));
+    const againId = ((await again.json()) as { run: { id: string } }).run.id;
+    const dup = await outcomeRoute.POST(json({ followUpRunId: againId }) as never, p({ id: baselineRunId }));
+    expect(dup.status).toBe(409);
+  });
+
+  it("müşteri kaybı analizi bağlı sipariş verisinden çalışır", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, adminA);
+    const orders = await createFileConnector("Siparişler", "order", "id", { customerId: "customer_id", order_date: "date", total_amount: "total", currency: "currency", status: "status" });
+    const lines = ["id,customer_id,date,total,currency,status"];
+    let n = 0;
+    for (let m = 11; m >= 0; m--) {
+      lines.push(`O${++n},C1,${day(-m * 30)},20000,TRY,completed`);
+      if (m >= 4) lines.push(`O${++n},C2,${day(-m * 30)},15000,TRY,completed`); // C2 son 4 ayda sipariş vermedi
+    }
+    lines.push(`O${++n},C3,${day(-5)},500,TRY,cancelled`);
+    await importCsv(orders, lines.join("\n"), "siparis.csv");
+
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    const res = await runRoute.POST(json({ source: "connected" }), p({ toolId: "customer_churn" }));
+    const text = await res.text();
+    expect(res.status, text).toBe(200);
+    const body = JSON.parse(text) as { run: { dataSource: string; rowsUsed: number; result: { ok: boolean; table: { rows: unknown[][] } } } };
+    expect(body.run.dataSource).toBe("connected");
+    expect(body.run.rowsUsed).toBe(n - 1); // iptal sipariş dışlandı
+    expect(body.run.result.ok).toBe(true);
+    expect(body.run.result.table.rows.map((r) => r.join(" ")).join(" | ")).toMatch(/Ege Market/);
+  });
+});
+
+describe("sonuç karşılaştırması (saf)", () => {
+  const tool = getTool("water_balance")!;
+  const res = (v: number) => ({ ok: true, issues: [], rowsUsed: 1, rowsRejected: 0, metrics: [{ key: "nrw_rate", label: "NRW oranı", value: v, unit: "%" }], findings: [], recommendation: null, table: { columns: [], rows: [] }, financialImpact: null, method: "" });
+  it("yönü dikkate alır ve tolerans içini değişmedi sayar", () => {
+    expect(compareOutcome(tool, res(30), res(25)).result).toBe("improved");
+    expect(compareOutcome(tool, res(30), res(34)).result).toBe("worsened");
+    expect(compareOutcome(tool, res(30), res(30.5)).result).toBe("unchanged");
+    expect(compareOutcome(getTool("shift_coverage")!, { ...res(0), metrics: [{ key: "coverage", label: "Kapsama", value: 80, unit: "%" }] }, { ...res(0), metrics: [{ key: "coverage", label: "Kapsama", value: 95, unit: "%" }] }).result).toBe("improved");
+  });
+  it("metrik hesaplanamadıysa ölçüm uydurmaz", () => {
+    expect(() => compareOutcome(tool, res(30), { ...res(0), metrics: [] })).toThrow(/hesaplanamadı/);
+  });
+});

@@ -1,0 +1,216 @@
+import { getDb, migrate } from "@/lib/db/client";
+import type { Row } from "./tools";
+
+/**
+ * Konnektörle senkronlanmış kanonik kayıtlardan çözüm aracı girdisi üretir.
+ * Böylece ERP/CRM/dosya konnektörüyle gelen veri, kullanıcının aynı veriyi
+ * tekrar dışa aktarıp yüklemesine gerek kalmadan sektör araçlarına akar.
+ *
+ * Kurallar (dürüst ve izlenebilir):
+ * - Yalnızca oturumdaki kurumun (org_id) kayıtları okunur.
+ * - Birden çok kaynakta aynı kanonik varlık varsa (canonical_entity_links)
+ *   en son senkronlanan kayıt kullanılır; toplamlar iki kez sayılmaz.
+ * - Referanslar (invoice.customerId → customer, payment.invoiceId → invoice)
+ *   dış kimlikle çözülür: önce aynı konnektör, yoksa kurumun diğer
+ *   konnektörleri (ERP'de müşteri, fatura ve tahsilat ayrı konnektörlerden
+ *   gelebilir). Aynı dış kimlik birden çok konnektörde varsa bu bildirilir.
+ * - İptal/taslak kayıtlar dışlanır; birden çok para birimi varsa yalnızca en
+ *   sık kullanılan para birimi işlenir ve bu açıkça bildirilir.
+ * - Yeterli veri yoksa null döner — hiçbir değer uydurulmaz.
+ */
+
+export const CONNECTED_TOOL_IDS = ["receivables_risk", "customer_churn"] as const;
+export type ConnectedToolId = (typeof CONNECTED_TOOL_IDS)[number];
+
+export function supportsConnectedData(toolId: string): toolId is ConnectedToolId {
+  return (CONNECTED_TOOL_IDS as readonly string[]).includes(toolId);
+}
+
+/** Araç → gereken kanonik varlıklar (arayüz ve API için açıklama). */
+export const CONNECTED_REQUIREMENTS: Record<ConnectedToolId, { entities: string[]; description: string }> = {
+  receivables_risk: {
+    entities: ["invoice", "payment", "customer"],
+    description: "Fatura (tutar, vade), tahsilat (faturaya bağlı) ve müşteri kayıtları",
+  },
+  customer_churn: {
+    entities: ["order", "customer"],
+    description: "Sipariş (müşteri, tarih, tutar) ve müşteri kayıtları",
+  },
+};
+
+export interface ConnectedDataset {
+  rows: Row[];
+  sourceName: string;
+  counts: Record<string, number>;
+  configCount: number;
+  notes: string[];
+}
+
+interface RecordRow {
+  config_id: string;
+  entity: string;
+  external_id: string;
+  data: { fields?: Record<string, unknown> };
+  synced_at: string | Date;
+  canonical_entity_id: string | null;
+}
+
+type Rec = { configId: string; externalId: string; fields: Record<string, unknown>; syncedAt: number };
+
+const EXCLUDED_STATUS = new Set(["cancelled", "canceled", "void", "voided", "draft", "iptal", "taslak", "deleted"]);
+const FAILED_PAYMENT = new Set(["failed", "cancelled", "canceled", "reversed", "refunded", "iptal", "başarısız", "basarisiz"]);
+const SETTLED_INVOICE = new Set(["paid", "closed", "settled", "ödendi", "odendi", "kapandı", "kapandi"]);
+const MAX_PER_ENTITY = 20_000;
+
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
+const status = (f: Record<string, unknown>) => str(f.status).toLocaleLowerCase("tr-TR");
+
+async function loadEntities(orgId: string, entities: string[]): Promise<Map<string, Rec[]>> {
+  await migrate();
+  const r = await getDb().query<RecordRow>(
+    `SELECT r.config_id, r.entity, r.external_id, r.data, r.synced_at, l.canonical_entity_id
+       FROM connector_records r
+       LEFT JOIN canonical_entity_links l
+         ON l.org_id = r.org_id AND l.source_config_id = r.config_id
+        AND l.entity = r.entity AND l.source_external_id = r.external_id
+      WHERE r.org_id = $1 AND r.entity = ANY($2)
+      ORDER BY r.synced_at DESC
+      LIMIT $3`,
+    [orgId, entities, MAX_PER_ENTITY * entities.length]
+  );
+  // Kanonik kimlik başına en son senkronlanan kayıt (ORDER BY synced_at DESC → ilk görülen).
+  const seen = new Set<string>();
+  const out = new Map<string, Rec[]>(entities.map((e) => [e, []]));
+  for (const row of r.rows) {
+    const identity = row.canonical_entity_id ? `${row.entity}#${row.canonical_entity_id}` : `${row.entity}@${row.config_id}:${row.external_id}`;
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    out.get(row.entity)?.push({
+      configId: row.config_id,
+      externalId: row.external_id,
+      fields: row.data?.fields ?? {},
+      syncedAt: new Date(row.synced_at).getTime(),
+    });
+  }
+  return out;
+}
+
+function dominantCurrency(recs: Rec[]): { currency: string | null; excluded: number } {
+  const counts = new Map<string, number>();
+  for (const r of recs) {
+    const c = str(r.fields.currency).toUpperCase();
+    if (c) counts.set(c, (counts.get(c) ?? 0) + 1);
+  }
+  if (counts.size <= 1) return { currency: [...counts.keys()][0] ?? null, excluded: 0 };
+  const [currency] = [...counts].sort((a, b) => b[1] - a[1])[0];
+  const excluded = recs.filter((r) => {
+    const c = str(r.fields.currency).toUpperCase();
+    return c && c !== currency;
+  }).length;
+  return { currency, excluded };
+}
+
+/** Dış kimlik → değer; aynı konnektör öncelikli, yoksa kurumun diğer konnektörleri. */
+class RefIndex<T> {
+  private byScoped = new Map<string, T>();
+  private byId = new Map<string, T[]>();
+  add(configId: string, externalId: string, value: T) {
+    this.byScoped.set(`${configId}:${externalId}`, value);
+    this.byId.set(externalId, [...(this.byId.get(externalId) ?? []), value]);
+  }
+  get(configId: string, externalId: string): { value: T; ambiguous: boolean } | null {
+    const scoped = this.byScoped.get(`${configId}:${externalId}`);
+    if (scoped !== undefined) return { value: scoped, ambiguous: false };
+    const any = this.byId.get(externalId);
+    return any && any.length > 0 ? { value: any[0], ambiguous: any.length > 1 } : null;
+  }
+}
+
+function customerNames(customers: Rec[]): RefIndex<string> {
+  const idx = new RefIndex<string>();
+  for (const c of customers) {
+    const name = str(c.fields.name);
+    if (name) idx.add(c.configId, c.externalId, name);
+  }
+  return idx;
+}
+
+export async function buildConnectedRows(orgId: string, toolId: string): Promise<ConnectedDataset | null> {
+  if (!supportsConnectedData(toolId)) return null;
+  const entities = CONNECTED_REQUIREMENTS[toolId].entities;
+  const data = await loadEntities(orgId, entities);
+  const notes: string[] = [];
+  const configIds = new Set<string>();
+  const counts: Record<string, number> = Object.fromEntries(entities.map((e) => [e, data.get(e)?.length ?? 0]));
+  const names = customerNames(data.get("customer") ?? []);
+
+  if (toolId === "receivables_risk") {
+    const invoicesAll = (data.get("invoice") ?? []).filter((i) => !EXCLUDED_STATUS.has(status(i.fields)));
+    if (invoicesAll.length === 0) return null;
+    const { currency, excluded } = dominantCurrency(invoicesAll);
+    if (excluded > 0) notes.push(`${excluded} fatura farklı para biriminde olduğu için dışlandı; yalnızca ${currency} işlendi.`);
+    const invoices = invoicesAll.filter((i) => !currency || !str(i.fields.currency) || str(i.fields.currency).toUpperCase() === currency);
+    // Tahsilatlar faturanın dış kimliğine (veya fatura numarasına) göre toplanır.
+    const invoiceKeys = new Set(invoices.flatMap((i) => [i.externalId, str(i.fields.invoice_number)].filter(Boolean)));
+    const paidByInvoice = new Map<string, number>();
+    let unlinkedPayments = 0;
+    for (const p of data.get("payment") ?? []) {
+      if (FAILED_PAYMENT.has(status(p.fields))) continue;
+      const amount = num(p.fields.amount);
+      const invoiceId = str(p.fields.invoiceId);
+      if (amount === null) continue;
+      if (!invoiceId || !invoiceKeys.has(invoiceId)) { unlinkedPayments++; continue; }
+      paidByInvoice.set(invoiceId, (paidByInvoice.get(invoiceId) ?? 0) + amount);
+    }
+    if (unlinkedPayments > 0) notes.push(`${unlinkedPayments} tahsilat bilinen bir faturaya bağlı olmadığı için alacaktan düşülemedi.`);
+    let settledByStatus = 0;
+    let ambiguous = 0;
+    const rows: Row[] = invoices.map((i) => {
+      configIds.add(i.configId);
+      const customerId = str(i.fields.customerId);
+      const amount = num(i.fields.amount);
+      const number = str(i.fields.invoice_number);
+      const paidSum = (paidByInvoice.get(i.externalId) ?? 0) + (number && number !== i.externalId ? paidByInvoice.get(number) ?? 0 : 0);
+      let paid: number | null = paidByInvoice.has(i.externalId) || (number && paidByInvoice.has(number)) ? paidSum : null;
+      if (paid === null && SETTLED_INVOICE.has(status(i.fields)) && amount !== null) {
+        paid = amount;
+        settledByStatus++;
+      }
+      const ref = customerId ? names.get(i.configId, customerId) : null;
+      if (ref?.ambiguous) ambiguous++;
+      return {
+        customer: ref?.value ?? (customerId || null),
+        invoice_id: str(i.fields.invoice_number) || i.externalId,
+        amount,
+        due_date: str(i.fields.due_date) || null,
+        paid: paid ?? 0,
+      };
+    });
+    if (ambiguous > 0) notes.push(`${ambiguous} fatura için müşteri kimliği birden çok konnektörde var; ilk eşleşen ad kullanıldı.`);
+    if (settledByStatus > 0) notes.push(`${settledByStatus} fatura tahsilat kaydı olmadan 'ödendi' durumunda; tamamen tahsil edilmiş sayıldı.`);
+    return { rows, sourceName: sourceLabel(counts, configIds.size), counts, configCount: configIds.size, notes };
+  }
+
+  // customer_churn
+  const ordersAll = (data.get("order") ?? []).filter((o) => !EXCLUDED_STATUS.has(status(o.fields)));
+  if (ordersAll.length === 0) return null;
+  const { currency, excluded } = dominantCurrency(ordersAll);
+  if (excluded > 0) notes.push(`${excluded} sipariş farklı para biriminde olduğu için dışlandı; yalnızca ${currency} işlendi.`);
+  const orders = ordersAll.filter((o) => !currency || !str(o.fields.currency) || str(o.fields.currency).toUpperCase() === currency);
+  const rows: Row[] = orders.map((o) => {
+    configIds.add(o.configId);
+    const customerId = str(o.fields.customerId);
+    return {
+      customer: (customerId ? names.get(o.configId, customerId)?.value : undefined) ?? (customerId || null),
+      order_date: str(o.fields.order_date) || null,
+      amount: num(o.fields.total_amount),
+    };
+  });
+  return { rows, sourceName: sourceLabel(counts, configIds.size), counts, configCount: configIds.size, notes };
+}
+
+function sourceLabel(counts: Record<string, number>, configs: number): string {
+  const parts = Object.entries(counts).map(([e, n]) => `${n} ${e}`).join(", ");
+  return `Bağlı veri (${configs} konnektör): ${parts}`.slice(0, 200);
+}

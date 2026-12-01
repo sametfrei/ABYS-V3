@@ -22,6 +22,7 @@ export const inventoryHealthTool: SolutionTool = {
   problem: "Aynı anda stoksuz kalan ürünler (satış kaybı) ve sermaye bağlayan fazla stok.",
   method: METHOD,
   successKpi: "Stoksuzluk riski taşıyan SKU sayısı ve fazla stokta bağlı sermaye (TL)",
+  outcomeMetric: { key: "tied_capital", direction: "lower_is_better" },
   columns: [
     { key: "sku", label: "Ürün / SKU", aliases: ["urun", "ürün", "product", "stok_kodu", "item", "malzeme", "material", "ilac", "ilaç", "parca", "parça", "kalem", "hammadde"], type: "string", required: true, description: "Ürün kodu veya adı" },
     { key: "on_hand", label: "Eldeki stok", aliases: ["stok", "stock", "eldeki_stok", "quantity_on_hand"], type: "number", required: true, description: "Adet" },

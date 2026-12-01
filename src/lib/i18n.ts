@@ -1791,6 +1791,13 @@ export type ShellKey =
   | "si.costDrivers"
   | "si.decisions"
   | "si.sources"
+  | "si.recentConnected"
+  | "si.tool.runConnected"
+  | "si.tool.connectedHint"
+  | "si.tool.measureTitle"
+  | "si.tool.measureHint"
+  | "si.tool.measure"
+  | "si.tool.measured"
   | "si.clarityTitle"
   | "si.clarityAction"
   | "si.clarityHint"
@@ -2016,6 +2023,7 @@ export type ShellKey =
   | "commandCenter.blockOpportunities"
   | "commandCenter.emptyOpportunities"
   | "commandCenter.notice.no_data"
+  | "commandCenter.notice.no_kpi_mapping"
   | "commandCenter.notice.stale_data"
   | "commandCenter.notice.sync_failed"
   | "commandCenter.notice.pipeline_failed"
@@ -5129,6 +5137,13 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "si.costDrivers": { tr: "Maliyet sürücüleri", en: "Cost drivers" },
   "si.decisions": { tr: "Kritik kararlar", en: "Key decisions" },
   "si.sources": { tr: "ARAŞTIRMA KAYNAKLARI", en: "RESEARCH SOURCES" },
+  "si.recentConnected": { tr: "bağlı veri", en: "connected data" },
+  "si.tool.runConnected": { tr: "Bağlı veriyle çalıştır", en: "Run on connected data" },
+  "si.tool.connectedHint": { tr: "Konnektörle senkronlanan kayıtlardan: {need}", en: "From records synced by your connectors: {need}" },
+  "si.tool.measureTitle": { tr: "SONUÇ ÖLÇÜMÜ", en: "OUTCOME MEASUREMENT" },
+  "si.tool.measureHint": { tr: "Bu analiz karardan sonraki gerçek veriyle yapıldıysa, önceki kararın sonucunu veriyle ölçebilirsiniz.", en: "If this analysis uses real data from after the decision, you can measure the earlier decision's outcome with data." },
+  "si.tool.measure": { tr: "Sonucu ölç: {title}", en: "Measure outcome: {title}" },
+  "si.tool.measured": { tr: "Sonuç karar kaydına bağlandı", en: "Outcome linked to the decision record" },
   "si.clarityTitle": { tr: "30 SANİYEDE SEKTÖRÜNÜZ", en: "YOUR SECTOR IN 30 SECONDS" },
   "si.clarityAction": { tr: "İlk adım: \"{problem}\" sorununu analiz et", en: "First step: analyze \"{problem}\"" },
   "si.clarityHint": { tr: "Önce örnek veriyle deneyin; kendi dosyanızı yüklediğinizde sonuç Karar Merkezi'nde sorumlu ve vadesi olan bir aksiyona dönüşür.", en: "Try it with sample data first; when you upload your own file the result becomes an action with an owner and due date in the Decision Center." },
@@ -5371,6 +5386,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.notice.no_data": {
     tr: "Henüz KPI gözlemi yok: bu ekrandaki zekâ, veri bağlandığında oluşur.",
     en: "No KPI observations yet: intelligence on this screen appears once data is connected.",
+  },
+  "commandCenter.notice.no_kpi_mapping": {
+    tr: "Bağlı veri var ancak KPI gözlemi yok: anomali ve tahmin için konnektörde KPI alanı eşleyin. Sektörel İstihbarat araçları bağlı veriyle şimdiden çalışır.",
+    en: "Connected data exists but there are no KPI observations: map KPI fields in the connector for anomalies and forecasts. Sector Intelligence tools already run on connected data.",
   },
   "commandCenter.notice.stale_data": {
     tr: "Son KPI gözlemi {value} gün önce: değerlendirmeler güncel olmayabilir.",

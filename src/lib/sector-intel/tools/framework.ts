@@ -67,6 +67,11 @@ export interface SolutionTool {
   columns: ColumnSpec[];
   method: string;
   successKpi: string;
+  /**
+   * Karar sonrası sonucu veriyle ölçmek için birincil metrik: aynı araç yeni
+   * veriyle yeniden çalıştırıldığında bu metrik başlangıçla karşılaştırılır.
+   */
+  outcomeMetric: { key: string; direction: "lower_is_better" | "higher_is_better" };
   /** Açıkça "örnek veri" olarak etiketlenen, deterministik örnek satırlar. */
   sampleRows: () => Row[];
   run: (rows: Row[], options?: { asOf?: string }) => ToolResult;

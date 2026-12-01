@@ -22,7 +22,8 @@ interface Problem extends Finding { category: string; impact: string; cause: str
 interface Outlook extends Finding { horizon: 6 | 12 | 24; theme: string }
 interface Source { id: string; name: string; publisher: string; url: string; publishedAt: string; dataPeriod: string; geography: string; tier: number; proves: string; confidence: string; note?: string; freshness: "current" | "aging" | "stale"; linkCheck: { status: "ok" | "blocked"; checkedAt: string } }
 interface Column { key: string; label: string; required: boolean; description: string; type: string }
-interface Tool { id: string; name: string; problem: string; method: string; successKpi: string; columns: Column[]; sample: Record<string, unknown>[] }
+interface Tool { id: string; name: string; problem: string; method: string; successKpi: string; columns: Column[]; sample: Record<string, unknown>[]; connected?: { entities: string[]; description: string } | null }
+interface Baseline { runId: string; toolId: string; caseId: string; caseTitle: string; decidedAt: string }
 interface SectorView {
   node: { code: string; nameTr: string; nameEn: string; level: string; naceRefs?: string[] };
   scope: "specific" | "shared" | "section";
@@ -117,17 +118,36 @@ function toCsv(rows: Record<string, unknown>[]): string {
   return [headers.join(","), ...rows.map((r) => headers.map((h) => esc(r[h])).join(","))].join("\n");
 }
 
-function ToolPanel({ tool, naceCode, problemId, locale, onClose, onRun }: { tool: Tool; naceCode: string; problemId: string | null; locale: Locale; onClose: () => void; onRun: () => void }) {
+function ToolPanel({ tool, naceCode, problemId, locale, onClose, onRun, baselines = [] }: { tool: Tool; naceCode: string; problemId: string | null; locale: Locale; onClose: () => void; onRun: () => void; baselines?: Baseline[] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [run, setRun] = useState<Run | null>(null);
   const [canCase, setCanCase] = useState(false);
   const [caseId, setCaseId] = useState<string | null>(null);
+  const [measured, setMeasured] = useState<{ baselineRunId: string; note: string; result: string } | null>(null);
 
-  async function execute(file?: File) {
+  async function measure(baseline: Baseline) {
+    if (!run) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/sector-intel/runs/${baseline.runId}/outcome`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ followUpRunId: run.id }) });
+      const body = (await res.json()) as { note?: string; result?: string; error?: string };
+      if (!res.ok || !body.note) throw new Error(body.error ?? tx(locale, "si.tool.failed"));
+      setMeasured({ baselineRunId: baseline.runId, note: body.note, result: body.result ?? "" });
+      onRun();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : tx(locale, "si.tool.failed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function execute(file?: File, source: "sample" | "connected" = "sample") {
     setBusy(true);
     setError("");
     setCaseId(null);
+    setMeasured(null);
     try {
       let res: Response;
       if (file) {
@@ -140,7 +160,7 @@ function ToolPanel({ tool, naceCode, problemId, locale, onClose, onRun }: { tool
         res = await fetch(`/api/sector-intel/tools/${tool.id}/run`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ source: "sample", naceCode, problemId }),
+          body: JSON.stringify({ source, naceCode, problemId }),
         });
       }
       const body = (await res.json()) as { run?: Run; canCreateCase?: boolean; error?: string };
@@ -205,6 +225,11 @@ function ToolPanel({ tool, naceCode, problemId, locale, onClose, onRun }: { tool
           {tx(locale, "si.tool.upload")}
           <input type="file" accept=".csv,.tsv,.xlsx,.xls,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void execute(f); e.target.value = ""; }} />
         </label>
+        {tool.connected && (
+          <button disabled={busy} onClick={() => void execute(undefined, "connected")} title={tx(locale, "si.tool.connectedHint", { need: tool.connected.description })} className="rounded-full border border-abys-navy/40 px-4 py-1.5 text-xs font-semibold text-abys-navy hover:bg-abys-cream disabled:opacity-40" data-testid="si-run-connected">
+            {tx(locale, "si.tool.runConnected")}
+          </button>
+        )}
         <a href={sampleHref} download={`${tool.id}-ornek.csv`} className="text-xs text-abys-accent hover:underline">{tx(locale, "si.tool.downloadSample")}</a>
       </div>
       {error && <p role="alert" className="rounded-lg border border-abys-critical/40 bg-abys-critical-soft px-3 py-2 text-xs text-abys-critical">{error}</p>}
@@ -263,6 +288,23 @@ function ToolPanel({ tool, naceCode, problemId, locale, onClose, onRun }: { tool
                     <p role="status" className="mt-3 text-abys-healthy">
                       {tx(locale, "si.tool.caseCreated")} <Link href="/dashboard/decisions" className="font-semibold text-abys-accent hover:underline">{tx(locale, "si.tool.openDecisions")}</Link>
                     </p>
+                  )}
+                </div>
+              )}
+              {run.dataSource !== "sample" && baselines.filter((b) => b.toolId === tool.id && b.runId !== run.id).length > 0 && (
+                <div className="rounded-lg border border-abys-accent/30 bg-white p-3 text-xs" data-testid="si-measure">
+                  <p className="mb-1 font-semibold tracking-widest text-abys-muted">{tx(locale, "si.tool.measureTitle")}</p>
+                  <p className="text-abys-muted">{tx(locale, "si.tool.measureHint")}</p>
+                  {measured ? (
+                    <p role="status" className="mt-2 text-abys-ink"><strong>{tx(locale, "si.tool.measured")}:</strong> {measured.note}</p>
+                  ) : (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {baselines.filter((b) => b.toolId === tool.id && b.runId !== run.id).map((b) => (
+                        <button key={b.runId} disabled={busy} onClick={() => void measure(b)} className="rounded-full border border-abys-navy/40 px-3 py-1 text-xs text-abys-navy hover:bg-abys-cream disabled:opacity-40">
+                          {tx(locale, "si.tool.measure", { title: b.caseTitle })}
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
               )}
@@ -401,19 +443,20 @@ export default function SectorIntelPage() {
   const [view, setView] = useState<SectorView | null>(null);
   const [openTool, setOpenTool] = useState<{ problemId: string | null; toolId: string } | null>(null);
   const [recent, setRecent] = useState<{ id: string; toolId: string; dataSource: string; ok: boolean; caseId: string | null; createdAt: string }[]>([]);
+  const [baselines, setBaselines] = useState<Baseline[]>([]);
   const [error, setError] = useState("");
 
   const loadCatalog = useCallback(async () => {
     const res = await fetch("/api/sector-intel", { cache: "no-store" });
     if (!res.ok) throw new Error(tx(readLocale(), "si.loadFailed"));
-    const body = (await res.json()) as { catalog: CatalogItem[]; focus: Focus | null; recentRuns: typeof recent };
+    const body = (await res.json()) as { catalog: CatalogItem[]; focus: Focus | null; recentRuns: typeof recent; measurableBaselines?: Baseline[] };
     return body;
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     loadCatalog()
-      .then((body) => { if (!cancelled) { setCatalog(body.catalog); setFocus(body.focus); setRecent(body.recentRuns); } })
+      .then((body) => { if (!cancelled) { setCatalog(body.catalog); setFocus(body.focus); setRecent(body.recentRuns); setBaselines(body.measurableBaselines ?? []); } })
       .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : "error"); });
     return () => { cancelled = true; };
   }, [loadCatalog]);
@@ -429,7 +472,7 @@ export default function SectorIntelPage() {
     return () => { cancelled = true; };
   }, [activeCode]);
 
-  const refreshRecent = () => { loadCatalog().then((b) => setRecent(b.recentRuns)).catch(() => {}); };
+  const refreshRecent = () => { loadCatalog().then((b) => { setRecent(b.recentRuns); setBaselines(b.measurableBaselines ?? []); }).catch(() => {}); };
   const sources = useMemo(() => new Map((view?.sources ?? []).map((s) => [s.id, s])), [view]);
   const toolById = useMemo(() => new Map((view?.tools ?? []).map((tl) => [tl.id, tl])), [view]);
 
@@ -552,7 +595,7 @@ export default function SectorIntelPage() {
                         })}
                       </div>
                       {openTool?.problemId === p.id && toolById.get(openTool.toolId) && (
-                        <ToolPanel key={openTool.toolId} tool={toolById.get(openTool.toolId)!} naceCode={view.node.code} problemId={p.id} locale={locale} onClose={() => setOpenTool(null)} onRun={refreshRecent} />
+                        <ToolPanel key={openTool.toolId} tool={toolById.get(openTool.toolId)!} naceCode={view.node.code} problemId={p.id} locale={locale} onClose={() => setOpenTool(null)} onRun={refreshRecent} baselines={baselines} />
                       )}
                     </article>
                   );
@@ -573,7 +616,7 @@ export default function SectorIntelPage() {
                 ))}
               </ul>
               {openTool && openTool.problemId === null && toolById.get(openTool.toolId) && (
-                <ToolPanel key={`q-${openTool.toolId}`} tool={toolById.get(openTool.toolId)!} naceCode={view.node.code} problemId={null} locale={locale} onClose={() => setOpenTool(null)} onRun={refreshRecent} />
+                <ToolPanel key={`q-${openTool.toolId}`} tool={toolById.get(openTool.toolId)!} naceCode={view.node.code} problemId={null} locale={locale} onClose={() => setOpenTool(null)} onRun={refreshRecent} baselines={baselines} />
               )}
             </section>
 
@@ -636,7 +679,7 @@ export default function SectorIntelPage() {
                 <h2 className="mb-2 text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.recent")}</h2>
                 <ul className="m-0 list-none space-y-1 p-0 text-xs text-abys-ink">
                   {recent.map((r) => (
-                    <li key={r.id}>{new Date(r.createdAt).toLocaleString(locale === "tr" ? "tr-TR" : "en-GB")} · {r.toolId} · {tx(locale, r.dataSource === "sample" ? "si.recentSample" : "si.recentUpload")}{r.caseId ? ` · ${tx(locale, "si.recentCase")}` : ""}</li>
+                    <li key={r.id}>{new Date(r.createdAt).toLocaleString(locale === "tr" ? "tr-TR" : "en-GB")} · {r.toolId} · {tx(locale, r.dataSource === "sample" ? "si.recentSample" : r.dataSource === "connected" ? "si.recentConnected" : "si.recentUpload")}{r.caseId ? ` · ${tx(locale, "si.recentCase")}` : ""}</li>
                   ))}
                 </ul>
               </section>

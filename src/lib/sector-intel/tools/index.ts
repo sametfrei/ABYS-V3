@@ -11,6 +11,7 @@ import {
   productionEfficiencyTool,
 } from "./operations";
 import { assetReliabilityTool, costPassThroughTool, projectVarianceTool, workforceTurnoverTool } from "./projects";
+import { CONNECTED_REQUIREMENTS, supportsConnectedData } from "../connected-data";
 import { cashFlowRunwayTool, metricAnomalyTool, shiftCoverageTool, waterBalanceTool } from "./planning";
 
 export const SOLUTION_TOOLS: SolutionTool[] = [
@@ -47,6 +48,9 @@ export function describeTool(tool: SolutionTool) {
     problem: tool.problem,
     method: tool.method,
     successKpi: tool.successKpi,
+    outcomeMetric: tool.outcomeMetric,
+    /** Konnektörle senkronlanmış kanonik veriden çalışabiliyorsa gereken varlıklar. */
+    connected: supportsConnectedData(tool.id) ? CONNECTED_REQUIREMENTS[tool.id] : null,
     columns: tool.columns,
     /** Örnek CSV indirme için (gerçek işletme verisi değildir). */
     sample: tool.sampleRows(),

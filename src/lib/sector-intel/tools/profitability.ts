@@ -12,6 +12,7 @@ export const productProfitabilityTool: SolutionTool = {
   problem: "Ciro yüksek görünen bazı ürünler değişken maliyeti bile karşılamıyor; kâr birkaç üründen geliyor.",
   method: METHOD,
   successKpi: "Toplam katkı payı ve zarar eden ürünlerin katkıya etkisi",
+  outcomeMetric: { key: "contribution_pct", direction: "higher_is_better" },
   columns: [
     { key: "product", label: "Ürün / hizmet / proje / müşteri", aliases: ["urun", "ürün", "hizmet", "service", "item", "proje", "project", "kampanya", "campaign", "musteri", "müşteri", "customer", "client", "musteri_kampanya", "is", "job", "sozlesme", "contract", "parca", "part_number", "menu_kalemi"], type: "string", required: true, description: "Kârlılığın ölçüleceği birim: ürün, hizmet, proje, kampanya, müşteri veya sözleşme" },
     { key: "revenue", label: "Gelir", aliases: ["ciro", "gelir", "satis", "sales"], type: "number", required: true, description: "TL, dönem" },

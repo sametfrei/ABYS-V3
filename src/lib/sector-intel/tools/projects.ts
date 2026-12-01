@@ -23,6 +23,7 @@ export const projectVarianceTool: SolutionTool = {
   problem: "Projeler bitmeden bütçe ve süre aşımı fark edilmiyor; zarar hakediş sonunda ortaya çıkıyor.",
   method: PROJ_METHOD,
   successKpi: "Bütçeyi aşma eğilimindeki proje sayısı (CPI < 0,95) ve toplam tahmini aşım (TL)",
+  outcomeMetric: { key: "forecast_overrun", direction: "lower_is_better" },
   columns: [
     { key: "project", label: "Proje / iş", aliases: ["proje", "is", "iş", "santiye", "şantiye", "job", "sozlesme"], type: "string", required: true, description: "" },
     { key: "budget", label: "Bütçe", aliases: ["butce", "bütçe", "sozlesme_bedeli", "budget"], type: "number", required: true, description: "Toplam planlanan maliyet, TL" },
@@ -125,6 +126,7 @@ export const workforceTurnoverTool: SolutionTool = {
   problem: "Çalışanlar kısa sürede ayrılıyor; hangi birimde ve ne zaman olduğu görünmüyor, işe alım maliyeti tekrar ediyor.",
   method: WF_METHOD,
   successKpi: "12 aylık devir hızı ve ilk 90 günde ayrılan oranı (birim bazında)",
+  outcomeMetric: { key: "turnover", direction: "lower_is_better" },
   columns: [
     { key: "employee", label: "Çalışan (sicil/kod)", aliases: ["calisan", "çalışan", "personel", "sicil", "employee_id"], type: "string", required: true, description: "Kişisel veri yerine sicil/kod kullanın" },
     { key: "unit", label: "Birim / lokasyon", aliases: ["birim", "departman", "lokasyon", "sube", "şube", "department"], type: "string", required: false, description: "" },
@@ -219,6 +221,7 @@ export const costPassThroughTool: SolutionTool = {
   problem: "Hammadde ve enerji maliyeti arttı ama fiyat aynı oranda artırılmadı; marj sessizce eriyor.",
   method: PASS_METHOD,
   successKpi: "Marjı eriyen ürün sayısı ve ortalama yansıtma oranı",
+  outcomeMetric: { key: "avg_pass_through", direction: "higher_is_better" },
   columns: [
     { key: "product", label: "Ürün / ürün grubu", aliases: ["urun", "ürün", "urun_grubu", "item", "sku"], type: "string", required: true, description: "" },
     { key: "period", label: "Dönem", aliases: ["donem", "dönem", "ay", "tarih", "month"], type: "date", required: true, description: "Ay başı tarihi" },
@@ -323,6 +326,7 @@ export const assetReliabilityTool: SolutionTool = {
   problem: "Aynı makineler tekrar tekrar arızalanıyor; bakım reaktif yapılıyor, duruşun asıl nedeni bilinmiyor.",
   method: REL_METHOD,
   successKpi: "En çok duruş yaratan ekipmanda MTBF ve toplam arıza saati",
+  outcomeMetric: { key: "downtime_h", direction: "lower_is_better" },
   columns: [
     { key: "asset", label: "Ekipman / araç", aliases: ["ekipman", "makine", "arac", "araç", "varlik", "asset", "machine"], type: "string", required: true, description: "" },
     { key: "failure_start", label: "Arıza başlangıcı", aliases: ["ariza_baslangic", "baslangic", "start"], type: "date", required: true, description: "Tarih-saat (YYYY-AA-GGTHH:MM)" },

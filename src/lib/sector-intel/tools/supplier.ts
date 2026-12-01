@@ -13,6 +13,7 @@ export const supplierConcentrationTool: SolutionTool = {
   problem: "Tek bir tedarikçiye aşırı bağımlılık; kesinti halinde üretim/satış durur.",
   method: METHOD,
   successKpi: "En büyük tedarikçi payı, HHI ve tek kaynaklı kritik kalem sayısı",
+  outcomeMetric: { key: "top_share", direction: "lower_is_better" },
   columns: [
     { key: "supplier", label: "Tedarikçi", aliases: ["tedarikci", "tedarikçi", "vendor"], type: "string", required: true, description: "" },
     { key: "item", label: "Kalem / malzeme", aliases: ["kalem", "malzeme", "urun", "material"], type: "string", required: false, description: "Tek kaynak analizi için" },

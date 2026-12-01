@@ -20,6 +20,7 @@ export const customerChurnTool: SolutionTool = {
   problem: "Sadık müşteriler sessizce azalıyor; fark edildiğinde geri kazanmak için geç.",
   method: METHOD,
   successKpi: "Risk altındaki müşteri sayısı ve önceki dönem cirosu",
+  outcomeMetric: { key: "revenue_at_risk_share", direction: "lower_is_better" },
   columns: [
     { key: "customer", label: "Müşteri", aliases: ["musteri", "müşteri", "client", "cari", "customer", "abone", "uye", "üye", "ogrenci", "öğrenci", "kiraci", "kiracı", "reklamveren", "bayi", "hasta"], type: "string", required: true, description: "" },
     { key: "order_date", label: "Sipariş tarihi", aliases: ["tarih", "siparis_tarihi", "date"], type: "date", required: true, description: "" },

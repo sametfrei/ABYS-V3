@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { FILE_MAX_BYTES, parseUploadedRows } from "@/lib/connectors/file-adapter";
 import { resolveDossier } from "@/lib/sector-intel/catalog";
 import { getTool, type Row } from "@/lib/sector-intel/tools";
-import { recordSolutionRun } from "@/lib/db/repos/sector-intel";
+import { recordSolutionRun, type SolutionDataSource } from "@/lib/db/repos/sector-intel";
+import { buildConnectedRows, CONNECTED_REQUIREMENTS, supportsConnectedData } from "@/lib/sector-intel/connected-data";
 import { checkOrgRate } from "@/lib/rate-limit";
 import { requireSession } from "../../../session";
 
@@ -14,6 +15,8 @@ const RUNS_PER_MINUTE = 30;
  * POST — çözüm aracını çalıştırır.
  * - JSON `{ source: "sample", naceCode?, problemId? }`: açıkça etiketli örnek veriyle.
  * - multipart `file` (CSV/TSV/XLSX/XLS/JSON) + `naceCode`, `problemId`: kullanıcı verisiyle.
+ * - JSON `{ source: "connected", naceCode?, problemId? }`: konnektörle senkronlanmış kanonik
+ *   veriyle (yalnızca bu kurumun kayıtları; desteklenen araçlar connected-data.ts'te).
  * Sonuç kurum adına kaydedilir; örnek veri sonucu karar vakasına dönüştürülemez.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ toolId: string }> }) {
@@ -28,7 +31,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
   if (!tool) return NextResponse.json({ error: "Çözüm aracı bulunamadı." }, { status: 404 });
 
   let rows: Row[];
-  let dataSource: "sample" | "upload";
+  let dataSource: SolutionDataSource;
+  const notes: string[] = [];
   let sourceName: string | null;
   let naceCode: string | null = null;
   let problemId: string | null = null;
@@ -58,12 +62,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
     problemId = typeof form.get("problemId") === "string" ? String(form.get("problemId")) : null;
   } else {
     const body = (await req.json().catch(() => null)) as { source?: unknown; naceCode?: unknown; problemId?: unknown } | null;
-    if (!body || body.source !== "sample") {
-      return NextResponse.json({ error: "Örnek veri için { source: 'sample' } veya dosya yükleyin." }, { status: 400 });
+    if (!body || (body.source !== "sample" && body.source !== "connected")) {
+      return NextResponse.json({ error: "Örnek veri için { source: 'sample' }, bağlı veri için { source: 'connected' } gönderin veya dosya yükleyin." }, { status: 400 });
     }
-    rows = tool.sampleRows();
-    dataSource = "sample";
-    sourceName = "ABYS örnek verisi (gerçek işletme verisi değildir)";
+    if (body.source === "connected") {
+      if (!supportsConnectedData(tool.id)) {
+        return NextResponse.json({ error: "Bu araç henüz bağlı veriden çalışmıyor; dosya yükleyin.", code: "connected_unsupported" }, { status: 400 });
+      }
+      const dataset = await buildConnectedRows(auth.session.orgId, tool.id);
+      if (!dataset || dataset.rows.length === 0) {
+        return NextResponse.json({
+          error: `Bağlı veride bu analiz için kayıt yok. Gerekli: ${CONNECTED_REQUIREMENTS[tool.id].description}. Bir konnektör bağlayıp senkronlayın veya dosya yükleyin.`,
+          code: "connected_no_data",
+        }, { status: 422 });
+      }
+      rows = dataset.rows;
+      dataSource = "connected";
+      sourceName = dataset.sourceName;
+      notes.push(...dataset.notes);
+    } else {
+      rows = tool.sampleRows();
+      dataSource = "sample";
+      sourceName = "ABYS örnek verisi (gerçek işletme verisi değildir)";
+    }
     naceCode = typeof body.naceCode === "string" ? body.naceCode : null;
     problemId = typeof body.problemId === "string" ? body.problemId : null;
   }
@@ -74,7 +95,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
   if (problemId !== null && (problemId.length > 60 || !naceCode || !resolveDossier(naceCode)?.dossier.problems.some((p) => p.id === problemId))) problemId = null;
 
   // Örnek veri, aynı sonucu her zaman üretmesi için sabit tarihe göre değerlendirilir.
-  const result = tool.run(rows, dataSource === "sample" ? { asOf: "2026-12-01" } : undefined);
+  const computed = tool.run(rows, dataSource === "sample" ? { asOf: "2026-12-01" } : undefined);
+  // Bağlı veri dönüşüm notları (dışlanan para birimi, bağlanamayan tahsilat…) sonucun parçasıdır.
+  const result = notes.length > 0 ? { ...computed, issues: [...notes, ...computed.issues] } : computed;
   const run = await recordSolutionRun({
     orgId: auth.session.orgId,
     actor: auth.session.displayName,
@@ -85,5 +108,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
     sourceName,
     result,
   });
-  return NextResponse.json({ run, canCreateCase: dataSource === "upload" && result.ok && result.recommendation !== null }, { status: result.ok ? 200 : 422 });
+  return NextResponse.json({ run, canCreateCase: dataSource !== "sample" && result.ok && result.recommendation !== null }, { status: result.ok ? 200 : 422 });
 }

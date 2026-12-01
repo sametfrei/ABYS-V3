@@ -15,6 +15,7 @@ export const productionEfficiencyTool: SolutionTool = {
   problem: "Hatlar planlı kapasitenin altında çalışıyor; kaybın duruştan mı, hızdan mı, kaliteden mi geldiği bilinmiyor.",
   method: OEE_METHOD,
   successKpi: "Hat bazında OEE ve en büyük kayıp bileşeni",
+  outcomeMetric: { key: "oee", direction: "higher_is_better" },
   columns: [
     { key: "line", label: "Hat / makine", aliases: ["hat", "makine", "machine", "station", "ekipman", "equipment", "line"], type: "string", required: true, description: "" },
     { key: "planned_minutes", label: "Planlı süre (dk)", aliases: ["planli_sure", "planned_time"], type: "number", required: true, description: "" },
@@ -114,6 +115,7 @@ export const capacityUtilizationTool: SolutionTool = {
   problem: "Oda/yatak/araç/masa kapasitesi bazı günler boş kalırken bazı günler talep karşılanamıyor.",
   method: CAP_METHOD,
   successKpi: "Ortalama doluluk ve kapasite başına gelir",
+  outcomeMetric: { key: "occupancy", direction: "higher_is_better" },
   columns: [
     { key: "date", label: "Tarih", aliases: ["tarih", "gun", "day"], type: "date", required: true, description: "" },
     { key: "capacity", label: "Kapasite (birim)", aliases: ["kapasite", "oda_sayisi", "yatak", "available", "yatak_sayisi", "arac", "araç", "koltuk", "kontenjan", "masa", "randevu_kapasitesi"], type: "number", required: true, description: "Satılabilir oda/yatak/araç" },
@@ -205,6 +207,7 @@ export const deliveryReliabilityTool: SolutionTool = {
   problem: "Teslimat sözleri tutulmuyor; hangi taşıyıcı/rota gecikmeyi yarattığı bilinmiyor.",
   method: DEL_METHOD,
   successKpi: "Zamanında teslim oranı (OTD) ve P90 gecikme",
+  outcomeMetric: { key: "otd", direction: "higher_is_better" },
   columns: [
     { key: "order_id", label: "Sipariş no", aliases: ["siparis", "sipariş", "order", "sevkiyat", "gorev", "görev", "is_emri", "kilometre_tasi", "teslimat"], type: "string", required: true, description: "" },
     { key: "promised_date", label: "Söz verilen tarih", aliases: ["soz_tarihi", "planlanan", "promised"], type: "date", required: true, description: "" },
@@ -288,6 +291,7 @@ export const demandForecastTool: SolutionTool = {
   problem: "Talep değişimi geç fark ediliyor; plan geçmiş ortalamaya göre yapılıyor.",
   method: DEM_METHOD,
   successKpi: "Tahmin hatası (MAE) ve aralık dışı kalan gerçekleşmeler",
+  outcomeMetric: { key: "mae", direction: "lower_is_better" },
   columns: [
     { key: "date", label: "Dönem / tarih", aliases: ["tarih", "donem", "dönem", "week", "period"], type: "date", required: true, description: "Hafta veya ay başı" },
     { key: "value", label: "Talep / satış", aliases: ["deger", "değer", "satis", "talep", "quantity", "sales"], type: "number", required: true, description: "Adet veya TL" },
