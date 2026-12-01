@@ -10,6 +10,7 @@ import {
   demandForecastTool,
   productionEfficiencyTool,
 } from "./operations";
+import { assetReliabilityTool, costPassThroughTool, projectVarianceTool, workforceTurnoverTool } from "./projects";
 
 export const SOLUTION_TOOLS: SolutionTool[] = [
   inventoryHealthTool,
@@ -21,6 +22,10 @@ export const SOLUTION_TOOLS: SolutionTool[] = [
   capacityUtilizationTool,
   deliveryReliabilityTool,
   demandForecastTool,
+  projectVarianceTool,
+  workforceTurnoverTool,
+  costPassThroughTool,
+  assetReliabilityTool,
 ];
 
 export const TOOL_BY_ID = new Map(SOLUTION_TOOLS.map((t) => [t.id, t]));

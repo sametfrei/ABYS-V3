@@ -87,7 +87,7 @@ describe("Sektörel İstihbarat API", () => {
     const cat = (await (await catalogRoute.GET()).json()) as { catalog: unknown[]; focus: unknown; tools: unknown[] };
     expect(cat.catalog.length).toBeGreaterThan(100);
     expect(cat.focus).toBeNull();
-    expect(cat.tools.length).toBe(9);
+    expect(cat.tools.length).toBe(13);
     const res = await sectorRoute.GET(new Request("http://localhost"), p({ code: "47" }));
     const view = (await res.json()) as { dossier: { problems: { id: string }[] }; sources: { id: string; freshness: string }[] };
     expect(view.dossier.problems.map((x) => x.id)).toContain("47-oos");
@@ -155,7 +155,7 @@ describe("Sektörel İstihbarat API", () => {
     expect(audit.rows[0].n).toBe(1);
   });
 
-  it("9 aracın hepsi kullanıcı verisiyle (JSON dosyası) analiz → karar vakası üretir", async () => {
+  it("tüm araçlar kullanıcı verisiyle (JSON dosyası) analiz → karar vakası üretir", async () => {
     nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
     for (const tool of SOLUTION_TOOLS) {
       const form = new FormData();

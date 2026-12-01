@@ -94,6 +94,76 @@
   içe aktarılan konnektör/dosya kayıtları damgalanır.
 - Kullanıcı kararı bekleyen: yürütme niyetinde hazırlayan ≠ onaylayan (dört göz); Migration 18 onayı; üretim dağıtımı.
 
+
+## Alt sektör derinleştirme ilerlemesi (61 bölüm düzeyi düğüm)
+
+Skorlar analist değerlendirmesidir (çıkarım, kaynaklı veri değil): C=ticari potansiyel, I=sorun önemi, S=güvenilir kaynak
+bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en yüksek öncelik; 5 = ticari kapsam dışı (gerekçeli).
+
+| Kod | Alt sektör | C | I | S | A | Toplam | Dalga | Durum |
+|---|---|---|---|---|---|---|---|---|
+| 41 | Bina inşaatı | 5 | 5 | 4 | 5 | 19 | 1 | ✅ Kendi dosyası — wb-grade, mgi, atradius, ilo-osh; araç: project_variance, cost_pass_through |
+| 86 | İnsan sağlığı hizmetleri | 5 | 5 | 5 | 4 | 19 | 1 | ✅ Kendi dosyası — who-hw-2026, oecd-hag, ibm; araç: workforce_turnover, asset_reliability |
+| 62 | Bilgisayar programlama, danışmanlık | 5 | 4 | 4 | 5 | 18 | 1 | ✅ Kendi dosyası — eurostat-ict, ibm; araç: project_variance, workforce_turnover |
+| 64 | Finansal hizmetler | 5 | 5 | 5 | 3 | 18 | 1 | ✅ Kendi dosyası — ibm, atradius |
+| 45 | Motorlu taşıt ticareti ve onarımı | 5 | 4 | 4 | 5 | 18 | 1 | ✅ Kendi dosyası — odmd-2024, ihl |
+| 28 | Makine ve ekipman | 5 | 4 | 4 | 5 | 18 | 1 | ✅ Kendi dosyası — maib-2024, gartner; araç: project_variance |
+| 01 | Bitkisel ve hayvansal üretim | 4 | 5 | 5 | 4 | 18 | 1 | ✅ Kendi dosyası — fao-sofa, atradius; araç: cost_pass_through |
+| 22 | Kauçuk ve plastik | 4 | 4 | 4 | 5 | 17 | 1 | ✅ Kendi dosyası — pagev-2024; araç: cost_pass_through, asset_reliability |
+| 43 | Özel inşaat faaliyetleri | 4 | 4 | 3 | 5 | 16 | 1 | ✅ Kendi dosyası — atradius, ilo-osh; araç: project_variance, workforce_turnover |
+| 52 | Depolama ve destekleyici | 4 | 4 | 3 | 5 | 16 | 1 | ✅ Kendi dosyası — wb-lpi, ihl; araç: asset_reliability, workforce_turnover |
+| 25 | Fabrikasyon metal ürünleri | 4 | 4 | 3 | 5 | 16 | 1 | ✅ Kendi dosyası — oecd-steel; araç: cost_pass_through, asset_reliability |
+| 31 | Mobilya imalatı | 4 | 4 | 3 | 5 | 16 | 1 | ✅ Kendi dosyası — kolayihracat-mobilya, atradius; araç: cost_pass_through |
+| 23 | Metalik olmayan mineral (çimento, seramik, cam) | 4 | 4 | 4 | 4 | 16 | 2 | Bölüm düzeyi (bekliyor) |
+| 27 | Elektrikli teçhizat | 4 | 4 | 3 | 5 | 16 | 2 | Bölüm düzeyi (bekliyor) |
+| 26 | Bilgisayar, elektronik, optik | 4 | 4 | 4 | 4 | 16 | 2 | Bölüm düzeyi (bekliyor) |
+| 79 | Seyahat acentesi, tur operatörü | 4 | 4 | 4 | 4 | 16 | 2 | Bölüm düzeyi (bekliyor) |
+| 53 | Posta ve kurye | 4 | 4 | 3 | 5 | 16 | 2 | Bölüm düzeyi (bekliyor) |
+| 42 | Bina dışı yapılar | 4 | 4 | 3 | 4 | 15 | 2 | Bölüm düzeyi (bekliyor) |
+| 71 | Mimarlık ve mühendislik | 4 | 3 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
+| 69 | Hukuk ve muhasebe | 4 | 3 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
+| 33 | Makine kurulum ve onarımı | 3 | 4 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
+| 77 | Kiralama ve leasing | 4 | 3 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
+| 81 | Binalara hizmet, çevre düzenleme | 3 | 4 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
+| tesis-yonetimi | Tesis yönetimi ve güvenlik (odak) | 3 | 4 | 3 | 5 | 15 | 2 | Bölüm düzeyi (bekliyor) |
+| 80 | Güvenlik ve soruşturma | 3 | 4 | 3 | 4 | 14 | 2 | Bölüm düzeyi (bekliyor) |
+| 38 | Atık toplama ve geri kazanım | 3 | 4 | 4 | 4 | 15 | 3 | Bölüm düzeyi (bekliyor) |
+| 36 | Su toplama, arıtma, dağıtım | 3 | 5 | 4 | 3 | 15 | 3 | Bölüm düzeyi (bekliyor) |
+| 16 | Ağaç ve ağaç ürünleri | 3 | 3 | 3 | 5 | 14 | 3 | Bölüm düzeyi (bekliyor) |
+| 17 | Kâğıt ve kâğıt ürünleri | 3 | 3 | 3 | 5 | 14 | 3 | Bölüm düzeyi (bekliyor) |
+| 50 | Su yolu taşımacılığı | 3 | 3 | 4 | 4 | 14 | 3 | Bölüm düzeyi (bekliyor) |
+| 93 | Spor, eğlence ve dinlence | 3 | 3 | 3 | 5 | 14 | 3 | Bölüm düzeyi (bekliyor) |
+| yerel-yonetim | Kamu hizmetleri ve yerel yönetimler (odak) | 3 | 4 | 4 | 3 | 14 | 3 | Bölüm düzeyi (bekliyor) |
+| 70 | İdare merkezi; yönetim danışmanlığı | 3 | 3 | 3 | 4 | 13 | 3 | Bölüm düzeyi (bekliyor) |
+| 96 | Diğer kişisel hizmetler | 3 | 3 | 2 | 5 | 13 | 3 | Bölüm düzeyi (bekliyor) |
+| 30 | Diğer ulaşım araçları | 3 | 3 | 3 | 4 | 13 | 3 | Bölüm düzeyi (bekliyor) |
+| 63 | Bilgi hizmet faaliyetleri | 3 | 3 | 3 | 4 | 13 | 3 | Bölüm düzeyi (bekliyor) |
+| 66 | Finans/sigorta yardımcı faaliyetleri | 3 | 3 | 3 | 4 | 13 | 3 | Bölüm düzeyi (bekliyor) |
+| 32 | Diğer imalatlar | 3 | 3 | 2 | 4 | 12 | 3 | Bölüm düzeyi (bekliyor) |
+| 82 | Büro destek | 3 | 3 | 2 | 4 | 12 | 3 | Bölüm düzeyi (bekliyor) |
+| 88 | Barınaksız sosyal yardım | 2 | 4 | 3 | 3 | 12 | 3 | Bölüm düzeyi (bekliyor) |
+| 18 | Basım ve çoğaltma | 2 | 3 | 3 | 4 | 12 | 3 | Bölüm düzeyi (bekliyor) |
+| 74 | Diğer mesleki faaliyetler | 2 | 3 | 2 | 4 | 11 | 3 | Bölüm düzeyi (bekliyor) |
+| 75 | Veterinerlik | 2 | 3 | 2 | 4 | 11 | 3 | Bölüm düzeyi (bekliyor) |
+| 95 | Bilgisayar ve ev eşyası onarımı | 2 | 3 | 2 | 4 | 11 | 3 | Bölüm düzeyi (bekliyor) |
+| 08 | Diğer madencilik, taş ocakçılığı | 3 | 3 | 3 | 4 | 13 | 4 | Bölüm düzeyi (bekliyor) |
+| 05 | Kömür ve linyit | 2 | 4 | 4 | 3 | 13 | 4 | Bölüm düzeyi (bekliyor) |
+| 72 | Bilimsel Ar-Ge | 3 | 3 | 3 | 3 | 12 | 4 | Bölüm düzeyi (bekliyor) |
+| 06 | Ham petrol ve doğal gaz | 2 | 3 | 4 | 3 | 12 | 4 | Bölüm düzeyi (bekliyor) |
+| 19 | Kok ve rafine petrol | 2 | 3 | 4 | 3 | 12 | 4 | Bölüm düzeyi (bekliyor) |
+| 37 | Kanalizasyon | 2 | 4 | 3 | 3 | 12 | 4 | Bölüm düzeyi (bekliyor) |
+| 90 | Yaratıcı ve gösteri sanatları | 2 | 3 | 3 | 3 | 11 | 4 | Bölüm düzeyi (bekliyor) |
+| 07 | Metal cevherleri | 2 | 3 | 3 | 3 | 11 | 4 | Bölüm düzeyi (bekliyor) |
+| 09 | Madencilik destek hizmetleri | 2 | 3 | 2 | 4 | 11 | 4 | Bölüm düzeyi (bekliyor) |
+| 02 | Ormancılık ve tomrukçuluk | 2 | 3 | 3 | 3 | 11 | 4 | Bölüm düzeyi (bekliyor) |
+| 91 | Kütüphane, arşiv, müze | 2 | 2 | 3 | 3 | 10 | 4 | Bölüm düzeyi (bekliyor) |
+| 12 | Tütün ürünleri | 2 | 2 | 3 | 3 | 10 | 4 | Bölüm düzeyi (bekliyor) |
+| 39 | İyileştirme / diğer atık | 2 | 3 | 2 | 3 | 10 | 4 | Bölüm düzeyi (bekliyor) |
+| 94 | Üye kuruluşlar | 2 | 2 | 2 | 3 | 9 | 4 | Bölüm düzeyi (bekliyor) |
+| 92 | Kumar ve bahis | 2 | 2 | 2 | 3 | 9 | 4 | Bölüm düzeyi (bekliyor) |
+| 97 | Ev içi çalışan işverenleri (hanehalkı) | 1 | 2 | 2 | 1 | 6 | 5 | Bölüm düzeyi (bekliyor) |
+| 98 | Hanehalkı kendi kullanım üretimi | 1 | 1 | 1 | 1 | 4 | 5 | Bölüm düzeyi (bekliyor) |
+
 ## Kabul senaryoları
 
 | # | Senaryo | Durum | Kanıt |

@@ -186,3 +186,59 @@ describe("kapasite, teslimat, talep", () => {
     expect(full.findings[0].title).toMatch(/beklenmedik artış/);
   });
 });
+
+describe("yeni araçlar (proje, personel, fiyat yansıtma, ekipman)", () => {
+  it("proje sapması: CPI, EAC ve takvim", () => {
+    const r = getTool("project_variance")!.run(
+      [
+        { project: "P1", budget: 1000, actual_cost: 600, progress_pct: 50, planned_end: "2026-12-31", forecast_end: "2027-01-30" },
+        { project: "P2", budget: 1000, actual_cost: 400, progress_pct: 50, planned_end: "2026-12-31" },
+      ],
+      { asOf: "2026-12-01" }
+    );
+    // P1: EV 500, CPI 0,83 → EAC 1200 → aşım 200; 30 gün gecikme. P2: CPI 1,25.
+    expect(metric(r, "over_budget")).toBe(1);
+    expect(metric(r, "forecast_overrun")).toBe(200);
+    expect(metric(r, "late")).toBe(1);
+    expect(r.table.rows[0][0]).toBe("P1");
+  });
+
+  it("personel devir hızı: 12 ay, ortalama çalışan, erken ayrılma", () => {
+    const r = getTool("workforce_turnover")!.run(
+      [
+        { employee: "1", unit: "A", start_date: "2024-01-01" },
+        { employee: "2", unit: "A", start_date: "2024-01-01", end_date: "2026-06-01" },
+        { employee: "3", unit: "A", start_date: "2026-03-01", end_date: "2026-04-15" },
+        { employee: "4", unit: "B", start_date: "2024-01-01" },
+      ],
+      { asOf: "2026-12-01" }
+    );
+    // A: başta 2 (1,2), sonda 1 → ort 1,5; ayrılan 2 (biri 45 günde) → %133
+    expect(metric(r, "leavers")).toBe(2);
+    expect(metric(r, "early_share")).toBe(50);
+    expect(r.table.rows[0]).toEqual(["A", 1, 2, 1, 133.3]);
+  });
+
+  it("maliyet-fiyat yansıtma ve marj erimesi", () => {
+    const r = getTool("cost_pass_through")!.run([
+      { product: "X", period: "2026-01-01", unit_cost: 100, unit_price: 150 },
+      { product: "X", period: "2026-04-01", unit_cost: 130, unit_price: 165 },
+    ]);
+    // maliyet +30, fiyat +15 → yansıtma 0,5; marj %33,3 → %21,2
+    expect(metric(r, "avg_pass_through")).toBe(0.5);
+    expect(metric(r, "eroded")).toBe(1);
+    expect(r.table.rows[0]).toEqual(["X", 30, 10, 0.5, 33.3, 21.2]);
+  });
+
+  it("ekipman güvenilirliği: duruş, MTTR, neden Pareto'su", () => {
+    const r = getTool("asset_reliability")!.run([
+      { asset: "M1", failure_start: "2026-01-01T00:00:00Z", failure_end: "2026-01-01T10:00:00Z", cause: "Hidrolik" },
+      { asset: "M1", failure_start: "2026-01-20T00:00:00Z", failure_end: "2026-01-20T06:00:00Z", cause: "Hidrolik" },
+      { asset: "M2", failure_start: "2026-01-10T00:00:00Z", failure_end: "2026-01-10T02:00:00Z", cause: "Elektrik" },
+    ]);
+    expect(metric(r, "downtime_h")).toBe(18);
+    expect(metric(r, "worst_asset")).toBe("M1");
+    expect(metric(r, "top_cause")).toBe("Hidrolik");
+    expect(r.table.rows[0]).toEqual(["M1", 2, 16, 8, 352]); // pencere 30 gün=720 saat; (720−16)/2
+  });
+});
