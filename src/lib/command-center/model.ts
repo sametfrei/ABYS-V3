@@ -122,6 +122,7 @@ export interface DataStatus {
 
 export type DataNoticeKind =
   | "no_data"
+  | "no_kpi_mapping"
   | "stale_data"
   | "sync_failed"
   | "pipeline_failed"
@@ -170,7 +171,13 @@ export function deriveDataNotices(status: DataStatus | undefined, now: number = 
   const notices: DataNotice[] = [];
   const last = status.lastObservationAt ? new Date(status.lastObservationAt).getTime() : NaN;
   if (!Number.isFinite(last)) {
-    notices.push({ kind: "no_data", severity: "warning", value: null, href: "/dashboard/connectors" });
+    // Konnektör senkronu başarılı olduysa veri VAR; eksik olan KPI eşlemesidir.
+    // "Veri bağlayın" demek yanıltıcı olur (veri sektör araçlarına zaten akıyor).
+    if (status.lastSuccessfulSyncAt) {
+      notices.push({ kind: "no_kpi_mapping", severity: "info", value: null, href: "/dashboard/connectors" });
+    } else {
+      notices.push({ kind: "no_data", severity: "warning", value: null, href: "/dashboard/connectors" });
+    }
   } else {
     const ageDays = Math.floor((now - last) / DAY_MS);
     if (ageDays >= STALE_DATA_DAYS) {

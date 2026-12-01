@@ -335,7 +335,11 @@ describe("Veri durumu bildirimleri", () => {
   });
 
   it("boş veri, bayat veri, başarısız senkron, hat hatası, karantina ve AI yokluğunu ayrı söyler", () => {
-    expect(deriveDataNotices({ ...healthy, lastObservationAt: null }, now).map((n) => n.kind)).toEqual(["no_data"]);
+    expect(deriveDataNotices({ ...healthy, lastObservationAt: null, lastSuccessfulSyncAt: null }, now).map((n) => n.kind)).toEqual(["no_data"]);
+    // Senkron başarılı ama KPI gözlemi yok: veri var, eksik olan KPI eşlemesi ("veri bağlayın" denmez).
+    expect(deriveDataNotices({ ...healthy, lastObservationAt: null }, now)).toEqual([
+      expect.objectContaining({ kind: "no_kpi_mapping", severity: "info" }),
+    ]);
     expect(deriveDataNotices({ ...healthy, lastObservationAt: "2026-11-20T12:00:00Z" }, now)).toEqual([
       expect.objectContaining({ kind: "stale_data", value: 10 }),
     ]);
