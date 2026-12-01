@@ -1589,4 +1589,27 @@ export const MIGRATIONS: Migration[] = [
         ON solution_runs(org_id, baseline_run_id) WHERE baseline_run_id IS NOT NULL;
     `,
   },
+  {
+    id: 51,
+    name: "sektorel istihbarat: senkron sonrasi otomatik sonuc takibi kaydi",
+    sql: `
+      -- Yıkıcı değil: yalnızca yeni tablo. Her (başlangıç analizi, senkron çalıştırması) çifti için
+      -- en fazla bir kayıt: otomatik izleme idempotenttir, durumu ve nedeni saklanır.
+      CREATE TABLE outcome_followups (
+        id              TEXT PRIMARY KEY,
+        org_id          TEXT NOT NULL REFERENCES organizations(id),
+        baseline_run_id TEXT NOT NULL,
+        sync_run_id     TEXT NOT NULL,
+        decision_id     TEXT,
+        status          TEXT NOT NULL CHECK (status IN ('running','measured','skipped','failed')),
+        reason          TEXT,
+        followup_run_id TEXT,
+        outcome_id      TEXT,
+        created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+        finished_at     TIMESTAMPTZ,
+        UNIQUE (org_id, baseline_run_id, sync_run_id)
+      );
+      CREATE INDEX outcome_followups_org ON outcome_followups(org_id, created_at DESC);
+    `,
+  },
 ];

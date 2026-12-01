@@ -255,6 +255,13 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
   isteğe bağlı alanlar eklendi (sürüm 1.0). Her araç için gereken varlık/alanlar `connected-data-ops.ts`
   (`OPS_REQUIREMENTS`) içinde tanımlı; veri yoksa 422 ile ne gerektiği söylenir; eksik zorunlu alan uydurulmaz,
   sayılıp bildirilir. `tests/connected-tools.test.ts`: her araç için ayrı integration testi (elle hesaplı beklentiler).
+- ✅ **Görev 2 (2026-12-01): senkron sonrası otomatik sonuç takibi.** `auto-followup.ts` her konnektör senkronundan sonra,
+  o varlık türünü kullanan ve sonucu ölçülmemiş onaylı kararlar için (başlangıç analizi de bağlı veriyle yapılmışsa) aynı aracı
+  bağlı veriyle çalıştırır, başlangıçla karşılaştırır, sonucu `outcomes`/`decision_records`'a kanıtıyla (`trigger: auto_sync`,
+  senkron/başlangıç/izleme kimlikleri) yazar → Decision Ledger ve Komuta Merkezi. Kurallar: yalnız o kurum; veri karardan sonra
+  senkronlanmış olmalı; yetersiz veride ölçüm yok; (başlangıç, senkron) başına tek deneme (`outcome_followups`, Migration 51,
+  yıkıcı değil), karar başına tek sonuç; hata senkronu bozmaz (durum/neden kaydedilir, uyarı döner); karar onaylamaz, aksiyon
+  üretmez; nedensellik iddiası yok. Testler: `tests/connected-outcome.test.ts` (ölçüm, idempotentlik, atlama nedenleri, hata yalıtımı).
 - **P2:** (✅ Yönetim Merkezi kartı ölçülmeyi bekleyen kararları gösteriyor) senkron sonrası izleme analizini otomatik çalıştırmak; çoklu para
   birimi için kur dönüşümü (şimdi azınlık para birimi dışlanıp bildiriliyor); karar defterinde ölçüm kanıtı görünümü.
 - **P3:** 3100'deki 5 test karar vakasının akıbeti (kullanıcı kararı bekliyor); eski tarihli kaynakların tazelenmesi.

@@ -17,6 +17,7 @@ import { commitConnectorSync } from "@/lib/db/repos/connector-sync";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { recordSyncIntelligence } from "@/lib/db/repos/connectors";
 import { runKpiIntelligenceSafely, type KpiIntelligenceResult } from "./kpi-intelligence";
+import { runAutoOutcomeFollowUpsSafely, type AutoFollowupSummary } from "@/lib/sector-intel/auto-followup";
 
 export type ConnectorIntelligenceResult = KpiIntelligenceResult;
 
@@ -39,6 +40,8 @@ export interface ConnectorSyncExecutionResult {
   checkpoint: string | null;
   warnings: string[];
   intelligence: ConnectorIntelligenceResult;
+  /** Senkron sonrası otomatik sonuç takibi (hata senkronu bozmaz). */
+  outcomeFollowUp: AutoFollowupSummary & { error?: string };
   sourceSchema: ObservedSourceField[];
   mappingSuggestions: MappingSuggestion[];
 }
@@ -146,6 +149,14 @@ export async function executeConnectorSync(params: {
         }`
       );
     }
+    // Karar sonrası sonuç takibi: yeni veri ilgili kararların sonucunu ölçer (analiz/ölçüm; karar veya aksiyon üretmez).
+    const outcomeFollowUp = await runAutoOutcomeFollowUpsSafely({
+      orgId: configRow.orgId,
+      syncRunId: runId,
+      syncedEntity: String((configRow.config as { entity?: unknown }).entity ?? ""),
+    });
+    if (outcomeFollowUp.error) warnings.push(`Otomatik sonuç takibi başarısız (senkron etkilenmedi): ${outcomeFollowUp.error}`);
+    if (outcomeFollowUp.failed > 0) warnings.push(`${outcomeFollowUp.failed} otomatik sonuç takibi başarısız oldu (ayrıntı outcome_followups).`);
     if (intelligence.status === "failed") {
       try {
         await recordAuditEvent({
@@ -202,6 +213,7 @@ export async function executeConnectorSync(params: {
       checkpoint: outcome.checkpoint,
       warnings: warnings.slice(0, 50),
       intelligence,
+      outcomeFollowUp,
       sourceSchema: outcome.sourceSchema,
       mappingSuggestions,
     };
