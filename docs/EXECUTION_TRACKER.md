@@ -129,42 +129,42 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 | 81 | Binalara hizmet, çevre düzenleme | 3 | 4 | 3 | 5 | 15 | 2 | ✅ Kendi dosyası — efci-manifesto-2024, tuik-isgucu ikincil; araç: workforce_turnover, product_profitability, cost_pass_through, delivery_reliability |
 | tesis-yonetimi | Tesis yönetimi ve güvenlik (odak) | 3 | 4 | 3 | 5 | 15 | 2 | ✅ Kendi dosyası — efci, aa-ozelguvenlik (ikincil); araç: asset_reliability, delivery_reliability, product_profitability, workforce_turnover |
 | 80 | Güvenlik ve soruşturma | 3 | 4 | 3 | 4 | 14 | 2 | ✅ Kendi dosyası — aa-ozelguvenlik-2025, iskur-2024-guvenlik (ikincil), atradius; araç: workforce_turnover, capacity_utilization, product_profitability, receivables_risk |
-| 38 | Atık toplama ve geri kazanım | 3 | 4 | 4 | 4 | 15 | 3 | Bölüm düzeyi (bekliyor) |
-| 36 | Su toplama, arıtma, dağıtım | 3 | 5 | 4 | 3 | 15 | 3 | Bölüm düzeyi (bekliyor) |
-| 16 | Ağaç ve ağaç ürünleri | 3 | 3 | 3 | 5 | 14 | 3 | Bölüm düzeyi (bekliyor) |
-| 17 | Kâğıt ve kâğıt ürünleri | 3 | 3 | 3 | 5 | 14 | 3 | Bölüm düzeyi (bekliyor) |
-| 50 | Su yolu taşımacılığı | 3 | 3 | 4 | 4 | 14 | 3 | Bölüm düzeyi (bekliyor) |
-| 93 | Spor, eğlence ve dinlence | 3 | 3 | 3 | 5 | 14 | 3 | Bölüm düzeyi (bekliyor) |
-| yerel-yonetim | Kamu hizmetleri ve yerel yönetimler (odak) | 3 | 4 | 4 | 3 | 14 | 3 | Bölüm düzeyi (bekliyor) |
-| 70 | İdare merkezi; yönetim danışmanlığı | 3 | 3 | 3 | 4 | 13 | 3 | Bölüm düzeyi (bekliyor) |
-| 96 | Diğer kişisel hizmetler | 3 | 3 | 2 | 5 | 13 | 3 | Bölüm düzeyi (bekliyor) |
-| 30 | Diğer ulaşım araçları | 3 | 3 | 3 | 4 | 13 | 3 | Bölüm düzeyi (bekliyor) |
-| 63 | Bilgi hizmet faaliyetleri | 3 | 3 | 3 | 4 | 13 | 3 | Bölüm düzeyi (bekliyor) |
-| 66 | Finans/sigorta yardımcı faaliyetleri | 3 | 3 | 3 | 4 | 13 | 3 | Bölüm düzeyi (bekliyor) |
-| 32 | Diğer imalatlar | 3 | 3 | 2 | 4 | 12 | 3 | Bölüm düzeyi (bekliyor) |
-| 82 | Büro destek | 3 | 3 | 2 | 4 | 12 | 3 | Bölüm düzeyi (bekliyor) |
-| 88 | Barınaksız sosyal yardım | 2 | 4 | 3 | 3 | 12 | 3 | Bölüm düzeyi (bekliyor) |
-| 18 | Basım ve çoğaltma | 2 | 3 | 3 | 4 | 12 | 3 | Bölüm düzeyi (bekliyor) |
-| 74 | Diğer mesleki faaliyetler | 2 | 3 | 2 | 4 | 11 | 3 | Bölüm düzeyi (bekliyor) |
-| 75 | Veterinerlik | 2 | 3 | 2 | 4 | 11 | 3 | Bölüm düzeyi (bekliyor) |
-| 95 | Bilgisayar ve ev eşyası onarımı | 2 | 3 | 2 | 4 | 11 | 3 | Bölüm düzeyi (bekliyor) |
-| 08 | Diğer madencilik, taş ocakçılığı | 3 | 3 | 3 | 4 | 13 | 4 | Bölüm düzeyi (bekliyor) |
-| 05 | Kömür ve linyit | 2 | 4 | 4 | 3 | 13 | 4 | Bölüm düzeyi (bekliyor) |
-| 72 | Bilimsel Ar-Ge | 3 | 3 | 3 | 3 | 12 | 4 | Bölüm düzeyi (bekliyor) |
-| 06 | Ham petrol ve doğal gaz | 2 | 3 | 4 | 3 | 12 | 4 | Bölüm düzeyi (bekliyor) |
-| 19 | Kok ve rafine petrol | 2 | 3 | 4 | 3 | 12 | 4 | Bölüm düzeyi (bekliyor) |
-| 37 | Kanalizasyon | 2 | 4 | 3 | 3 | 12 | 4 | Bölüm düzeyi (bekliyor) |
-| 90 | Yaratıcı ve gösteri sanatları | 2 | 3 | 3 | 3 | 11 | 4 | Bölüm düzeyi (bekliyor) |
-| 07 | Metal cevherleri | 2 | 3 | 3 | 3 | 11 | 4 | Bölüm düzeyi (bekliyor) |
-| 09 | Madencilik destek hizmetleri | 2 | 3 | 2 | 4 | 11 | 4 | Bölüm düzeyi (bekliyor) |
-| 02 | Ormancılık ve tomrukçuluk | 2 | 3 | 3 | 3 | 11 | 4 | Bölüm düzeyi (bekliyor) |
-| 91 | Kütüphane, arşiv, müze | 2 | 2 | 3 | 3 | 10 | 4 | Bölüm düzeyi (bekliyor) |
-| 12 | Tütün ürünleri | 2 | 2 | 3 | 3 | 10 | 4 | Bölüm düzeyi (bekliyor) |
-| 39 | İyileştirme / diğer atık | 2 | 3 | 2 | 3 | 10 | 4 | Bölüm düzeyi (bekliyor) |
-| 94 | Üye kuruluşlar | 2 | 2 | 2 | 3 | 9 | 4 | Bölüm düzeyi (bekliyor) |
-| 92 | Kumar ve bahis | 2 | 2 | 2 | 3 | 9 | 4 | Bölüm düzeyi (bekliyor) |
-| 97 | Ev içi çalışan işverenleri (hanehalkı) | 1 | 2 | 2 | 1 | 6 | 5 | Bölüm düzeyi (bekliyor) |
-| 98 | Hanehalkı kendi kullanım üretimi | 1 | 1 | 1 | 1 | 4 | 5 | Bölüm düzeyi (bekliyor) |
+| 38 | Atık toplama ve geri kazanım | 3 | 4 | 4 | 4 | 15 | 3 | ✅ Kendi dosyası (dalga 3) — tuik-atik-2022, wb-whataswaste-2018; araç: capacity_utilization, demand_forecast, asset_reliability, product_profitability, cost_pass_through, receivables_risk, cash_flow_runway |
+| 36 | Su toplama, arıtma, dağıtım | 3 | 5 | 4 | 3 | 15 | 3 | ✅ Kendi dosyası (dalga 3) — tarimorman-sukayip, wb-nrw-2006; araç: water_balance, metric_anomaly, cost_pass_through, asset_reliability, receivables_risk |
+| 16 | Ağaç ve ağaç ürünleri | 3 | 3 | 3 | 5 | 14 | 3 | ✅ Kendi dosyası (dalga 3) — fao-fp-2023; araç: demand_forecast, inventory_health, supplier_concentration, cost_pass_through, production_efficiency, asset_reliability, product_profitability |
+| 17 | Kâğıt ve kâğıt ürünleri | 3 | 3 | 3 | 5 | 14 | 3 | ✅ Kendi dosyası (dalga 3) — fao-fp-2023, cepi-2023; araç: demand_forecast, capacity_utilization, cost_pass_through, supplier_concentration, inventory_health, production_efficiency, metric_anomaly, product_profitability |
+| 50 | Su yolu taşımacılığı | 3 | 3 | 4 | 4 | 14 | 3 | ✅ Kendi dosyası (dalga 3) — unctad-rmt-2024; araç: delivery_reliability, cost_pass_through, capacity_utilization, demand_forecast, asset_reliability, workforce_turnover |
+| 93 | Spor, eğlence ve dinlence | 3 | 3 | 3 | 5 | 14 | 3 | ✅ Kendi dosyası (dalga 3) — who-pa-2024; araç: customer_churn, capacity_utilization, demand_forecast, asset_reliability, shift_coverage, workforce_turnover |
+| yerel-yonetim | Kamu hizmetleri ve yerel yönetimler (odak) | 3 | 4 | 4 | 3 | 14 | 3 | ✅ Kendi dosyası (dalga 3) — tuik-atik-2022, tuik-su-2022, tarimorman-sukayip, oecd-tr-sng-2018; araç: cash_flow_runway, receivables_risk, water_balance, metric_anomaly, capacity_utilization, asset_reliability, demand_forecast, shift_coverage |
+| 70 | İdare merkezi; yönetim danışmanlığı | 3 | 3 | 3 | 4 | 13 | 3 | ✅ Kendi dosyası (dalga 3) — feaco-2024; araç: capacity_utilization, demand_forecast, project_variance, product_profitability, customer_churn, receivables_risk, workforce_turnover |
+| 96 | Diğer kişisel hizmetler | 3 | 3 | 2 | 5 | 13 | 3 | ✅ Kendi dosyası (dalga 3) — gwi-2024; araç: capacity_utilization, shift_coverage, customer_churn, product_profitability, cost_pass_through, workforce_turnover |
+| 30 | Diğer ulaşım araçları | 3 | 3 | 3 | 4 | 13 | 3 | ✅ Kendi dosyası (dalga 3) — iata-supply-2024; araç: supplier_concentration, delivery_reliability, project_variance, cash_flow_runway, workforce_turnover, shift_coverage, inventory_health |
+| 63 | Bilgi hizmet faaliyetleri | 3 | 3 | 3 | 4 | 13 | 3 | ✅ Kendi dosyası (dalga 3) — iea-electricity-2024, ibm-breach-2024; araç: capacity_utilization, demand_forecast, metric_anomaly, delivery_reliability, customer_churn |
+| 66 | Finans/sigorta yardımcı faaliyetleri | 3 | 3 | 3 | 4 | 13 | 3 | ✅ Kendi dosyası (dalga 3) — tsb-2024; araç: customer_churn, demand_forecast, product_profitability, receivables_risk |
+| 32 | Diğer imalatlar | 3 | 3 | 2 | 4 | 12 | 3 | ✅ Kendi dosyası (dalga 3) — medtech-2024; araç: production_efficiency, inventory_health, metric_anomaly, cost_pass_through, product_profitability, receivables_risk, cash_flow_runway |
+| 82 | Büro destek | 3 | 3 | 2 | 4 | 12 | 3 | ✅ Kendi dosyası (dalga 3) — tbb-cagri-2024; araç: shift_coverage, demand_forecast, workforce_turnover, product_profitability, cost_pass_through, metric_anomaly, delivery_reliability |
+| 88 | Barınaksız sosyal yardım | 2 | 4 | 3 | 3 | 12 | 3 | ✅ Kendi dosyası (dalga 3) — aile-evdebakim-2024, oecd-ltc-2023; araç: shift_coverage, workforce_turnover, demand_forecast, capacity_utilization, receivables_risk, cash_flow_runway, metric_anomaly |
+| 18 | Basım ve çoğaltma | 2 | 3 | 3 | 4 | 12 | 3 | ✅ Kendi dosyası (dalga 3) — intergraf-2024; araç: demand_forecast, capacity_utilization, product_profitability, cost_pass_through, delivery_reliability |
+| 74 | Diğer mesleki faaliyetler | 2 | 3 | 2 | 4 | 11 | 3 | ✅ Kendi dosyası (dalga 3) — elis-2024; araç: demand_forecast, product_profitability, project_variance, workforce_turnover, delivery_reliability, receivables_risk |
+| 75 | Veterinerlik | 2 | 3 | 2 | 4 | 11 | 3 | ✅ Kendi dosyası (dalga 3) — fve-2023; araç: shift_coverage, workforce_turnover, inventory_health, demand_forecast, product_profitability, cost_pass_through, receivables_risk |
+| 95 | Bilgisayar ve ev eşyası onarımı | 2 | 3 | 2 | 4 | 11 | 3 | ✅ Kendi dosyası (dalga 3) — eu-r2r-2024; araç: inventory_health, supplier_concentration, delivery_reliability, capacity_utilization, product_profitability, workforce_turnover |
+| 08 | Diğer madencilik, taş ocakçılığı | 3 | 3 | 3 | 4 | 13 | 4 | ✅ Kendi dosyası (dalga 3) — imib-maden-2024; araç: product_profitability, cost_pass_through, inventory_health, demand_forecast, asset_reliability, receivables_risk |
+| 05 | Kömür ve linyit | 2 | 4 | 4 | 3 | 13 | 4 | ✅ Kendi dosyası (dalga 3) — iea-coal-2024, ilo-osh-2023; araç: demand_forecast, customer_churn, metric_anomaly, asset_reliability, production_efficiency, cost_pass_through, product_profitability |
+| 72 | Bilimsel Ar-Ge | 3 | 3 | 3 | 3 | 12 | 4 | ✅ Kendi dosyası (dalga 3) — tubitak-arge-2023; araç: cash_flow_runway, receivables_risk, project_variance, capacity_utilization, asset_reliability, workforce_turnover |
+| 06 | Ham petrol ve doğal gaz | 2 | 3 | 4 | 3 | 12 | 4 | ✅ Kendi dosyası (dalga 3) — iea-oil-2024, iea-wei-2024; araç: cash_flow_runway, project_variance, asset_reliability, metric_anomaly, supplier_concentration |
+| 19 | Kok ve rafine petrol | 2 | 3 | 4 | 3 | 12 | 4 | ✅ Kendi dosyası (dalga 3) — iea-oil-2024; araç: product_profitability, cost_pass_through, asset_reliability, metric_anomaly, supplier_concentration, inventory_health, project_variance |
+| 37 | Kanalizasyon | 2 | 4 | 3 | 3 | 12 | 4 | ✅ Kendi dosyası (dalga 3) — tuik-su-2022; araç: capacity_utilization, project_variance, asset_reliability, metric_anomaly, cost_pass_through, shift_coverage, workforce_turnover |
+| 90 | Yaratıcı ve gösteri sanatları | 2 | 3 | 3 | 3 | 11 | 4 | ✅ Kendi dosyası (dalga 3) — unesco-creativity-2022; araç: capacity_utilization, demand_forecast, project_variance, product_profitability, cash_flow_runway, workforce_turnover, shift_coverage |
+| 07 | Metal cevherleri | 2 | 3 | 3 | 3 | 11 | 4 | ✅ Kendi dosyası (dalga 3) — iea-gcmo-2024, imib-maden-2024; araç: cash_flow_runway, cost_pass_through, production_efficiency, asset_reliability, supplier_concentration, receivables_risk, metric_anomaly |
+| 09 | Madencilik destek hizmetleri | 2 | 3 | 2 | 4 | 11 | 4 | ✅ Kendi dosyası (dalga 3) — iea-wei-2024; araç: capacity_utilization, demand_forecast, project_variance, workforce_turnover, shift_coverage, receivables_risk, cash_flow_runway |
+| 02 | Ormancılık ve tomrukçuluk | 2 | 3 | 3 | 3 | 11 | 4 | ✅ Kendi dosyası (dalga 3) — fao-fp-2023, fao-fra-2020; araç: demand_forecast, inventory_health, asset_reliability, receivables_risk, cash_flow_runway |
+| 91 | Kütüphane, arşiv, müze | 2 | 2 | 3 | 3 | 10 | 4 | ✅ Kendi dosyası (dalga 3) — tuik-muze-2024; araç: capacity_utilization, shift_coverage, product_profitability, demand_forecast, asset_reliability, metric_anomaly, workforce_turnover |
+| 12 | Tütün ürünleri | 2 | 2 | 3 | 3 | 10 | 4 | ✅ Kendi dosyası (dalga 3) — who-tobacco-2025; araç: demand_forecast, capacity_utilization, cost_pass_through, product_profitability, supplier_concentration, inventory_health, delivery_reliability |
+| 39 | İyileştirme / diğer atık | 2 | 3 | 2 | 3 | 10 | 4 | ✅ Kendi dosyası (dalga 3) — eea-contaminated; araç: demand_forecast, capacity_utilization, project_variance, asset_reliability, receivables_risk, cash_flow_runway |
+| 94 | Üye kuruluşlar | 2 | 2 | 2 | 3 | 9 | 4 | ✅ Kendi dosyası (dalga 3) — tusev-2024; araç: customer_churn, receivables_risk, cash_flow_runway, project_variance |
+| 92 | Kumar ve bahis | 2 | 2 | 2 | 3 | 9 | 4 | ✅ Kendi dosyası (dalga 3) — lancet-gambling-2024; araç: metric_anomaly, capacity_utilization, customer_churn, product_profitability |
+| 97 | Ev içi çalışan işverenleri (hanehalkı) | 1 | 2 | 2 | 1 | 6 | 5 | ✅ Kendi dosyası (dalga 3) — ilo-domestic-2021; araç: workforce_turnover, shift_coverage, receivables_risk, product_profitability |
+| 98 | Hanehalkı kendi kullanım üretimi | 1 | 1 | 1 | 1 | 4 | 5 | ⛔ Kapsam dışı (gerekçeli) — hanehalkının kendi kullanımı için üretimi işletme karar zekâsı konusu değil; içerik uydurulmadı |
 
 ## Kabul senaryoları
 

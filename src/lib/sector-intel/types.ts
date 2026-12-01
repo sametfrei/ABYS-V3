@@ -96,6 +96,8 @@ export interface SectorDossier {
   kpis: { name: string; formula: string; why: string }[];
   costDrivers: string[];
   decisions: string[];
+  /** Sektörün temel operasyonel süreçleri (değer zinciri adımları). */
+  processes?: string[];
 }
 
 export interface NaceNode {

@@ -34,7 +34,10 @@ describe("NACE Rev. 2 envanteri", () => {
     }
     expect(resolveDossier("47")?.scope).toBe("specific");
     expect(resolveDossier("14")?.scope).toBe("shared");
-    expect(resolveDossier("17")?.scope).toBe("section");
+    // 98 (hanehalkının kendi kullanımı için üretimi) ticari karar zekâsı kapsamı dışında:
+    // boş T bölümü dosyasına düşer ve sorun içermez (uydurma içerik yok).
+    expect(resolveDossier("98")?.scope).toBe("section");
+    expect(resolveDossier("98")?.dossier.problems).toHaveLength(0);
     // Yanlış dosyaya düşen odak alanlar artık kendi/uygun dosyasında
     expect(resolveDossier("biyoteknoloji")?.dossier.code).toBe("21");
     expect(resolveDossier("medya-reklam")?.scope).toBe("specific");
@@ -124,7 +127,20 @@ describe("sektör görünümü", () => {
 describe("derinleştirme dalgaları", () => {
   const WAVE1 = ["41", "43", "62", "64", "45", "52", "25", "22", "28", "86", "01", "31"];
   const WAVE2 = ["42", "23", "27", "26", "79", "71", "69", "33", "53", "77", "81", "80", "tesis-yonetimi"];
-  it.each([...WAVE1, ...WAVE2])("%s kendi dosyasına çözülür, kaynaklı bulgu taşır ve araçları örnek veride çalışır", (code) => {
+  const WAVE3 = ["02", "05", "06", "07", "08", "09", "12", "16", "17", "18", "19", "30", "32", "36", "37", "38", "39", "50", "63", "66", "70", "72", "74", "75", "82", "88", "90", "91", "92", "93", "94", "95", "96", "97", "yerel-yonetim"];
+  it.each(WAVE3)("%s (dalga 3): 6/12/24 ay görünümü, süreçler ve en az dört sorun", (code) => {
+    const d = resolveDossier(code)!.dossier;
+    expect(d.problems.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(d.outlook.map((o) => o.horizon))).toEqual(new Set([6, 12, 24]));
+    expect(d.processes?.length ?? 0).toBeGreaterThanOrEqual(4);
+    expect(d.kpis.length).toBeGreaterThanOrEqual(3);
+    expect(d.risks.length + d.opportunities.length).toBeGreaterThanOrEqual(3);
+  });
+  it("yalnızca kapsam dışı 98 bölüm düzeyinde kalır; tüm diğer alt bölümler kendi/benzer dosyasına sahip", () => {
+    const sectionOnly = NACE_NODES.filter((n) => n.level !== "section" && resolveDossier(n.code)?.scope === "section").map((n) => n.code);
+    expect(sectionOnly).toEqual(["98"]);
+  });
+  it.each([...WAVE1, ...WAVE2, ...WAVE3])("%s kendi dosyasına çözülür, kaynaklı bulgu taşır ve araçları örnek veride çalışır", (code) => {
     const r = resolveDossier(code)!;
     expect(r.scope).toBe("specific");
     expect(r.dossier.code).toBe(code);
