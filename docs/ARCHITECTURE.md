@@ -124,6 +124,7 @@ aksiyon → sonuç yaşam döngüsü. AI kullanılmaz; sayılar araçta hesaplan
 - Repository'ler: `src/lib/db/repos/*` — org-farkındalıklı sorgular.
 - Entegrasyon referansı: Bitrix24 (`src/lib/integrations/bitrix24/*`); genel konnektörler ve webhook/API key
   uçları `src/app/api/connectors/*`, `src/app/api/integration/*`, `src/app/api/integrations/*`.
+- Dış veri (hava/haber/makro): `src/lib/external/*`, `src/app/api/external-intel/*`; mevcut `external_context_*` tablolarını sistem aktörüyle besler, sayısal tahmine girmez (`docs/EXTERNAL_DATA_SOURCES.md`). Kur sağlayıcıları para çiftine göre otomatik yönlendirilir (`docs/FX_CONVERSION.md`).
 - Kaynak sistemler **salt-okunur**; yeni konnektörler mevcut şekle takılır, paralel framework kurulmaz.
 
 ## Test ve değerlendirme

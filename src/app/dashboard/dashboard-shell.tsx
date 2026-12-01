@@ -42,6 +42,7 @@ const ICONS: Record<string, (props: { className?: string }) => React.ReactElemen
   "/dashboard/alerts": AlertsIcon,
   "/dashboard/integrations": IntegrationsIcon,
   "/dashboard/connectors": IntegrationsIcon,
+  "/dashboard/external-sources": IntegrationsIcon,
   "/dashboard/discovery": AnalysisIcon,
   "/dashboard/advisors": AdvisorsIcon,
   "/dashboard/audit": ReportsIcon,
@@ -104,7 +105,8 @@ export function DashboardShell({
       item.href === "/dashboard/decision-ledger" ||
       item.href === "/dashboard/forecast" ||
       item.href === "/dashboard/process" ||
-      item.href === "/dashboard/discovery"
+      item.href === "/dashboard/discovery" ||
+      item.href === "/dashboard/external-sources"
     ) {
       return hasPermission(session.role, "view_decisions");
     }

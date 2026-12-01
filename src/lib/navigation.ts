@@ -30,6 +30,7 @@ export const DASHBOARD_NAV: NavItemDefinition[] = [
   { href: "/dashboard/alerts", labelKey: "nav.alerts" },
   { href: "/dashboard/integrations", labelKey: "nav.integrations" },
   { href: "/dashboard/connectors", labelKey: "nav.connectors" },
+  { href: "/dashboard/external-sources", labelKey: "nav.externalSources" },
   { href: "/dashboard/discovery", labelKey: "nav.discovery" },
   { href: "/dashboard/advisors", labelKey: "nav.advisors" },
   { href: "/dashboard/audit", labelKey: "nav.audit" },

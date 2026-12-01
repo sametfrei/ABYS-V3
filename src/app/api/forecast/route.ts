@@ -12,6 +12,7 @@ import {
 import { listForecastSnapshots } from "@/lib/db/repos/forecast-snapshots";
 import { applyIntervalAdjustment, computeIntervalAdjustment } from "@/lib/forecast-calibration";
 import { localizedError } from "@/lib/api-i18n";
+import { getForecastExternalContext } from "@/lib/external/highlights";
 
 /**
  * GET /api/forecast — KPI serisinden geriye dönük test edilmiş tahmin.
@@ -63,12 +64,16 @@ export async function GET(req: NextRequest) {
       ? applyIntervalAdjustment(forecast.points, intervalAdjustment.factor)
       : null;
 
+  // Dış bağlam sayılar hesaplandıktan SONRA, yalnızca bilgi olarak eklenir; hata/kapalı durumda tahmin etkilenmez.
+  const externalContext = await getForecastExternalContext(session.orgId);
+
   return NextResponse.json({
     label,
     history: { values: series.values, timestamps: series.timestamps },
     forecast,
     intervalAdjustment,
     adjustedPoints,
+    externalContext,
     insufficientData: forecast === null,
     minRequired: MIN_FORECAST_POINTS,
     // Yetersiz veride neyin eksik olduğu açıkça söylenir; tahmin uydurulmaz.

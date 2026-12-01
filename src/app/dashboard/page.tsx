@@ -6,6 +6,7 @@ import { CommandCenter } from "@/components/CommandCenter";
 import { TaisExecutiveScreen } from "@/components/TaisExecutiveScreen";
 import { StoreNetworkOverview } from "@/components/StoreNetworkOverview";
 import { SectorFocusCard } from "@/components/SectorFocusCard";
+import { ExternalHighlightsCard } from "@/components/ExternalHighlightsCard";
 import { useSession } from "@/lib/use-session";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale, t } from "@/lib/i18n";
 
@@ -44,6 +45,7 @@ export default function DashboardHome() {
   return (
     <div className="px-4 sm:px-6 lg:px-10 py-6 sm:py-10">
       <SectorFocusCard />
+      <ExternalHighlightsCard />
       <CommandCenter />
       <StoreNetworkOverview />
     </div>

@@ -106,6 +106,7 @@ Durum ölçeği:
 | Yetenek | Durum | Kanıt / kalan iş |
 |---|---|---|
 | Lisanslı dış gözlem ingestion, inceleme ve vaka bağlantısı | Kod + hedefli test | Migration 43: kaynak/lisans/atıf, `published_at`, `observed_at`, `retrieved_at`, geçerlilik, coğrafya, ilgililik ve güven ayrı alanlarda. Gözlem/kaynak/review/vaka bağlantıları append-only; CEO/C-level/risk_manager kabul/red verir; yalnızca kabul edilmiş ve açıkça vakaya bağlanmış kayıt `DecisionBrief` kanıtına girer. `tests/external-context.test.ts`, `tests/external-context-api.test.ts`, `tests/decision-brief.test.ts`; gerçek dış sağlayıcı fetcher'ı, otomatik lisans uyum denetimi ve browser E2E henüz yok. |
+| Dış veri otomasyonu (WeatherAPI, GDELT, World Bank) | Kod + hedefli test | Migration 55; kuruma özel yapılandırma, kontrollü + zamanlanmış yenileme, hız/önbellek/geri çekilme, aday gözlem (otomatik kabul yok), `/api/forecast` bağlamı (sayıya girmez), yönetici özeti ve yönetim ekranı. `tests/external-intel.test.ts`. Kalan: gerçek WeatherAPI anahtarıyla canlı doğrulama, GDELT canlı biçim doğrulaması, WeatherAPI saklama şartı hukuk teyidi, sayısal model için backtest. |
 
 ## Nedensel keşif
 

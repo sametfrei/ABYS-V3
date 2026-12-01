@@ -351,3 +351,4 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
   başlatıldı. Bu sunucuda AI çağrıları EVREN kredisi tüketir; ücretsiz dönem `free_until: 2026-12-01`.
 - `abys@ceo` hesabı zayıf parolalıdır: yalnızca yerel kullanım; paylaşılan/üretim ortamına taşınmamalı.
 - Migration 18, üretim dağıtımı ve canlı müşteri verisi işlemleri açık insan onayı ister.
+- 2026-12-02: Otomatik kur yönlendirmesi (`7a57d2a`) ve dış veri katmanı (WeatherAPI/GDELT/World Bank; Migration 55, `docs/EXTERNAL_DATA_SOURCES.md`) eklendi. Dış API'ler bu ortamda canlı doğrulanmadı (anahtar yok, GDELT 429); testler sahte fetch kullanır. Üretim dağıtımı/migration yapılmadı.

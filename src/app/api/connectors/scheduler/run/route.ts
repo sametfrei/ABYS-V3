@@ -6,6 +6,16 @@ import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { runDueConnectorSyncs } from "@/lib/connectors/scheduler";
 import { localizedError } from "@/lib/api-i18n";
+import { runDueExternalSyncs } from "@/lib/external/sync";
+
+/** Dış veri senkronu ayrı bir hata alanıdır: başarısızlığı konnektör çalıştırmasını bozmaz. */
+async function externalSummary(params: { orgId?: string; actor: string }) {
+  try {
+    return await runDueExternalSyncs({ ...params, limit: 3 });
+  } catch {
+    return { claimed: 0, results: [], error: "external_sync_failed" };
+  }
+}
 
 function safeTokenEqual(provided: string, expected: string): boolean {
   const a = Buffer.from(provided);
@@ -34,7 +44,8 @@ export async function POST(req: NextRequest) {
       return localizedError(req, "api.connectors.invalidSchedulerId", 401);
     }
     const summary = await runDueConnectorSyncs({ limit, actor: "system:scheduler" });
-    return NextResponse.json(summary);
+    const external = await externalSummary({ actor: "system:scheduler" });
+    return NextResponse.json({ ...summary, external });
   }
 
   const store = await cookies();
@@ -48,5 +59,6 @@ export async function POST(req: NextRequest) {
     limit,
     actor: session.displayName,
   });
-  return NextResponse.json(summary);
+  const external = await externalSummary({ orgId: session.orgId, actor: session.displayName });
+  return NextResponse.json({ ...summary, external });
 }
