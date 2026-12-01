@@ -1791,6 +1791,16 @@ export type ShellKey =
   | "si.costDrivers"
   | "si.decisions"
   | "si.sources"
+  | "si.clarityTitle"
+  | "si.clarityAction"
+  | "si.clarityHint"
+  | "si.processes"
+  | "si.outOfScope"
+  | "dash.sector.title"
+  | "dash.sector.empty"
+  | "dash.sector.start"
+  | "dash.sector.priority"
+  | "dash.sector.continue"
   | "si.tier"
   | "si.fresh.current"
   | "si.fresh.aging"
@@ -5119,6 +5129,16 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "si.costDrivers": { tr: "Maliyet sürücüleri", en: "Cost drivers" },
   "si.decisions": { tr: "Kritik kararlar", en: "Key decisions" },
   "si.sources": { tr: "ARAŞTIRMA KAYNAKLARI", en: "RESEARCH SOURCES" },
+  "si.clarityTitle": { tr: "30 SANİYEDE SEKTÖRÜNÜZ", en: "YOUR SECTOR IN 30 SECONDS" },
+  "si.clarityAction": { tr: "İlk adım: \"{problem}\" sorununu analiz et", en: "First step: analyze \"{problem}\"" },
+  "si.clarityHint": { tr: "Önce örnek veriyle deneyin; kendi dosyanızı yüklediğinizde sonuç Karar Merkezi'nde sorumlu ve vadesi olan bir aksiyona dönüşür.", en: "Try it with sample data first; when you upload your own file the result becomes an action with an owner and due date in the Decision Center." },
+  "si.processes": { tr: "Operasyonel süreçler", en: "Operational processes" },
+  "si.outOfScope": { tr: "Bu faaliyet işletme karar zekâsı kapsamı dışında. ABYS burada uydurma içerik göstermez; işletmenize en yakın sektörü seçin.", en: "This activity is outside business decision intelligence. ABYS shows no invented content here; please pick the sector closest to your business." },
+  "dash.sector.title": { tr: "SEKTÖRÜNÜZ", en: "YOUR SECTOR" },
+  "dash.sector.empty": { tr: "Sektörünüzü ve alt sektörünüzü seçin: ABYS sektörünüzün kaynaklı sorunlarını gösterir ve ilk analizi örnek ya da kendi verinizle birkaç dakikada yapmanızı sağlar.", en: "Pick your sector and subsector: ABYS shows your sector's sourced problems and lets you run a first analysis on sample or your own data in minutes." },
+  "dash.sector.start": { tr: "Sektörümü seç", en: "Choose my sector" },
+  "dash.sector.priority": { tr: "Öncelikli sorununuz", en: "Your priority problem" },
+  "dash.sector.continue": { tr: "Analize git", en: "Go to analysis" },
   "si.tier": { tr: "Öncelik {n}", en: "Tier {n}" },
   "si.fresh.current": { tr: "güncel", en: "current" },
   "si.fresh.aging": { tr: "yaşlanıyor", en: "aging" },

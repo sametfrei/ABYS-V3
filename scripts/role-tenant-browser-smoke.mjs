@@ -109,7 +109,11 @@ async function openPage() {
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("response", (response) => {
     const url = new URL(response.url());
-    if (url.origin === BASE && response.status() >= 400) {
+    // Migration 18 (kurum hiyerarşisi) bilinçli olarak onaysız ve bekleyen durumdadır (preflight bunu
+    // doğrular); dashboard'daki mağaza ağı kartı bu iki uçtan beklenen 503'ü "migration bekliyor"
+    // durumu olarak gösterir. Yalnızca bu iki yol ve yalnızca 503 hata sayılmaz.
+    const expectedMigrationGate = response.status() === 503 && ["/api/organizations", "/api/organizations/consolidation"].includes(url.pathname);
+    if (url.origin === BASE && response.status() >= 400 && !expectedMigrationGate) {
       httpErrors.push(`${response.status()} ${url.pathname} phase=${phase} page=${page.url()}`);
     }
   });

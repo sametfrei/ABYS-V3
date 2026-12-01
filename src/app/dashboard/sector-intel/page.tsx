@@ -38,6 +38,7 @@ interface SectorView {
     outlook: Outlook[];
     kpis: { name: string; formula: string; why: string }[];
     costDrivers: string[];
+    processes?: string[];
     decisions: string[];
   };
   evidence: Record<Evidence, number>;
@@ -438,6 +439,24 @@ export default function SectorIntelPage() {
     return [...view.dossier.problems].sort((a, b) => Number(pri.includes(b.id)) - Number(pri.includes(a.id))).slice(0, 5);
   }, [view, focus, browseCode]);
 
+  // 30 Seconds to Clarity: en fazla üç kaynaklı bulgu (önce riskler, sonra fırsatlar ve
+  // kaynaklı sorunlar) ve tek birincil aksiyon — öncelikli sorunun ilk çözüm aracı.
+  const clarity = view
+    ? [...view.dossier.risks, ...view.dossier.opportunities, ...view.dossier.problems].filter((f) => f.evidence === "verified").slice(0, 3)
+    : [];
+  let primary: { problem: Problem; toolId: string } | null = null;
+  for (const p of problems) {
+    const toolId = p.toolIds.find((id) => toolById.has(id));
+    if (toolId) {
+      primary = { problem: p, toolId };
+      break;
+    }
+  }
+  const startPrimary = (target: { problem: Problem; toolId: string }) => {
+    setOpenTool({ problemId: target.problem.id, toolId: target.toolId });
+    setTimeout(() => document.querySelector(`[data-problem="${target.problem.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+
   const showWizard = catalog !== null && (editing || (!focus && !browseCode));
 
   return (
@@ -476,6 +495,29 @@ export default function SectorIntelPage() {
               <p className="text-sm leading-relaxed text-abys-ink">{view.dossier.summary}</p>
               <p className="text-xs text-abys-muted">{tx(locale, "si.evidenceSummary", view.evidence)}</p>
             </section>
+
+            {view.dossier.problems.length === 0 && (
+              <p data-testid="si-out-of-scope" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{tx(locale, "si.outOfScope")}</p>
+            )}
+
+            {view.dossier.problems.length > 0 && (
+              <section className="rounded-xl border border-abys-navy/30 bg-white/70 p-5 space-y-3" data-testid="si-clarity">
+                <h2 className="text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.clarityTitle")}</h2>
+                {clarity.length > 0 && (
+                  <ol className="m-0 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-abys-ink">
+                    {clarity.map((f) => <li key={f.id}>{f.text} <EvidenceBadge locale={locale} finding={f} sources={sources} /></li>)}
+                  </ol>
+                )}
+                {primary && (
+                  <div className="space-y-1">
+                    <button onClick={() => startPrimary(primary)} className="rounded-full bg-abys-navy px-4 py-2 text-left text-sm font-medium text-white hover:opacity-90" data-testid="si-primary-action">
+                      {tx(locale, "si.clarityAction", { problem: primary.problem.text })}
+                    </button>
+                    <p className="text-xs text-abys-muted">{tx(locale, "si.clarityHint")}</p>
+                  </div>
+                )}
+              </section>
+            )}
 
             {view.dossier.problems.length > 0 && (
               <section className="space-y-3" aria-label={tx(locale, "si.topProblems")}>
@@ -559,6 +601,9 @@ export default function SectorIntelPage() {
                     <tbody>{view.dossier.kpis.map((k) => <tr key={k.name} className="border-t border-abys-cream-border"><td className="py-1.5 pr-3 font-semibold text-abys-navy">{k.name}</td><td className="py-1.5 pr-3 font-mono text-abys-ink">{k.formula}</td><td className="py-1.5 text-abys-muted">{k.why}</td></tr>)}</tbody>
                   </table>
                 </div>
+                {(view.dossier.processes?.length ?? 0) > 0 && (
+                  <p className="text-xs text-abys-muted" data-testid="si-processes"><strong>{tx(locale, "si.processes")}:</strong> {view.dossier.processes!.join(" → ")}</p>
+                )}
                 <p className="text-xs text-abys-muted"><strong>{tx(locale, "si.costDrivers")}:</strong> {view.dossier.costDrivers.join(" · ")}</p>
                 <p className="text-xs text-abys-muted"><strong>{tx(locale, "si.decisions")}:</strong> {view.dossier.decisions.join(" · ")}</p>
               </section>

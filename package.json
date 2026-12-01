@@ -16,6 +16,7 @@
     "smoke:browser": "node scripts/browser-smoke.mjs",
     "smoke:connectors-browser": "node scripts/connector-browser-smoke.mjs",
     "smoke:login": "node scripts/login-smoke.mjs",
+    "smoke:first-use": "node scripts/first-use-browser-smoke.mjs",
     "verify:workflows": "node scripts/verify-workflows.mjs",
     "build": "next build",
     "start": "next start",

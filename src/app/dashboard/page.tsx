@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CommandCenter } from "@/components/CommandCenter";
 import { TaisExecutiveScreen } from "@/components/TaisExecutiveScreen";
 import { StoreNetworkOverview } from "@/components/StoreNetworkOverview";
+import { SectorFocusCard } from "@/components/SectorFocusCard";
 import { useSession } from "@/lib/use-session";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale, t } from "@/lib/i18n";
 
@@ -42,6 +43,7 @@ export default function DashboardHome() {
   // tutarlı); kart kenar çubuğuna ve sayfa üstüne yapışmaz.
   return (
     <div className="px-4 sm:px-6 lg:px-10 py-6 sm:py-10">
+      <SectorFocusCard />
       <CommandCenter />
       <StoreNetworkOverview />
     </div>
