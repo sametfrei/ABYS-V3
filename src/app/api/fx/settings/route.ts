@@ -19,8 +19,29 @@ export async function GET() {
   const auth = await requireSession(["view_decisions"]);
   if (auth.error) return auth.error;
   const settings = await getFxSettings(auth.session.orgId);
-  const provider = resolveProvider(settings.provider);
-  return NextResponse.json({ settings, providerAvailable: provider !== null, provider: provider?.id ?? null });
+  const disabled = process.env.ABYS_FX_PROVIDER?.trim().toLowerCase() === "none";
+  return NextResponse.json({
+    settings,
+    // Geriye dönük uyumluluk: eski istemciler bu iki alanı okur. Artık tek sağlayıcı yok; yönlendirme otomatik.
+    providerAvailable: !disabled && resolveProvider(settings.provider) !== null,
+    provider: disabled ? null : "automatic",
+    automaticRouting: {
+      enabled: !disabled,
+      tryPairs: "tcmb",
+      nonTryPairs: "frankfurter",
+      userSelectable: false,
+      legacyProviderSetting: settings.provider,
+      legacyProviderIgnored: true,
+      rateTypes: {
+        tcmb: ["forex_buying", "forex_selling"],
+        frankfurter: ["reference"],
+      },
+      note:
+        "Sağlayıcı kur çiftine göre otomatik seçilir: TRY içeren her çift TCMB (döviz alış/satış), TRY içermeyen yabancı para çifti " +
+        "Frankfurter (yalnızca 'reference' — karma orta referans kuru; alış/satış veya banka işlem kuru değildir). " +
+        "Eski 'provider' ayarı saklanır ancak yönlendirmeyi etkilemez; 'rateType' yalnızca TCMB çiftlerinde (alış/satış) uygulanır.",
+    },
+  });
 }
 
 /** PUT — kur ayarlarını günceller (veri alım yetkisi). Geçmiş kayıtlar değişmez; yalnızca sonraki analizler etkilenir. */

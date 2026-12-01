@@ -20,6 +20,12 @@ export function setFxProviderOverride(p: FxProvider | null | undefined): void {
   providerOverride = p;
 }
 
+let routerOverride: ((from: string, to: string) => FxProvider | null) | undefined;
+/** Testler için çift bazlı sağlayıcı yönlendirici enjeksiyonu (ağ yok). */
+export function setFxProviderRouter(fn: ((from: string, to: string) => FxProvider | null) | undefined): void {
+  routerOverride = fn;
+}
+
 export function resolveProvider(settingsProvider: string): FxProvider | null {
   if (providerOverride !== undefined) return providerOverride;
   const forced = process.env.ABYS_FX_PROVIDER?.trim().toLowerCase();
@@ -29,6 +35,25 @@ export function resolveProvider(settingsProvider: string): FxProvider | null {
   if (id === "ecb") return createEcbProvider();
   if (id === "frankfurter") return createFrankfurterProvider();
   return null;
+}
+
+/**
+ * OTOMATİK YÖNLENDİRME (kullanıcı sağlayıcı seçmez): TRY içeren her çift TCMB; TRY içermeyen yabancı para çifti
+ * Frankfurter. `settingsProvider` yalnızca geriye dönük uyumluluk için alınır ve yönlendirmeyi DEĞİŞTİRMEZ.
+ */
+export function resolveProviderForPair(settingsProvider: string, from: string, to: string): FxProvider | null {
+  void settingsProvider;
+  if (routerOverride) return routerOverride(from, to);
+  if (providerOverride !== undefined) return providerOverride;
+  if (process.env.ABYS_FX_PROVIDER?.trim().toLowerCase() === "none") return null;
+  if (from === "TRY" || to === "TRY") return createTcmbProvider();
+  return createFrankfurterProvider();
+}
+
+/** Kur geçmişi yenilemesinde otomatik yönlendirmenin ihtiyaç duyduğu sağlayıcılar. */
+export function resolveAutomaticProviders(): FxProvider[] {
+  if (process.env.ABYS_FX_PROVIDER?.trim().toLowerCase() === "none") return [];
+  return [createTcmbProvider(), createFrankfurterProvider()];
 }
 
 const DAY = 86_400_000;

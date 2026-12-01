@@ -28,10 +28,30 @@ baz para birimine **seçili sağlayıcının işlem tarihi için yayımladığı
   (JSONB, boş bırakılabilir; Migration 54, yıkıcı değil) alanında saklanır ve `FxLookup.providerDetails` → dönüştürülmüş kaydın `__fx.providerDetails`
   alanına taşınır (TCMB/ECB satırlarında alan yoktur). API kataloğu ve 30.11.2026 kur yanıtı 01.12.2026 tarihinde canlı olarak kontrol edildi; otomatik adapter testleri yine de sahte fetch/fixtür kullanır. Örneğin 31.12.2001 tarihinde DEM satırı da döndü. Katkı kayıtlarında `excluded: true` kaynakları harmana dahil edilmiş saymayız; yalnız denetim izi olarak saklarız. Frankfurter'ın harman oranı ticari kullanım için sunulsa da tekil katkı verilerinin yeniden dağıtımı ilgili kaynakların kullanım koşullarına tabidir.
 - Sağlayıcı ayrımı: **TCMB** = döviz alış/satış (TRY); **ECB** = resmî euro referans kuru (EUR); **Frankfurter** = karma orta referans (EUR).
-  Her sağlayıcının kendi ABYS önbelleği vardır; doğrudan TCMB ve ECB kayıtları Frankfurter önbelleğine karışmaz. Bununla birlikte Frankfurter kendi harmanının kaynak katkıları arasında TCMB ve ECB gibi kurumları içerebilir; bunlar ayrı Frankfurter serisinin bileşenleridir. Varsayılan sağlayıcı TCMB'dir.
+  Her sağlayıcının kendi ABYS önbelleği vardır; doğrudan TCMB ve ECB kayıtları Frankfurter önbelleğine karışmaz. Bununla birlikte Frankfurter kendi harmanının kaynak katkıları arasında TCMB ve ECB gibi kurumları içerebilir; bunlar ayrı Frankfurter serisinin bileşenleridir. Varsayılan (ve fiilî) yönlendirme için bkz. "Otomatik sağlayıcı yönlendirmesi".
 - Mimari sağlayıcıdan bağımsızdır: `FxProvider` arayüzü (`src/lib/fx/types.ts`). Yeni sağlayıcı = `fetchBulletin(date)` uygulaması.
 - `ABYS_FX_PROVIDER=none` kuru kapatır (hava boşluklu kurulum, testler). Kapalıyken yabancı para birimli kayıtlar
   "kur bulunamadı" notuyla dışlanır; **hiçbir sabit/örnek kur kullanılmaz**.
+
+## Otomatik sağlayıcı yönlendirmesi (kullanıcı sağlayıcı seçmez)
+Sağlayıcı **kur çiftine göre** otomatik seçilir (`resolveProviderForPair`):
+
+| Çift | Sağlayıcı | Kur türü |
+|---|---|---|
+| TRY içeren her çift (USD/TRY, TRY/EUR, GBP/TRY …) | **TCMB** | `forex_buying` / `forex_selling` (ayardaki `rateType`) |
+| TRY içermeyen yabancı para çifti (USD/EUR, JPY/CHF …) | **Frankfurter** | yalnızca `reference` |
+
+- Frankfurter kuru **yalnızca `reference`** olarak sunulur (karma orta referans kuru); alış/satış, canlı piyasa veya banka işlem kuru
+  gibi gösterilmez. Not metni bunu açıkça söyler.
+- Sağlayıcı bulunamazsa (`ABYS_FX_PROVIDER=none`), kur eskiyse (`stale`) veya yayımlanmış kur yoksa **kur uydurulmaz**; kayıt dışlanır ve sebep yazılır.
+- Aynı analizde birden çok sağlayıcı kullanılırsa `provenance.fx` özeti bunları **ayrı ayrı** gösterir: `pairs[]` her satırda
+  `provider`, `rateType`, bülten tarih aralığı/no, kur aralığı ve kayıt sayısını taşır; üst düzey `provider` alanı kullanılanları
+  `frankfurter + tcmb` gibi listeler. Her dönüştürülen kayıtta `__fx` (sağlayıcı, kur türü, bülten tarihi/no, orijinal tutar) bulunur.
+- **Kur geçmişi yenileme** (`POST /api/fx/refresh`) her iki sağlayıcının bültenlerini yükler (bütçe sağlayıcılar arasında bölünür);
+  yanıt `providers[]` ile sağlayıcı başına sonucu verir.
+- **Ayar API'si** (`GET /api/fx/settings`) `automaticRouting` nesnesiyle bu mantığı açıklar. **Geriye dönük uyumluluk:** eski `provider`
+  alanı hâlâ kabul edilir ve saklanır, `provider`/`providerAvailable` alanları aynı adla döner (`"automatic"`), fakat yönlendirmeyi
+  değiştirmez (`legacyProviderIgnored: true`). `rateType` yalnızca TCMB çiftlerine uygulanır; ECB/Frankfurter için `reference` kullanılır.
 
 ## Kurum ayarları (`/api/fx/settings`, tablo `fx_settings`)
 | Ayar | Varsayılan | Anlamı |

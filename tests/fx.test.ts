@@ -30,10 +30,10 @@ const { migrate, getDb } = await import("../src/lib/db/client");
 const { createSession, hashPassword, SESSION_COOKIE } = await import("../src/lib/auth/core");
 const { parseEcbCsv, ecbUrl, createEcbProvider } = await import("../src/lib/fx/ecb");
 const { parseFrankfurterRates, parseFrankfurterCurrencies, frankfurterUrl, createFrankfurterProvider } = await import("../src/lib/fx/frankfurter");
-const { effectiveRateType, resolveProvider } = await import("../src/lib/fx/service");
+const { effectiveRateType, resolveProvider, resolveProviderForPair, setFxProviderRouter } = await import("../src/lib/fx/service");
 const { parseTcmbXml, tcmbUrl, createTcmbProvider } = await import("../src/lib/fx/tcmb");
 const { lookupRate, ensureBulletins, roundMoney, setFxProviderOverride, addDays } = await import("../src/lib/fx/service");
-const { saveBulletin, latestRate } = await import("../src/lib/db/repos/fx");
+const { saveBulletin, latestRate, saveFxSettings } = await import("../src/lib/db/repos/fx");
 const { DEFAULT_FX_SETTINGS } = await import("../src/lib/fx/types");
 const connectorsRoute = await import("../src/app/api/connectors/route");
 const importRoute = await import("../src/app/api/connectors/[id]/import/route");
@@ -288,6 +288,10 @@ describe("Frankfurter adapter (karma orta referans kuru)", () => {
       expect(resolveProvider("ecb")?.id).toBe("ecb");
       expect(resolveProvider("frankfurter")?.id).toBe("frankfurter");
       expect(resolveProvider("bilinmeyen")).toBeNull();
+      expect(resolveProviderForPair("tcmb", "USD", "TRY")?.id).toBe("tcmb");
+      expect(resolveProviderForPair("tcmb", "TRY", "EUR")?.id).toBe("tcmb");
+      expect(resolveProviderForPair("tcmb", "USD", "EUR")?.id).toBe("frankfurter");
+      expect(resolveProviderForPair("tcmb", "JPY", "CHF")?.id).toBe("frankfurter");
     } finally {
       if (prev !== undefined) process.env.ABYS_FX_PROVIDER = prev;
     }
@@ -528,4 +532,75 @@ describe("analizde kur dönüşümü (uçtan uca)", () => {
     expect(((await ok.json()) as { settings: { provider: string; rateType: string } }).settings).toMatchObject({ provider: "ecb", rateType: "reference" });
     await settingsRoute.PUT(put({ baseCurrency: "TRY", provider: "tcmb", rateType: "forex_selling", maxStalenessDays: 5, sameDayRule: false }));
   });
+
+  it("aynı analizde farklı sağlayıcılar: TRY→TCMB (alış), EUR→Frankfurter (reference); özet ayrı ayrı; orijinal kayıt korunur", async () => {
+    // Çift bazlı sahte sağlayıcılar (ağ yok). Kurlar yalnızca bu testin fikstürüdür.
+    const tcmbLike: Provider & { calls: string[] } = { ...fakeProvider(), id: "tcmb", rateTypes: ["forex_buying", "forex_selling"] } as never;
+    const frankLike: Provider = {
+      id: "frankfurter",
+      quoteCurrency: "EUR",
+      rateTypes: ["reference"],
+      async fetchBulletin(date: string): Promise<Bulletin | null> {
+        return { date, bulletinNo: null, sourceUrl: "fixture://frankfurter", rates: [{ currency: "USD", unit: 1, forexBuying: null, forexSelling: null, reference: 0.9 }] };
+      },
+    };
+    setFxProviderRouter((from, to) => (from === "TRY" || to === "TRY" ? tcmbLike : frankLike));
+    try {
+      await saveFxSettings(ORG, "test", { ...DEFAULT_FX_SETTINGS, baseCurrency: "USD", rateType: "forex_buying", maxStalenessDays: 10 });
+      await feed("invoice", ["id", "customerId", "invoice_number", "amount", "invoice_date", "due_date", "currency"], [
+        ["X1", "C1", "X-1", 900, "2026-10-13", "2026-10-30", "EUR"], // EUR→USD: Frankfurter reference 1/0,90 → 1.000,00
+        ["X2", "C1", "X-2", 4012, "2026-10-13", "2026-10-30", "TRY"], // TRY→USD: TCMB alış 40,12 → 100,00
+        ["X3", "C1", "X-3", 250, "2026-10-13", "2026-10-30", "USD"], // baz para birimi: dönüşmez
+      ]);
+      nextHeaders.__setTestCookie(SESSION_COOKIE, ceo);
+      const res = await runRoute.POST(json({ source: "connected" }), p({ toolId: "receivables_risk" }));
+      const text = await res.text();
+      expect(res.status, text).toBe(200);
+      const run = (JSON.parse(text) as { run: { result: { metrics: { key: string; value: number }[]; issues: string[]; provenance?: { fx?: { baseCurrency: string; provider: string; pairs: { from: string; provider: string; rateType: string; count: number }[] } } } } }).run;
+      const fx = run.result.provenance!.fx!;
+      expect(fx.baseCurrency).toBe("USD");
+      expect(fx.provider).toBe("frankfurter + tcmb"); // iki sağlayıcı da kullanıldı
+      expect(fx.pairs.map((x) => [x.from, x.provider, x.rateType]).sort()).toEqual([["EUR", "frankfurter", "reference"], ["TRY", "tcmb", "forex_buying"]]);
+      expect(fx.pairs.find((x) => x.from === "EUR")?.count).toBe(1);
+      const issues = run.result.issues.join(" ");
+      expect(issues).toMatch(/EUR→USD dönüştürüldü \(kaynak: FRANKFURTER karma orta referans kuru \(alış\/satış, canlı piyasa veya banka işlem kuru değildir\)/);
+      expect(issues).toMatch(/TRY→USD dönüştürüldü \(kaynak: TCMB döviz alış/);
+      // Önceki testlerden kalan faturalar da aynı baz para birimine çevrildi; yeni üçü toplamda yer alır.
+      expect(Number(run.result.metrics.find((m) => m.key === "open_balance")?.value)).toBeGreaterThanOrEqual(1350);
+      // Kaynak kayıtlar değişmedi.
+      const rec = await getDb().query<{ data: { fields: { amount: number; currency: string } } }>("SELECT data FROM connector_records WHERE org_id = $1 AND external_id = 'X1' AND entity = 'invoice'", [ORG]);
+      expect(rec.rows[0].data.fields).toMatchObject({ amount: 900, currency: "EUR" });
+    } finally {
+      setFxProviderRouter(undefined);
+      await saveFxSettings(ORG, "test", { ...DEFAULT_FX_SETTINGS, rateType: "forex_selling", maxStalenessDays: 5 });
+    }
+  });
+
+  it("ayar API'si otomatik yönlendirmeyi açıklar; eski provider alanı geriye dönük kabul edilir ama yönlendirmeyi değiştirmez", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, admin);
+    const legacy = await settingsRoute.PUT(put({ baseCurrency: "TRY", rateType: "forex_buying", provider: "ecb", maxStalenessDays: 10, sameDayRule: false }));
+    expect(legacy.status).toBe(200);
+    const prev = process.env.ABYS_FX_PROVIDER;
+    delete process.env.ABYS_FX_PROVIDER;
+    setFxProviderOverride(undefined); // beforeAll'daki sahte sağlayıcı yönlendirmeyi gölgelemesin
+    try {
+      const body = (await (await settingsRoute.GET()).json()) as { settings: { provider: string }; providerAvailable: boolean; provider: string; automaticRouting: { tryPairs: string; nonTryPairs: string; userSelectable: boolean; legacyProviderIgnored: boolean; legacyProviderSetting: string; rateTypes: Record<string, string[]> } };
+      expect(body.settings.provider).toBe("ecb"); // saklandı
+      expect(body.provider).toBe("automatic");
+      expect(body.automaticRouting).toMatchObject({ tryPairs: "tcmb", nonTryPairs: "frankfurter", userSelectable: false, legacyProviderIgnored: true, legacyProviderSetting: "ecb" });
+      expect(body.automaticRouting.rateTypes.frankfurter).toEqual(["reference"]);
+      // Eski ayar yönlendirmeyi etkilemez.
+      expect(resolveProviderForPair("ecb", "USD", "TRY")?.id).toBe("tcmb");
+      expect(resolveProviderForPair("ecb", "TRY", "EUR")?.id).toBe("tcmb");
+      expect(resolveProviderForPair("tcmb", "USD", "EUR")?.id).toBe("frankfurter");
+      expect(resolveProviderForPair("tcmb", "JPY", "CHF")?.id).toBe("frankfurter");
+    } finally {
+      if (prev !== undefined) process.env.ABYS_FX_PROVIDER = prev;
+    }
+    process.env.ABYS_FX_PROVIDER = "none";
+    const off = (await (await settingsRoute.GET()).json()) as { provider: string | null; providerAvailable: boolean; automaticRouting: { enabled: boolean } };
+    expect(off).toMatchObject({ provider: null, providerAvailable: false, automaticRouting: { enabled: false } }); // ABYS_FX_PROVIDER=none
+    setFxProviderOverride(fakeProvider({ currencies: ["USD"] }));
+  });
+
 });

@@ -1,6 +1,6 @@
 import { getFxSettings } from "@/lib/db/repos/fx";
-import { effectiveRateType, resolveProvider, lookupRate, roundMoney } from "./service";
-import type { FxProvider, FxProviderDetail, FxRateType, FxSettings } from "./types";
+import { resolveProviderForPair, lookupRate, roundMoney } from "./service";
+import type { FxProviderDetail, FxRateType, FxSettings } from "./types";
 import type { Rec } from "@/lib/sector-intel/connected-util";
 
 /**
@@ -18,6 +18,8 @@ export interface FxPairSummary {
   bulletinFrom: string;
   bulletinTo: string;
   bulletinNos: string[];
+  provider: string;
+  rateType: FxRateType;
 }
 
 export interface FxSummary {
@@ -60,14 +62,16 @@ const isoDate = (v: unknown): string | null => {
 export class FxConverter {
   private lookups = new Map<string, Awaited<ReturnType<typeof lookupRate>>>();
   private budget = { remaining: 60, exhausted: false };
-  private pairAgg = new Map<string, { from: string; count: number; min: number; max: number; dates: string[]; nos: Set<string> }>();
+  private pairAgg = new Map<string, { from: string; count: number; min: number; max: number; dates: string[]; nos: Set<string>; provider: string; rateType: FxRateType }>();
   private sum: Omit<FxSummary, "pairs" | "budgetExhausted"> & { activity: boolean };
 
-  private constructor(private notes: string[], readonly settings: FxSettings, private provider: FxProvider | null) {
+  private usedProviders = new Set<string>();
+
+  private constructor(private notes: string[], readonly settings: FxSettings) {
     this.sum = {
       baseCurrency: settings.baseCurrency,
-      provider: provider?.id ?? null,
-      rateType: provider ? effectiveRateType(provider, settings.rateType) : settings.rateType,
+      provider: "automatic",
+      rateType: settings.rateType,
       sameDayRule: settings.sameDayRule,
       maxStalenessDays: settings.maxStalenessDays,
       rounding: "2 ondalık, sıfırdan uzağa yarım yukarı; kayıt başına",
@@ -84,7 +88,7 @@ export class FxConverter {
 
   static async create(orgId: string, notes: string[]): Promise<FxConverter> {
     const settings = await getFxSettings(orgId);
-    return new FxConverter(notes, settings, resolveProvider(settings.provider));
+    return new FxConverter(notes, settings);
   }
 
   get baseCurrency(): string {
@@ -118,7 +122,8 @@ export class FxConverter {
       const key = `${cur}>${base}|${date}`;
       let lk = this.lookups.get(key);
       if (!lk) {
-        lk = await lookupRate({ settings: this.settings, provider: this.provider, from: cur, to: base, date, budget: this.budget });
+        const provider = resolveProviderForPair(this.settings.provider, cur, base);
+        lk = await lookupRate({ settings: this.settings, provider, from: cur, to: base, date, budget: this.budget });
         this.lookups.set(key, lk);
       }
       if (!lk.ok) {
@@ -141,8 +146,9 @@ export class FxConverter {
       if (lk.projected) this.sum.projected++;
       const first = original[opts.amountFields[0]];
       if (first !== null && first !== undefined) this.sum.originalTotals[cur] = Math.round(((this.sum.originalTotals[cur] ?? 0) + first) * 100) / 100;
+      this.usedProviders.add(lk.provider);
       const pk = `${cur}>${base}`;
-      const a = this.pairAgg.get(pk) ?? { from: cur, count: 0, min: Infinity, max: -Infinity, dates: [], nos: new Set<string>() };
+      const a = this.pairAgg.get(pk) ?? { from: cur, count: 0, min: Infinity, max: -Infinity, dates: [], nos: new Set<string>(), provider: lk.provider, rateType: lk.rateType };
       a.count++;
       a.min = Math.min(a.min, lk.rate);
       a.max = Math.max(a.max, lk.rate);
@@ -171,11 +177,12 @@ export class FxConverter {
     if (!this.sum.activity && this.sum.noCurrency === 0) return null;
     const pairs: FxPairSummary[] = [...this.pairAgg.values()].map((a) => {
       const dates = [...a.dates].sort();
-      return { from: a.from, to: this.settings.baseCurrency, count: a.count, rateMin: a.min, rateMax: a.max, bulletinFrom: dates[0], bulletinTo: dates[dates.length - 1], bulletinNos: [...a.nos].slice(0, 20) };
+      return { from: a.from, to: this.settings.baseCurrency, count: a.count, rateMin: a.min, rateMax: a.max, bulletinFrom: dates[0], bulletinTo: dates[dates.length - 1], bulletinNos: [...a.nos].slice(0, 20), provider: a.provider, rateType: a.rateType };
     });
     const { activity, ...rest } = this.sum;
     void activity;
-    return { ...rest, pairs, budgetExhausted: this.budget.exhausted };
+    const provider = this.usedProviders.size === 0 ? "automatic" : this.usedProviders.size === 1 ? [...this.usedProviders][0] : [...this.usedProviders].sort().join(" + ");
+    return { ...rest, provider, pairs, budgetExhausted: this.budget.exhausted };
   }
 
   /** Dönüşüm özetini kullanıcıya gösterilecek kısa notlara çevirir (bir kez çağrılır). */
@@ -183,9 +190,9 @@ export class FxConverter {
     const s = this.summary();
     if (!s) return;
     for (const p of s.pairs) {
-      const tag = s.rateType === "forex_buying" ? "döviz alış" : s.rateType === "forex_selling" ? "döviz satış" : s.provider === "frankfurter" ? "karma orta referans kuru (alış/satış, canlı piyasa veya banka işlem kuru değildir)" : "resmî referans kuru (alış/satış veya banka işlem kuru değildir)";
+      const tag = p.rateType === "forex_buying" ? "döviz alış" : p.rateType === "forex_selling" ? "döviz satış" : p.provider === "frankfurter" ? "karma orta referans kuru (alış/satış, canlı piyasa veya banka işlem kuru değildir)" : "resmî referans kuru (alış/satış veya banka işlem kuru değildir)";
       this.notes.push(
-        `${p.count} kayıt ${p.from}→${p.to} dönüştürüldü (kaynak: ${s.provider?.toUpperCase()} ${tag}; işlem tarihi itibarıyla bülten ${p.bulletinFrom}${p.bulletinTo !== p.bulletinFrom ? `–${p.bulletinTo}` : ""}; kur ${p.rateMin === p.rateMax ? p.rateMin : `${p.rateMin}–${p.rateMax}`}). Orijinal tutarlar korunur.`
+        `${p.count} kayıt ${p.from}→${p.to} dönüştürüldü (kaynak: ${p.provider.toUpperCase()} ${tag}; işlem tarihi itibarıyla bülten ${p.bulletinFrom}${p.bulletinTo !== p.bulletinFrom ? `–${p.bulletinTo}` : ""}; kur ${p.rateMin === p.rateMax ? p.rateMin : `${p.rateMin}–${p.rateMax}`}). Orijinal tutarlar korunur.`
       );
     }
     if (s.projected > 0) this.notes.push(`${s.projected} gelecek tarihli kayıt için en son yayımlanmış kur kullanıldı (tahmini dönüşüm; işlem günü kuru farklı olabilir).`);
