@@ -61,6 +61,12 @@ export interface BitrixConnectorConfig {
   mode: BitrixMode;
   baseUrl: string | null;
   webhookToken: string | null;
+  /**
+   * Gelen webhook'un yazabileceği TEK kurum. Token dağıtım genelinde tektir;
+   * bu bağlama olmadan token sahibi ?orgId= ile herhangi bir kurumun denetim
+   * zincirine yazabilirdi (tenant sınırı). Tanımsızsa gelen olay reddedilir.
+   */
+  webhookOrgId?: string | null;
   clientId: string | null;
   clientSecret: string | null;
   refreshToken: string | null;
@@ -79,6 +85,7 @@ export function resolveBitrixConfig(env: BitrixEnv = process.env): BitrixConnect
     mode,
     baseUrl: normalize(env.BITRIX24_BASE_URL),
     webhookToken: normalize(env.BITRIX24_WEBHOOK_TOKEN),
+    webhookOrgId: normalize(env.BITRIX24_WEBHOOK_ORG_ID),
     clientId: normalize(env.BITRIX24_CLIENT_ID),
     clientSecret: normalize(env.BITRIX24_CLIENT_SECRET),
     refreshToken: normalize(env.BITRIX24_REFRESH_TOKEN),

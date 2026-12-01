@@ -231,6 +231,7 @@ describe("Bitrix24 entegrasyon uçları", () => {
   describe("POST /api/integrations/bitrix24/events", () => {
     beforeAll(() => {
       process.env.BITRIX24_WEBHOOK_TOKEN = "test-webhook-token";
+      process.env.BITRIX24_WEBHOOK_ORG_ID = orgA;
     });
 
     it("orgId eksikken 400", async () => {
@@ -249,7 +250,23 @@ describe("Bitrix24 entegrasyon uçları", () => {
       expect(res.status).toBe(401);
     });
 
+    it("token başka kurumun denetim zincirine yazamaz (403); kurum bağlaması yoksa 503", async () => {
+      const body = { event: "ONCRMDEALUPDATE", data: { FIELDS: { ID: "7" } }, auth: { application_token: "test-webhook-token" } };
+      const cross = await eventsPOST(req(`/api/integrations/bitrix24/events?orgId=${taisOrg}`, "POST", undefined, body));
+      expect(cross.status).toBe(403);
+      const leaked = await getDb().query("SELECT 1 FROM audit_events WHERE org_id = $1 AND type = 'bitrix24_webhook_event'", [taisOrg]);
+      expect(leaked.rows).toHaveLength(0);
+      delete process.env.BITRIX24_WEBHOOK_ORG_ID;
+      try {
+        const unbound = await eventsPOST(req(`/api/integrations/bitrix24/events?orgId=${orgA}`, "POST", undefined, body));
+        expect(unbound.status).toBe(503);
+      } finally {
+        process.env.BITRIX24_WEBHOOK_ORG_ID = orgA;
+      }
+    });
+
     it("bilinmeyen kurum için 404", async () => {
+      process.env.BITRIX24_WEBHOOK_ORG_ID = "bilinmeyen";
       const res = await eventsPOST(
         req(`/api/integrations/bitrix24/events?orgId=bilinmeyen`, "POST", undefined, {
           event: "ONCRMDEALUPDATE",
@@ -257,6 +274,7 @@ describe("Bitrix24 entegrasyon uçları", () => {
           auth: { application_token: "test-webhook-token" },
         })
       );
+      process.env.BITRIX24_WEBHOOK_ORG_ID = orgA;
       expect(res.status).toBe(404);
     });
 

@@ -133,6 +133,32 @@ export function checkApiKeyRate(keyId: string, route: string, limitPerMinute: nu
   return { allowed: true };
 }
 
+/**
+ * Oturumlu kurum başına dakikalık istek sınırı (CPU yoğun, AI dışı uçlar:
+ * dosya ayrıştırma ve deterministik araç çalıştırma). Sayaç org_id ile
+ * tutulur; org_id her zaman oturumdan gelir.
+ */
+export function checkOrgRate(orgId: string, route: string, limitPerMinute: number): RateVerdict {
+  const now = Date.now();
+  prune(now);
+  const key = `org:${route}:${orgId}`;
+  const bucket = buckets.get(key);
+  if (!bucket || bucket.resetAt < now) {
+    buckets.set(key, { count: 1, resetAt: now + 60_000 });
+    return { allowed: true };
+  }
+  if (bucket.count >= limitPerMinute) {
+    const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+    return {
+      allowed: false,
+      retryAfterSec,
+      message: `Kurum istek sınırı aşıldı (dakikada ${limitPerMinute}). ${retryAfterSec} sn sonra tekrar deneyin.`,
+    };
+  }
+  bucket.count++;
+  return { allowed: true };
+}
+
 // Giriş (kaba kuvvet) koruması, 15 dk penceresi:
 // - E-posta başına 5 başarısız deneme → IP'den BAĞIMSIZ kilit. XFF değiştirmek
 //   hesap kilidini atlatamaz.

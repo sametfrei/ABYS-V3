@@ -205,4 +205,19 @@ describe("Sektörel İstihbarat API", () => {
     expect(body.run.result.issues[0]).toMatch(/Eksik zorunlu sütun/);
     expect((await caseRoute.POST(new Request("http://localhost", { method: "POST" }), p({ id: body.run.id }))).status).toBe(409);
   });
+
+  it("araç çalıştırma kurum başına hız sınırlıdır; başka kurumu etkilemez", async () => {
+    const { resetRateLimits } = await import("../src/lib/rate-limit");
+    resetRateLimits();
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoA);
+    for (let i = 0; i < 30; i++) {
+      expect((await runRoute.POST(json({ source: "sample" }), p({ toolId: "demand_forecast" }))).status, `run ${i}`).toBe(200);
+    }
+    const limited = await runRoute.POST(json({ source: "sample" }), p({ toolId: "demand_forecast" }));
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    nextHeaders.__setTestCookie(SESSION_COOKIE, ceoB);
+    expect((await runRoute.POST(json({ source: "sample" }), p({ toolId: "demand_forecast" }))).status).toBe(200);
+    resetRateLimits();
+  });
 });

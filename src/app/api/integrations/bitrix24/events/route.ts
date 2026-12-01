@@ -18,7 +18,8 @@ const AUDIT_TYPE = "bitrix24_webhook_event";
  * GEREKTİRMEZ (Bitrix24 portalı çağırır) — güvenlik application_token
  * karşılaştırmasına dayanır, tıpkı /api/webhook/[orgId]'nin imzaya
  * dayanması gibi. org_id burada oturumdan DEĞİL, ?orgId= sorgu
- * parametresinden gelir (tenant izolasyonu: org var mı + token doğru mu).
+ * parametresinden gelir; token BITRIX24_WEBHOOK_ORG_ID ile tek kuruma bağlıdır
+ * ve orgId bu kurumla eşleşmek zorundadır (tenant izolasyonu).
  *
  * Bitrix24 outbound webhook'ları application/x-www-form-urlencoded
  * gönderir (event, data[FIELDS][ID], ts, auth[application_token]); JSON
@@ -51,6 +52,13 @@ export async function POST(req: NextRequest) {
   const config = resolveBitrixConfig();
   if (!verifyWebhookToken(config, event.auth?.application_token)) {
     return localizedError(req, "api.bitrix.invalidToken", 401);
+  }
+  // Tenant sınırı: token tek kuruma bağlıdır; URL'deki orgId yalnızca o kurum olabilir.
+  if (!config.webhookOrgId) {
+    return NextResponse.json({ error: "Bitrix24 webhook bir kuruma bağlanmamış (BITRIX24_WEBHOOK_ORG_ID)." }, { status: 503 });
+  }
+  if (config.webhookOrgId !== orgId) {
+    return NextResponse.json({ error: "Bu webhook token'ı bu kurum için yetkili değil." }, { status: 403 });
   }
 
   await migrate();

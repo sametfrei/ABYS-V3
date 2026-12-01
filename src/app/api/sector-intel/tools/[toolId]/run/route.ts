@@ -3,9 +3,12 @@ import { FILE_MAX_BYTES, parseUploadedRows } from "@/lib/connectors/file-adapter
 import { resolveDossier } from "@/lib/sector-intel/catalog";
 import { getTool, type Row } from "@/lib/sector-intel/tools";
 import { recordSolutionRun } from "@/lib/db/repos/sector-intel";
+import { checkOrgRate } from "@/lib/rate-limit";
 import { requireSession } from "../../../session";
 
 const MAX_ROWS = 20_000;
+/** Kurum başına dakikada en fazla çalıştırma (5 MB dosya ayrıştırma CPU koruması). */
+const RUNS_PER_MINUTE = 30;
 
 /**
  * POST — çözüm aracını çalıştırır.
@@ -16,6 +19,10 @@ const MAX_ROWS = 20_000;
 export async function POST(req: Request, { params }: { params: Promise<{ toolId: string }> }) {
   const auth = await requireSession(["run_analysis", "ingest_data"]);
   if (auth.error) return auth.error;
+  const rate = checkOrgRate(auth.session.orgId, "sector-tool-run", RUNS_PER_MINUTE);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: rate.message }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } });
+  }
   const { toolId } = await params;
   const tool = getTool(toolId);
   if (!tool) return NextResponse.json({ error: "Çözüm aracı bulunamadı." }, { status: 404 });
