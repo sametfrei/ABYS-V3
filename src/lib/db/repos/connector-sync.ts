@@ -6,6 +6,7 @@ import type {
   ConnectorConfig,
 } from "@/lib/connectors/types";
 import { CANONICAL_CONTRACT_VERSION, type MappingSuggestion } from "@/lib/connectors/contracts";
+import { checkReferenceIntegrity } from "./reference-integrity";
 import { quarantineIssue } from "./data-quality";
 import { promoteConnectorRecords, type ConnectorPromotionResult } from "./connector-promotion";
 import { finishSyncRun, upsertCanonicalRecords } from "./connectors";
@@ -91,7 +92,22 @@ export async function commitConnectorSync(
       runId: input.runId,
       tx,
     });
+    const integrity = await checkReferenceIntegrity(tx, {
+      orgId: input.orgId,
+      configId: input.configId,
+      runId: input.runId,
+      records: input.records,
+    });
     const warnings = [...input.warnings, ...promotion.warnings];
+    if (integrity.flagged > 0) {
+      warnings.push(
+        `${integrity.flagged} kayıt bu kurumda bulunmayan bir varlığa referans veriyor (veri kalitesi kaydı açıldı; kayıtlar yazıldı)` +
+          (integrity.truncated ? "; ilk 500 kayıt listelendi." : ".")
+      );
+    }
+    if (integrity.autoResolved > 0) {
+      warnings.push(`${integrity.autoResolved} önceki sarkan referans, başvurulan kayıt geldiği için otomatik kapatıldı.`);
+    }
     if (input.rejected.length > 0) {
       warnings.push(`${input.rejected.length} kayıt kanonik sözleşme nedeniyle karantinaya alındı.`);
     }

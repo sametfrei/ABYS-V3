@@ -110,11 +110,6 @@ describe("Bağlı veri → sektör aracı → karar → aksiyon → veriyle öl�
     ceoB = await createSession("co-ceo-b", ORG_B);
   });
 
-  afterAll(async () => {
-    nextHeaders.__setTestCookie(SESSION_COOKIE, undefined);
-    await getDb().close();
-  });
-
   it("her aracın sonuç metriği örnek veride hesaplanır (ölçülebilirlik sözleşmesi)", () => {
     for (const tool of SOLUTION_TOOLS) {
       const r = tool.run(tool.sampleRows(), { asOf: "2026-12-01" });
@@ -275,6 +270,53 @@ describe("Bağlı veri → sektör aracı → karar → aksiyon → veriyle öl�
   });
 });
 
+describe("kanonik referans bütünlüğü", () => {
+  let adminA: string;
+  let adminB: string;
+  beforeAll(async () => {
+    adminA = await createSession("co-admin-a", ORG_A);
+    adminB = await createSession("co-admin-b", ORG_B);
+  });
+  it("sarkan referans veri kalitesi kaydı açar (kayıt yazılır), referans gelince otomatik kapanır, kurumlar arası sızmaz", async () => {
+    const mk = async (cookie: string, name: string, entity: string, id: string, map: Record<string, string>) => {
+      nextHeaders.__setTestCookie(SESSION_COOKIE, cookie);
+      return createFileConnector(name, entity, id, map);
+    };
+    const pending = async (org: string) =>
+      (await getDb().query<{ n: number }>("SELECT count(*)::int n FROM data_quality_issues WHERE org_id=$1 AND code='DANGLING_REFERENCE' AND status='pending'", [org])).rows[0].n;
+
+    // Kurum B'de önceki testten kalan bir sarkan referans (B-1 → BX) zaten var.
+    const base = await pending(ORG_B);
+    expect(base).toBe(1);
+    const ordersCfg = await mk(adminB, "RI siparişler", "order", "id", { customerId: "customer_id", total_amount: "total" });
+    const r1 = await importRoute.POST(upload("id,customer_id,total\nRO1,ZZ9,100\nRO2,ZZ9,200", "o.csv"), p({ id: ordersCfg }));
+    const b1 = (await r1.json()) as { writtenCount: number; warnings: string[] };
+    expect(b1.writtenCount).toBe(2); // karantinaya alınmadı, yazıldı
+    expect(b1.warnings.join(" ")).toMatch(/2 kayıt bu kurumda bulunmayan/);
+    expect(await pending(ORG_B)).toBe(base + 2);
+    expect(await pending(ORG_A)).toBe(0);
+
+    // Aynı dosya tekrar: ikinci açık kayıt açılmaz.
+    await importRoute.POST(upload("id,customer_id,total\nRO1,ZZ9,100\nRO2,ZZ9,200", "o.csv"), p({ id: ordersCfg }));
+    expect(await pending(ORG_B)).toBe(base + 2);
+
+    // Başvurulan müşteri başka KURUMDA varsa çözülmez (A'da ZZ9 olsa bile).
+    nextHeaders.__setTestCookie(SESSION_COOKIE, adminA);
+    const custA = await createFileConnector("RI müşteri A", "customer", "id", { name: "name" });
+    await importRoute.POST(upload("id,name\nZZ9,Yabancı", "c.csv"), p({ id: custA }));
+    expect(await pending(ORG_B)).toBe(base + 2);
+
+    // Müşteri kendi kurumuna gelince otomatik kapanır.
+    nextHeaders.__setTestCookie(SESSION_COOKIE, adminB);
+    const custB = await createFileConnector("RI müşteri B", "customer", "id", { name: "name" });
+    const r2 = await importRoute.POST(upload("id,name\nZZ9,Gerçek", "c.csv"), p({ id: custB }));
+    expect(((await r2.json()) as { warnings: string[] }).warnings.join(" ")).toMatch(/2 önceki sarkan referans/);
+    expect(await pending(ORG_B)).toBe(base);
+    const resolved = await getDb().query<{ resolved_by: string }>("SELECT resolved_by FROM data_quality_issues WHERE org_id=$1 AND code='DANGLING_REFERENCE' AND status='resolved'", [ORG_B]);
+    expect(resolved.rows.map((x) => x.resolved_by)).toEqual(["system:reference-check", "system:reference-check"]);
+  });
+});
+
 describe("sonuç karşılaştırması (saf)", () => {
   const tool = getTool("water_balance")!;
   const res = (v: number) => ({ ok: true, issues: [], rowsUsed: 1, rowsRejected: 0, metrics: [{ key: "nrw_rate", label: "NRW oranı", value: v, unit: "%" }], findings: [], recommendation: null, table: { columns: [], rows: [] }, financialImpact: null, method: "" });
@@ -287,4 +329,9 @@ describe("sonuç karşılaştırması (saf)", () => {
   it("metrik hesaplanamadıysa ölçüm uydurmaz", () => {
     expect(() => compareOutcome(tool, res(30), { ...res(0), metrics: [] })).toThrow(/hesaplanamadı/);
   });
+});
+
+afterAll(async () => {
+  nextHeaders.__setTestCookie(SESSION_COOKIE, undefined);
+  await getDb().close();
 });

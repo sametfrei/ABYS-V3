@@ -241,9 +241,11 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 
 - **P0:** Kodla kapatılabilir açık P0 yok. Gerçek ERP/CRM (ör. ERP12) bağlantısı kimlik bilgisi ve erişim
   gerektirir; o olmadan "gerçek entegrasyon çalışıyor" denmez (hat sentetik veriyle uçtan uca doğrulandı).
-- **P1 — kanonik referans bütünlüğü:** `invoice.customerId`, `payment.invoiceId` gibi referanslar kaynak dış kimliği
-  olarak saklanıyor; kanonik kimliğe çözülmüyor ve sarkan referans karantinaya alınmıyor. Bağlı veri katmanı bunu
-  araç başına çözüyor; model düzeyinde çözüm (referans kanonikleştirme + kalite kuralı) gerekli.
+- ~~**P1 — kanonik referans bütünlüğü**~~ ✅ (2026-12-01): `reference-integrity.ts` her senkronda `customerId`/`invoiceId`/`productId`
+  referanslarını kurumun tüm konnektörlerinde dış kimlikle denetler; sarkan referans `DANGLING_REFERENCE` veri kalitesi kaydı
+  açar (kayıt yazılır, karantinaya alınmaz), başvurulan kayıt gelince `system:reference-check` ile otomatik kapanır; tekrar
+  eden dosya mükerrer kayıt açmaz; kurumlar arası sızma yok (`tests/connected-outcome.test.ts`). Kalan: referansı kanonik
+  kimliğe (canonical_entity_id) çevirmek model düzeyinde ayrı iştir.
 - **P1 — bağlı veri kapsamı:** ürün kârlılığı (sipariş satırı yok), stok sağlığı (stok hareketi/satış hızı yok),
   tedarikçi yoğunlaşması (satın alma yönü yok) için kanonik modelde varlık/alan eksik; bu araçlar şimdilik dosyayla.
 - **P2:** senkron sonrası, ölçülebilir karar varsa izleme analizini otomatik çalıştırıp ölçüm önermek; çoklu para
