@@ -1,5 +1,7 @@
 import { getDb, migrate } from "@/lib/db/client";
-import type { Row } from "./tools";
+import type { Row, ToolResult } from "./tools";
+import { FxConverter, type FxMeta, type FxSummary } from "@/lib/fx/converter";
+import { roundMoney } from "@/lib/fx/service";
 import { buildOperationalRows, isOpsTool, OPS_REQUIREMENTS, OPS_TOOL_IDS } from "./connected-data-ops";
 import { EXCLUDED_STATUS, num, parseDay, status, str, type Rec } from "./connected-util";
 
@@ -60,6 +62,8 @@ export interface ConnectedDataset {
   counts: Record<string, number>;
   configCount: number;
   notes: string[];
+  /** Girdinin kanıtı: kur dönüşümü özeti (kaynak, bülten tarihleri, kurlar, dışlananlar). */
+  provenance?: { fx?: FxSummary };
 }
 
 interface RecordRow {
@@ -108,21 +112,6 @@ async function loadEntities(orgId: string, entities: string[]): Promise<Map<stri
   return out;
 }
 
-function dominantCurrency(recs: Rec[]): { currency: string | null; excluded: number } {
-  const counts = new Map<string, number>();
-  for (const r of recs) {
-    const c = str(r.fields.currency).toUpperCase();
-    if (c) counts.set(c, (counts.get(c) ?? 0) + 1);
-  }
-  if (counts.size <= 1) return { currency: [...counts.keys()][0] ?? null, excluded: 0 };
-  const [currency] = [...counts].sort((a, b) => b[1] - a[1])[0];
-  const excluded = recs.filter((r) => {
-    const c = str(r.fields.currency).toUpperCase();
-    return c && c !== currency;
-  }).length;
-  return { currency, excluded };
-}
-
 /** Dış kimlik → değer; aynı konnektör öncelikli, yoksa kurumun diğer konnektörleri. */
 class RefIndex<T> {
   private byScoped = new Map<string, T>();
@@ -148,86 +137,27 @@ function customerNames(customers: Rec[]): RefIndex<string> {
   return idx;
 }
 
+type Data = Map<string, Rec[]>;
+type Ctx = { notes: string[]; counts: Record<string, number>; fx: FxConverter };
+
 export async function buildConnectedRows(orgId: string, toolId: string): Promise<ConnectedDataset | null> {
   if (!supportsConnectedData(toolId)) return null;
   const entities = [...CONNECTED_REQUIREMENTS[toolId].entities];
   const data = await loadEntities(orgId, entities);
   const notes: string[] = [];
-  const configIds = new Set<string>();
   const counts: Record<string, number> = Object.fromEntries(entities.map((e) => [e, data.get(e)?.length ?? 0]));
-  const names = customerNames(data.get("customer") ?? []);
-
-  if (toolId === "receivables_risk") {
-    const invoicesAll = (data.get("invoice") ?? []).filter((i) => !EXCLUDED_STATUS.has(status(i.fields)));
-    if (invoicesAll.length === 0) return null;
-    const { currency, excluded } = dominantCurrency(invoicesAll);
-    if (excluded > 0) notes.push(`${excluded} fatura farklı para biriminde olduğu için dışlandı; yalnızca ${currency} işlendi.`);
-    const invoices = invoicesAll.filter((i) => !currency || !str(i.fields.currency) || str(i.fields.currency).toUpperCase() === currency);
-    // Tahsilatlar faturanın dış kimliğine (veya fatura numarasına) göre toplanır.
-    const invoiceKeys = new Set(invoices.flatMap((i) => [i.externalId, str(i.fields.invoice_number)].filter(Boolean)));
-    const paidByInvoice = new Map<string, number>();
-    let unlinkedPayments = 0;
-    for (const p of data.get("payment") ?? []) {
-      if (FAILED_PAYMENT.has(status(p.fields))) continue;
-      const amount = num(p.fields.amount);
-      const invoiceId = str(p.fields.invoiceId);
-      if (amount === null) continue;
-      if (!invoiceId || !invoiceKeys.has(invoiceId)) { unlinkedPayments++; continue; }
-      paidByInvoice.set(invoiceId, (paidByInvoice.get(invoiceId) ?? 0) + amount);
-    }
-    if (unlinkedPayments > 0) notes.push(`${unlinkedPayments} tahsilat bilinen bir faturaya bağlı olmadığı için alacaktan düşülemedi.`);
-    let settledByStatus = 0;
-    let ambiguous = 0;
-    const rows: Row[] = invoices.map((i) => {
-      configIds.add(i.configId);
-      const customerId = str(i.fields.customerId);
-      const amount = num(i.fields.amount);
-      const number = str(i.fields.invoice_number);
-      const paidSum = (paidByInvoice.get(i.externalId) ?? 0) + (number && number !== i.externalId ? paidByInvoice.get(number) ?? 0 : 0);
-      let paid: number | null = paidByInvoice.has(i.externalId) || (number && paidByInvoice.has(number)) ? paidSum : null;
-      if (paid === null && SETTLED_INVOICE.has(status(i.fields)) && amount !== null) {
-        paid = amount;
-        settledByStatus++;
-      }
-      const ref = customerId ? names.get(i.configId, customerId) : null;
-      if (ref?.ambiguous) ambiguous++;
-      return {
-        customer: ref?.value ?? (customerId || null),
-        invoice_id: str(i.fields.invoice_number) || i.externalId,
-        amount,
-        due_date: str(i.fields.due_date) || null,
-        paid: paid ?? 0,
-      };
-    });
-    if (ambiguous > 0) notes.push(`${ambiguous} fatura için müşteri kimliği birden çok konnektörde var; ilk eşleşen ad kullanıldı.`);
-    if (settledByStatus > 0) notes.push(`${settledByStatus} fatura tahsilat kaydı olmadan 'ödendi' durumunda; tamamen tahsil edilmiş sayıldı.`);
-    return { rows, sourceName: sourceLabel(counts, configIds.size), counts, configCount: configIds.size, notes };
-  }
-
-  // customer_churn
-  if (isOpsTool(toolId)) return buildOperationalRows(toolId, data, { notes, counts, sourceLabel });
-  if (toolId === "product_profitability" || toolId === "inventory_health") return buildProductRows(toolId, data, counts, notes);
-  const allOrders = data.get("order") ?? [];
-  if (toolId === "supplier_concentration") return buildSupplierRows(allOrders, data.get("supplier") ?? [], counts, notes);
-  const ordersAll = allOrders.filter((o) => !EXCLUDED_STATUS.has(status(o.fields)) && !isPurchase(o.fields));
-  if (allOrders.length - ordersAll.length > 0) {
-    const purchases = allOrders.filter((o) => isPurchase(o.fields)).length;
-    if (purchases > 0) notes.push(`${purchases} satın alma siparişi müşteri analizine dahil edilmedi.`);
-  }
-  if (ordersAll.length === 0) return null;
-  const { currency, excluded } = dominantCurrency(ordersAll);
-  if (excluded > 0) notes.push(`${excluded} sipariş farklı para biriminde olduğu için dışlandı; yalnızca ${currency} işlendi.`);
-  const orders = ordersAll.filter((o) => !currency || !str(o.fields.currency) || str(o.fields.currency).toUpperCase() === currency);
-  const rows: Row[] = orders.map((o) => {
-    configIds.add(o.configId);
-    const customerId = str(o.fields.customerId);
-    return {
-      customer: (customerId ? names.get(o.configId, customerId)?.value : undefined) ?? (customerId || null),
-      order_date: str(o.fields.order_date) || null,
-      amount: num(o.fields.total_amount),
-    };
-  });
-  return { rows, sourceName: sourceLabel(counts, configIds.size), counts, configCount: configIds.size, notes };
+  const fx = await FxConverter.create(orgId, notes);
+  const ctx: Ctx = { notes, counts, fx };
+  let ds: ConnectedDataset | null;
+  if (isOpsTool(toolId)) ds = await buildOperationalRows(toolId, data, { notes, counts, sourceLabel, fx });
+  else if (toolId === "receivables_risk") ds = await buildReceivables(data, ctx);
+  else if (toolId === "customer_churn") ds = await buildChurn(data, ctx);
+  else if (toolId === "supplier_concentration") ds = await buildSupplierRows(data, ctx);
+  else ds = await buildProductRows(toolId as "product_profitability" | "inventory_health", data, ctx);
+  if (!ds) return null;
+  fx.flushNotes();
+  const fxSummary = fx.summary();
+  return fxSummary ? { ...ds, provenance: { fx: fxSummary } } : ds;
 }
 
 function sourceLabel(counts: Record<string, number>, configs: number): string {
@@ -235,44 +165,118 @@ function sourceLabel(counts: Record<string, number>, configs: number): string {
   return `Bağlı veri (${configs} konnektör): ${parts}`.slice(0, 200);
 }
 
-function buildSupplierRows(orders: Rec[], suppliers: Rec[], counts: Record<string, number>, notes: string[]): ConnectedDataset | null {
-  const purchases = orders.filter((o) => isPurchase(o.fields) && !EXCLUDED_STATUS.has(status(o.fields)));
+const fxMeta = (r: Rec) => r.fields.__fx as FxMeta | undefined;
+const dateOr = (...v: unknown[]) => v.map((x) => str(x)).find((x) => x) ?? null;
+
+async function buildReceivables(data: Data, ctx: Ctx): Promise<ConnectedDataset | null> {
+  const names = customerNames(data.get("customer") ?? []);
+  const invoicesAll = (data.get("invoice") ?? []).filter((i) => !EXCLUDED_STATUS.has(status(i.fields)));
+  if (invoicesAll.length === 0) return null;
+  // Tahsilat, faturanın KENDİ para biriminde düşülür (farklı para birimli tahsilat eşlenmez).
+  const invoiceCurrency = new Map<string, string>();
+  for (const i of invoicesAll) for (const k of [i.externalId, str(i.fields.invoice_number)].filter(Boolean)) invoiceCurrency.set(k, str(i.fields.currency).toUpperCase());
+  const paidOrig = new Map<string, number>();
+  let unlinked = 0;
+  let mismatched = 0;
+  for (const p of data.get("payment") ?? []) {
+    if (FAILED_PAYMENT.has(status(p.fields))) continue;
+    const amount = num(p.fields.amount);
+    const invoiceId = str(p.fields.invoiceId);
+    if (amount === null) continue;
+    if (!invoiceId || !invoiceCurrency.has(invoiceId)) { unlinked++; continue; }
+    const pc = str(p.fields.currency).toUpperCase();
+    const ic = invoiceCurrency.get(invoiceId) ?? "";
+    if (pc && ic && pc !== ic) { mismatched++; continue; }
+    paidOrig.set(invoiceId, (paidOrig.get(invoiceId) ?? 0) + amount);
+  }
+  if (unlinked > 0) ctx.notes.push(`${unlinked} tahsilat bilinen bir faturaya bağlı olmadığı için alacaktan düşülemedi.`);
+  if (mismatched > 0) ctx.notes.push(`${mismatched} tahsilat faturadan farklı para biriminde olduğu için alacaktan düşülmedi (aynı para biriminde tahsilat kaydı gerekir).`);
+
+  const invoices = await ctx.fx.convertRecs(invoicesAll, { label: "fatura", dateOf: (r) => dateOr(r.fields.invoice_date, r.fields.due_date), amountFields: ["amount"] });
+  const configs = new Set<string>();
+  let settledByStatus = 0;
+  let ambiguous = 0;
+  const rows: Row[] = invoices.map((i) => {
+    configs.add(i.configId);
+    const customerId = str(i.fields.customerId);
+    const amount = num(i.fields.amount);
+    const origAmount = fxMeta(i)?.original.amount ?? amount;
+    const number = str(i.fields.invoice_number);
+    const sum = (paidOrig.get(i.externalId) ?? 0) + (number && number !== i.externalId ? paidOrig.get(number) ?? 0 : 0);
+    const hasPayment = paidOrig.has(i.externalId) || (number && paidOrig.has(number));
+    let paid: number | null = null;
+    if (hasPayment) {
+      // Dönüştürülen faturada ödenen ORAN korunur (kur farkı yapay kalıntı üretmez).
+      paid = fxMeta(i) && origAmount && amount !== null ? roundMoney(amount * (sum / origAmount)) : sum;
+    } else if (SETTLED_INVOICE.has(status(i.fields)) && amount !== null) {
+      paid = amount;
+      settledByStatus++;
+    }
+    const ref = customerId ? names.get(i.configId, customerId) : null;
+    if (ref?.ambiguous) ambiguous++;
+    return { customer: ref?.value ?? (customerId || null), invoice_id: number || i.externalId, amount, due_date: str(i.fields.due_date) || null, paid: paid ?? 0 };
+  });
+  if (ambiguous > 0) ctx.notes.push(`${ambiguous} fatura için müşteri kimliği birden çok konnektörde var; ilk eşleşen ad kullanıldı.`);
+  if (settledByStatus > 0) ctx.notes.push(`${settledByStatus} fatura tahsilat kaydı olmadan 'ödendi' durumunda; tamamen tahsil edilmiş sayıldı.`);
+  if (rows.length === 0) return null;
+  return { rows, sourceName: sourceLabel(ctx.counts, configs.size), counts: ctx.counts, configCount: configs.size, notes: ctx.notes };
+}
+
+async function buildChurn(data: Data, ctx: Ctx): Promise<ConnectedDataset | null> {
+  const names = customerNames(data.get("customer") ?? []);
+  const allOrders = data.get("order") ?? [];
+  const ordersAll = allOrders.filter((o) => !EXCLUDED_STATUS.has(status(o.fields)) && !isPurchase(o.fields));
+  const purchases = allOrders.filter((o) => isPurchase(o.fields)).length;
+  if (purchases > 0) ctx.notes.push(`${purchases} satın alma siparişi müşteri analizine dahil edilmedi.`);
+  if (ordersAll.length === 0) return null;
+  const orders = await ctx.fx.convertRecs(ordersAll, { label: "sipariş", dateOf: (r) => str(r.fields.order_date), amountFields: ["total_amount"] });
+  const configs = new Set<string>();
+  const rows: Row[] = orders.map((o) => {
+    configs.add(o.configId);
+    const customerId = str(o.fields.customerId);
+    return { customer: (customerId ? names.get(o.configId, customerId)?.value : undefined) ?? (customerId || null), order_date: str(o.fields.order_date) || null, amount: num(o.fields.total_amount) };
+  });
+  if (rows.length === 0) return null;
+  return { rows, sourceName: sourceLabel(ctx.counts, configs.size), counts: ctx.counts, configCount: configs.size, notes: ctx.notes };
+}
+
+async function buildSupplierRows(data: Data, ctx: Ctx): Promise<ConnectedDataset | null> {
+  const orders = data.get("order") ?? [];
+  const purchasesAll = orders.filter((o) => isPurchase(o.fields) && !EXCLUDED_STATUS.has(status(o.fields)));
   const undirected = orders.filter((o) => !str(o.fields.direction)).length;
-  if (undirected > 0) notes.push(`${undirected} siparişte 'direction' boş olduğu için satın alma sayılmadı (yön alanını eşleyin).`);
-  if (purchases.length === 0) return null;
-  const { currency, excluded } = dominantCurrency(purchases);
-  if (excluded > 0) notes.push(`${excluded} satın alma farklı para biriminde olduğu için dışlandı; yalnızca ${currency} işlendi.`);
+  if (undirected > 0) ctx.notes.push(`${undirected} siparişte 'direction' boş olduğu için satın alma sayılmadı (yön alanını eşleyin).`);
+  if (purchasesAll.length === 0) return null;
+  const purchases = await ctx.fx.convertRecs(purchasesAll, { label: "satın alma", dateOf: (r) => str(r.fields.order_date), amountFields: ["total_amount"] });
   const names = new RefIndex<string>();
-  for (const sp of suppliers) {
+  for (const sp of data.get("supplier") ?? []) {
     const n = str(sp.fields.name);
     if (n) names.add(sp.configId, sp.externalId, n);
   }
   const configs = new Set<string>();
   let missingSupplier = 0;
   const rows: Row[] = [];
-  for (const o of purchases.filter((x) => !currency || !str(x.fields.currency) || str(x.fields.currency).toUpperCase() === currency)) {
+  for (const o of purchases) {
     configs.add(o.configId);
     const id = str(o.fields.supplierId);
     if (!id) { missingSupplier++; continue; }
     rows.push({ supplier: names.get(o.configId, id)?.value ?? id, item: null, spend: num(o.fields.total_amount) });
   }
-  if (missingSupplier > 0) notes.push(`${missingSupplier} satın alma siparişinde tedarikçi yok; analize alınmadı.`);
+  if (missingSupplier > 0) ctx.notes.push(`${missingSupplier} satın alma siparişinde tedarikçi yok; analize alınmadı.`);
   if (rows.length === 0) return null;
-  return { rows, sourceName: sourceLabel(counts, configs.size), counts, configCount: configs.size, notes };
+  return { rows, sourceName: sourceLabel(ctx.counts, configs.size), counts: ctx.counts, configCount: configs.size, notes: ctx.notes };
 }
 
 const DAY = 86_400_000;
 
-function buildProductRows(toolId: "product_profitability" | "inventory_health", data: Map<string, Rec[]>, counts: Record<string, number>, notes: string[]): ConnectedDataset | null {
-  const products = new Map<string, { name: string; cost: number | null; price: number | null; lead: number | null }>();
+async function buildProductRows(toolId: "product_profitability" | "inventory_health", data: Data, ctx: Ctx): Promise<ConnectedDataset | null> {
+  const { notes, counts, fx } = ctx;
+  const products = new Map<string, { name: string; cost: number | null; price: number | null; lead: number | null; currency: string }>();
   for (const p of data.get("product") ?? []) {
-    products.set(p.externalId, { name: str(p.fields.name) || p.externalId, cost: num(p.fields.unit_cost), price: num(p.fields.price), lead: num(p.fields.lead_time_days) });
+    products.set(p.externalId, { name: str(p.fields.name) || p.externalId, cost: num(p.fields.unit_cost), price: num(p.fields.price), lead: num(p.fields.lead_time_days), currency: str(p.fields.currency).toUpperCase() || fx.baseCurrency });
   }
   const badOrders = new Set((data.get("order") ?? []).filter((o) => EXCLUDED_STATUS.has(status(o.fields))).map((o) => o.externalId));
   const linesAll = (data.get("order_line") ?? []).filter((l) => !EXCLUDED_STATUS.has(status(l.fields)) && !badOrders.has(str(l.fields.orderId)));
-  const { currency, excluded } = dominantCurrency(linesAll);
-  if (excluded > 0) notes.push(`${excluded} sipariş satırı farklı para biriminde olduğu için dışlandı; yalnızca ${currency} işlendi.`);
-  const lines = linesAll.filter((l) => !currency || !str(l.fields.currency) || str(l.fields.currency).toUpperCase() === currency);
+  const lines = await fx.convertRecs(linesAll, { label: "sipariş satırı", dateOf: (r) => str(r.fields.order_date), amountFields: ["line_amount", "unit_cost"] });
   const configs = new Set(lines.map((l) => l.configId));
 
   if (toolId === "product_profitability") {
@@ -283,7 +287,12 @@ function buildProductRows(toolId: "product_profitability" | "inventory_health", 
       const qty = num(l.fields.quantity);
       const amount = num(l.fields.line_amount);
       if (!pid || amount === null) continue;
-      const unitCost = num(l.fields.unit_cost) ?? products.get(pid)?.cost ?? null;
+      let unitCost = num(l.fields.unit_cost);
+      const pr = products.get(pid);
+      if (unitCost === null && pr?.cost != null) {
+        // Ürün kartındaki maliyet, satırın işlem tarihindeki kurla dönüştürülür.
+        unitCost = pr.currency === fx.baseCurrency ? pr.cost : await fx.convertValue(pr.cost, pr.currency, str(l.fields.order_date).slice(0, 10), "ürün maliyeti");
+      }
       const a = agg.get(pid) ?? { revenue: 0, cost: 0, qty: 0, costKnownQty: 0, qtyTotal: 0 };
       a.revenue += amount;
       a.qtyTotal += qty ?? 0;
@@ -296,7 +305,7 @@ function buildProductRows(toolId: "product_profitability" | "inventory_health", 
     for (const [pid, a] of agg) {
       // Maliyet yalnızca satırların tamamında biliniyorsa kullanılır; kısmi maliyetle kâr uydurulmaz.
       if (a.qtyTotal === 0 || a.costKnownQty < a.qtyTotal) { noCost++; continue; }
-      rows.push({ product: products.get(pid)?.name ?? pid, revenue: a.revenue, variable_cost: a.cost, quantity: a.qty });
+      rows.push({ product: products.get(pid)?.name ?? pid, revenue: roundMoney(a.revenue), variable_cost: roundMoney(a.cost), quantity: a.qty });
     }
     if (noCost > 0) notes.push(`${noCost} ürün için birim maliyet bilinmediğinden kârlılığa alınmadı (satırda veya üründe unit_cost eşleyin).`);
     if (rows.length === 0) return null;
@@ -326,6 +335,7 @@ function buildProductRows(toolId: "product_profitability" | "inventory_health", 
     configs.add(inv.configId);
   }
   if (stock.size === 0) return null;
+  const today = new Date().toISOString().slice(0, 10);
   let noLead = 0, noCost = 0, noSales = 0;
   const rows: Row[] = [];
   for (const [pid, onHand] of stock) {
@@ -333,8 +343,12 @@ function buildProductRows(toolId: "product_profitability" | "inventory_health", 
     const unitSold = sold.get(pid) ?? 0;
     if (!pr || pr.lead === null) { noLead++; continue; }
     if (pr.cost === null) { noCost++; continue; }
-    if (unitSold <= 0) { noSales++; }
-    rows.push({ sku: pr.name, on_hand: onHand, avg_daily_sales: unitSold / span, lead_time_days: pr.lead, unit_cost: pr.cost, unit_price: pr.price });
+    // Stok değerleme bugünün durumudur: ürün maliyeti/fiyatı güncel kurla (bugün itibarıyla) dönüştürülür.
+    const cost = pr.currency === fx.baseCurrency ? pr.cost : await fx.convertValue(pr.cost, pr.currency, today, "ürün maliyeti");
+    const price = pr.price === null ? null : pr.currency === fx.baseCurrency ? pr.price : await fx.convertValue(pr.price, pr.currency, today, "ürün fiyatı");
+    if (cost === null) { noCost++; continue; }
+    if (unitSold <= 0) noSales++;
+    rows.push({ sku: pr.name, on_hand: onHand, avg_daily_sales: unitSold / span, lead_time_days: pr.lead, unit_cost: cost, unit_price: price });
   }
   if (noLead > 0) notes.push(`${noLead} ürün için tedarik süresi (lead_time_days) bilinmediğinden stok analizine alınmadı.`);
   if (noCost > 0) notes.push(`${noCost} ürün için birim maliyet bilinmediğinden stok analizine alınmadı.`);
@@ -342,4 +356,13 @@ function buildProductRows(toolId: "product_profitability" | "inventory_health", 
   notes.push(`Satış hızı son ${span} günün sipariş satırlarından hesaplandı.`);
   if (rows.length === 0) return null;
   return { rows, sourceName: sourceLabel(counts, configs.size), counts, configCount: configs.size, notes };
+}
+
+/** Bağlı veri dönüşüm notlarını ve kur kanıtını araç sonucuna ekler. */
+export function withDatasetEvidence(result: ToolResult, dataset: ConnectedDataset): ToolResult {
+  return {
+    ...result,
+    issues: dataset.notes.length > 0 ? [...dataset.notes, ...result.issues] : result.issues,
+    ...(dataset.provenance ? { provenance: { ...(result.provenance ?? {}), ...dataset.provenance } } : {}),
+  };
 }

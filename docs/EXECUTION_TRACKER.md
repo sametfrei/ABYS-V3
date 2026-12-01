@@ -262,8 +262,13 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
   senkronlanmış olmalı; yetersiz veride ölçüm yok; (başlangıç, senkron) başına tek deneme (`outcome_followups`, Migration 51,
   yıkıcı değil), karar başına tek sonuç; hata senkronu bozmaz (durum/neden kaydedilir, uyarı döner); karar onaylamaz, aksiyon
   üretmez; nedensellik iddiası yok. Testler: `tests/connected-outcome.test.ts` (ölçüm, idempotentlik, atlama nedenleri, hata yalıtımı).
-- **P2:** (✅ Yönetim Merkezi kartı ölçülmeyi bekleyen kararları gösteriyor) senkron sonrası izleme analizini otomatik çalıştırmak; çoklu para
-  birimi için kur dönüşümü (şimdi azınlık para birimi dışlanıp bildiriliyor); karar defterinde ölçüm kanıtı görünümü.
+- ✅ **Görev 3 (2026-12-01): çoklu para birimi ve kur dönüşümü** (`docs/FX_CONVERSION.md`, Migration 52, yıkıcı değil).
+  Sağlayıcıdan bağımsız `FxProvider` + TCMB resmî günlük XML adapter'ı (gerçek bültene karşı ayrıştırma doğrulandı), işlem tarihine
+  göre kur seçimi (önceki iş günü bülteni; hafta sonu/tatil; eski kur reddi; gelecek tarihli planlama `projected`), çapraz kur,
+  kayıt başına yarım yukarı yuvarlama, orijinal tutar/para birimi korunur (kaynak kayıtlar değişmez), kur kaynağı/bülten/kur
+  aralığı analiz sonucunda (`provenance.fx`). Kurum ayarları ve `/api/fx/{settings,rate,refresh}`. Sabit/örnek kur yok;
+  sağlayıcı kapalı veya kur yoksa kayıt açık uyarıyla dışlanır. Testler: `tests/fx.test.ts` (14).
+- **P2 (açık):** çoklu sağlayıcı (ör. ECB); bankalararası/ödeme günü gerçek işlem kuru alanı.
 - **P3:** 3100'deki 5 test karar vakasının akıbeti (kullanıcı kararı bekliyor); eski tarihli kaynakların tazelenmesi.
 - **Kullanıcı kararı / erişim:** dört göz kuralı, Migration 18, üretim dağıtımı, canlı site, ERP12 kurulumu,
   sunucu ortamında `ABYS_TRUSTED_ORIGINS` / `BITRIX24_WEBHOOK_ORG_ID`.

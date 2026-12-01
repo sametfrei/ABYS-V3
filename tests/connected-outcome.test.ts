@@ -156,7 +156,7 @@ describe("Bağlı veri → sektör aracı → karar → aksiyon → veriyle öl�
     expect(metric("open_balance")).toBe(180000);
     expect(metric("overdue")).toBe(130000);
     expect(metric("overdue_ratio")).toBe(72.2);
-    expect(body.run.result.issues.join(" ")).toMatch(/farklı para biriminde/);
+    expect(body.run.result.issues.join(" ")).toMatch(/1 fatura dönüştürülemedi ve dışlandı — kur bulunamadı/);
     expect(body.run.result.issues.join(" ")).toMatch(/bilinen bir faturaya bağlı olmadığı/);
     // Müşteri adı kanonik müşteri kaydından çözülür; kurum B verisi yok.
     const names = body.run.result.table.rows.map((r) => r[1]);

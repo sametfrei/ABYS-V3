@@ -3,7 +3,7 @@ import { FILE_MAX_BYTES, parseUploadedRows } from "@/lib/connectors/file-adapter
 import { resolveDossier } from "@/lib/sector-intel/catalog";
 import { getTool, type Row } from "@/lib/sector-intel/tools";
 import { recordSolutionRun, type SolutionDataSource } from "@/lib/db/repos/sector-intel";
-import { buildConnectedRows, CONNECTED_REQUIREMENTS, supportsConnectedData } from "@/lib/sector-intel/connected-data";
+import { buildConnectedRows, CONNECTED_REQUIREMENTS, supportsConnectedData, withDatasetEvidence, type ConnectedDataset } from "@/lib/sector-intel/connected-data";
 import { checkOrgRate } from "@/lib/rate-limit";
 import { requireSession } from "../../../session";
 
@@ -32,7 +32,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
 
   let rows: Row[];
   let dataSource: SolutionDataSource;
-  const notes: string[] = [];
+  let dataset: ConnectedDataset | null = null;
   let sourceName: string | null;
   let naceCode: string | null = null;
   let problemId: string | null = null;
@@ -69,7 +69,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
       if (!supportsConnectedData(tool.id)) {
         return NextResponse.json({ error: "Bu araç henüz bağlı veriden çalışmıyor; dosya yükleyin.", code: "connected_unsupported" }, { status: 400 });
       }
-      const dataset = await buildConnectedRows(auth.session.orgId, tool.id);
+      dataset = await buildConnectedRows(auth.session.orgId, tool.id);
       if (!dataset || dataset.rows.length === 0) {
         return NextResponse.json({
           error: `Bağlı veride bu analiz için kayıt yok. Gerekli: ${CONNECTED_REQUIREMENTS[tool.id].description}. Bir konnektör bağlayıp senkronlayın veya dosya yükleyin.`,
@@ -79,7 +79,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
       rows = dataset.rows;
       dataSource = "connected";
       sourceName = dataset.sourceName;
-      notes.push(...dataset.notes);
     } else {
       rows = tool.sampleRows();
       dataSource = "sample";
@@ -96,8 +95,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
 
   // Örnek veri, aynı sonucu her zaman üretmesi için sabit tarihe göre değerlendirilir.
   const computed = tool.run(rows, dataSource === "sample" ? { asOf: "2026-12-01" } : undefined);
-  // Bağlı veri dönüşüm notları (dışlanan para birimi, bağlanamayan tahsilat…) sonucun parçasıdır.
-  const result = notes.length > 0 ? { ...computed, issues: [...notes, ...computed.issues] } : computed;
+  // Bağlı veri dönüşüm notları ve kur kanıtı (kaynak, bülten tarihleri, kurlar) sonucun parçasıdır.
+  const result = dataset ? withDatasetEvidence(computed, dataset) : computed;
   const run = await recordSolutionRun({
     orgId: auth.session.orgId,
     actor: auth.session.displayName,

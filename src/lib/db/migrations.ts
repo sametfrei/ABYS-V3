@@ -1612,4 +1612,41 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX outcome_followups_org ON outcome_followups(org_id, created_at DESC);
     `,
   },
+  {
+    id: 52,
+    name: "kur donusumu: bulten onbellegi, kurlar ve kurum kur ayarlari",
+    sql: `
+      -- Yıkıcı değil: yalnızca yeni tablolar. Kurlar küresel (kamuya açık) veridir; orijinal tutarlar
+      -- hiçbir kayıtta değiştirilmez, dönüşüm analiz anında yapılır ve kullanılan kur kanıtta saklanır.
+      CREATE TABLE fx_bulletins (
+        provider      TEXT NOT NULL,
+        bulletin_date DATE NOT NULL,
+        status        TEXT NOT NULL CHECK (status IN ('published','absent')),
+        bulletin_no   TEXT,
+        source_url    TEXT,
+        fetched_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (provider, bulletin_date)
+      );
+      CREATE TABLE fx_rates (
+        provider      TEXT NOT NULL,
+        bulletin_date DATE NOT NULL,
+        currency      TEXT NOT NULL,
+        rate_type     TEXT NOT NULL CHECK (rate_type IN ('forex_buying','forex_selling')),
+        rate          NUMERIC(24,10) NOT NULL CHECK (rate > 0),
+        unit          INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (provider, bulletin_date, currency, rate_type)
+      );
+      CREATE INDEX fx_rates_lookup ON fx_rates(provider, currency, rate_type, bulletin_date DESC);
+      CREATE TABLE fx_settings (
+        org_id             TEXT PRIMARY KEY REFERENCES organizations(id),
+        base_currency      TEXT NOT NULL DEFAULT 'TRY' CHECK (base_currency ~ '^[A-Z]{3}$'),
+        provider           TEXT NOT NULL DEFAULT 'tcmb',
+        rate_type          TEXT NOT NULL DEFAULT 'forex_buying' CHECK (rate_type IN ('forex_buying','forex_selling')),
+        max_staleness_days INTEGER NOT NULL DEFAULT 10 CHECK (max_staleness_days BETWEEN 1 AND 30),
+        same_day_rule      BOOLEAN NOT NULL DEFAULT false,
+        updated_by         TEXT NOT NULL,
+        updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];

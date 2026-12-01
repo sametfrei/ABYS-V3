@@ -58,6 +58,8 @@ export interface ToolResult {
   /** Ekonomik etki (veriden hesaplanan; yoksa null). */
   financialImpact: { label: string; value: number; unit: string } | null;
   method: string;
+  /** Girdinin kanıtı (ör. kur dönüşümü özeti: kaynak, bülten tarihleri, kurlar, dışlananlar). */
+  provenance?: Record<string, unknown>;
 }
 
 export interface SolutionTool {

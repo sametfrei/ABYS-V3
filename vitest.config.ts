@@ -24,6 +24,8 @@ export default defineConfig({
     // (npm test geçmeli) yanlış yere bloke ediyordu.
     // Bedeli birkaç saniye; karşılığı tekrarlanabilir sonuç.
     fileParallelism: false,
+    // Testler ağa çıkmaz: kur sağlayıcısı kapalıdır; kur testleri sağlayıcıyı açıkça enjekte eder.
+    env: { ABYS_FX_PROVIDER: "none" },
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },

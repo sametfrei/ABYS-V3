@@ -1,6 +1,7 @@
 import type { ConnectedDataset } from "./connected-data";
 import { CLOSED_PROJECT, EXCLUDED_STATUS, isoDay, num, parseDay, status, str, weekStart, type Rec } from "./connected-util";
 import type { Row } from "./tools";
+import type { FxConverter } from "@/lib/fx/converter";
 
 /**
  * Operasyonel / planlama araçları için bağlı veri oluşturucuları. Her oluşturucu:
@@ -29,29 +30,14 @@ export const OPS_TOOL_IDS = Object.keys(OPS_REQUIREMENTS) as OpsToolId[];
 export const isOpsTool = (id: string): id is OpsToolId => id in OPS_REQUIREMENTS;
 
 type Data = Map<string, Rec[]>;
-type Ctx = { notes: string[]; counts: Record<string, number>; sourceLabel: (counts: Record<string, number>, configs: number) => string };
+type Ctx = { notes: string[]; counts: Record<string, number>; sourceLabel: (counts: Record<string, number>, configs: number) => string; fx: FxConverter };
 
 const done = (ctx: Ctx, rows: Row[], configs: Set<string>): ConnectedDataset | null =>
   rows.length === 0
     ? null
     : { rows, sourceName: ctx.sourceLabel(ctx.counts, configs.size), counts: ctx.counts, configCount: configs.size, notes: ctx.notes };
 
-/**
- * Para alanı olan kayıtlar için tek para birimi: en sık kullanılan para birimi işlenir,
- * diğerleri dışlanıp bildirilir. (Kur dönüşümü bu noktaya takılır: fx-conversion.)
- */
-async function prepareMoney(recs: Rec[], label: string, ctx: Ctx): Promise<Rec[]> {
-  const counts = new Map<string, number>();
-  for (const r of recs) {
-    const c = str(r.fields.currency).toUpperCase();
-    if (c) counts.set(c, (counts.get(c) ?? 0) + 1);
-  }
-  if (counts.size <= 1) return recs;
-  const [currency] = [...counts].sort((a, b) => b[1] - a[1])[0];
-  const kept = recs.filter((r) => !str(r.fields.currency) || str(r.fields.currency).toUpperCase() === currency);
-  ctx.notes.push(`${recs.length - kept.length} ${label} farklı para biriminde olduğu için dışlandı; yalnızca ${currency} işlendi.`);
-  return kept;
-}
+const today = () => new Date().toISOString().slice(0, 10);
 
 function requireFields(recs: Rec[], fields: string[], label: string, ctx: Ctx): Rec[] {
   const ok = recs.filter((r) => fields.every((f) => r.fields[f] !== null && r.fields[f] !== undefined && str(r.fields[f]) !== ""));
@@ -71,7 +57,7 @@ export async function buildOperationalRows(toolId: OpsToolId, data: Data, ctx: C
       return done(ctx, recs.map((r) => ({ line: str(r.fields.line), planned_minutes: num(r.fields.planned_minutes), downtime_minutes: num(r.fields.downtime_minutes), ideal_cycle_seconds: num(r.fields.ideal_cycle_seconds), total_units: num(r.fields.total_units), good_units: num(r.fields.good_units) })), configs);
     }
     case "capacity_utilization": {
-      const recs = await prepareMoney(requireFields(get("resource_usage"), ["usage_date", "capacity", "used"], "kapasite kaydında", ctx), "kapasite kaydı", ctx);
+      const recs = await ctx.fx.convertRecs(requireFields(get("resource_usage"), ["usage_date", "capacity", "used"], "kapasite kaydında", ctx), { label: "kapasite kaydı", dateOf: (r) => str(r.fields.usage_date), amountFields: ["revenue"] });
       track(recs);
       return done(ctx, recs.map((r) => ({ date: str(r.fields.usage_date), capacity: num(r.fields.capacity), used: num(r.fields.used), revenue: num(r.fields.revenue) })), configs);
     }
@@ -84,9 +70,9 @@ export async function buildOperationalRows(toolId: OpsToolId, data: Data, ctx: C
       return done(ctx, recs.map((r) => ({ order_id: str(r.fields.orderId) || r.externalId, promised_date: str(r.fields.promised_date), delivered_date: str(r.fields.delivered_date), carrier: str(r.fields.carrier) || null })), configs);
     }
     case "demand_forecast": {
-      const orders = await prepareMoney(
+      const orders = await ctx.fx.convertRecs(
         get("order").filter((o) => !EXCLUDED_STATUS.has(status(o.fields)) && !["purchase", "satın alma", "satin_alma"].includes(str(o.fields.direction).toLocaleLowerCase("tr-TR"))),
-        "sipariş", ctx);
+        { label: "sipariş", dateOf: (r) => str(r.fields.order_date), amountFields: ["total_amount"] });
       const weeks = new Map<number, number>();
       let undated = 0;
       const thisWeek = weekStart(Date.now());
@@ -108,7 +94,8 @@ export async function buildOperationalRows(toolId: OpsToolId, data: Data, ctx: C
       const active = get("project").filter((p) => !CLOSED_PROJECT.has(status(p.fields)));
       const closed = get("project").length - active.length;
       if (closed > 0) ctx.notes.push(`${closed} tamamlanmış/iptal proje sapma analizine alınmadı.`);
-      const recs = await prepareMoney(requireFields(active, ["budget", "actual_cost", "progress_pct", "end_date"], "projede", ctx), "proje", ctx);
+      const recs = await ctx.fx.convertRecs(requireFields(active, ["budget", "actual_cost", "progress_pct", "end_date"], "projede", ctx), { label: "proje", dateOf: (r) => str(r.fields.start_date) || str(r.fields.end_date), amountFields: ["budget", "actual_cost"] });
+      if (recs.some((r) => r.fields.__fx)) ctx.notes.push("Yabancı para birimli projelerde bütçe ve gerçekleşen maliyet toplulaştırılmış olduğundan işlem tarihi bilinmez; proje başlangıç tarihindeki kurla dönüştürüldü (yaklaşık).");
       track(recs);
       return done(ctx, recs.map((r) => ({ project: str(r.fields.name) || r.externalId, budget: num(r.fields.budget), actual_cost: num(r.fields.actual_cost), progress_pct: num(r.fields.progress_pct), planned_end: str(r.fields.end_date), forecast_end: str(r.fields.forecast_end) || null, planned_start: str(r.fields.start_date) || null })), configs);
     }
@@ -119,7 +106,7 @@ export async function buildOperationalRows(toolId: OpsToolId, data: Data, ctx: C
       return done(ctx, recs.map((r) => ({ employee: r.externalId, unit: str(r.fields.department) || null, start_date: str(r.fields.hire_date), end_date: str(r.fields.termination_date) || null })), configs);
     }
     case "cost_pass_through": {
-      const recs = await prepareMoney(requireFields(get("price_history"), ["product", "period", "unit_cost", "unit_price"], "fiyat/maliyet kaydında", ctx), "fiyat/maliyet kaydı", ctx);
+      const recs = await ctx.fx.convertRecs(requireFields(get("price_history"), ["product", "period", "unit_cost", "unit_price"], "fiyat/maliyet kaydında", ctx), { label: "fiyat/maliyet kaydı", dateOf: (r) => str(r.fields.period), amountFields: ["unit_cost", "unit_price"] });
       track(recs);
       return done(ctx, recs.map((r) => ({ product: str(r.fields.product), period: str(r.fields.period), unit_cost: num(r.fields.unit_cost), unit_price: num(r.fields.unit_price) })), configs);
     }
@@ -129,7 +116,7 @@ export async function buildOperationalRows(toolId: OpsToolId, data: Data, ctx: C
       return done(ctx, recs.map((r) => ({ asset: str(r.fields.asset), failure_start: str(r.fields.failure_start), failure_end: str(r.fields.failure_end), cause: str(r.fields.cause) || null })), configs);
     }
     case "cash_flow_runway": {
-      const moves = await prepareMoney(requireFields(get("cash_movement"), ["movement_date", "direction", "amount"], "nakit hareketinde", ctx), "nakit hareketi", ctx);
+      const moves = await ctx.fx.convertRecs(requireFields(get("cash_movement"), ["movement_date", "direction", "amount"], "nakit hareketinde", ctx), { label: "nakit hareketi", dateOf: (r) => str(r.fields.movement_date), amountFields: ["amount"] });
       const IN = new Set(["inflow", "in", "giris", "giriş", "tahsilat", "credit"]);
       const OUT = new Set(["outflow", "out", "cikis", "çıkış", "odeme", "ödeme", "debit"]);
       const weeks = new Map<number, { inflow: number; outflow: number }>();
@@ -146,7 +133,7 @@ export async function buildOperationalRows(toolId: OpsToolId, data: Data, ctx: C
         configs.add(m.configId);
       }
       if (unknown > 0) ctx.notes.push(`${unknown} nakit hareketinde yön 'inflow/outflow' olarak tanınmadığı veya tarih/tutar geçersiz olduğu için alınmadı.`);
-      const cashAccounts = get("account").filter((a) => /cash|bank|kasa|banka/i.test(str(a.fields.type)));
+      const cashAccounts = await ctx.fx.convertRecs(get("account").filter((a) => /cash|bank|kasa|banka/i.test(str(a.fields.type))), { label: "hesap bakiyesi", dateOf: () => today(), amountFields: ["balance"] });
       const opening = cashAccounts.map((a) => num(a.fields.balance)).filter((v): v is number => v !== null);
       const sorted = [...weeks].sort((a, b) => a[0] - b[0]);
       const rows: Row[] = sorted.map(([w, v], i) => ({ date: isoDay(w), inflow: v.inflow, outflow: v.outflow, opening_cash: i === 0 && opening.length > 0 ? opening.reduce((x, y) => x + y, 0) : null }));
@@ -154,7 +141,7 @@ export async function buildOperationalRows(toolId: OpsToolId, data: Data, ctx: C
       return done(ctx, rows, configs);
     }
     case "shift_coverage": {
-      const recs = await prepareMoney(requireFields(get("shift"), ["slot", "required_staff", "scheduled_staff"], "vardiyada", ctx), "vardiya", ctx);
+      const recs = await ctx.fx.convertRecs(requireFields(get("shift"), ["slot", "required_staff", "scheduled_staff"], "vardiyada", ctx), { label: "vardiya", dateOf: () => today(), amountFields: ["hourly_cost"] });
       track(recs);
       return done(ctx, recs.map((r) => ({ slot: str(r.fields.slot), location: str(r.fields.location) || null, required_staff: num(r.fields.required_staff), scheduled_staff: num(r.fields.scheduled_staff), slot_hours: num(r.fields.slot_hours), hourly_cost: num(r.fields.hourly_cost) })), configs);
     }
@@ -164,7 +151,7 @@ export async function buildOperationalRows(toolId: OpsToolId, data: Data, ctx: C
       return done(ctx, recs.map((r) => ({ date: str(r.fields.observed_at), metric: str(r.fields.metric), value: num(r.fields.value) })), configs);
     }
     case "water_balance": {
-      const recs = await prepareMoney(requireFields(get("zone_balance"), ["zone", "system_input", "billed"], "bölge kaydında", ctx), "bölge kaydı", ctx);
+      const recs = await ctx.fx.convertRecs(requireFields(get("zone_balance"), ["zone", "system_input", "billed"], "bölge kaydında", ctx), { label: "bölge kaydı", dateOf: (r) => str(r.fields.period_end) || today(), amountFields: ["unit_value"] });
       const latest = new Map<string, Rec>();
       for (const r of recs) {
         const z = str(r.fields.zone);

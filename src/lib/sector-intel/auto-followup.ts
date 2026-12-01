@@ -1,7 +1,7 @@
 import { claimFollowup, finishFollowup, hasRecordsSyncedSince } from "@/lib/db/repos/outcome-followups";
 import { getSolutionRun, listMeasurableBaselines, recordMeasuredSolutionOutcome, recordSolutionRun, SolutionOutcomeError } from "@/lib/db/repos/sector-intel";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { buildConnectedRows, CONNECTED_REQUIREMENTS, supportsConnectedData } from "./connected-data";
+import { buildConnectedRows, CONNECTED_REQUIREMENTS, supportsConnectedData, withDatasetEvidence } from "./connected-data";
 import { compareOutcome, describeOutcome } from "./outcome";
 import { getTool } from "./tools";
 
@@ -72,7 +72,7 @@ export async function runAutoOutcomeFollowUps(params: { orgId: string; syncRunId
         await finish("skipped", `İzleme analizi hesaplanamadı: ${computed.issues.join("; ")}`);
         continue;
       }
-      const result = dataset.notes.length > 0 ? { ...computed, issues: [...dataset.notes, ...computed.issues] } : computed;
+      const result = withDatasetEvidence(computed, dataset);
       const followUp = await recordSolutionRun({
         orgId: params.orgId,
         actor: AUTO_ACTOR,
