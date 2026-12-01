@@ -27,6 +27,15 @@ const VENDOR_ENTITIES = [
   "project",
   "inventory",
   "order_line",
+  "production_run",
+  "resource_usage",
+  "shipment",
+  "asset_failure",
+  "cash_movement",
+  "shift",
+  "measurement",
+  "zone_balance",
+  "price_history",
 ] as const;
 
 export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [

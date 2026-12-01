@@ -196,6 +196,15 @@ const ENTITIES = [
   { value: "project", labelKey: "connectors.entityProject" },
   { value: "inventory", labelKey: "connectors.entityInventory" },
   { value: "order_line", labelKey: "connectors.entityOrderLine" },
+  { value: "production_run", labelKey: "connectors.entityProductionRun" },
+  { value: "resource_usage", labelKey: "connectors.entityResourceUsage" },
+  { value: "shipment", labelKey: "connectors.entityShipment" },
+  { value: "asset_failure", labelKey: "connectors.entityAssetFailure" },
+  { value: "cash_movement", labelKey: "connectors.entityCashMovement" },
+  { value: "shift", labelKey: "connectors.entityShift" },
+  { value: "measurement", labelKey: "connectors.entityMeasurement" },
+  { value: "zone_balance", labelKey: "connectors.entityZoneBalance" },
+  { value: "price_history", labelKey: "connectors.entityPriceHistory" },
   { value: "event", labelKey: "connectors.entityEvent" },
 ] as const;
 

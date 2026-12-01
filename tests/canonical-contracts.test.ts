@@ -11,7 +11,7 @@ import { observeSourceSchema } from "../src/lib/connectors/schema-discovery";
 describe("kanonik veri sözleşmeleri", () => {
   it("her kanonik varlık için sürümlü alan/tip sözleşmesi tanımlar", () => {
     expect(CANONICAL_CONTRACT_VERSION).toMatch(/^\d+\.\d+$/);
-    expect(Object.keys(CANONICAL_CONTRACTS)).toHaveLength(12);
+    expect(Object.keys(CANONICAL_CONTRACTS)).toHaveLength(21);
     for (const contract of Object.values(CANONICAL_CONTRACTS)) {
       expect(contract.version).toBe(CANONICAL_CONTRACT_VERSION);
       expect(Object.keys(contract.fields).length).toBeGreaterThan(0);

@@ -345,6 +345,15 @@ export type ShellKey =
   | "connectors.entityProject"
   | "connectors.entityInventory"
   | "connectors.entityOrderLine"
+  | "connectors.entityProductionRun"
+  | "connectors.entityResourceUsage"
+  | "connectors.entityShipment"
+  | "connectors.entityAssetFailure"
+  | "connectors.entityCashMovement"
+  | "connectors.entityShift"
+  | "connectors.entityMeasurement"
+  | "connectors.entityZoneBalance"
+  | "connectors.entityPriceHistory"
   | "connectors.entityEvent"
   | "connectors.authNone"
   | "connectors.authBearer"
@@ -2913,6 +2922,15 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "connectors.entityProject": { tr: "Proje", en: "Project" },
   "connectors.entityInventory": { tr: "Envanter", en: "Inventory" },
   "connectors.entityOrderLine": { tr: "Sipariş satırı", en: "Order line" },
+  "connectors.entityProductionRun": { tr: "Üretim çalışması", en: "Production run" },
+  "connectors.entityResourceUsage": { tr: "Kapasite kullanımı", en: "Resource usage" },
+  "connectors.entityShipment": { tr: "Sevkiyat", en: "Shipment" },
+  "connectors.entityAssetFailure": { tr: "Ekipman arızası", en: "Asset failure" },
+  "connectors.entityCashMovement": { tr: "Nakit hareketi", en: "Cash movement" },
+  "connectors.entityShift": { tr: "Vardiya", en: "Shift" },
+  "connectors.entityMeasurement": { tr: "Ölçüm", en: "Measurement" },
+  "connectors.entityZoneBalance": { tr: "Bölge su dengesi", en: "Zone water balance" },
+  "connectors.entityPriceHistory": { tr: "Fiyat/maliyet geçmişi", en: "Price/cost history" },
   "connectors.entityEvent": { tr: "Olay", en: "Event" },
   "connectors.authNone": { tr: "Kimlik yok", en: "No authentication" },
   "connectors.authBearer": { tr: "Bearer token", en: "Bearer token" },

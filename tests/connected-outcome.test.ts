@@ -123,8 +123,9 @@ describe("Bağlı veri → sektör aracı → karar → aksiyon → veriyle öl�
     const none = await runRoute.POST(json({ source: "connected" }), p({ toolId: "receivables_risk" }));
     expect(none.status).toBe(422);
     expect(((await none.json()) as { code: string }).code).toBe("connected_no_data");
-    const unsupported = await runRoute.POST(json({ source: "connected" }), p({ toolId: "demand_forecast" }));
-    expect(unsupported.status).toBe(400);
+    // Tüm araçlar bağlı veriyi destekler; desteklenmeyen araç kimliği 404 verir.
+    const unknown = await runRoute.POST(json({ source: "connected" }), p({ toolId: "yok_boyle_arac" }));
+    expect(unknown.status).toBe(404);
   });
 
   it("dosya konnektörleriyle müşteri, fatura ve tahsilat kanonik kayda yazılır (kurum B ayrı)", async () => {

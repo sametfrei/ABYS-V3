@@ -22,7 +22,7 @@ export const FILE_HARD_MAX_ROWS = 20_000;
 
 const ENTITIES: CanonicalEntity[] = [
   "customer", "supplier", "employee", "product", "order", "invoice",
-  "payment", "account", "project", "inventory", "order_line", "event",
+  "payment", "account", "project", "inventory", "order_line", "production_run", "resource_usage", "shipment", "asset_failure", "cash_movement", "shift", "measurement", "zone_balance", "price_history", "event",
 ];
 
 export type FileFormat = "csv" | "excel" | "json";

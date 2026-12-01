@@ -1,5 +1,7 @@
 import { getDb, migrate } from "@/lib/db/client";
 import type { Row } from "./tools";
+import { buildOperationalRows, isOpsTool, OPS_REQUIREMENTS, OPS_TOOL_IDS } from "./connected-data-ops";
+import { EXCLUDED_STATUS, num, parseDay, status, str, type Rec } from "./connected-util";
 
 /**
  * Konnektörle senkronlanmış kanonik kayıtlardan çözüm aracı girdisi üretir.
@@ -19,7 +21,8 @@ import type { Row } from "./tools";
  * - Yeterli veri yoksa null döner — hiçbir değer uydurulmaz.
  */
 
-export const CONNECTED_TOOL_IDS = ["receivables_risk", "customer_churn", "supplier_concentration", "product_profitability", "inventory_health"] as const;
+const COMMERCIAL_TOOL_IDS = ["receivables_risk", "customer_churn", "supplier_concentration", "product_profitability", "inventory_health"] as const;
+export const CONNECTED_TOOL_IDS = [...COMMERCIAL_TOOL_IDS, ...OPS_TOOL_IDS] as const;
 export type ConnectedToolId = (typeof CONNECTED_TOOL_IDS)[number];
 
 export function supportsConnectedData(toolId: string): toolId is ConnectedToolId {
@@ -27,7 +30,8 @@ export function supportsConnectedData(toolId: string): toolId is ConnectedToolId
 }
 
 /** Araç → gereken kanonik varlıklar (arayüz ve API için açıklama). */
-export const CONNECTED_REQUIREMENTS: Record<ConnectedToolId, { entities: string[]; description: string }> = {
+export const CONNECTED_REQUIREMENTS: Record<ConnectedToolId, { entities: readonly string[]; description: string }> = {
+  ...OPS_REQUIREMENTS,
   receivables_risk: {
     entities: ["invoice", "payment", "customer"],
     description: "Fatura (tutar, vade), tahsilat (faturaya bağlı) ve müşteri kayıtları",
@@ -67,18 +71,12 @@ interface RecordRow {
   canonical_entity_id: string | null;
 }
 
-type Rec = { configId: string; externalId: string; fields: Record<string, unknown>; syncedAt: number };
-
 const PURCHASE = new Set(["purchase", "buy", "inbound", "satin_alma", "satınalma", "satın alma", "alim", "alım"]);
 const isPurchase = (f: Record<string, unknown>) => PURCHASE.has(str(f.direction).toLocaleLowerCase("tr-TR"));
-const EXCLUDED_STATUS = new Set(["cancelled", "canceled", "void", "voided", "draft", "iptal", "taslak", "deleted"]);
 const FAILED_PAYMENT = new Set(["failed", "cancelled", "canceled", "reversed", "refunded", "iptal", "başarısız", "basarisiz"]);
 const SETTLED_INVOICE = new Set(["paid", "closed", "settled", "ödendi", "odendi", "kapandı", "kapandi"]);
 const MAX_PER_ENTITY = 20_000;
 
-const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
-const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
-const status = (f: Record<string, unknown>) => str(f.status).toLocaleLowerCase("tr-TR");
 
 async function loadEntities(orgId: string, entities: string[]): Promise<Map<string, Rec[]>> {
   await migrate();
@@ -152,7 +150,7 @@ function customerNames(customers: Rec[]): RefIndex<string> {
 
 export async function buildConnectedRows(orgId: string, toolId: string): Promise<ConnectedDataset | null> {
   if (!supportsConnectedData(toolId)) return null;
-  const entities = CONNECTED_REQUIREMENTS[toolId].entities;
+  const entities = [...CONNECTED_REQUIREMENTS[toolId].entities];
   const data = await loadEntities(orgId, entities);
   const notes: string[] = [];
   const configIds = new Set<string>();
@@ -207,6 +205,7 @@ export async function buildConnectedRows(orgId: string, toolId: string): Promise
   }
 
   // customer_churn
+  if (isOpsTool(toolId)) return buildOperationalRows(toolId, data, { notes, counts, sourceLabel });
   if (toolId === "product_profitability" || toolId === "inventory_health") return buildProductRows(toolId, data, counts, notes);
   const allOrders = data.get("order") ?? [];
   if (toolId === "supplier_concentration") return buildSupplierRows(allOrders, data.get("supplier") ?? [], counts, notes);
@@ -263,10 +262,6 @@ function buildSupplierRows(orders: Rec[], suppliers: Rec[], counts: Record<strin
 }
 
 const DAY = 86_400_000;
-const parseDay = (v: unknown) => {
-  const t = Date.parse(str(v));
-  return Number.isFinite(t) ? t : null;
-};
 
 function buildProductRows(toolId: "product_profitability" | "inventory_health", data: Map<string, Rec[]>, counts: Record<string, number>, notes: string[]): ConnectedDataset | null {
   const products = new Map<string, { name: string; cost: number | null; price: number | null; lead: number | null }>();

@@ -252,7 +252,7 @@ describe("API oturum + izin + org kontrolü", () => {
     };
     expect(contracts.status).toBe(200);
     expect(contractBody.version).toBe("1.0");
-    expect(contractBody.contracts).toHaveLength(12);
+    expect(contractBody.contracts).toHaveLength(21);
     expect(JSON.stringify(contractBody)).not.toContain("secret");
 
     const graph = await semanticGraphGET(

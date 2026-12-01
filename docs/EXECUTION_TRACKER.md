@@ -250,6 +250,11 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
   eklendi (sürüm 1.0, eklemeli). Alacak riski, müşteri kaybı, tedarikçi yoğunlaşması, ürün kârlılığı ve stok sağlığı
   bağlı veriyle çalışıyor (5/17 araç). Maliyeti veya tedarik süresi bilinmeyen ürün uydurma değerle değil, bildirilerek
   dışarıda bırakılıyor. Kalan araçlar (talep tahmini, OEE, vardiya, proje vb.) kendi alan modelini ister; ihtiyaca göre.
+- ✅ **Görev 1 (2026-12-01): 17/17 araç bağlı veriyle.** Kanonik modele 9 eklemeli varlık (production_run, resource_usage,
+  shipment, asset_failure, cash_movement, shift, measurement, zone_balance, price_history) ve project/employee için
+  isteğe bağlı alanlar eklendi (sürüm 1.0). Her araç için gereken varlık/alanlar `connected-data-ops.ts`
+  (`OPS_REQUIREMENTS`) içinde tanımlı; veri yoksa 422 ile ne gerektiği söylenir; eksik zorunlu alan uydurulmaz,
+  sayılıp bildirilir. `tests/connected-tools.test.ts`: her araç için ayrı integration testi (elle hesaplı beklentiler).
 - **P2:** (✅ Yönetim Merkezi kartı ölçülmeyi bekleyen kararları gösteriyor) senkron sonrası izleme analizini otomatik çalıştırmak; çoklu para
   birimi için kur dönüşümü (şimdi azınlık para birimi dışlanıp bildiriliyor); karar defterinde ölçüm kanıtı görünümü.
 - **P3:** 3100'deki 5 test karar vakasının akıbeti (kullanıcı kararı bekliyor); eski tarihli kaynakların tazelenmesi.
