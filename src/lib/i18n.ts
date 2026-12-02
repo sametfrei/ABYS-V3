@@ -2206,7 +2206,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "nav.alerts": { tr: "Riskler ve Sinyaller", en: "Risks & Signals" },
   "nav.integrations": { tr: "Veri Kaynakları", en: "Data Sources" },
   "nav.connectors": { tr: "Sistem Bağlantıları", en: "Connectors" },
-  "nav.externalSources": { tr: "Dış Veri Kaynakları", en: "External Data Sources" },
+  "nav.externalSources": { tr: "Küresel Sektör İstihbaratı", en: "Global Industry Intelligence" },
   "dash.external.title": { tr: "DIŞ GELİŞMELER", en: "EXTERNAL DEVELOPMENTS" },
   "dash.external.empty": { tr: "Henüz dış gelişme yok. Dış kaynaklar kapalı olabilir; ABYS iç verilerinizle çalışmaya devam eder.", en: "No external developments yet. External sources may be off; ABYS keeps working on your internal data." },
   "dash.external.open": { tr: "Kaynakları ve ayarları aç", en: "Open sources and settings" },
