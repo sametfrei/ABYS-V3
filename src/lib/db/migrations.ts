@@ -1726,4 +1726,26 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    id: 56,
+    name: "kuresel dis veri: genis saglayici listesi, saglayici kotasi ve kurum maruziyet profili",
+    sql: `
+      -- Yıkıcı değil: veri silinmez. Sağlayıcı listesi kod tarafındaki kayıt defterinde tutulur; sabit 3'lü CHECK
+      -- yerine biçim kontrolü konur. Kota sayaçları kamuya açık sağlayıcı durumudur (kurum verisi içermez).
+      ALTER TABLE external_source_settings DROP CONSTRAINT IF EXISTS external_source_settings_provider_check;
+      ALTER TABLE external_source_settings ADD CONSTRAINT external_source_settings_provider_format CHECK (provider ~ '^[a-z][a-z0-9_]{1,39}$');
+      ALTER TABLE external_api_state ADD COLUMN IF NOT EXISTS quota_day DATE;
+      ALTER TABLE external_api_state ADD COLUMN IF NOT EXISTS calls_day INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE external_api_state ADD COLUMN IF NOT EXISTS quota_month TEXT;
+      ALTER TABLE external_api_state ADD COLUMN IF NOT EXISTS calls_month INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE external_api_state ADD COLUMN IF NOT EXISTS last_success_at TIMESTAMPTZ;
+      ALTER TABLE external_api_state ADD COLUMN IF NOT EXISTS last_error_at TIMESTAMPTZ;
+      CREATE TABLE external_org_exposure (
+        org_id     TEXT PRIMARY KEY REFERENCES organizations(id),
+        profile    JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_by TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];

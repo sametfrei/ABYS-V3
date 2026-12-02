@@ -4,6 +4,7 @@ import { parseBody } from "@/lib/validation";
 import { getExternalSettings, saveExternalSettings } from "@/lib/db/repos/external-settings";
 import { normalizeConfig } from "@/lib/external/config";
 import { EXTERNAL_PROVIDERS } from "@/lib/external/types";
+import { activationGate } from "@/lib/external/catalog";
 import { requireSession } from "../../sector-intel/session";
 
 const schema = z.object({
@@ -27,6 +28,9 @@ export async function PUT(req: NextRequest) {
   if (!parsed.ok) return parsed.response;
   const norm = normalizeConfig(parsed.data.provider, parsed.data.config);
   if (!norm.ok) return NextResponse.json({ error: "Yapılandırma geçersiz.", details: norm.errors }, { status: 400 });
+  // Lisans kapısı: review_required/blocked kaynaklar operatör hukuki onayı olmadan ETKİNLEŞTİRİLEMEZ (yapılandırma kaydedilebilir).
+  const gate = activationGate(parsed.data.provider);
+  if (parsed.data.enabled && !gate.allowed) return NextResponse.json({ error: gate.reason, code: "activation_blocked" }, { status: 409 });
   const current = (await getExternalSettings(auth.session.orgId))[parsed.data.provider];
   const saved = await saveExternalSettings({
     orgId: auth.session.orgId, provider: parsed.data.provider, actor: auth.session.displayName, enabled: parsed.data.enabled,

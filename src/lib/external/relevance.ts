@@ -154,4 +154,6 @@ export const EVIDENCE_DISCLAIMERS: Record<ExternalEvidenceLevel, string> = {
   forecast: "Hava durumu bir TAHMİNDİR (ölçüm değil). Güvenlik açısından tek başına karar kaynağı olamaz; resmî uyarıları ve yerel koşulları esas alın.",
   official_alert: "Sağlayıcının ilettiği hava uyarısıdır; resmî makam uyarılarıyla karşılaştırın. Tek başına karar kaynağı değildir.",
   official_statistic: "Resmî istatistiktir ancak YILLIK/dönemseldir; günlük veya gerçek zamanlı veri değildir ve gözlem dönemi geçmiştir.",
+  official_record: "Resmî kayıttır (ör. açık kataloğu, mevzuat, ihale ilanı). Kurumunuza etkisi ABYS'nin kural tabanlı eşleştirmesidir; uzman doğrulaması gerekir.",
+  observation: "Sağlayıcının ölçtüğü gözlemdir (ör. deprem büyüklüğü). İlk değerler revize edilebilir; etki değerlendirmesi ABYS çıkarımıdır.",
 };

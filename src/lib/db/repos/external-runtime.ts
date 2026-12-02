@@ -94,8 +94,8 @@ export async function recordRateLimited(provider: string, status: number, retryA
 export async function recordProviderSuccess(provider: string): Promise<void> {
   await migrate();
   await getDb().query(
-    `INSERT INTO external_api_state (provider, failures, last_status, backoff_until) VALUES ($1, 0, 200, NULL)
-     ON CONFLICT (provider) DO UPDATE SET failures = 0, last_status = 200, backoff_until = NULL, updated_at = now()`,
+    `INSERT INTO external_api_state (provider, failures, last_status, backoff_until, last_success_at) VALUES ($1, 0, 200, NULL, now())
+     ON CONFLICT (provider) DO UPDATE SET failures = 0, last_status = 200, backoff_until = NULL, last_success_at = now(), updated_at = now()`,
     [provider]
   );
 }
@@ -115,4 +115,73 @@ export async function getProviderRuntimeState(provider: string): Promise<Provide
   const row = r.rows[0];
   const until = row?.backoff_until ? new Date(row.backoff_until) : null;
   return { backoffUntil: until && until.getTime() > Date.now() ? until.toISOString() : null, failures: Number(row?.failures ?? 0), lastStatus: row?.last_status ?? null };
+}
+
+export interface QuotaLimits {
+  dailyLimit?: number | null;
+  monthlyLimit?: number | null;
+}
+
+/**
+ * Sağlayıcı kotası (KÜRESEL; aynı anahtar tüm kurumlarca paylaşılır). Atomik: sayaç ancak sınır altındaysa artar.
+ * Sınır doluysa `quota` hatası; istek yapılmaz. Gün/ay UTC'dir.
+ */
+export async function consumeQuota(provider: string, limits: QuotaLimits): Promise<void> {
+  await migrate();
+  const day = Number.isFinite(limits.dailyLimit ?? NaN) ? Number(limits.dailyLimit) : 2_147_000_000;
+  const month = Number.isFinite(limits.monthlyLimit ?? NaN) ? Number(limits.monthlyLimit) : 2_147_000_000;
+  const r = await getDb().query(
+    `INSERT INTO external_api_state (provider, quota_day, calls_day, quota_month, calls_month)
+       VALUES ($1, (now() AT TIME ZONE 'UTC')::date, 1, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM'), 1)
+     ON CONFLICT (provider) DO UPDATE SET
+       calls_day = CASE WHEN external_api_state.quota_day = (now() AT TIME ZONE 'UTC')::date THEN external_api_state.calls_day + 1 ELSE 1 END,
+       quota_day = (now() AT TIME ZONE 'UTC')::date,
+       calls_month = CASE WHEN external_api_state.quota_month = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM') THEN external_api_state.calls_month + 1 ELSE 1 END,
+       quota_month = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM'),
+       updated_at = now()
+     WHERE (CASE WHEN external_api_state.quota_day = (now() AT TIME ZONE 'UTC')::date THEN external_api_state.calls_day ELSE 0 END) < $2
+       AND (CASE WHEN external_api_state.quota_month = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM') THEN external_api_state.calls_month ELSE 0 END) < $3
+     RETURNING provider`,
+    [provider, day, month]
+  );
+  if (r.rows.length === 0) throw new ExternalApiError("quota", `${provider} için günlük/aylık ücretsiz kota doldu; kota yenilenene kadar istek yapılmaz.`);
+}
+
+/** 5xx / zaman aşımı / ağ hatası: üstel geri çekilme (429 ile aynı tavan). */
+export async function recordProviderFailure(provider: string, status: number): Promise<void> {
+  await recordRateLimited(provider, status);
+  await getDb().query("UPDATE external_api_state SET last_error_at = now() WHERE provider = $1", [provider]);
+}
+
+export interface ProviderUsage {
+  callsToday: number;
+  callsMonth: number;
+  lastSuccessAt: string | null;
+  lastErrorAt: string | null;
+  backoffUntil: string | null;
+  failures: number;
+  lastStatus: number | null;
+}
+
+export async function getProviderUsage(provider: string): Promise<ProviderUsage> {
+  await migrate();
+  const r = await getDb().query<{ calls_day: number; quota_day: string | Date | null; calls_month: number; quota_month: string | null; last_success_at: string | Date | null; last_error_at: string | Date | null; backoff_until: string | Date | null; failures: number; last_status: number | null }>(
+    `SELECT calls_day, quota_day, calls_month, quota_month, last_success_at, last_error_at, backoff_until, failures, last_status FROM external_api_state WHERE provider = $1`,
+    [provider]
+  );
+  const row = r.rows[0];
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const month = today.slice(0, 7);
+  const qd = row?.quota_day ? new Date(row.quota_day).toISOString().slice(0, 10) : null;
+  const until = row?.backoff_until ? new Date(row.backoff_until) : null;
+  return {
+    callsToday: qd === today ? Number(row?.calls_day ?? 0) : 0,
+    callsMonth: row?.quota_month === month ? Number(row?.calls_month ?? 0) : 0,
+    lastSuccessAt: row?.last_success_at ? new Date(row.last_success_at).toISOString() : null,
+    lastErrorAt: row?.last_error_at ? new Date(row.last_error_at).toISOString() : null,
+    backoffUntil: until && until.getTime() > now.getTime() ? until.toISOString() : null,
+    failures: Number(row?.failures ?? 0),
+    lastStatus: row?.last_status ?? null,
+  };
 }

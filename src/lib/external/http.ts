@@ -25,6 +25,15 @@ export interface FetchJsonOptions {
   secrets?: (string | undefined)[];
   /** HTTP durumu/gövdeye göre sağlayıcıya özgü hata sınıflandırması (örn. WeatherAPI kota/anahtar). */
   classifyError?: (status: number, body: unknown) => ExternalApiError | null;
+  /** Varsayılan GET. POST gövdesi metin (JSON veya form) olarak verilir. */
+  method?: "GET" | "POST";
+  body?: string;
+  /** Ek başlıklar (ör. sağlayıcı anahtar başlığı). Değerleri hata iletilerine asla yazılmaz. */
+  headers?: Record<string, string>;
+  /** Kabul edilen içerik türü (varsayılan application/json). */
+  accept?: string;
+  /** Bu durum kodları hız sınırı sayılır (ör. NVD anahtarsız aşımda 403 döndürür). */
+  rateLimitStatuses?: number[];
 }
 
 export async function fetchJson(url: string, options: FetchJsonOptions): Promise<unknown> {
@@ -34,7 +43,9 @@ export async function fetchJson(url: string, options: FetchJsonOptions): Promise
   try {
     res = await fetchImpl(url, {
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
-      headers: { accept: "application/json", "user-agent": "ABYS-V3 external-context (+server-side)" },
+      method: options.method ?? "GET",
+      body: options.body,
+      headers: { accept: options.accept ?? "application/json", "user-agent": "ABYS-V3 external-context (+server-side)", ...(options.headers ?? {}) },
       redirect: "error",
     });
   } catch (err) {
@@ -57,9 +68,9 @@ export async function fetchJson(url: string, options: FetchJsonOptions): Promise
   const contentType = res.headers.get("content-type") ?? "";
   const looksJson = /json|javascript/i.test(contentType) || /^[\s]*[\[{]/.test(text);
 
-  if (res.status === 429) {
+  if (res.status === 429 || (options.rateLimitStatuses ?? []).includes(res.status)) {
     const retryAfter = Number(res.headers.get("retry-after"));
-    throw new ExternalApiError("rate_limited", `${options.provider} istek sınırı (HTTP 429).`, 429, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined);
+    throw new ExternalApiError("rate_limited", `${options.provider} istek sınırı (HTTP ${res.status}).`, res.status, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined);
   }
 
   let parsed: unknown = undefined;
