@@ -95,6 +95,24 @@ sıfırdan uzağa yarım yukarı** yuvarlanır; toplamlar yuvarlanmış kayıtla
   Geçmişi önceden yüklemek için: `POST /api/fx/refresh {"from":"YYYY-AA-GG"}` (≤120 bülten/çağrı, `ingest_data`).
 - `GET /api/fx/rate?from=USD&date=2026-11-27` seçilen kuru ve kaynağını gösterir (şeffaflık).
 
+## TCMB veri kullanım koşulları (ayrı kapsam)
+
+TCMB'nin EVDS3 güncel koşulları, EVDS Application, EVDS Web Service ve EVDS MCP üzerinden sunulan verilerin
+kaynak gösterilerek üçüncü kişilerce kullanılmasına ve yayımlanmasına izin verir. Bu veri başka bir ürün/yayında
+ticari veya ticari olmayan amaçla kullanılsa bile sırf bu veri nedeniyle kullanıcıya/aboneye ek ücret yansıtılamaz.
+EVDS içeriğindeki dış kaynaklardan temin edilmiş seriler için ilgili dış sağlayıcının hakları ayrıca geçerlidir.
+
+ABYS bu FX modülünde EVDS web servisini kullanmaz; TCMB'nin günlük XML bültenini doğrudan
+https://www.tcmb.gov.tr/kurlar/YYYYMM/DDMMYYYY.xml üzerinden okur. TCMB ana site kullanım şartları,
+sitedeki bilgilerin ticari kullanımını yazılı izne tabi tutar. EVDS'nin ayrı yeniden kullanım izninin günlük XML
+bültenine de otomatik uygulandığı varsayılmamalıdır. Bu nedenle TCMB günlük XML kaynağı için ticari ABYS
+kullanımı öncesinde TCMB'den yazılı kapsam teyidi gerekir; katalog statüsü legal_review kalır.
+
+Resmî metinler:
+- EVDS Türkçe kullanım şartları: https://evds3.tcmb.gov.tr/igmevdsms-dis/documents/showDocument?docId=18
+- EVDS İngilizce kullanım şartları: https://evds3.tcmb.gov.tr/igmevdsms-dis/documents/showDocument?docId=21
+- TCMB ana site kullanım şartları: https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB%2BTR/Bottom%2BMenu/Diger
+
 ## Bilinen sınırlar
 - Sağlayıcılar: TCMB, ECB ve Frankfurter (SLA yok; ticari kullanım izinli; v2 karma kur. Kaynak katkılarının yeniden dağıtımında her kaynağın kendi kullanım koşulları geçerlidir). Çapraz kurlar sağlayıcının baz para birimi (TRY/EUR/EUR) üzerinden hesaplanır (TCMB'nin çapraz kur sütunları kullanılmaz). Sağlayıcı değişince bülten önbelleği sağlayıcıya göre ayrıdır; kurlar karıştırılmaz.
 - Resmî tatil takvimi tutulmaz; tatil, bültenin yokluğundan (404) anlaşılır.

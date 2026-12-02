@@ -16,7 +16,7 @@ export type Activation = "available" | "review_required" | "internal_only" | "bl
  * not_relevant = ABYS için yeterli karar değeri yok.
  */
 export type SourceStatus = "commercial_free" | "free_test_only" | "paid" | "business_license_required" | "legal_review" | "internal_only" | "not_relevant";
-export type SourceDomain = "trade" | "procurement" | "agriculture" | "industry" | "energy" | "disaster" | "cyber" | "regulation" | "weather" | "news" | "macro" | "fx";
+export type SourceDomain = "trade" | "procurement" | "agriculture" | "industry" | "energy" | "disaster" | "cyber" | "regulation" | "weather" | "news" | "macro" | "fx" | "health";
 
 export interface SourceCatalogEntry {
   id: string;
@@ -60,8 +60,9 @@ export const SOURCE_CATALOG: SourceCatalogEntry[] = [
     id: "tcmb", name: "TCMB gösterge kurları", domain: "fx", implementation: "fx_module", activation: "available", status: "legal_review",
     access: { free: "yes", keyRequired: "no", keyEnv: [], freeQuota: "Sınırsız (günlük XML bülten)", rateLimit: "Yayımlanmamış; günde bir bülten", cost: "Ücretsiz", dailyLimit: null, monthlyLimit: null },
     license: { commercialUse: "allowed_with_conditions", licenseName: "TCMB kamuya açık veri", attribution: "Kaynak: TCMB", caching: "Bülten değişmez; saklanabilir", storage: "Bülten kaydı saklanır", redistribution: "allowed_with_attribution" },
-    updateFrequency: "İş günleri 15:30", coverage: { countries: "TRY karşısında ~20 döviz", period: "1996–" }, verifiedAt: "2026-12-01",
-    evidence: ["https://www.tcmb.gov.tr/kurlar/today.xml"], notes: "TRY içeren çiftler için otomatik seçilir (docs/FX_CONVERSION.md). Bülten kamuya açıktır ancak yazılı bir yeniden kullanım lisansı metni bu taramada bulunamadı (legal_review); kur modülü kullanımı mevcut kararla sürer.",
+    updateFrequency: "İş günleri 15:30", coverage: { countries: "TRY karşısında ~20 döviz", period: "1996–" }, verifiedAt: V,
+    evidence: ["https://www.tcmb.gov.tr/kurlar/today.xml", "https://evds3.tcmb.gov.tr/igmevdsms-dis/documents/showDocument?docId=18", "https://evds3.tcmb.gov.tr/igmevdsms-dis/documents/showDocument?docId=21", "https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB%2BTR/Bottom%2BMenu/Diger"],
+    notes: "TRY içeren çiftler için otomatik seçilir (docs/FX_CONVERSION.md). EVDS koşulları, kaynak belirtilerek veri yayımlanmasına izin verir; ancak kullanıcı/aboneye yalnızca bu veri için ilave ücret yansıtılamaz ve EVDS'deki dış kaynaklı veriler kendi haklarına tabidir. Mevcut FX adaptörü EVDS yerine TCMB günlük XML bültenini okur; EVDS koşullarının bu ayrı dosya uç noktasını otomatik kapsadığı varsayılmaz. Ticari yeniden kullanım kapsamı günlük XML kaynağı için ayrıca teyit edilene kadar lisans statüsü legal_review kalır."
   },
   {
     id: "frankfurter", name: "Frankfurter (ECB referans kurları)", domain: "fx", implementation: "fx_module", activation: "available", status: "commercial_free",
@@ -82,7 +83,7 @@ export const SOURCE_CATALOG: SourceCatalogEntry[] = [
     access: { free: "yes", keyRequired: "no", keyEnv: [], freeQuota: "Sınırsız (makul kullanım)", rateLimit: "≥5 sn/istek (429 düz metin)", cost: "Ücretsiz", dailyLimit: null, monthlyLimit: null },
     license: { commercialUse: "allowed_with_conditions", licenseName: "GDELT açık veri (atıf)", attribution: "GDELT Project + bağlantı", caching: "Serbest", storage: "Yalnızca başlık/metaveri (haber metni yayıncıya ait)", redistribution: "allowed_with_attribution" },
     updateFrequency: "15 dk", coverage: { countries: "Küresel", period: "Son 3 ay (DOC API)" }, verifiedAt: "2026-12-01",
-    evidence: ["https://www.gdeltproject.org/about.html"], notes: "Haberler doğrulanmamıştır; yayıncı ülkesi olay ülkesi değildir.",
+    evidence: ["https://www.gdeltproject.org/about.html"], notes: "Haberler doğrulanmamıştır; yayıncı ülkesi olay ülkesi değildir. Lisans ticari kullanıma atıfla izin verir; 2026-12-02 canlı uç testi HTTP 429 döndürdü, bu erişim/hız sınırı sorunudur, lisans engeli değildir.",
   },
   {
     id: "worldbank", name: "World Bank Indicators API v2", domain: "macro", implementation: "adapter", activation: "available", status: "commercial_free",
@@ -163,6 +164,22 @@ export const SOURCE_CATALOG: SourceCatalogEntry[] = [
     license: { commercialUse: "allowed", licenseName: "CC BY 4.0 + FAO İstatistik Veritabanı Kullanım Şartları", attribution: "FAO. FAOSTAT … Licence: CC-BY-4.0", caching: "Serbest", storage: "Serbest", redistribution: "allowed_with_attribution" },
     updateFrequency: "Yıllık (alanlara göre)", coverage: { countries: "~245 ülke/bölge", period: "1961–" }, verifiedAt: V,
     evidence: ["https://www.fao.org/contact-us/terms/db-terms-of-use/en/"], notes: "Jeton alma akışı (kullanıcı/parola ile) operatör tarafından yapılır; ABYS yalnızca jetonu sunucu ortamından okur. Canlı biçim bu ortamda doğrulanmadı.",
+  },
+  {
+    id: "openfda", name: "openFDA Drug Shortages API", domain: "health", implementation: "adapter", activation: "available", status: "commercial_free",
+    access: { free: "yes", keyRequired: "optional", keyEnv: ["OPENFDA_API_KEY"], freeQuota: "Anahtarsız 240/dk ve 1.000/gün/IP; ücretsiz anahtarla 120.000/gün", rateLimit: "Anahtarsız kota IP bazlı; anahtarla artırılır", cost: "Ücretsiz", dailyLimit: 1000, monthlyLimit: null },
+    license: { commercialUse: "allowed", licenseName: "CC0 1.0 (varsayılan openFDA veri lisansı)", attribution: "Source: U.S. FDA openFDA Drug Shortages API", caching: "6 saat", storage: "CC0 veri saklanabilir; FDA feragat metni korunur", redistribution: "allowed" },
+    updateFrequency: "Günlük (FDA kayıt güncellemelerine bağlı)", coverage: { countries: "ABD ilaç tedariki", period: "2012–güncel" }, verifiedAt: V,
+    evidence: ["https://open.fda.gov/apis/drug/shortages/", "https://open.fda.gov/apis/authentication/", "https://open.fda.gov/license/", "https://open.fda.gov/terms/"],
+    notes: "Yalnızca status=Current ve availability=Unavailable/Limited Availability kayıtları sinyale dönüşür. 2026-12-02 canlı uç testi JSON döndürdü; 450 aktif sınırlı/yok bulunabilirlik kaydı sorgu sonucunda bulundu. openFDA verisi doğrulanmamış olabilir; tıbbi bakım/tedavi kararı için kullanılmamalı, FDA onayı ima edilmemelidir.",
+  },
+  {
+    id: "pink_sheet", name: "World Bank Commodity Price Data (The Pink Sheet)", domain: "industry", implementation: "adapter", activation: "review_required", status: "legal_review",
+    access: { free: "yes", keyRequired: "no", keyEnv: [], freeQuota: "Aylık XLSX dosyası; tek indirme", rateLimit: "Günlük tek yenileme", cost: "Ücretsiz", dailyLimit: 10, monthlyLimit: null },
+    license: { commercialUse: "allowed_with_conditions", licenseName: "World Bank Dataset Terms (CC BY 4.0 default; third-party series exclusions)", attribution: "The World Bank: Commodity Price Data (The Pink Sheet) + series data source", caching: "Ham XLSX kalıcı önbelleğe alınmaz", storage: "Yalnızca seçilmiş ve izin kapısını geçen seri gözlemleri saklanır", redistribution: "unclear" },
+    updateFrequency: "Aylık", coverage: { countries: "Küresel emtia gösterge fiyatları ve endeksler", period: "1960–güncel; bazı serilerde son iki ay tahmin" }, verifiedAt: V,
+    evidence: ["https://www.worldbank.org/en/research/commodity-markets", "https://www.worldbank.org/ext/en/legal/terms-conditions/datasets", "https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx"],
+    notes: "XLSX Monthly Prices ve Description sayfaları ayrıştırılır; birim her seri için çalışma kitabından okunur. Natural gas index 2010=100 bazlı endekstir, USD birim fiyatı değildir. Varsayılan yalnızca Description sayfasında World Bank tek kaynak görünen crude oil average, natural gas index ve tea average serileridir. Bloomberg/USDA/Green Markets/Platts/Reuters vb. kaynaklı seriler için hem ABYS_EXTERNAL_LICENSE_APPROVED=pink_sheet hem de ABYS_EXTERNAL_PINK_SHEET_SERIES_APPROVED listesinde ayrı seri onayı gerekir. World Bank genel veri şartları CC BY 4.0 dese de üçüncü taraf seri hakları istisnadır. Dosya bağlantısı sürümlüdür ve yeni aylık sürümde güncellenmelidir.",
   },
   // --- Ticaret ve tedarik ---
   {

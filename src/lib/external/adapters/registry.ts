@@ -1,5 +1,7 @@
 import type { ExternalProviderId } from "../types";
 import { kevAdapter, nvdAdapter, osvAdapter } from "./cyber";
+import { pinkSheetAdapter } from "./commodities";
+import { openFdaAdapter } from "./health";
 import { eonetAdapter, gdacsAdapter, usgsAdapter } from "./disaster";
 import { eurlexAdapter, tedAdapter } from "./eu";
 import { gdeltAdapter, weatherAdapter, worldBankAdapter } from "./legacy";
@@ -24,6 +26,8 @@ export const ADAPTERS: Record<ExternalProviderId, ProviderAdapter<never>> = {
   eurlex: eurlexAdapter as ProviderAdapter<never>,
   comtrade: comtradeAdapter as ProviderAdapter<never>,
   wto: wtoAdapter as ProviderAdapter<never>,
+  openfda: openFdaAdapter as ProviderAdapter<never>,
+  pink_sheet: pinkSheetAdapter as ProviderAdapter<never>,
 };
 
 export function getAdapter(id: ExternalProviderId): ProviderAdapter<Record<string, unknown>> {

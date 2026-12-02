@@ -1,6 +1,6 @@
 import { acquireSlot, consumeQuota, getCachedBody, getProviderRuntimeState, recordProviderFailure, recordProviderSuccess, recordRateLimited, setCachedBody } from "@/lib/db/repos/external-runtime";
 import { catalogEntry } from "../catalog";
-import { fetchJson } from "../http";
+import { fetchBinary, fetchJson } from "../http";
 import { ExternalApiError, PROVIDER_LABELS, type ExternalProviderId } from "../types";
 import type { Counters, FetchRequest } from "./types";
 
@@ -67,4 +67,48 @@ export function noteError(counters: Counters, err: unknown, prefix: string, secr
   const stop = code === "rate_limited" || code === "quota" || code === "auth";
   if (stop) counters.stop = true;
   return stop;
+}
+
+
+/** Aynı global kota ve geri çekilme kapılarıyla ikili dosya alır; req.cache=false kalıcı cache yazımını kapatır. */
+export function createBinaryFetcher(provider: ExternalProviderId, pacing: { minIntervalMs: number }, counters: Counters, deps: FetcherDeps) {
+  const entry = catalogEntry(provider);
+  const label = PROVIDER_LABELS[provider].split(" (")[0];
+  const marker = "__abysBinaryBase64";
+  return async (req: FetchRequest): Promise<Uint8Array> => {
+    const cached = req.cache === false ? null : await getCachedBody(provider, req.cacheKey);
+    if (cached && typeof cached.body === "object" && cached.body !== null && typeof (cached.body as Record<string, unknown>)[marker] === "string") {
+      counters.cacheHits++;
+      return new Uint8Array(Buffer.from((cached.body as Record<string, string>)[marker], "base64"));
+    }
+    const rt = await getProviderRuntimeState(provider);
+    if (rt.backoffUntil && Date.parse(rt.backoffUntil) > (deps.now?.() ?? new Date()).getTime()) {
+      counters.rateLimited = true;
+      throw new ExternalApiError("rate_limited", `${label} geri çekilme süresinde (${rt.backoffUntil} sonrasına kadar); istek yapılmadı.`);
+    }
+    await acquireSlot(provider, { minIntervalMs: deps.minIntervalMs ?? pacing.minIntervalMs, maxWaitMs: deps.maxWaitMs ?? 60_000, sleep: deps.sleep });
+    await consumeQuota(provider, { dailyLimit: entry.access.dailyLimit, monthlyLimit: entry.access.monthlyLimit });
+    counters.apiCalls++;
+    try {
+      const bytes = await fetchBinary(req.url, {
+        provider: label, fetchImpl: deps.fetchImpl, timeoutMs: req.timeoutMs, maxBytes: req.maxBytes,
+        headers: req.headers, accept: req.accept,
+      });
+      await recordProviderSuccess(provider);
+      if (req.cache !== false) {
+        await setCachedBody(provider, req.cacheKey, { [marker]: Buffer.from(bytes).toString("base64") }, req.ttlMs);
+      }
+      return bytes;
+    } catch (err) {
+      if (err instanceof ExternalApiError) {
+        if (err.code === "rate_limited") {
+          counters.rateLimited = true;
+          await recordRateLimited(provider, err.status ?? 429, err.retryAfterSec).catch(() => {});
+        } else if (err.code === "timeout" || err.code === "network" || (err.code === "http_error" && (err.status ?? 0) >= 500)) {
+          await recordProviderFailure(provider, err.status ?? 0).catch(() => {});
+        }
+      }
+      throw err;
+    }
+  };
 }

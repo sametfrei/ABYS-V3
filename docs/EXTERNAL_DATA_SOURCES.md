@@ -42,28 +42,34 @@ Her kaynak `src/lib/external/catalog.ts` içinde şu statülerden birini, kanıt
 |---|---|---|---|---|---|
 | TCMB | kur modülü | legal_review* | — | günlük bülten | TRY kurları (`docs/FX_CONVERSION.md`) |
 | Frankfurter (ECB) | kur modülü | commercial_free | — | — | TRY dışı referans kurlar |
-| WeatherAPI.com | `weatherapi` | commercial_free | `WEATHERAPI_API_KEY` | aylık 100.000; önbellek 60 dk | lokasyon hava riski (tahmin) |
-| GDELT DOC 2.0 | `gdelt` | commercial_free | — | ≥6 sn küresel aralık, 6 sa önbellek | 10 kategori haber başlığı (doğrulanmamış) |
+| WeatherAPI.com | `weatherapi` | legal_review | `WEATHERAPI_API_KEY` | aylık 100.000; anlık cache ≤60 dk, tahmin ≤24 sa | lokasyon hava riski (tahmin) |
+| GDELT DOC 2.0 | `gdelt` | commercial_free | — | ≥6 sn küresel aralık; canlı uç HTTP 429 | 10 kategori haber başlığı (doğrulanmamış) |
 | World Bank WDI | `worldbank` | commercial_free | — | 7 gün önbellek | yıllık makro göstergeler |
 | USGS Earthquake | `usgs` | commercial_free | — | 15 dk önbellek, 30 dk aralık | M≥eşik depremler (ölçülmüş gözlem) |
-| NASA EONET v3 | `eonet` | legal_review | — | 2 sa önbellek | açık doğal olaylar |
-| GDACS | `gdacs` | legal_review | — | 200/gün | Orange/Red afet uyarıları |
+| NASA EONET v3 | `eonet` | internal_only | — | 2 sa önbellek; canlı API HTTP 500 | açık doğal olaylar |
+| GDACS | `gdacs` | internal_only | — | 200/gün | Orange/Red afet uyarıları (canlı parser 8 olay işledi) |
 | CISA KEV | `cisa_kev` | commercial_free (CC0) | — | 6 sa önbellek | envanterle eşleşen / fidye yazılımında kullanılan aktif istismarlar |
-| NIST NVD 2.0 | `nvd` | commercial_free | `NVD_API_KEY` (isteğe bağlı) | 6,5 sn aralık, 2.000/gün | satıcı anahtar kelimesiyle KRİTİK CVE'ler |
+| NIST NVD 2.0 | `nvd` | commercial_free | `NVD_API_KEY` (isteğe bağlı) | anahtarsız 5/30 sn; anahtarla 50/30 sn | satıcı anahtar kelimesiyle KRİTİK CVE'ler |
 | OSV.dev | `osv` | commercial_free | — | 5.000/gün | kurum yazılım bileşenlerindeki açıklar (kısıtlayıcı lisanslı kaynaklar hariç) |
 | Eurostat | `eurostat` | commercial_free | — | 24 sa önbellek | sanayi üretimi, ÜFE, inşaat, HICP (yalnızca AB/EFTA/aday ülkeler) |
 | U.S. EIA v2 | `eia` | commercial_free | `EIA_API_KEY` | 5.000/gün | Brent, WTI, jet yakıtı, dizel, Henry Hub |
 | FAOSTAT | `faostat` | commercial_free | `FAOSTAT_ACCESS_TOKEN` | 1.000/gün | tahıl/ürün üretimi (yıllık) |
-| TED v3 | `ted` | commercial_free | — | 1.000/gün | CPV'ye göre kamu ihaleleri (FIRSAT) |
-| EUR-Lex / CELLAR | `eurlex` | commercial_free | — | 500/gün | yaptırım, anti-damping, tarife, SKDM, sektör mevzuatı |
-| UN Comtrade | `comtrade` | business_license_required | `COMTRADE_API_KEY` | 500/gün, 1/sn | yıllık ithalat/ihracat (iç kullanım lisansı) |
-| WTO Timeseries | `wto` | business_license_required | `WTO_API_KEY` | 500/gün | ticaret istatistikleri (ticari kullanım için yazılı izin) |
+| openFDA Drug Shortages | `openfda` | commercial_free (CC0 1.0 varsayılan) | `OPENFDA_API_KEY` (isteğe bağlı) | anahtarsız 240/dk + 1.000/gün/IP; 100 kayıt/sayfa | ABD ilaç tedarik riski (Current + Unavailable/Limited Availability) |
+| World Bank Pink Sheet | `pink_sheet` | legal_review | — | aylık XLSX; ham dosya kalıcı cache'e alınmaz | aylık emtia fiyat serileri ve endeksler (seçili/izinli seriler saklanır) |
+| TED v3 | `ted` | commercial_free | — | 1.000/gün | CPV'ye göre kamu ihaleleri (canlı parser 5 ilan işledi) |
+| EUR-Lex / CELLAR | `eurlex` | commercial_free | — | 500/gün | yaptırım, anti-damping, tarife, SKDM, mevzuat (canlı parser 5 kayıt işledi) |
+| UN Comtrade | `comtrade` | internal_only | `COMTRADE_API_KEY` | 500/gün, 1/sn | yıllık ithalat/ihracat (tek iç kurum) |
+| WTO Timeseries | `wto` | internal_only | `WTO_API_KEY` | 500/gün | ticaret istatistikleri (tek iç kurum, ticari olmayan test) |
 | UNIDO | — | business_license_required | — | — | adaptör yok (ikincil yayım lisansı gerekir) |
 | OpenSky / Open-Meteo / ACLED | — | engelli | — | — | ticari olmayan / yazılı izin |
 | OECD, ECB Data Portal, NOAA NWS, ReliefWeb | — | aday / legal_review | — | — | sonraki dalga adayları |
 
-\* TCMB bülteni kamuya açıktır, ancak bu taramada yazılı bir yeniden kullanım lisansı metni bulunamadı. Kur modülü bu
-katalogdan bağımsız, mevcut kararla çalışır.
+\* TCMB EVDS3 koşulları EVDS Application/Web Service/MCP verisini kaynak göstererek üçüncü taraf kullanım ve yayımına
+izin verir; başka ürün/yayında kullanıldığında bu veri nedeniyle kullanıcılara/abonelere ek ücret yansıtılamaz.
+EVDS içindeki dış kaynaklı serilerin hakları ayrıca geçerlidir. ABYS FX modülü EVDS değil, TCMB günlük XML bültenini
+(tcmb.gov.tr/kurlar/YYYYMM/DDMMYYYY.xml) okur. TCMB ana site koşulları ticari kullanımı yazılı izne tabi tutar;
+EVDS koşullarının ayrı XML uç noktasına otomatik uygulandığı varsayılmaz. Günlük XML ticari kullanımı için yazılı
+kapsam teyidi alınana kadar TCMB kaynağı legal_review kalır.
 
 APILayer Marketplace'in 178 API'sinin tamamı ayrıca tarandı: [`APILAYER_CATALOG.md`](APILAYER_CATALOG.md). Ücretsiz ve
 ticari kullanımı doğrulanmış API çıkmadı; entegre edilen APILayer API'si yok.
@@ -126,16 +132,14 @@ alternatifleri ve belirsizlik açıklamasıdır.
 Arayüz: `/dashboard/external-sources` (İstihbarat / Kaynaklar / Maruziyet profili / Kaynak kataloğu). Tüm uçlar
 `org_id`'yi oturumdan alır; sayfa açılışı dış API çağırmaz.
 
-## Canlı doğrulama bekleyenler
+## Canlı doğrulama ve onay bekleyenler
 
-- WeatherAPI, EIA, FAOSTAT, NVD (anahtarlı), Comtrade ve WTO için gerçek anahtarla canlı çağrı yapılmadı.
-- GDELT, EONET (dokümantasyon HTTP 500), TED v3 ve CELLAR SPARQL'in canlı yanıt biçimi bu ortamda doğrulanmadı;
-  ayrıştırıcılar belgelenmiş biçime ve fikstürlere göre yazıldı.
-- EIA seri kimlikleri (jet yakıtı, dizel, Henry Hub rotası) ve Eurostat veri seti parametreleri canlıda teyit edilmeli.
-- FAOSTAT jeton alma akışı operatöre bırakıldı.
-- Hukuki teyit gerekenler: WeatherAPI saklama şartı, GDACS ve EONET ticari kullanım koşulları, TCMB yeniden kullanım
-  metni, Comtrade/WTO lisansı, APILayer'da `legal_review` statüsündeki 6 satıcının şartları.
-
+- Anahtarlı canlı çağrı yapılmadı: WeatherAPI, EIA, FAOSTAT, Comtrade ve WTO. NVD anahtarsız HTTP 200 ile doğrulandı; anahtar isteğe bağlı ve yüksek kota içindir. openFDA da anahtarsız HTTP 200 ile doğrulandı.
+- 2026-12-02 canlı parser doğrulaması: GDACS HTTP 200 / 8 olay / 0 reddedilen; TED v3 HTTP 200 / 5 ilan / 0 reddedilen; EUR-Lex CELLAR HTTP 200 / 5 kayıt / 0 reddedilen; NVD HTTP 200 / 1 CVE / 0 reddedilen; openFDA HTTP 200 / filtre toplamı 450; canlı adaptör geçici test DB'sine 449 tekil gözlem aldı (yinelenen kayıtlar birleştirildi).
+- Pink Sheet 2026-11-03 tarihli aylık XLSX dosyası indirildi; Monthly Prices/Description sayfaları parser testiyle doğrulandı. Üçüncü taraf girdili seriler ayrı seri izni olmadan yapılandırılamaz.
+- GDELT canlı DOC isteği tekrarlı HTTP 429 döndürdü; bu lisans değil, sağlayıcı hız sınırıdır. Adaptörün bekleme/geri çekilme koruması vardır. EONET canlı uç HTTP 500 HTML döndürdü; JSON biçimi doğrulanamadı.
+- EIA seri kimlikleri (jet yakıtı, dizel, Henry Hub rotası) ve Eurostat parametreleri canlıda ayrıca teyit edilmeli. FAOSTAT jeton alma akışı operatöre bırakıldı.
+- Hukuki teyit gerekenler: WeatherAPI saklama/expiry; EONET ve GDACS yeniden kullanım kapsamı; TCMB günlük XML bülteninin ticari kullanımı; Comtrade/WTO müşteri/ürün gösterimi; Pink Sheet üçüncü taraf kaynaklı seri hakları; APILayer'daki 6 satıcı.
 
 ## Kurum içi / deneysel kaynaklar (2026-12-02)
 
@@ -146,6 +150,9 @@ Aşağıdaki sağlayıcılar `internal_only` statüsündedir: EONET, GDACS, UN C
 - **GDACS:** API quickstart kaynak adıyla atıf ister. Otomatik uyarılar hatalı/gecikmeli olabilir; resmî makam uyarılarını geçersiz kılamaz ve karar öncesi doğrulanmalıdır.
 - **NASA EONET:** yalnızca olay metaverisi ve özgün kaynak bağlantıları alınır; olayların özgün kaynakları kendi şartlarına tabidir. Görsel/layer verisi kopyalanmaz. NASA onayı ima edilmez.
 
-**Diğer bekleyenler:** WeatherAPI güncel şartları ücretsiz kullanıcıya adla atıfla kullanım hakkı verir; ancak anlık veri en fazla 60 dakika, tahmin 24 saat cache edilebilir ve abonelik süresi sonrasında saklanamaz. ABYS'nin değiştirilemez gözlem kayıtları için retention/expiry düzenlemesi tamamlanmadığından WeatherAPI `review_required` tutulur. Son kullanıcıya gösterilirse zorunlu hava güvenliği feragat metni görünmelidir. TCMB veri yeniden kullanım metni için ayrıca doğrulama bekler. APILayer'daki altı `legal_review` satıcının koşulları doğrulanmadığından bu iç-kullanım geçidiyle açılmaz.
+**Diğer bekleyenler:** WeatherAPI güncel şartları ücretsiz kullanıcıya adla atıfla kullanım hakkı verir; ancak anlık veri en fazla 60 dakika, tahmin 24 saat cache edilebilir ve abonelik süresi sonrasında saklanamaz. ABYS'nin değiştirilemez gözlem kayıtları için retention/expiry düzenlemesi tamamlanmadığından WeatherAPI `review_required` tutulur. Son kullanıcıya gösterilirse zorunlu hava güvenliği feragat metni görünmelidir. TCMB EVDS yeniden kullanım koşulları güncel olarak doğrulandı; ancak mevcut günlük XML kur dosyası ayrı site koşullarına tabi olduğundan yazılı ticari kapsam teyidi bekler. APILayer'daki altı `legal_review` satıcının koşulları doğrulanmadığından bu iç-kullanım geçidiyle açılmaz.
 
-**Anahtar durumu:** `.env.example` içinde WeatherAPI, EIA, FAOSTAT, NVD, Comtrade ve WTO anahtar adları için boş yer tutucular vardır. Bu çalışma sırasında anahtar değerleri bulunmadı veya eklenmedi; canlı anahtarlı çağrılar yapılmadı. NVD adaptörü anahtarsız düşük hız sınırında da çalışabilir.
+**Anahtar durumu:** `.env.example` içinde WeatherAPI, EIA, FAOSTAT, NVD, Comtrade, WTO ve isteğe bağlı openFDA için boş anahtar yer tutucuları vardır. Bu çalışma sırasında gerçek anahtar değerleri eklenmedi. NVD ve openFDA anahtarsız düşük kota sınırında çalışabilir.
+
+
+Yeni adaptörler (2026-12-02): openFDA Drug Shortages, varsayılan CC0 1.0 lisansı ve tıbbi karar feragatiyle commercial_free olarak eklendi. Yalnızca Current + Unavailable/Limited Availability kayıtları sinyale dönüşür; 100 kayıt/sayfa ve 5 sayfa/çalıştırma sınırı vardır, toplam daha yüksekse senkron sonucu kısmi işaretlenir. Pink Sheet aylık XLSX adaptörü eklendi ancak legal_review durumundadır. Varsayılan yalnızca Description sayfasında World Bank tek kaynak görünen üç seri seçilidir; üçüncü taraf girdili seri için hem ABYS_EXTERNAL_LICENSE_APPROVED=pink_sheet hem de ABYS_EXTERNAL_PINK_SHEET_SERIES_APPROVED=aluminum,copper,iron_ore,urea,maize,wheat_us_hrw (yalnızca yazılı izni doğrulanan üçüncü taraf serileri) gerekir. Bu teknik kapılar yazılı izin yerine geçmez.

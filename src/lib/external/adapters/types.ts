@@ -5,6 +5,7 @@ export interface Counters {
   apiCalls: number;
   cacheHits: number;
   fetched: number;
+  skipped: number;
   rateLimited: boolean;
   errors: { code: string; message: string }[];
   stop: boolean;
@@ -23,6 +24,8 @@ export interface FetchRequest {
   rateLimitStatuses?: number[];
   maxBytes?: number;
   timeoutMs?: number;
+  /** false disables persistent response caching (e.g. a mixed-rights workbook). */
+  cache?: boolean;
 }
 
 export interface OrgContextProfile {
@@ -46,6 +49,8 @@ export interface AdapterContext<C> {
   deps: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; gdeltMinIntervalMs?: number; gdeltMaxWaitMs?: number; gdeltMaxCategories?: number };
   /** Önbellek → geri çekilme → istek aralığı → kota → istek. Ham yanıt (JSON) döner. */
   fetch: (req: FetchRequest) => Promise<unknown>;
+  /** Güvenli ikili dosya alımı (örn. resmî XLSX), aynı kota/önbellek/geri çekilme kapılarıyla. */
+  fetchBinary: (req: FetchRequest) => Promise<Uint8Array>;
 }
 
 export interface ConfigField {

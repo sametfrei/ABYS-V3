@@ -7,7 +7,7 @@ export const EXTERNAL_PROVIDERS = [
   "cisa_kev", "nvd", "osv",
   "eurostat", "eia", "faostat",
   "ted", "eurlex",
-  "comtrade", "wto",
+  "comtrade", "wto", "openfda", "pink_sheet",
 ] as const;
 export type ExternalProviderId = (typeof EXTERNAL_PROVIDERS)[number];
 
@@ -65,6 +65,8 @@ export const PROVIDER_LABELS: Record<ExternalProviderId, string> = {
   eurlex: "EUR-Lex / CELLAR SPARQL (AB mevzuatı)",
   comtrade: "UN Comtrade API (uluslararası ticaret)",
   wto: "WTO Timeseries API (ticaret istatistikleri)",
+  openfda: "openFDA Drug Shortages (ABD ilaç tedarik durumu)",
+  pink_sheet: "World Bank Commodity Price Data / Pink Sheet (aylık emtia fiyatları)",
 };
 
 export const DEFAULT_INTERVAL_MINUTES: Record<ExternalProviderId, number> = {
@@ -84,6 +86,8 @@ export const DEFAULT_INTERVAL_MINUTES: Record<ExternalProviderId, number> = {
   eurlex: 1440,
   comtrade: 30 * 24 * 60,
   wto: 30 * 24 * 60,
+  openfda: 24 * 60,
+  pink_sheet: 30 * 24 * 60,
 };
 
 /** Kaynak lisans/atıf kayıtları. Sürüm, lisans metni değişirse yeni lisans kimliği = yeni kaynak kaydı demektir. */
@@ -248,6 +252,26 @@ export const SOURCE_LICENSES = {
     termsUrl: "https://ttd.wto.org/download-static/terms-of-use",
     attributionText: "Source: World Trade Organization. WTO Tariff and Trade Data. Accessed on the date shown in the record. https://ttd.wto.org. Analyses are the user’s responsibility; no WTO endorsement is implied.",
   },
+  openfda: {
+    provider: "openfda",
+    category: "health",
+    name: "openFDA Drug Shortages API",
+    sourceUri: "https://open.fda.gov/apis/drug/shortages/",
+    licenseId: "CC0-1.0-openfda-2026-12",
+    licenseUrl: "https://open.fda.gov/license/",
+    termsUrl: "https://open.fda.gov/terms/",
+    attributionText: "Source: U.S. Food and Drug Administration, openFDA Drug Shortages API (CC0 1.0). FDA does not endorse ABYS. Do not rely on openFDA for medical-care decisions.",
+  },
+  pink_sheet: {
+    provider: "world-bank-pink-sheet",
+    category: "macro",
+    name: "World Bank Commodity Price Data (The Pink Sheet), Monthly Prices",
+    sourceUri: "https://www.worldbank.org/en/research/commodity-markets",
+    licenseId: "world-bank-datasets-cc-by-4.0-with-series-exceptions-2026-12",
+    licenseUrl: "https://www.worldbank.org/ext/en/legal/terms-conditions/datasets",
+    termsUrl: "https://www.worldbank.org/ext/en/legal/terms-conditions/datasets",
+    attributionText: "The World Bank: Commodity Price Data (The Pink Sheet). Data source and third-party contributors are identified per series. This use is not endorsed by the World Bank.",
+  },
 } as const;
 
 /**
@@ -276,4 +300,6 @@ export const LICENSE_NOTES: Record<ExternalProviderId, string> = {
   eurlex: "EUR-Lex/CELLAR içeriği Karar 2011/833/AB kapsamında ticari kullanım dahil yeniden kullanılabilir ('© European Union' atfı). Yalnızca OJ'nin resmî baskısı hukuken bağlayıcıdır; ABYS yalnızca başlık ve CELEX metaverisini saklar.",
   comtrade: "İç kullanım modu: UNSD, iç kullanımı yalnızca aynı kurumsal birimin personelinin yararına kullanım olarak tanımlar; kurum dışına yayım dahil değildir. Kaynağa 'UN Comtrade' diye atıf verin. Dışa aktarım, müşteriye gösterim veya ticari ürüne katma öncesi UNSD yazılı izni gerekir.",
   wto: "İç ve ticari olmayan araştırma/test modu. WTO şartları ticari kullanımı; ticari bir ürünü/hizmeti desteklemeyi ve geliştirmeyi de kapsayacak şekilde tanımlar. Veri yeniden dağıtımı önceden yazılı izin olmadan yasaktır. ABYS ticari ürün geliştirmesinde, müşteri ekranında veya dış raporda kullanmadan önce WTO yazılı izni alın.",
+  openfda: "openFDA Drug Shortages API: varsayılan CC0 1.0; anahtarsız kota 240 istek/dk ve 1.000 istek/gün/IP, ücretsiz API anahtarıyla daha yüksek kota. Yalnızca Current + Unavailable/Limited Availability kayıtları alınır. FDA verisi doğrulanmamış olabilir; tıbbi bakım/tedavi kararı için kullanılmamalıdır. FDA onayı ima edilmez.",
+  pink_sheet: "World Bank Commodity Price Data (Pink Sheet) genel olarak CC BY 4.0 veri kümesi koşullarına tabidir; atıf ve veri kaynağının belirtilmesi gerekir. Workbook Description sayfasında çok sayıda seri Bloomberg, Green Markets, USDA, Platts, Reuters ve diğer üçüncü taraflardan türetilmiştir. Bu nedenle tüm dosya/seriler için genel CC BY izni varsayılmaz; seçili seri kaynakları ayrı doğrulanana kadar review_required ve operatör onayı gerekir. Fiyat birimleri seri bazında çalışma kitabından okunur; doğal gaz serisi 2010=100 bazlı endekstir. Son iki ay bazı serilerde tahmin olabilir.",
 };

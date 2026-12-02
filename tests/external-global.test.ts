@@ -37,6 +37,9 @@ const { consumeQuota, getProviderUsage } = await import("../src/lib/db/repos/ext
 const { SOURCE_CATALOG, CATALOG_BY_ID, activationGate, expectedActivation, catalogCoversProviders } = await import("../src/lib/external/catalog");
 const { EXTERNAL_PROVIDERS, SOURCE_LICENSES } = await import("../src/lib/external/types");
 const { parseUsgsFeed, parseEonetEvents, parseGdacsEvents } = await import("../src/lib/external/adapters/disaster");
+const { parseOpenFdaShortages } = await import("../src/lib/external/adapters/health");
+const { parsePinkSheetWorkbook } = await import("../src/lib/external/adapters/commodities");
+const { providerFixtures } = await import("./fixtures/external-providers");
 const { parseKev, parseNvd, parseOsvBatch, parseOsvVuln, vendorMatch, OSV_EXCLUDED_PREFIXES } = await import("../src/lib/external/adapters/cyber");
 const { parseJsonStat, parseEia, parseFaostat, parseComtrade, parseWto, periodEnd } = await import("../src/lib/external/adapters/stats");
 const { parseTed, parseSparql, commoditiesInText } = await import("../src/lib/external/adapters/eu");
@@ -132,16 +135,19 @@ const okRoutes = (): Route[] => [
   [/publications\.europa\.eu\/webapi\/rdf\/sparql/, () => json(FX.eurlex())],
   [/comtradeapi\.un\.org/, () => json(FX.comtrade())],
   [/api\.wto\.org/, () => json(FX.wto())],
+  [/api\.fda\.gov\/drug\/shortages/, () => json(providerFixtures(NOW).openfda())],
+  [/thedocs\.worldbank\.org.*CMO-Historical-Data-Monthly\.xlsx/, () => new Response(providerFixtures(NOW).pinkSheetWorkbook(), { status: 200, headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } })],
 ];
 
 const CONFIGS: Record<string, Record<string, unknown>> = {
   usgs: { minMagnitude: 5.5 }, eonet: {}, gdacs: {}, cisa_kev: { daysBack: 30 }, nvd: { daysBack: 14 }, osv: {},
   eurostat: { geos: ["DE"], series: ["industrial_production"] }, eia: { series: ["brent", "jet_fuel", "diesel"] }, faostat: { areas: ["223"], items: ["15"] },
   ted: { cpvCodes: ["45000000"], countries: ["DE"] }, eurlex: {}, comtrade: { reporters: ["792"] }, wto: { economies: ["792"] },
+  openfda: { availability: ["Unavailable", "Limited Availability"] }, pink_sheet: { series: ["crude_oil_average", "aluminum"] },
 };
-const NEW_PROVIDERS = ["usgs", "eonet", "gdacs", "cisa_kev", "nvd", "osv", "eurostat", "eia", "faostat", "ted", "eurlex", "comtrade", "wto"] as const;
+const NEW_PROVIDERS = ["usgs", "eonet", "gdacs", "cisa_kev", "nvd", "osv", "eurostat", "eia", "faostat", "ted", "eurlex", "comtrade", "wto", "openfda", "pink_sheet"] as const;
 const INTERNAL_ONLY = ["eonet", "gdacs", "comtrade", "wto"];
-const APPROVED_ENV = { ...ENV, ABYS_EXTERNAL_INTERNAL_MODE: "1", ABYS_EXTERNAL_INTERNAL_ORG_ID: ORG_A, ABYS_EXTERNAL_INTERNAL_PROVIDERS: INTERNAL_ONLY.join(",") };
+const APPROVED_ENV = { ...ENV, ABYS_EXTERNAL_LICENSE_APPROVED: "pink_sheet", ABYS_EXTERNAL_PINK_SHEET_SERIES_APPROVED: "aluminum", ABYS_EXTERNAL_INTERNAL_MODE: "1", ABYS_EXTERNAL_INTERNAL_ORG_ID: ORG_A, ABYS_EXTERNAL_INTERNAL_PROVIDERS: INTERNAL_ONLY.join(",") };
 
 describe("Küresel dış istihbarat", () => {
   let adminA = "", ceoA = "", auditorA = "", adminB = "";
@@ -287,6 +293,23 @@ describe("Küresel dış istihbarat", () => {
       expect(periodEnd("garbage")).toBeNull();
     });
 
+    it("openFDA Drug Shortages / World Bank Pink Sheet XLSX", () => {
+      const open = parseOpenFdaShortages(providerFixtures(NOW).openfda());
+      expect(open.total).toBe(3);
+      expect(open.records).toHaveLength(1);
+      expect(open.rejected).toBe(1);
+      expect(open.records[0]).toMatchObject({ availability: "Unavailable", status: "Current", genericName: "Furosemide Injection", productNdc: ["0001-0001"] });
+      expect(() => parseOpenFdaShortages({ results: [] })).toThrow();
+
+      const workbook = parsePinkSheetWorkbook(providerFixtures(NOW).pinkSheetWorkbook(), ["crude_oil_average", "aluminum"]);
+      expect(workbook.updatedAt.slice(0, 10)).toBe("2026-11-03");
+      expect(workbook.series).toHaveLength(2);
+      expect(workbook.series[0]).toMatchObject({ id: "crude_oil_average", sourceDescription: expect.stringContaining("World Bank") });
+      expect(workbook.series[0].points.map((p) => p.value)).toEqual([60, 62]);
+      expect(workbook.series[0].points[1]).toMatchObject({ period: "2026-10", unit: "($/bbl)" });
+      expect(() => parsePinkSheetWorkbook(new Uint8Array([1, 2, 3]), ["crude_oil_average"])).toThrow();
+    });
+
     it("TED / CELLAR SPARQL", () => {
       const t = parseTed(FX.ted());
       expect(t.notices).toHaveLength(1);
@@ -352,8 +375,14 @@ describe("Küresel dış istihbarat", () => {
       expect(reviews.rows[0].n).toBe(0); // otomatik kabul yok
       const r2 = router(okRoutes());
       const b = await syncExternalProvider({ orgId: ORG_A, provider: p, trigger: "manual", actor: "t", deps: deps(r2.impl) });
-      expect(r2.calls, p).toHaveLength(0);
-      expect(b.cacheHits).toBeGreaterThan(0);
+      if (p === "pink_sheet") {
+        // Never cache the complete workbook: it contains third-party rows outside the default WB-only series.
+        expect(r2.calls.map((call) => call.url), p).toContain("https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx");
+        expect(b.cacheHits).toBe(0);
+      } else {
+        expect(r2.calls, p).toHaveLength(0);
+        expect(b.cacheHits).toBeGreaterThan(0);
+      }
       expect(b.ingested).toBe(0);
       expect(b.duplicates).toBeGreaterThan(0);
     });

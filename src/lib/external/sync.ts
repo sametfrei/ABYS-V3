@@ -3,7 +3,7 @@ import { getOrgExposure } from "@/lib/db/repos/external-exposure";
 import { getExternalSettings, claimDueExternalSources, finishRun, patchExternalState, startRun } from "@/lib/db/repos/external-settings";
 import { purgeExpiredCache } from "@/lib/db/repos/external-runtime";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { createFetcher } from "./adapters/context";
+import { createBinaryFetcher, createFetcher } from "./adapters/context";
 import { getAdapter } from "./adapters/registry";
 import type { AdapterContext, Counters } from "./adapters/types";
 import { activationGate } from "./catalog";
@@ -50,7 +50,7 @@ export interface SyncResult {
   errors: string[];
 }
 
-const emptyCounters = (): Counters => ({ apiCalls: 0, cacheHits: 0, fetched: 0, rateLimited: false, errors: [], stop: false });
+const emptyCounters = (): Counters => ({ apiCalls: 0, cacheHits: 0, fetched: 0, skipped: 0, rateLimited: false, errors: [], stop: false });
 const safeMsg = (e: unknown, secrets: (string | undefined)[]) => redactSecrets(e instanceof ExternalApiError ? e.message : e instanceof Error ? e.message : "bilinmeyen hata", secrets);
 const codeOf = (e: unknown) => (e instanceof ExternalApiError ? e.code : "network");
 const providerSecrets = (provider: ExternalProviderId, env: Record<string, string | undefined>) => (CATALOG_BY_ID.get(provider)?.access.keyEnv ?? []).map((k) => env[k]);
@@ -99,6 +99,7 @@ export async function syncExternalProvider(params: { orgId: string; provider: Ex
       env, now, trigger: params.trigger, state: settings.state, counters: c,
       deps: { fetchImpl: deps.fetchImpl, sleep: deps.sleep, gdeltMinIntervalMs: deps.gdeltMinIntervalMs, gdeltMaxWaitMs: deps.gdeltMaxWaitMs, gdeltMaxCategories: deps.gdeltMaxCategories },
       fetch: createFetcher(params.provider, adapter.pacing, c, { fetchImpl: deps.fetchImpl, sleep: deps.sleep, now, minIntervalMs: deps.minIntervalMs, maxWaitMs: deps.maxWaitMs }),
+      fetchBinary: createBinaryFetcher(params.provider, adapter.pacing, c, { fetchImpl: deps.fetchImpl, sleep: deps.sleep, now, minIntervalMs: deps.minIntervalMs, maxWaitMs: deps.maxWaitMs }),
     };
     const out = await adapter.collect(ctx);
     drafts = out.drafts;
@@ -123,18 +124,19 @@ export async function syncExternalProvider(params: { orgId: string; provider: Ex
     }
   }
   c.fetched = drafts.length;
+  const skippedTotal = skipped + c.skipped;
 
   const hadWork = drafts.length > 0 || c.cacheHits > 0 || c.apiCalls > 0;
   const finalStatus: SyncResult["status"] = c.errors.length === 0 ? "success" : ingested + duplicates > 0 || (hadWork && c.apiCalls + c.cacheHits > c.errors.length) ? "partial" : "failed";
   const first = c.errors[0];
-  await finishRun(params.orgId, runId, { status: finalStatus, apiCalls: c.apiCalls, cacheHits: c.cacheHits, fetched: c.fetched, ingested, duplicates, skipped, rateLimited: c.rateLimited, errorCode: first?.code ?? null, errorMessage: first?.message ?? null });
+  await finishRun(params.orgId, runId, { status: finalStatus, apiCalls: c.apiCalls, cacheHits: c.cacheHits, fetched: c.fetched, ingested, duplicates, skipped: skippedTotal, rateLimited: c.rateLimited, errorCode: first?.code ?? null, errorMessage: first?.message ?? null });
   const nextIn = finalStatus === "failed" ? Math.min(settings.intervalMinutes, 30) : settings.intervalMinutes;
   await patchExternalState(params.orgId, params.provider, newState, settings.enabled ? nextIn : null).catch(() => {});
   await purgeExpiredCache(0).catch(() => {});
   if (ingested > 0) {
     await recordAuditEvent({ orgId: params.orgId, actor: params.actor, type: "external_context_synced", summary: `Dış veri senkronu (${params.provider}): ${ingested} yeni aday gözlem`, detail: JSON.stringify({ provider: params.provider, runId, ingested, duplicates, apiCalls: c.apiCalls, cacheHits: c.cacheHits, trigger: params.trigger }) }).catch(() => {});
   }
-  return { ...base, status: finalStatus, apiCalls: c.apiCalls, cacheHits: c.cacheHits, fetched: c.fetched, ingested, duplicates, skipped, rateLimited: c.rateLimited, errorCode: first?.code, errorMessage: first?.message, errors: c.errors.map((e) => e.message) };
+  return { ...base, status: finalStatus, apiCalls: c.apiCalls, cacheHits: c.cacheHits, fetched: c.fetched, ingested, duplicates, skipped: skippedTotal, rateLimited: c.rateLimited, errorCode: first?.code, errorMessage: first?.message, errors: c.errors.map((e) => e.message) };
 }
 
 export interface ExternalSchedulerSummary {

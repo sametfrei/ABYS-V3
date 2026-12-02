@@ -36,6 +36,84 @@ export interface FetchJsonOptions {
   rateLimitStatuses?: number[];
 }
 
+
+export interface FetchBinaryOptions {
+  provider: string;
+  timeoutMs?: number;
+  maxBytes?: number;
+  fetchImpl?: typeof fetch;
+  headers?: Record<string, string>;
+  accept?: string;
+}
+
+/** Güvenli ikili dosya indirme (ör. resmî XLSX): yönlendirme yok, boyut/kaynak türü/ZIP imzası doğrulanır. */
+export async function fetchBinary(url: string, options: FetchBinaryOptions): Promise<Uint8Array> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  let res: Response;
+  try {
+    res = await fetchImpl(url, {
+      signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+      method: "GET",
+      headers: { accept: options.accept ?? "application/octet-stream", "user-agent": "ABYS-V3 external-context (+server-side)", ...(options.headers ?? {}) },
+      redirect: "error",
+    });
+  } catch (err) {
+    const name = err instanceof Error ? err.name : "";
+    if (name === "TimeoutError" || name === "AbortError") throw new ExternalApiError("timeout", `${options.provider} dosya indirme zaman aşımına uğradı.`);
+    throw new ExternalApiError("network", `${options.provider} dosya bağlantı hatası.`);
+  }
+
+  if (res.status === 429) {
+    const retryAfter = Number(res.headers.get("retry-after"));
+    throw new ExternalApiError("rate_limited", `${options.provider} istek sınırı (HTTP 429).`, 429, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined);
+  }
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) throw new ExternalApiError("auth", `${options.provider} dosya erişimi reddedildi (HTTP ${res.status}).`, res.status);
+    throw new ExternalApiError("http_error", `${options.provider} dosya HTTP ${res.status} döndürdü.`, res.status);
+  }
+
+  const maxBytes = options.maxBytes ?? 5_000_000;
+  const declared = Number(res.headers.get("content-length") ?? 0);
+  if (Number.isFinite(declared) && declared > maxBytes) throw new ExternalApiError("bad_content", `${options.provider} dosyası boyut sınırını aşıyor.`);
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!/spreadsheetml|application\/octet-stream/i.test(contentType)) throw new ExternalApiError("bad_content", `${options.provider} XLSX dışı içerik döndürdü.`);
+  if (!res.body) throw new ExternalApiError("bad_content", `${options.provider} dosya gövdesi boş.`);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let bytes: Uint8Array;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      if (!part.value) continue;
+      total += part.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new ExternalApiError("bad_content", `${options.provider} dosyası boyut sınırını aşıyor.`);
+      }
+      chunks.push(part.value);
+    }
+    if (total === 0) throw new ExternalApiError("bad_content", `${options.provider} dosya gövdesi boş.`);
+    bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  } catch (err) {
+    if (err instanceof ExternalApiError) throw err;
+    const name = err instanceof Error ? err.name : "";
+    if (name === "TimeoutError" || name === "AbortError") throw new ExternalApiError("timeout", `${options.provider} dosya indirme zaman aşımına uğradı.`);
+    throw new ExternalApiError("network", `${options.provider} dosya gövdesi okunamadı.`);
+  } finally {
+    reader.releaseLock();
+  }
+  // XLSX, ZIP kapsayıcısıdır. HTML hata sayfalarını veya başka ikili dosyaları içeri alma.
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new ExternalApiError("bad_content", `${options.provider} dosyası geçerli XLSX/ZIP imzası taşımıyor.`);
+  return bytes;
+}
+
 export async function fetchJson(url: string, options: FetchJsonOptions): Promise<unknown> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const secrets = options.secrets ?? [];

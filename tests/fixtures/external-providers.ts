@@ -1,3 +1,4 @@
+import * as XLSX from "xlsx";
 /**
  * Dış sağlayıcı test fikstürleri. Biçimler sağlayıcıların belgelenmiş yanıt yapısına göre yazılmıştır; CANLI yanıt
  * değildir ve canlı entegrasyonu kanıtlamaz. Ürün kodu bu değerleri kullanmaz.
@@ -28,6 +29,30 @@ export function providerFixtures(now: Date) {
     eurlex: () => ({ head: { vars: ["celex", "date", "title", "type"] }, results: { bindings: [{ celex: { value: "32026R2001" }, date: { value: iso(day).slice(0, 10) }, title: { value: "Council Regulation (EU) 2026/2001 concerning restrictive measures in view of the situation in the Black Sea region" }, type: { value: "http://publications.europa.eu/resource/authority/resource-type/REG" } }] } }),
     comtrade: () => ({ data: [{ reporterCode: 792, reporterDesc: "Türkiye", period: 2025, flowCode: "X", primaryValue: 2.6e11 }, { reporterCode: 792, reporterDesc: "Türkiye", period: 2024, flowCode: "X", primaryValue: 2.5e11 }] }),
     wto: () => ({ Dataset: [{ IndicatorCode: "ITS_MTV_AM", Indicator: "Merchandise imports", ReportingEconomyCode: "792", ReportingEconomy: "Türkiye", Year: 2025, Value: 340000, Unit: "Million US dollar" }] }),
+    openfda: () => ({
+      meta: { results: { skip: 0, limit: 100, total: 3 } },
+      results: [
+        { generic_name: "Furosemide Injection", proprietary_name: "Lasix", company_name: "Example Pharma", presentation: "Injection 10 mg/mL", status: "Current", availability: "Unavailable", shortage_reason: "Manufacturing delay", update_date: "11/30/2026", initial_posting_date: "04/07/2020", related_info_link: "https://www.accessdata.fda.gov/scripts/drugshortages/" , openfda: { product_ndc: ["0001-0001"] } },
+        { generic_name: "Available Drug", company_name: "Example Pharma", presentation: "Tablet 10 mg", status: "Current", availability: "Available", update_date: "11/30/2026", initial_posting_date: "01/01/2025" },
+        { generic_name: "Broken Record", company_name: "Example Pharma", presentation: "Injection 10 mg", status: "Current", availability: "Unavailable", update_date: "bad-date", initial_posting_date: "01/01/2025" },
+      ],
+    }),
+    pinkSheetWorkbook: () => {
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet([
+        ["World Bank Commodity Price Data (The Pink Sheet)"],
+        ["monthly prices in nominal US dollars, 1960 to present"],
+        ["(monthly series are available only in nominal US dollars)"],
+        ["Updated on November 03, 2026"],
+        [null, "Crude oil, average", "Aluminum"],
+        [null, "($/bbl)", "($/mt)"],
+        ["2026M09", 60, 3000],
+        ["2026M10", 62, 3100],
+      ]);
+      XLSX.utils.book_append_sheet(wb, ws, "Monthly Prices");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Description"]]), "Description");
+      return XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    },
   };
 }
 
@@ -65,6 +90,8 @@ export function okProviderRoutes(now: Date): Route[] {
     [/publications\.europa\.eu\/webapi\/rdf\/sparql/, () => jsonResponse(f.eurlex())],
     [/comtradeapi\.un\.org/, () => jsonResponse(f.comtrade())],
     [/api\.wto\.org/, () => jsonResponse(f.wto())],
+    [/api\.fda\.gov\/drug\/shortages/, () => jsonResponse(f.openfda())],
+    [/thedocs\.worldbank\.org.*CMO-Historical-Data-Monthly\.xlsx/, () => new Response(f.pinkSheetWorkbook(), { status: 200, headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } })],
   ];
 }
 
@@ -72,4 +99,5 @@ export const PROVIDER_CONFIGS: Record<string, Record<string, unknown>> = {
   usgs: { minMagnitude: 5.5 }, eonet: {}, gdacs: {}, cisa_kev: { daysBack: 30 }, nvd: { daysBack: 14 }, osv: {},
   eurostat: { geos: ["DE"], series: ["producer_prices"] }, eia: { series: ["jet_fuel"] }, faostat: { areas: ["223"], items: ["56"] },
   ted: { cpvCodes: ["34000000"], countries: ["FR"] }, eurlex: {}, comtrade: { reporters: ["792"] }, wto: { economies: ["792"] },
+  openfda: { availability: ["Unavailable", "Limited Availability"] }, pink_sheet: { series: ["crude_oil_average", "aluminum"] },
 };

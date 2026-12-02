@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { fakeFetch, jsonResponse, okProviderRoutes, PROVIDER_CONFIGS } from "./fixtures/external-providers";
 
 /**
- * Adaptör test matrisi: 13 yeni sağlayıcının HER BİRİ için yanıt ayrıştırma, bozuk veri, kota, önbellek, hız sınırı /
+ * Adaptör test matrisi: 15 yeni sağlayıcının HER BİRİ için yanıt ayrıştırma, bozuk veri, kota, önbellek, hız sınırı /
  * geri çekilme, zaman aşımı ve 5xx, lisans/kullanım koşulu, sektör eşlemesi ve kurumlar arası izolasyon.
  * Sahte fetch; canlı entegrasyonu kanıtlamaz.
  *
@@ -26,16 +26,18 @@ const { getScoredSignals } = await import("../src/lib/external/intelligence");
 const ORG_A = "org-extm-a";
 const ORG_B = "org-extm-b";
 const NOW = new Date();
-const GATED = ["eonet", "gdacs", "comtrade", "wto"];
+const GATED = ["eonet", "gdacs", "comtrade", "wto", "pink_sheet"];
+const INTERNAL_ONLY = ["eonet", "gdacs", "comtrade", "wto"];
 const KEYS = { EIA_API_KEY: "EIA-MATRIX-KEY-123456", FAOSTAT_ACCESS_TOKEN: "FAO-MATRIX-TOKEN-123", COMTRADE_API_KEY: "CT-MATRIX-KEY-12345", WTO_API_KEY: "WTO-MATRIX-KEY-1234" };
 const ENV: Record<string, string> = {
   ...KEYS,
   ABYS_EXTERNAL_LICENSE_APPROVED: GATED.join(","),
   ABYS_EXTERNAL_INTERNAL_MODE: "1",
   ABYS_EXTERNAL_INTERNAL_ORG_ID: ORG_A,
-  ABYS_EXTERNAL_INTERNAL_PROVIDERS: GATED.join(","),
+  ABYS_EXTERNAL_INTERNAL_PROVIDERS: INTERNAL_ONLY.join(","),
+  ABYS_EXTERNAL_PINK_SHEET_SERIES_APPROVED: "aluminum",
 };
-const PROVIDERS = ["usgs", "eonet", "gdacs", "cisa_kev", "nvd", "osv", "eurostat", "eia", "faostat", "ted", "eurlex", "comtrade", "wto"] as const;
+const PROVIDERS = ["usgs", "eonet", "gdacs", "cisa_kev", "nvd", "osv", "eurostat", "eia", "faostat", "ted", "eurlex", "comtrade", "wto", "openfda", "pink_sheet"] as const;
 type P = (typeof PROVIDERS)[number];
 
 const deps = (impl: typeof fetch) => ({ fetchImpl: impl, env: ENV, now: () => NOW, sleep: async () => {}, minIntervalMs: 1, maxWaitMs: 5000 });
@@ -44,7 +46,7 @@ const fn = (f: () => Response | Promise<Response>) => { let n = 0; const impl = 
 const obsCount = async (org: string, p: P) =>
   (await getDb().query<{ n: number }>("SELECT count(*)::int AS n FROM external_context_observations o JOIN external_context_sources s ON s.id = o.source_id WHERE o.org_id = $1 AND s.provider = $2", [org, SOURCE_LICENSES[p].provider])).rows[0].n;
 
-describe("Dış sağlayıcı adaptör matrisi (13 sağlayıcı)", () => {
+describe("Dış sağlayıcı adaptör matrisi (15 sağlayıcı)", () => {
   beforeAll(async () => {
     await migrate();
     for (const id of [ORG_A, ORG_B]) await getDb().query("INSERT INTO organizations (id, name, sector_id) VALUES ($1, $1, 'manufacturing')", [id]);
@@ -69,8 +71,14 @@ describe("Dış sağlayıcı adaptör matrisi (13 sağlayıcı)", () => {
       expect(f1.calls.length).toBeGreaterThan(0);
       const f2 = fakeFetch(okProviderRoutes(NOW));
       const b = await run(p, f2.impl);
-      expect(f2.calls).toHaveLength(0);
-      expect(b.cacheHits).toBeGreaterThan(0);
+      if (p === "pink_sheet") {
+        // Mixed-rights workbook is deliberately not persisted in the shared raw-response cache.
+        expect(f2.calls.length).toBeGreaterThan(0);
+        expect(b.cacheHits).toBe(0);
+      } else {
+        expect(f2.calls).toHaveLength(0);
+        expect(b.cacheHits).toBeGreaterThan(0);
+      }
       expect(b.ingested).toBe(0);
     });
 
