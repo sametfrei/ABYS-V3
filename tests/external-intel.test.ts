@@ -44,7 +44,8 @@ const ORG_A = "org-ext-a";
 const ORG_B = "org-ext-b";
 const KEY = "TEST-SECRET-KEY-12345";
 const NOW = new Date("2026-12-02T09:00:00.000Z");
-const env = { WEATHERAPI_API_KEY: KEY };
+// Test-only approval: exercises WeatherAPI adapter behavior without opening production activation.
+const env = { WEATHERAPI_API_KEY: KEY, ABYS_EXTERNAL_LICENSE_APPROVED: "weatherapi" };
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": typeof body === "string" ? "text/plain" : "application/json", ...headers } });
@@ -142,7 +143,7 @@ describe("Dış veri kaynakları", () => {
     it("anahtar yoksa 'yapılandırılmamış': ağ çağrısı yok, veri uydurulmaz, anahtar adı belirtilir", async () => {
       await saveExternalSettings({ orgId: ORG_A, provider: "weatherapi", actor: "t", enabled: true, intervalMinutes: 60, config: { locations: [{ id: "x", label: "Bursa", query: "Bursa" }] } });
       const fetchImpl = vi.fn();
-      const r = await syncExternalProvider({ orgId: ORG_A, provider: "weatherapi", trigger: "manual", actor: "t", deps: { fetchImpl: fetchImpl as unknown as typeof fetch, env: {}, now: () => NOW } });
+      const r = await syncExternalProvider({ orgId: ORG_A, provider: "weatherapi", trigger: "manual", actor: "t", deps: { fetchImpl: fetchImpl as unknown as typeof fetch, env: { ABYS_EXTERNAL_LICENSE_APPROVED: "weatherapi" }, now: () => NOW } });
       expect(r).toMatchObject({ status: "skipped", errorCode: "not_configured" });
       expect(r.notConfigured?.join(" ")).toContain("WEATHERAPI_API_KEY");
       expect(fetchImpl).not.toHaveBeenCalled();
@@ -349,10 +350,17 @@ describe("Dış veri kaynakları", () => {
 
     it("yetkili kontrollü yenileme çalışır (sahte ağ olmadan yalnızca yapılandırılmamış durumları döner, çökmez)", async () => {
       as(adminB);
-      const res = await refreshRoute.POST(req("POST", { provider: "weatherapi" }));
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as { results: { provider: string; status: string; errorCode?: string }[] };
-      expect(body.results[0]).toMatchObject({ provider: "weatherapi", status: "skipped", errorCode: "not_configured" });
+      const previousApproval = process.env.ABYS_EXTERNAL_LICENSE_APPROVED;
+      process.env.ABYS_EXTERNAL_LICENSE_APPROVED = "weatherapi"; // Test-only operator approval.
+      try {
+        const res = await refreshRoute.POST(req("POST", { provider: "weatherapi" }));
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { results: { provider: string; status: string; errorCode?: string }[] };
+        expect(body.results[0]).toMatchObject({ provider: "weatherapi", status: "skipped", errorCode: "not_configured" });
+      } finally {
+        if (previousApproval === undefined) delete process.env.ABYS_EXTERNAL_LICENSE_APPROVED;
+        else process.env.ABYS_EXTERNAL_LICENSE_APPROVED = previousApproval;
+      }
     });
   });
 

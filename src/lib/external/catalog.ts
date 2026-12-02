@@ -8,14 +8,14 @@ import { EXTERNAL_PROVIDERS, type ExternalProviderId } from "./types";
  */
 
 export type CommercialUse = "allowed" | "allowed_with_conditions" | "internal_only" | "permission_required" | "non_commercial" | "unclear";
-export type Activation = "available" | "review_required" | "blocked" | "candidate";
+export type Activation = "available" | "review_required" | "internal_only" | "blocked" | "candidate";
 /**
  * Lisans statüsü (kanıt bağlantısı `evidence`, doğrulama tarihi `verifiedAt`):
  * commercial_free = ücretsiz + ticari kullanım resmî kaynakla doğrulandı; free_test_only = yalnızca kişisel/test/ticari olmayan;
  * paid = ticari kullanım ücretli plan ister; business_license_required = ayrı lisans/yazılı izin; legal_review = koşullar belirsiz;
  * not_relevant = ABYS için yeterli karar değeri yok.
  */
-export type SourceStatus = "commercial_free" | "free_test_only" | "paid" | "business_license_required" | "legal_review" | "not_relevant";
+export type SourceStatus = "commercial_free" | "free_test_only" | "paid" | "business_license_required" | "legal_review" | "internal_only" | "not_relevant";
 export type SourceDomain = "trade" | "procurement" | "agriculture" | "industry" | "energy" | "disaster" | "cyber" | "regulation" | "weather" | "news" | "macro" | "fx";
 
 export interface SourceCatalogEntry {
@@ -71,11 +71,11 @@ export const SOURCE_CATALOG: SourceCatalogEntry[] = [
     evidence: ["https://frankfurter.dev/"], notes: "TRY içermeyen çiftler için otomatik seçilir; kur türü yalnızca 'reference'.",
   },
   {
-    id: "weatherapi", name: "WeatherAPI.com", domain: "weather", implementation: "adapter", activation: "available", status: "commercial_free",
+    id: "weatherapi", name: "WeatherAPI.com", domain: "weather", implementation: "adapter", activation: "review_required", status: "legal_review",
     access: { free: "free_tier", keyRequired: "yes", keyEnv: ["WEATHERAPI_API_KEY"], freeQuota: "Ücretsiz plan: 100.000 çağrı/ay (plan değişebilir)", rateLimit: "Plana bağlı", cost: "Ücretsiz katman + ücretli planlar", dailyLimit: null, monthlyLimit: 100_000 },
     license: { commercialUse: "allowed_with_conditions", licenseName: "WeatherAPI.com Terms", attribution: "Weather data by WeatherAPI.com", caching: "Anlık ≤60 dk, tahmin ≤24 sa", storage: "Önbellek sınırları; kanıt saklama hukuken teyit edilmeli", redistribution: "not_allowed" },
-    updateFrequency: "Anlık 15 dk; tahmin saatlik", coverage: { countries: "Küresel (lokasyon bazlı)", period: "Güncel + 3–14 gün tahmin" }, verifiedAt: "2026-12-01",
-    evidence: ["https://www.weatherapi.com/terms.aspx"], notes: "Hava bir tahmindir; tek başına güvenlik kararı kaynağı olamaz.",
+    updateFrequency: "Anlık 15 dk; tahmin saatlik", coverage: { countries: "Küresel (lokasyon bazlı)", period: "Güncel + 3–14 gün tahmin" }, verifiedAt: "2026-12-02",
+    evidence: ["https://www.weatherapi.com/terms"], notes: "Güncel şartlar ücretsiz API kullanıcısına da kullanım hakkı verir; adla atıf gerekir. Ancak anlık veri en fazla 60 dk, tahmin en fazla 24 sa cache edilebilir ve abonelik süresi sonrasında saklanamaz. ABYS gözlemleri değiştirilemez aday kayıt olarak tuttuğundan retention/expiry düzenlemesi tamamlanana kadar etkinleştirme review_required tutulur. Son kullanıcıya gösterilirse zorunlu hava güvenliği feragat metni görünmelidir.",
   },
   {
     id: "gdelt", name: "GDELT DOC 2.0", domain: "news", implementation: "adapter", activation: "available", status: "commercial_free",
@@ -100,18 +100,18 @@ export const SOURCE_CATALOG: SourceCatalogEntry[] = [
     evidence: ["https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php"], notes: "Ölçülmüş gözlem; büyüklük/konum sonradan revize edilebilir.",
   },
   {
-    id: "eonet", name: "NASA EONET API v3", domain: "disaster", implementation: "adapter", activation: "review_required", status: "legal_review",
+    id: "eonet", name: "NASA EONET API v3", domain: "disaster", implementation: "adapter", activation: "internal_only", status: "internal_only",
     access: { free: "yes", keyRequired: "no", keyEnv: [], freeQuota: "Sınırsız (makul kullanım)", rateLimit: "Yayımlanmamış", cost: "Ücretsiz", dailyLimit: null, monthlyLimit: null },
-    license: { commercialUse: "allowed_with_conditions", licenseName: "NASA açık veri; olay kaynakları kayıt bazında", attribution: "NASA EONET + olay kaynağı", caching: "Serbest", storage: "Metaveri saklanır", redistribution: "allowed_with_attribution" },
+    license: { commercialUse: "internal_only", licenseName: "NASA EONET metaverisi; olay kaynakları kayıt bazında", attribution: "NASA EONET + her olayın özgün kaynağı", caching: "Yalnızca iç test; kaynak kayıtlarının şartlarına uy", storage: "Yalnızca tek iç kurum; görsel/katman indirme yok", redistribution: "restricted" },
     updateFrequency: "Sürekli (olay bazlı)", coverage: { countries: "Küresel (koordinat)", period: "Açık olaylar + geçmiş" }, verifiedAt: V,
-    evidence: ["https://eonet.gsfc.nasa.gov/what-is-eonet"], notes: "Ticari yeniden kullanım şartı resmî bir sayfada doğrulanamadı (dokümantasyon HTTP 500); olay kaynakları kayıt bazında farklı lisanslara tabidir (GDACS dahil). Hukuki onay olmadan etkinleştirilmez. Ülke alanı yoktur; coğrafya koordinat/başlıktan çıkarılır ve işaretlenir. API dokümantasyon sayfası bu ortamdan erişilemedi (HTTP 500); canlı biçim doğrulanmadı.",
+    evidence: ["https://eonet.gsfc.nasa.gov/what-is-eonet", "https://eonet.gsfc.nasa.gov/docs/v3"], notes: "Yalnızca ABYS iç kurumunda, olay metaverisi ve kaynak bağlantılarıyla test edilir; EONET kayıtlarındaki her özgün kaynak kendi şartlarına tabidir. Görsel/layer verisi alınmaz veya yeniden dağıtılmaz. Olay zamanı/konumu ve kaynağı ayrıca doğrulanır; NASA onayı ima edilmez.",
   },
   {
-    id: "gdacs", name: "GDACS API", domain: "disaster", implementation: "adapter", activation: "review_required", status: "legal_review",
+    id: "gdacs", name: "GDACS API", domain: "disaster", implementation: "adapter", activation: "internal_only", status: "internal_only",
     access: { free: "yes", keyRequired: "no", keyEnv: [], freeQuota: "Yayımlanmamış", rateLimit: "Yayımlanmamış", cost: "Ücretsiz", dailyLimit: 200, monthlyLimit: null },
-    license: { commercialUse: "unclear", licenseName: "GDACS kullanım şartları (ticari kullanım/atıf/yeniden dağıtım düzenlenmemiş)", attribution: "GDACS (UN + European Commission)", caching: "Düzenlenmemiş; veri sık değişebilir", storage: "Düzenlenmemiş", redistribution: "unclear" },
+    license: { commercialUse: "internal_only", licenseName: "GDACS Terms of Use (March 2025) + API quickstart", attribution: "Global Disaster Awareness and Coordination System, GDACS", caching: "İç test için kısa süreli cache", storage: "Yalnızca tek iç kurum; üçüncü tarafa aktarım yok", redistribution: "restricted" },
     updateFrequency: "Olay bazlı (dakikalar)", coverage: { countries: "Küresel", period: "Güncel + arşiv" }, verifiedAt: V,
-    evidence: ["https://www.gdacs.org/About/termofuse.aspx"], notes: "Şartlar 'ön doğrulama olmadan karar için kullanılmamalı' der; hukuki değerlendirme olmadan etkinleştirilmez.",
+    evidence: ["https://www.gdacs.org/About/termofuse.aspx", "https://www.gdacs.org/documents/2025/GDACS_Terms_of_use_Mar_25.pdf", "https://www.gdacs.org/Documents/2025/GDACS_API_quickstart_v2.pdf"], notes: "Yalnızca tek ABYS iç kurumunda deneysel kullanım. Kaynak adı tam olarak Global Disaster Awareness and Coordination System, GDACS şeklinde belirtilir. Otomatik uyarılar hatalı/gecikmeli olabilir; resmî yerel makam uyarısı yerine geçmez ve karar öncesi doğrulanır. Bu iç-test statüsü ticari kullanım veya yeniden dağıtım izni değildir.",
   },
   // --- Siber güvenlik ---
   {
@@ -166,18 +166,18 @@ export const SOURCE_CATALOG: SourceCatalogEntry[] = [
   },
   // --- Ticaret ve tedarik ---
   {
-    id: "comtrade", name: "UN Comtrade API", domain: "trade", implementation: "adapter", activation: "review_required", status: "business_license_required",
+    id: "comtrade", name: "UN Comtrade API", domain: "trade", implementation: "adapter", activation: "internal_only", status: "internal_only",
     access: { free: "free_tier", keyRequired: "yes", keyEnv: ["COMTRADE_API_KEY"], freeQuota: "500 çağrı/gün, ≤100.000 kayıt/çağrı", rateLimit: "1 çağrı/sn", cost: "Ücretsiz + Premium (yıllık ücretli)", dailyLimit: 500, monthlyLimit: null },
-    license: { commercialUse: "internal_only", licenseName: "UN Comtrade abonelik şartları (iç kullanım)", attribution: "Source: UN Comtrade", caching: "İç kullanım", storage: "İç kullanım", redistribution: "restricted" },
+    license: { commercialUse: "internal_only", licenseName: "UN Comtrade Data Use Policy + License Agreement", attribution: "Source: UN Comtrade", caching: "Yalnızca kurumsal iç kullanım", storage: "Yalnızca kurum personeli; dışarıya veri aktarımı yok", redistribution: "not_allowed" },
     updateFrequency: "Aylık/yıllık (raporlayan ülkeye göre)", coverage: { countries: "~200 raporlayan ülke", period: "1962–" }, verifiedAt: V,
-    evidence: ["https://comtradeplus.un.org/Subscriptions", "https://uncomtrade.org/docs/subscriptions/"], notes: "Kâr amaçlı yeniden dağıtım UNSD lisansı gerektirir; hukuki onay olmadan etkinleştirilmez.",
+    evidence: ["https://uncomtrade.org/docs/policy-on-comtrade-data-use/", "https://uncomtrade.org/docs/re-dissemination-of-data/", "https://comtrade.un.org/en/license-agreement", "https://comtradeplus.un.org/Subscriptions"], notes: "UNSD iç kullanımı yalnızca aynı kurumsal birimin personeli için tanımlar; kurum dışına veri yayımı bu tanıma girmez. Kaynağa UN Comtrade diye atıf verin. Dışa aktarım, müşteriye gösterim veya ticari ürüne katma öncesinde UNSD yazılı izni gerekir.",
   },
   {
-    id: "wto", name: "WTO Timeseries API", domain: "trade", implementation: "adapter", activation: "review_required", status: "business_license_required",
+    id: "wto", name: "WTO Timeseries API", domain: "trade", implementation: "adapter", activation: "internal_only", status: "internal_only",
     access: { free: "yes", keyRequired: "yes", keyEnv: ["WTO_API_KEY"], freeQuota: "Ücretsiz anahtar (Standard ürün)", rateLimit: "Yayımlanmamış", cost: "Ücretsiz", dailyLimit: 500, monthlyLimit: null },
-    license: { commercialUse: "permission_required", licenseName: "WTO telif ve izinler", attribution: "Source: WTO Stats", caching: "Belirsiz", storage: "Belirsiz", redistribution: "restricted" },
+    license: { commercialUse: "internal_only", licenseName: "WTO Tariff and Trade Data Platform Terms of Use", attribution: "Source: World Trade Organization. WTO Tariff and Trade Data. Accessed on [date]. https://ttd.wto.org", caching: "Yalnızca iç ve ticari olmayan kullanım; üçüncü taraf kaynak koşulları ayrıca geçerli", storage: "Yalnızca tek iç kurum; yeniden dağıtım yok", redistribution: "not_allowed" },
     updateFrequency: "Yıllık/çeyreklik/aylık (göstergeye göre)", coverage: { countries: "WTO üyeleri + diğer ekonomiler", period: "1948–" }, verifiedAt: V,
-    evidence: ["https://apiportal.wto.org/", "https://timeseries.wto.org/assets/UserGuide/UserGuide_en.pdf"], notes: "Ticari kullanım için WTO'dan yazılı izin gerekir.",
+    evidence: ["https://ttd.wto.org/download-static/terms-of-use", "https://apiportal.wto.org/", "https://timeseries.wto.org/assets/UserGuide/UserGuide_en.pdf"], notes: "WTO şartları ticari kullanımı yalnızca ücret almaya indirgemez; ticari bir ürün/hizmeti desteklemeyi veya geliştirmeyi de kapsayabilir. Yeniden dağıtım önceden yazılı onay olmadan yasaktır. Bu kaynak yalnızca tek ABYS iç kurumunda, ticari olmayan araştırma/test için açılabilir; ABYS ticari ürün geliştirme/dağıtımına geçmeden önce WTO yazılı izni gerekir.",
   },
   {
     id: "ted", name: "TED Public Procurement Search API v3", domain: "procurement", implementation: "adapter", activation: "available", status: "commercial_free",
@@ -252,6 +252,7 @@ export function expectedActivation(status: SourceStatus, implementation: SourceC
   // Kur kaynakları bu katalogla değil kur modülüyle yönetilir (docs/FX_CONVERSION.md); burada yalnızca bilgi amaçlıdır.
   if (implementation === "fx_module") return ["available"];
   if (implementation === "none") return status === "free_test_only" || status === "paid" ? ["blocked"] : ["candidate", "review_required", "blocked"];
+  if (status === "internal_only") return ["internal_only"];
   if (status === "commercial_free") return ["available"];
   if (status === "legal_review" || status === "business_license_required") return ["review_required"];
   return ["blocked"];
@@ -270,12 +271,23 @@ export function approvedReviewSources(env: Record<string, string | undefined> = 
   return new Set((env.ABYS_EXTERNAL_LICENSE_APPROVED ?? "").split(",").map((s) => s.trim()).filter(Boolean));
 }
 
-/** Etkinleştirme kapısı: blocked asla; review_required yalnızca operatör onayıyla; available serbest. */
-export function activationGate(id: string, env: Record<string, string | undefined> = process.env): { allowed: boolean; reason: string | null } {
+/**
+ * Etkinleştirme kapısı. internal_only kaynaklar yalnızca açık iç-kullanım modunda ve tek kurum kimliğinde çalışır.
+ * Bu teknik kısıt kaynak lisansının yerine geçmez; dış dağıtım/ticari kullanım için ayrıca yazılı hak gerekir.
+ */
+export function activationGate(id: string, env: Record<string, string | undefined> = process.env, orgId?: string): { allowed: boolean; reason: string | null } {
   const e = CATALOG_BY_ID.get(id);
   if (!e) return { allowed: false, reason: "Katalogda olmayan kaynak etkinleştirilemez." };
   if (e.implementation !== "adapter") return { allowed: false, reason: "Bu kaynak için ABYS adaptörü yok." };
-  if (e.activation === "blocked") return { allowed: false, reason: "Ticari olmayan/izin gerektiren kaynak: ticari ABYS'de kullanılamaz." };
+  if (e.activation === "blocked") return { allowed: false, reason: "Bu kaynak ABYS tarafından engellendi." };
+  if (e.activation === "internal_only") {
+    if (env.ABYS_EXTERNAL_INTERNAL_MODE !== "1") return { allowed: false, reason: "Bu kaynak yalnızca kurum içi/ticari olmayan test içindir; ABYS_EXTERNAL_INTERNAL_MODE=1 olmadan açılamaz." };
+    const internalOrg = env.ABYS_EXTERNAL_INTERNAL_ORG_ID?.trim();
+    if (!internalOrg || !orgId || orgId !== internalOrg) return { allowed: false, reason: "Bu kaynak yalnızca ABYS_EXTERNAL_INTERNAL_ORG_ID ile tanımlanan tek iç kuruma açıktır; diğer kurumlar kullanamaz." };
+    const allowlist = new Set((env.ABYS_EXTERNAL_INTERNAL_PROVIDERS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+    if (!allowlist.has(id)) return { allowed: false, reason: `İç kullanım sağlayıcı listesinde ${id} yok; ABYS_EXTERNAL_INTERNAL_PROVIDERS alanına açıkça ekleyin.` };
+    return { allowed: true, reason: null };
+  }
   if (e.activation === "review_required" && !approvedReviewSources(env).has(id)) {
     return { allowed: false, reason: "Lisans şartları hukuki değerlendirme gerektiriyor (review_required). Operatör onayı: ABYS_EXTERNAL_LICENSE_APPROVED ortam değişkeni." };
   }

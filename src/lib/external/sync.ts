@@ -71,9 +71,10 @@ export async function syncExternalProvider(params: { orgId: string; provider: Ex
     return { ...base, status: "skipped", errorCode: "invalid_config", errorMessage: msg, notConfigured: parsed.errors };
   }
   const config = parsed.config;
-  const gate = activationGate(params.provider, env);
+  const gate = activationGate(params.provider, env, params.orgId);
   if (!gate.allowed) {
-    const code = CATALOG_BY_ID.get(params.provider)?.activation === "review_required" ? "license_review_required" : "source_blocked";
+    const activation = CATALOG_BY_ID.get(params.provider)?.activation;
+    const code = activation === "internal_only" ? "internal_use_required" : activation === "review_required" ? "license_review_required" : "source_blocked";
     await finishRun(params.orgId, runId, { status: "skipped", apiCalls: 0, cacheHits: 0, fetched: 0, ingested: 0, duplicates: 0, skipped: 0, rateLimited: false, errorCode: code, errorMessage: gate.reason });
     return { ...base, status: "skipped", errorCode: code, errorMessage: gate.reason ?? undefined };
   }

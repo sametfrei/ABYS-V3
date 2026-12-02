@@ -140,8 +140,8 @@ const CONFIGS: Record<string, Record<string, unknown>> = {
   ted: { cpvCodes: ["45000000"], countries: ["DE"] }, eurlex: {}, comtrade: { reporters: ["792"] }, wto: { economies: ["792"] },
 };
 const NEW_PROVIDERS = ["usgs", "eonet", "gdacs", "cisa_kev", "nvd", "osv", "eurostat", "eia", "faostat", "ted", "eurlex", "comtrade", "wto"] as const;
-const REVIEW = ["eonet", "gdacs", "comtrade", "wto"];
-const APPROVED_ENV = { ...ENV, ABYS_EXTERNAL_LICENSE_APPROVED: REVIEW.join(",") };
+const INTERNAL_ONLY = ["eonet", "gdacs", "comtrade", "wto"];
+const APPROVED_ENV = { ...ENV, ABYS_EXTERNAL_INTERNAL_MODE: "1", ABYS_EXTERNAL_INTERNAL_ORG_ID: ORG_A, ABYS_EXTERNAL_INTERNAL_PROVIDERS: INTERNAL_ONLY.join(",") };
 
 describe("Küresel dış istihbarat", () => {
   let adminA = "", ceoA = "", auditorA = "", adminB = "";
@@ -171,7 +171,7 @@ describe("Küresel dış istihbarat", () => {
   describe("kaynak kataloğu ve lisans", () => {
     it("her adaptör sağlayıcısının katalog kaydı, statüsü, kanıtı ve doğrulama tarihi vardır; statü ↔ etkinleştirme tutarlı", () => {
       expect(catalogCoversProviders()).toEqual([]);
-      const statuses = new Set(["commercial_free", "free_test_only", "paid", "business_license_required", "legal_review", "not_relevant"]);
+      const statuses = new Set(["commercial_free", "free_test_only", "paid", "business_license_required", "legal_review", "internal_only", "not_relevant"]);
       for (const e of SOURCE_CATALOG) {
         expect(statuses.has(e.status), e.id).toBe(true);
         expect(e.evidence.length, e.id).toBeGreaterThan(0);
@@ -189,9 +189,12 @@ describe("Küresel dış istihbarat", () => {
     it("ticari olmayan / izinli kaynaklar engellidir; review_required operatör onayı olmadan açılmaz", () => {
       for (const id of ["opensky", "open_meteo", "acled"]) expect(CATALOG_BY_ID.get(id)?.activation).toBe("blocked");
       expect(CATALOG_BY_ID.get("opensky")?.status).toBe("free_test_only");
-      for (const id of REVIEW) {
-        expect(activationGate(id, {}).allowed, id).toBe(false);
-        expect(activationGate(id, { ABYS_EXTERNAL_LICENSE_APPROVED: id }).allowed, id).toBe(true);
+      for (const id of INTERNAL_ONLY) {
+        expect(CATALOG_BY_ID.get(id)?.status, id).toBe("internal_only");
+        expect(CATALOG_BY_ID.get(id)?.activation, id).toBe("internal_only");
+        expect(activationGate(id, {}, ORG_A).allowed, id).toBe(false);
+        expect(activationGate(id, APPROVED_ENV, ORG_A).allowed, id).toBe(true);
+        expect(activationGate(id, APPROVED_ENV, ORG_B).allowed, `${id} other tenant`).toBe(false);
       }
       expect(activationGate("usgs", {}).allowed).toBe(true);
       expect(activationGate("opensky", { ABYS_EXTERNAL_LICENSE_APPROVED: "opensky" }).allowed).toBe(false);
@@ -221,11 +224,11 @@ describe("Küresel dış istihbarat", () => {
       expect((await settingsRoute.PUT(req("PUT", { provider: "usgs", enabled: true, config: {} }))).status).toBe(200);
     });
 
-    it("onaysız review_required senkronu istek yapmadan atlanır", async () => {
+    it("iç-kullanım modu ve kurum kapsamı olmadan Comtrade senkronu istek yapmadan atlanır", async () => {
       await enable(ORG_A, "comtrade");
       const r0 = router(okRoutes());
       const res = await syncExternalProvider({ orgId: ORG_A, provider: "comtrade", trigger: "manual", actor: "t", deps: deps(r0.impl, ENV) });
-      expect(res).toMatchObject({ status: "skipped", errorCode: "license_review_required" });
+      expect(res).toMatchObject({ status: "skipped", errorCode: "internal_use_required" });
       expect(r0.calls).toHaveLength(0);
     });
   });

@@ -29,7 +29,7 @@ export async function PUT(req: NextRequest) {
   const norm = normalizeConfig(parsed.data.provider, parsed.data.config);
   if (!norm.ok) return NextResponse.json({ error: "Yapılandırma geçersiz.", details: norm.errors }, { status: 400 });
   // Lisans kapısı: review_required/blocked kaynaklar operatör hukuki onayı olmadan ETKİNLEŞTİRİLEMEZ (yapılandırma kaydedilebilir).
-  const gate = activationGate(parsed.data.provider);
+  const gate = activationGate(parsed.data.provider, process.env, auth.session.orgId);
   if (parsed.data.enabled && !gate.allowed) return NextResponse.json({ error: gate.reason, code: "activation_blocked" }, { status: 409 });
   const current = (await getExternalSettings(auth.session.orgId))[parsed.data.provider];
   const saved = await saveExternalSettings({

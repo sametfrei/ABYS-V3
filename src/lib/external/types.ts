@@ -95,7 +95,7 @@ export const SOURCE_LICENSES = {
     sourceUri: "https://www.weatherapi.com/",
     licenseId: "weatherapi-terms-2026-12",
     licenseUrl: "https://www.weatherapi.com/terms.aspx",
-    termsUrl: "https://www.weatherapi.com/terms.aspx",
+    termsUrl: "https://www.weatherapi.com/terms",
     attributionText: "Weather data by WeatherAPI.com (https://www.weatherapi.com/). Forecasts are estimates, not measurements.",
   },
   gdelt: {
@@ -136,7 +136,7 @@ export const SOURCE_LICENSES = {
     licenseId: "nasa-open-data-eonet-2026-12",
     licenseUrl: "https://www.nasa.gov/nasa-brand-center/images-and-media/",
     termsUrl: "https://eonet.gsfc.nasa.gov/what-is-eonet",
-    attributionText: "Natural event metadata: NASA EONET (https://eonet.gsfc.nasa.gov/). Event sources are credited per record; NASA does not endorse ABYS.",
+    attributionText: "Natural event metadata: NASA EONET (https://eonet.gsfc.nasa.gov/). Credit the original source listed on each event; NASA does not endorse ABYS.",
   },
   gdacs: {
     provider: "gdacs",
@@ -146,7 +146,7 @@ export const SOURCE_LICENSES = {
     licenseId: "gdacs-terms-review-2026-12",
     licenseUrl: "https://www.gdacs.org/About/termofuse.aspx",
     termsUrl: "https://www.gdacs.org/About/termofuse.aspx",
-    attributionText: "Disaster alerts: GDACS, a cooperation framework of the UN and the European Commission (https://www.gdacs.org/). Indicative only; confirm before decisions.",
+    attributionText: "Global Disaster Awareness and Coordination System, GDACS (https://www.gdacs.org/). Indicative only; confirm with official authorities before decisions.",
   },
   cisa_kev: {
     provider: "cisa-kev",
@@ -234,8 +234,8 @@ export const SOURCE_LICENSES = {
     name: "UN Comtrade Database API",
     sourceUri: "https://comtradeplus.un.org/",
     licenseId: "un-comtrade-internal-use-review-2026-12",
-    licenseUrl: "https://comtradeplus.un.org/Subscriptions",
-    termsUrl: "https://uncomtrade.org/docs/subscriptions/",
+    licenseUrl: "https://uncomtrade.org/docs/policy-on-comtrade-data-use/",
+    termsUrl: "https://comtrade.un.org/en/license-agreement",
     attributionText: "Source: UN Comtrade Database, United Nations Statistics Division (https://comtradeplus.un.org/).",
   },
   wto: {
@@ -244,9 +244,9 @@ export const SOURCE_LICENSES = {
     name: "WTO Timeseries API",
     sourceUri: "https://stats.wto.org/",
     licenseId: "wto-copyright-permission-review-2026-12",
-    licenseUrl: "https://www.wto.org/english/info_e/cprght_e.htm",
-    termsUrl: "https://apiportal.wto.org/",
-    attributionText: "Source: World Trade Organization, WTO Stats (https://stats.wto.org/).",
+    licenseUrl: "https://ttd.wto.org/download-static/terms-of-use#page=3",
+    termsUrl: "https://ttd.wto.org/download-static/terms-of-use",
+    attributionText: "Source: World Trade Organization. WTO Tariff and Trade Data. Accessed on the date shown in the record. https://ttd.wto.org. Analyses are the user’s responsibility; no WTO endorsement is implied.",
   },
 } as const;
 
@@ -256,16 +256,16 @@ export const SOURCE_LICENSES = {
  */
 export const LICENSE_NOTES: Record<ExternalProviderId, string> = {
   weatherapi:
-    "WeatherAPI.com şartları (okundu 2026-12-01): ticari kullanım ve adıyla atıf; anlık veri önbelleği ≤60 dk, tahmin ≤24 sa; veri satışı ve anahtar paylaşımı yasak; " +
-    "her anahtar tek uygulama içindir. Karar kanıtı olarak saklanan özet gözlemlerin bu önbellek sınırlarıyla uyumu operatör/hukuk tarafından doğrulanmalıdır.",
+    "WeatherAPI.com şartları (okundu 2026-12-02): ücretsiz API kullanıcısı da veriyi kullanabilir; ücretsiz planda adla atıf gerekir. Anlık cache ≤60 dk, tahmin ≤24 sa; abonelik bitince veri saklanamaz; veri satışı/anahtar paylaşımı yasak; " +
+    "her anahtar tek uygulama içindir. ABYS'nin değiştirilemez gözlem kayıtları için expiry/retention çözülmeden kaynak etkinleştirilmez.",
   gdelt:
     "GDELT veri kümeleri ticari kullanım dahil serbesttir; kullanımda GDELT Project'e atıf ve gdeltproject.org bağlantısı gerekir. Başlık ve bağlantı yayıncılara aittir; " +
     "ABYS haber metnini kopyalamaz. DOC API'ye özel ayrı bir şart belirtilmemiştir (sayfa veri kümelerini kapsar).",
   worldbank:
     "World Bank açık veri varsayılanı CC BY 4.0'dır (ticari kullanım dahil, atıfla); bazı veri kümeleri farklı şartlar taşıyabilir. World Bank'ın onayladığı izlenimi verilmez.",
   usgs: "USGS kaynaklı veri ABD kamu malıdır (public domain); 'Credit: U.S. Geological Survey' atfı istenir. USGS onayı ima edilmez. GeoJSON akışı dakikada güncellenir; ABYS 30 dk aralıkla okur.",
-  eonet: "NASA EONET olay metaverisidir; olayların asıl kaynakları (ör. InciWeb, JTWC, GDACS) kayıt bazında listelenir ve kendi şartlarına tabidir. NASA verisi genel olarak telifsizdir; NASA onayı ima edilmez.",
-  gdacs: "GDACS kullanım şartları ticari kullanım, atıf ve yeniden dağıtımı açıkça düzenlemiyor ve 'ön doğrulama olmadan karar için kullanılmamalı' diyor. Hukuki değerlendirme gerekir (review_required); onaylanmadan etkinleştirilemez.",
+  eonet: "İç kullanım modu: yalnızca olay metaverisi ve kaynak bağlantıları; her olayın özgün kaynağı kendi şartlarına tabidir. Görsel/layer içeriği kopyalanmaz. EONET dokümanı metaverinin kendi feragat metnine tabi olduğunu söyler; NASA onayı ima edilmez.",
+  gdacs: "İç kullanım modu. API quickstart kaynağın 'Global Disaster Awareness and Coordination System, GDACS' olarak belirtilmesini ister. Otomatik uyarılar hatalı/gecikmeli olabilir; resmî makamların uyarıları yerine geçmez, karar öncesi doğrulanır. Bu teknik iç-kullanım kısıtı ticari kullanım/yeniden dağıtım lisansı değildir.",
   cisa_kev: "CISA KEV kataloğu CC0 1.0 ile dağıtılır (ticari kullanım ve yeniden dağıtım serbest). Bağlantılı üçüncü taraf siteler kendi şartlarına tabidir.",
   nvd: "NVD Kullanım Şartları: uygulamada 'This product uses the NVD API but is not endorsed or certified by the NVD.' bildirimi gösterilmelidir. Anahtarsız 5 istek/30 sn, anahtarla 50 istek/30 sn; sınır tüm örneklerin toplamına uygulanır; anahtar paylaşılamaz.",
   osv: "OSV.dev tek bir veri lisansı kullanmaz; her kayıt kaynak veritabanının lisansını taşır (GitHub Advisory/PyPI/Go: CC-BY 4.0, RustSec: CC0 vb.). Kısıtlayıcı kaynaklar (Ubuntu CC-BY-SA, Chainguard/Wolfi CC-BY-NC-ND, Alpine CC-BY-SA) ABYS'de alınmaz.",
@@ -274,6 +274,6 @@ export const LICENSE_NOTES: Record<ExternalProviderId, string> = {
   faostat: "FAOSTAT CC BY 4.0 + FAO İstatistik Veritabanı Kullanım Şartları (ticari kullanım atıfla serbest). Eurostat/UNSD/WTO kaynaklı bazı alanlar ek kısıt taşıyabilir. API artık ücretsiz hesap ve erişim jetonu ister (FAOSTAT_ACCESS_TOKEN).",
   ted: "TED ilanları Komisyon Kararı 2011/833/AB ile ticari/ticari olmayan amaçla serbestçe yeniden kullanılabilir (kaynak belirtilmeli, anlam bozulmamalı, TED logosu kullanılmamalı). Arama API'si anahtar gerektirmez; adil kullanım sınırları uygulanır.",
   eurlex: "EUR-Lex/CELLAR içeriği Karar 2011/833/AB kapsamında ticari kullanım dahil yeniden kullanılabilir ('© European Union' atfı). Yalnızca OJ'nin resmî baskısı hukuken bağlayıcıdır; ABYS yalnızca başlık ve CELEX metaverisini saklar.",
-  comtrade: "UN Comtrade ücretsiz anahtar: 500 çağrı/gün, 1 çağrı/sn. TÜM planlar 'iç kullanım' lisanslıdır; verinin kâr amaçlı yeniden dağıtımı (SaaS müşterilerine gösterme dahil olabilir) UNSD lisansı gerektirir. Hukuki değerlendirme gerekir (review_required).",
-  wto: "WTO Timeseries anahtarı ücretsizdir; WTO telif sayfası ticari olmayan çoğaltmaya atıfla izin verir, ticari kullanım için YAZILI İZİN ister. Hukuki değerlendirme/izin gerekir (review_required).",
+  comtrade: "İç kullanım modu: UNSD, iç kullanımı yalnızca aynı kurumsal birimin personelinin yararına kullanım olarak tanımlar; kurum dışına yayım dahil değildir. Kaynağa 'UN Comtrade' diye atıf verin. Dışa aktarım, müşteriye gösterim veya ticari ürüne katma öncesi UNSD yazılı izni gerekir.",
+  wto: "İç ve ticari olmayan araştırma/test modu. WTO şartları ticari kullanımı; ticari bir ürünü/hizmeti desteklemeyi ve geliştirmeyi de kapsayacak şekilde tanımlar. Veri yeniden dağıtımı önceden yazılı izin olmadan yasaktır. ABYS ticari ürün geliştirmesinde, müşteri ekranında veya dış raporda kullanmadan önce WTO yazılı izni alın.",
 };

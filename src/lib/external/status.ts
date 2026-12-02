@@ -13,7 +13,7 @@ export interface ExternalProviderStatus {
   label: string;
   domain: SourceCatalogEntry["domain"];
   /** Yönetici görünümü. */
-  state: "not_configured" | "disabled" | "ok" | "error" | "rate_limited" | "never_run" | "license_review" | "blocked";
+  state: "not_configured" | "disabled" | "ok" | "error" | "rate_limited" | "never_run" | "license_review" | "internal_only" | "blocked";
   /** Sağlık: son çalışmalardan (yalnızca bu kurum) ve sağlayıcı geri çekilme durumundan. */
   health: "healthy" | "degraded" | "down" | "unknown";
   activation: SourceCatalogEntry["activation"];
@@ -56,7 +56,7 @@ export async function getExternalStatus(orgId: string, env: Record<string, strin
     const fallback = normalizeConfig(id, {});
     const config = parsed.ok ? parsed.config : fallback.ok ? fallback.config : {};
     const cs = configStatus(id, config, env, exposure);
-    const gate = activationGate(id, env);
+    const gate = activationGate(id, env, orgId);
     const runs = await lastRuns(orgId, id);
     const usage = await getProviderUsage(id);
     const lic = SOURCE_LICENSES[id];
@@ -76,6 +76,7 @@ export async function getExternalStatus(orgId: string, env: Record<string, strin
     const row = counts.rows[0];
     let state: ExternalProviderStatus["state"];
     if (entry.activation === "blocked") state = "blocked";
+    else if (entry.activation === "internal_only" && !gate.allowed) state = "internal_only";
     else if (!gate.allowed) state = "license_review";
     else if (!cs.configured) state = "not_configured";
     else if (!s.enabled) state = "disabled";

@@ -135,3 +135,17 @@ Arayüz: `/dashboard/external-sources` (İstihbarat / Kaynaklar / Maruziyet prof
 - FAOSTAT jeton alma akışı operatöre bırakıldı.
 - Hukuki teyit gerekenler: WeatherAPI saklama şartı, GDACS ve EONET ticari kullanım koşulları, TCMB yeniden kullanım
   metni, Comtrade/WTO lisansı, APILayer'da `legal_review` statüsündeki 6 satıcının şartları.
+
+
+## Kurum içi / deneysel kaynaklar (2026-12-02)
+
+Aşağıdaki sağlayıcılar `internal_only` statüsündedir: EONET, GDACS, UN Comtrade ve WTO Timeseries. Adaptörleri mevcut olsa da varsayılan olarak kapalıdır. Yalnızca tek iç kurum için şu üç sunucu ortam değişkeni birlikte tanımlanırsa açılabilir: `ABYS_EXTERNAL_INTERNAL_MODE=1`, `ABYS_EXTERNAL_INTERNAL_ORG_ID=<tek iç kurumun ID'si>`, `ABYS_EXTERNAL_INTERNAL_PROVIDERS=eonet,gdacs,comtrade,wto`. `org_id` oturumdan doğrulanır; diğer tenant'lar kullanamaz. Bu mod varsayılan olarak kapalıdır ve üretim/müşteri dağıtımı için değildir.
+
+- **UN Comtrade:** UNSD, iç kullanımı aynı kurumsal birimin personelinin yararına kullanım olarak tanımlar; kurum dışına veri yayımı bu tanıma girmez. Kaynak `UN Comtrade` olarak belirtilir. Müşteri/harici tenant gösterimi, dış rapor/API, ticari ürün geliştirme/dağıtım veya başka kuruma aktarım öncesi yazılı UNSD izni gerekir. Ücretsiz kayıt/API anahtarı gerekir.
+- **WTO:** güncel şartlar ticari kullanımı yalnızca ücret almaya indirgemez; ticari bir ürünü/hizmeti desteklemek veya geliştirmek de ticari kullanım sayılabilir. Yeniden dağıtım önceden yazılı onay olmadan yasaktır. Bu kaynak yalnızca iç kurumda ticari olmayan araştırma/test için; ABYS'nin ticari ürün geliştirmesine/dağıtımına geçmeden önce WTO'dan yazılı izin alınmalıdır.
+- **GDACS:** API quickstart kaynak adıyla atıf ister. Otomatik uyarılar hatalı/gecikmeli olabilir; resmî makam uyarılarını geçersiz kılamaz ve karar öncesi doğrulanmalıdır.
+- **NASA EONET:** yalnızca olay metaverisi ve özgün kaynak bağlantıları alınır; olayların özgün kaynakları kendi şartlarına tabidir. Görsel/layer verisi kopyalanmaz. NASA onayı ima edilmez.
+
+**Diğer bekleyenler:** WeatherAPI güncel şartları ücretsiz kullanıcıya adla atıfla kullanım hakkı verir; ancak anlık veri en fazla 60 dakika, tahmin 24 saat cache edilebilir ve abonelik süresi sonrasında saklanamaz. ABYS'nin değiştirilemez gözlem kayıtları için retention/expiry düzenlemesi tamamlanmadığından WeatherAPI `review_required` tutulur. Son kullanıcıya gösterilirse zorunlu hava güvenliği feragat metni görünmelidir. TCMB veri yeniden kullanım metni için ayrıca doğrulama bekler. APILayer'daki altı `legal_review` satıcının koşulları doğrulanmadığından bu iç-kullanım geçidiyle açılmaz.
+
+**Anahtar durumu:** `.env.example` içinde WeatherAPI, EIA, FAOSTAT, NVD, Comtrade ve WTO anahtar adları için boş yer tutucular vardır. Bu çalışma sırasında anahtar değerleri bulunmadı veya eklenmedi; canlı anahtarlı çağrılar yapılmadı. NVD adaptörü anahtarsız düşük hız sınırında da çalışabilir.
