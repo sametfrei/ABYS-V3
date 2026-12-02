@@ -1,0 +1,2 @@
+# Minimal CPU runtime for the ABYS KPI training harness and its tests.
+numpy==2.0.2

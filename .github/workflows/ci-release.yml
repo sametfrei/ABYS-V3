@@ -33,6 +33,14 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Install isolated Python ML runtime
+        run: |
+          python3 -m venv "$RUNNER_TEMP/abys-ml-venv"
+          "$RUNNER_TEMP/abys-ml-venv/bin/python" -m pip install --disable-pip-version-check -r requirements-ml.txt
+
+      - name: Validate KPI training data controls and baselines
+        run: '"$RUNNER_TEMP/abys-ml-venv/bin/python" -m unittest scripts.ml.test_pipeline -v'
+
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
 

@@ -255,15 +255,85 @@ def next_period_label(period: str, frequency: str) -> str:
     return f"{year:04d}-Q{quarter}"
 
 
+def predict_ses(values: np.ndarray, alpha: float) -> float:
+    if len(values) == 0:
+        raise DatasetError("SES requires at least one historical observation.")
+    level = float(values[0])
+    for value in values[1:]:
+        level = alpha * float(value) + (1.0 - alpha) * level
+    return level
+
+
+def predict_linear_trend(values: np.ndarray) -> float:
+    n = len(values)
+    if n == 0:
+        raise DatasetError("Linear trend requires historical observations.")
+    if n == 1:
+        return float(values[0])
+    x_mean = (n - 1) / 2.0
+    y_mean = float(np.mean(values))
+    x = np.arange(n, dtype=float)
+    den = float(np.sum((x - x_mean) ** 2))
+    slope = float(np.sum((x - x_mean) * (values - y_mean)) / den) if den else 0.0
+    return y_mean + slope * (n - x_mean)
+
+
+def select_ses_alpha(values: np.ndarray) -> float:
+    """Select SES alpha using only the history available at this forecast origin."""
+    if len(values) < 4:
+        return 0.3
+    scored: list[tuple[float, float]] = []
+    for alpha in (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9):
+        errors = [
+            float(values[t]) - predict_ses(values[:t], alpha)
+            for t in range(3, len(values))
+        ]
+        scored.append((float(np.mean(np.abs(errors))), alpha))
+    return min(scored, key=lambda item: (item[0], item[1]))[1]
+
+
+def baseline_predictions(
+    values: np.ndarray, test_start: int, seasonal_period: int
+) -> dict[str, list[float]]:
+    """Evaluate ABYS baselines and seasonal-naive at identical rolling origins."""
+    names = ["naive", "seasonal_naive", "ses", "linear_trend"]
+    predictions = {name: [] for name in names}
+    for origin in range(test_start, len(values)):
+        history = values[:origin]
+        if len(history) < seasonal_period:
+            raise DatasetError("Seasonal-naive baseline lacks a full seasonal history.")
+        predictions["naive"].append(float(history[-1]))
+        predictions["seasonal_naive"].append(float(history[-seasonal_period]))
+        alpha = select_ses_alpha(history)
+        predictions["ses"].append(predict_ses(history, alpha))
+        predictions["linear_trend"].append(predict_linear_trend(history))
+    return predictions
+
+
+def validate_training_rights(series: Series, confirm_commercial_rights: bool) -> None:
+    """Require an explicit operator acknowledgement for non-synthetic model training."""
+    if not series.synthetic_fixture and not confirm_commercial_rights:
+        raise DatasetError(
+            "Real-data training requires --confirm-commercial-rights-reviewed after checking "
+            "the source licence and the data owner's written training permission."
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path, help="One-tenant, one-entity, one-KPI CSV series")
     parser.add_argument("--output", type=Path, default=Path(".data/model-artifacts/abys-kpi-forecaster-v1.json"))
     parser.add_argument("--allow-synthetic-fixture", action="store_true", help="Explicitly allow synthetic_test_only rows for pipeline tests")
+    parser.add_argument(
+        "--confirm-commercial-rights-reviewed",
+        action="store_true",
+        help="Confirm a human reviewed commercial training rights and the data owner's written approval",
+    )
     args = parser.parse_args()
 
     try:
         series = read_dataset(args.input, args.allow_synthetic_fixture)
+        validate_training_rights(series, args.confirm_commercial_rights_reviewed)
         n = len(series.values)
         min_history = series.seasonal_period
         minimum_points = max(18, 2 * series.seasonal_period + 6)
@@ -277,7 +347,6 @@ def main() -> int:
 
         actual: list[float] = []
         candidate_predictions: list[float] = []
-        naive_predictions: list[float] = []
         feature_names: list[str] = []
         for origin in range(test_start, n):
             x_train, y_train = [], []
@@ -289,11 +358,20 @@ def main() -> int:
             model = fit_ridge(np.asarray(x_train), np.asarray(y_train))
             x_now, _ = features(series.values, origin, series.seasonal_period)
             candidate_predictions.append(predict(model, x_now))
-            naive_predictions.append(float(series.values[origin - 1]))
             actual.append(float(series.values[origin]))
 
         candidate_metrics = metrics(actual, candidate_predictions)
-        naive_metrics = metrics(actual, naive_predictions)
+        baseline_prediction_sets = baseline_predictions(series.values, test_start, series.seasonal_period)
+        baseline_metrics = {
+            name: metrics(actual, predicted)
+            for name, predicted in baseline_prediction_sets.items()
+        }
+        naive_metrics = baseline_metrics["naive"]
+        best_baseline_name = min(
+            baseline_metrics,
+            key=lambda name: (float(baseline_metrics[name]["mae"]), float(baseline_metrics[name]["rmse"]), name),
+        )
+        best_baseline_metrics = baseline_metrics[best_baseline_name]
         final_x, final_y = [], []
         for target in range(min_history, n):
             row, _ = features(series.values, target, series.seasonal_period)
@@ -316,10 +394,21 @@ def main() -> int:
             "source_licenses": series.source_licenses,
             "training_approval_refs_hashes": [hashlib.sha256(x.encode()).hexdigest() for x in series.training_approval_refs],
             "synthetic_fixture": series.synthetic_fixture,
+            "commercial_training_rights_operator_confirmed": bool(
+                args.confirm_commercial_rights_reviewed and not series.synthetic_fixture
+            ),
             "training_window": {"start": series.periods[0], "end": series.periods[-1], "observations": n, "frequency": series.frequency},
             "point_in_time_policy": {"known_at_strictly_increasing": True, "forecast_origin": "known_at_of_previous_period", "target_known_after_origin": True},
-            "walk_forward_holdout": {"start": series.periods[test_start], "end": series.periods[-1], "candidate": candidate_metrics, "naive": naive_metrics},
+            "walk_forward_holdout": {
+                "start": series.periods[test_start],
+                "end": series.periods[-1],
+                "candidate": candidate_metrics,
+                "naive": naive_metrics,
+                "baselines": baseline_metrics,
+                "best_baseline": {"model": best_baseline_name, **best_baseline_metrics},
+            },
             "candidate_beats_naive_mae": candidate_metrics["mae"] < naive_metrics["mae"],
+            "candidate_beats_best_baseline_mae": candidate_metrics["mae"] < float(best_baseline_metrics["mae"]),
             "next_period": next_period_label(series.periods[-1], series.frequency),
             "next_prediction": float(next_value),
             "feature_names": feature_names,
@@ -344,6 +433,8 @@ def main() -> int:
             "candidate_mae": candidate_metrics["mae"],
             "naive_mae": naive_metrics["mae"],
             "candidate_beats_naive_mae": artifact["candidate_beats_naive_mae"],
+            "best_baseline": {"model": best_baseline_name, **best_baseline_metrics},
+            "candidate_beats_best_baseline_mae": artifact["candidate_beats_best_baseline_mae"],
             "artifact": str(args.output),
             "next_period": artifact["next_period"],
             "next_prediction": artifact["next_prediction"],

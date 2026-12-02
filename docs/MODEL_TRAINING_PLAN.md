@@ -111,16 +111,38 @@ ABYS-KPI-Forecaster gibi structured-data modelleri H200 ölçeğinde GPU gerekti
 
 scripts/ml/train_kpi_forecaster.py deneysel trainer'ı vardır. NumPy kullanır; CSV ile tek tenant/entity/KPI serisi alır; kaynak/lisans metadatası, açık eğitim izni ve onay referansı, known_at, onaylı kalite durumu ister. Dönem sonundan önceki veya monotonik olmayan knowledge-time verisini, karışık birim/para birimini, yinelenen/boş dönemleri ve yetersiz geçmişi reddeder. Sentetik fixture için açık flag gerekir.
 
-Aylık sentetik fixture: 36 gözlem, 11 walk-forward holdout; Ridge MAE 2.064, naive MAE 20.788. Bu sonuç yalnızca yazılım hattının sentetik veriyle çalıştığını gösterir; gerçek iş tahmin kalitesi kanıtı değildir. Artifact experiment_only_not_promoted durumundadır; ham gözlemleri içermez. Gerçek izinli veriyle model eğitimi ve terfi henüz yapılmadı.
+Aylık sentetik fixture: 36 gözlem, 11 walk-forward holdout. Ridge MAE 2.064, Naive MAE 20.788; aynı 11 tahmin başlangıcında seasonal-Naive MAE 144.000, SES MAE 22.802 ve linear-trend MAE 48.122. Bu sentetik seride Ridge en iyi baseline olan Naive'ı geçmiştir. Bu sonuç yalnızca yazılım hattının sentetik veriyle çalıştığını gösterir; gerçek iş tahmin kalitesi kanıtı değildir. Artifact experiment_only_not_promoted durumundadır; ham gözlemleri içermez. Gerçek izinli veriyle model eğitimi ve terfi henüz yapılmadı.
+
+Eğitim hattı artık Ridge adayını **aynı walk-forward başlangıçlarında** mevcut ABYS baseline'ları (Naive, SES, linear-trend) ve seasonal-Naive ile kıyaslar. SES alpha'sı her dış test başlangıcında yalnızca o ana kadar bilinen geçmişten seçilir; test dönemleri model seçimine sızmaz. Artifact içinde her baseline'ın MAE/RMSE/WAPE değeri ve en iyi baseline açıkça saklanır.
+
+### Veri yeterlilik raporu ve dataset registry
+
+Bu ilk eğitim aracının tek tenant/entity/KPI CSV sözleşmesi, farklı hedefleri karıştırmamak için kullanılan eğitim birimidir; tek sektör pilotu veya ABYS ürün kapsamı daraltması değildir. ABYS tek ürün olarak çok sektörlü kalır; her sektör/KPI için yeterli, izinli veri geldikçe ayrı seri deneyleri yürütülür.
+
+scripts/ml/dataset_registry.py tek tenant/entity/KPI CSV'sini ham değerleri rapora yazmadan denetler. Dönem sayısı/frekansı, asgari geçmiş, holdout uzunluğu, veri kalite ve izin kontrollerini raporlar. --register ile SHA-256 içerik adresli, salt okunur CSV snapshot'ı ve manifest'i .data/model-datasets/ altında saklar (.data/ Git tarafından yok sayılır). Manifeste tenant/entity/KPI ve onay referansları yalnızca hash olarak yazılır; kaynak lisansı ve ölçüm birimi görünür kalır.
+
+Gerçek veri kaydı, lisans ve veri sahibinin yazılı eğitim izni insan tarafından incelenmeden yapılamaz: --register için --confirm-commercial-rights-reviewed gerekir. Bu anahtar hak vermez; operatörün zaten yaptığı incelemeyi kayda geçirir. Sentetik veri yalnızca --allow-synthetic-fixture ile denetlenebilir, fakat hiçbir koşulda training_eligible=true alamaz. Ham CSV yalnızca açık --register komutuyla yerel, git dışı snapshot dizinine kopyalanır. Eğitim betiği de sentetik olmayan her veri seti için aynı --confirm-commercial-rights-reviewed bayrağını zorunlu tutar; registry dışında doğrudan çağrıda da hak kontrolü atlanamaz.
+
+Örnek (sentetik yazılım kontrolü):
+```bash
+python3 scripts/ml/dataset_registry.py \
+  --input tests/fixtures/kpi-training-synthetic-monthly.csv \
+  --allow-synthetic-fixture
+python3 scripts/ml/train_kpi_forecaster.py \
+  --input tests/fixtures/kpi-training-synthetic-monthly.csv \
+  --allow-synthetic-fixture \
+  --output /tmp/abys-kpi-forecaster-experiment.json
+python3 -m unittest scripts.ml.test_pipeline -v
+```
 
 ## 9. Sıradaki teknik işler
 
-1. EVREN preview başlatma betiği ile provider profilinin aynı model varsayılanını kullanmasını sağla.
-2. LLM ve sayısal model kullanımını ayrı telemetry, bütçe ve governance ile izle.
-3. Sektör/KPI bazlı veri yeterlilik kontrolü ve veri snapshot raporunu tamamla.
-4. Lisans/izin metadatası tam olan veri setleri için dataset registry oluştur.
-5. KPI Forecaster adayını aynı veri üzerinde baseline/SES/trend ile karşılaştıran deney raporu üret.
-6. Yalnızca veri ve backtest kapıları geçen modeli sürümlü inference yoluna al.
-7. EVREN LLM fine-tuning desteğini portal/servis sözleşmesiyle doğrula; inference desteğini training desteği gibi sunma.
+1. ~~EVREN preview betiği ile provider varsayılanını eşitle~~ ✅ (101cd3b; qwen3.8-flash-next).
+2. LLM inference telemetrisini, sayısal model eğitim koşularından ayrı bütçe ve governance ile izlemeyi tamamla. Eğitim artefact/manifest kayıtları inference model_runs yerine geçmez.
+3. ~~Sektör/KPI veri yeterliliği raporunu ve snapshot temelini oluştur~~ ✅ (dataset_registry.py; ilk sürüm tek seriyi denetler).
+4. ~~Lisans/izin metadata'lı dataset registry oluştur~~ ✅ (hash'li manifest; gerçek veride insan onayı zorunlu).
+5. ~~KPI Forecaster'ı aynı holdout başlangıçlarında Naive/seasonal-Naive/SES/trend ile kıyasla~~ ✅ (deney raporu artifact'e yazılır).
+6. Yalnızca gerçek izinli veri ve backtest kapıları geçen modeli sürümlü inference yoluna al.
+7. EVREN LLM fine-tuning desteğini authenticated portal/servis sözleşmesiyle doğrula; inference desteğini training desteği gibi sunma.
 
 **Gerçek durum:** EVREN LLM çıkarımı ABYS'ye bağlı ve gerçek sentetik çağrılarla test edilmiştir. NumPy tabanlı KPI tahmin eğitim hattı yalnızca sentetik fixture ile sınanmıştır. Gerçek iş verisinde doğrulanmış özel amaçlı model yoktur; EVREN üzerinde fine-tune edilmiş ABYS LLM'i de yoktur.
