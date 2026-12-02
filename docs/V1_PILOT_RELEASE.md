@@ -7,20 +7,20 @@
 
 - Repository: `sametfrei/ABYS-V3`
 - Branch: `main`
-- Source commit: `3d26f9bfa22088a8428e20c1e45405b5ff579a7d`
-- Local branch was clean and matched `origin/main` after push.
-- GitHub Actions for `3d26f9b` completed successfully: application validation and GHCR image publish/container smoke both succeeded.
-- Local verification for the same source changes: 1,701 tests passed, 15 skipped; lint and TypeScript passed; `npm audit --omit=dev` reported zero vulnerabilities; standalone production build succeeded.
+- Current `main` commit at this checklist update: `ad6c14ae30089578580286971acda96dca3587e9`.
+- Previous application feature commit `3d26f9b` completed GitHub Actions successfully: application validation and GHCR image publish/container smoke both succeeded.
+- Latest `ad6c14a` adds the model-training harness and pilot documentation. Its GitHub Actions run is being tracked separately; the local isolated production build for this exact SHA succeeded.
+- The `3d26f9b` full local verification recorded 1,701 tests passed, 15 skipped; lint and TypeScript passed; `npm audit --omit=dev` reported zero vulnerabilities; standalone production build succeeded. The new Python harness was separately smoke-tested against synthetic monthly and quarterly fixtures.
 
 CI/GHCR success proves that the build can be produced and smoke-tested in CI. It does not mean the application is deployed to a customer-accessible production host.
 
 ## 2. Current runtime facts
 
-- Mac preview at `127.0.0.1:3100` responds to `/api/health` with DB up and schema ready.
-- The running preview reports build SHA `2550697fab0c3499db804101c520d02e8265a57e`, older than the current `main` commit `3d26f9b`.
-- Port 3100 uses `.data/abys-db`, which contains local application data. Do not replace its build, apply migrations, reset it or alter its records as part of staging preparation without a backup and explicit approval.
-- Port 3101 is currently not listening. The Mac currently has no Docker CLI or Railway CLI available, and no remote hosting/managed database target is configured in this work session.
-- The published GHCR image is available from CI, but image publication is not a deployment.
+- Port `127.0.0.1:3100` still responds to `/api/health`, but reports build SHA `2550697fab0c3499db804101c520d02e8265a57e` and uses `.data/abys-db`, which contains existing local application data. It was not restarted, migrated, reset or modified.
+- A separate pilot preview is now running at `http://127.0.0.1:3101` from isolated worktree `/private/tmp/abys-v1-pilot-ad6c14a`, exact build SHA `ad6c14ae30089578580286971acda96dca3587e9`, and isolated copied DB `/private/tmp/abys-v1-pilot-db`. Health reports DB up, schema ready and no pending migrations; `/login` returns HTTP 200.
+- Real Chrome `npm run smoke:browser` on the isolated 3101 preview passed **77/77 checks**: 22 dashboard routes, CEO/data-quality access distinction, action overdue filter, TR/EN switch, six 390 px mobile screens with no horizontal overflow, and mobile navigation. Screenshots are in the isolated worktree under `.data/browser-smoke`. This is a selected browser smoke, not a live customer acceptance test.
+- The Mac currently has no Docker CLI or Railway CLI available, and no remote hosting/managed database target is configured in this work session.
+- The published GHCR image is available from prior CI, but image publication is not a deployment.
 
 ## 3. Staging prerequisites
 
@@ -51,8 +51,11 @@ The first model candidate is defined in `docs/MODEL_TRAINING_PLAN.md` as ABYS-KP
 
 | Gate | Required evidence | Status |
 |---|---|---|
-| Source build and CI | `3d26f9b` CI validation + GHCR smoke | PASS |
-| Local preview reflects current SHA | Preview health reports `3d26f9b` | NOT STARTED; 3100 still reports `2550697` |
+| Source build | Isolated standalone build for `ad6c14a`; 130/130 routes emitted, TypeScript passed | PASS
+| CI / GHCR for latest source | GitHub Actions run for `ad6c14a` | IN PROGRESS at checklist update; previous `3d26f9b` CI passed
+| Local pilot preview | Isolated 3101 health reports `ad6c14a`, DB up, schema ready | PASS
+| Selected browser smoke | 77 Chrome checks on isolated 3101 | PASS
+| Existing 3100 preview | Health still reports `2550697`; user DB untouched | PRESERVED; not upgraded
 | Dedicated staging host + PostgreSQL | Health, TLS, migration, restore and rollback proof | BLOCKED: hosting target not selected/configured |
 | Real pilot data connection | Read-only source sync and lineage proof | BLOCKED: pilot tenant/credentials not supplied |
 | KPI definitions and customer acceptance | Customer-approved 3–5 KPI set | BLOCKED: pilot scope not selected |
@@ -67,4 +70,4 @@ The first model candidate is defined in `docs/MODEL_TRAINING_PLAN.md` as ABYS-KP
 - Permissioned historical data export or read-only connection, including retention/training-use permission.
 - Whether customer data may be used only within that tenant or is separately licensed for broader model improvement. Default is tenant-only.
 
-**No production deployment, live customer connection, secret transfer, data migration or model training on customer data has been performed by this checklist.**
+**No remote production deployment, live customer connection, customer secret transfer, or model training on customer data has been performed. The 3101 pilot preview uses a separate local test DB copy only.**

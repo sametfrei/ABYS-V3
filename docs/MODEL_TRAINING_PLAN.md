@@ -102,7 +102,7 @@ The first ABYS KPI forecaster is a structured-data ML task; it does not require 
 
 ## 8. Training harness status (2026-12-02)
 
-A first candidate trainer exists at `scripts/ml/train_kpi_forecaster.py`. It uses NumPy only, accepts one tenant/entity/KPI series per CSV, requires source and licence metadata, explicit `training_use_approved` plus an approval reference, `known_at` per observation, and approved/validated quality status. It rejects periods with non-monotonic knowledge times, mixed units/currencies, duplicate or gapped periods, and requires an explicit flag to accept synthetic fixtures. It rejects mixed units/currencies, duplicate or gapped periods, and requires an explicit flag to accept synthetic fixtures. It runs chronological walk-forward evaluation against a last-value naive baseline and writes a local candidate artifact without raw observations. It does not call the ABYS database, upload data, or alter production inference.
+A first candidate trainer exists at `scripts/ml/train_kpi_forecaster.py`. It uses NumPy only, accepts one tenant/entity/KPI series per CSV, requires source and licence metadata, explicit `training_use_approved` plus an approval reference, `known_at` per observation, and approved/validated quality status. It rejects observations whose knowledge time is before period end or is non-monotonic, mixed units/currencies, duplicate or gapped periods, and requires an explicit flag to accept synthetic fixtures. It runs chronological walk-forward evaluation against a last-value naive baseline and writes a local candidate artifact without raw observations. It does not call the ABYS database, upload data, or alter production inference.
 
 Pipeline smoke test: 36 monthly synthetic observations; 11 walk-forward holdout points; Ridge candidate MAE 2.064 vs naive MAE 20.788. The fixture is deliberately synthetic, so this is a software-pipeline check only—not evidence of real business forecasting quality. The artifact status remains `experiment_only_not_promoted` and was written to `/tmp`, not the repository.
 
@@ -114,4 +114,4 @@ Pipeline smoke test: 36 monthly synthetic observations; 11 walk-forward holdout 
 4. Freeze a dataset snapshot and a chronological holdout before fitting candidates.
 5. Train and compare the first candidate with the existing ABYS baseline; publish the experiment report before integration.
 
-**Current truthful status:** the training workstream is started, its scope and controls are defined, but no new supervised model has been trained yet because no approved pilot dataset has been supplied/selected.
+**Current truthful status:** the training workstream is started and its controls are implemented. The harness has only been run on synthetic monthly and quarterly fixtures to verify execution and data guards. No model has been trained or validated on real, permissioned pilot data, and no candidate has been promoted.
