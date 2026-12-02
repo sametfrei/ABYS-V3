@@ -39,7 +39,7 @@ ln -sfn "$ROOT/node_modules" "$PREVIEW_ROOT/node_modules"
 cd "$PREVIEW_ROOT"
 export AI_POLICY=EVREN_ONLY
 export EVREN_BASE_URL="${EVREN_BASE_URL:-https://evren-llmapi.ssyz.org.tr/v1}"
-export EVREN_MODEL="${EVREN_MODEL:-deepseek-v4.1-flash}"
+export EVREN_MODEL="${EVREN_MODEL:-qwen3.8-flash-next}"
 export EVREN_MAX_TOKENS="${EVREN_MAX_TOKENS:-8192}"
 export ABYS_DB_DIR="$ROOT/.data/ai-preview"
 export AUTH_COOKIE_SECURE=false

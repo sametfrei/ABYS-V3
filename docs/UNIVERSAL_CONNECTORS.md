@@ -60,7 +60,7 @@ Enable incremental sync when the query uses the matching checkpoint parameter. M
 - Use a separate database principal with **SELECT-only** permissions for every driver. PostgreSQL and MySQL also use read-only transactions; SQL Server does not offer the same transaction-level READ ONLY mode, so least-privilege database permissions are mandatory.
 - Map only business fields required by ABYS; avoid transferring unnecessary personal or sensitive data.
 
-## ERP12 pilot
+## ERP12 bağlantı doğrulaması
 
 ERP12 is registered as planned, not ready. Before enabling a native ERP12 adapter, obtain one of the following from the ERP12 provider or the shop's authorized IT contact:
 

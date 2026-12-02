@@ -53,11 +53,17 @@ yönlendirilir. Yetkiler role göre sunucuda uygulanır (`src/lib/auth/`);
 
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
-| `AI_POLICY` | `LOCAL_ONLY` | `LOCAL_ONLY`: sadece Ollama, buluta sessiz geçiş YOK. `CLOUD_ALLOWED`: yerel kapalıysa Gemini'ye açık geçiş (loglanır). `CLOUD_ONLY`: sadece Gemini. `DEMO_DETERMINISTIC`: model çağrılmaz, kurallarla yapısal çıktı — kimlik bilgisi/Ollama olmadan gösterim için. |
+| `AI_POLICY` | `LOCAL_ONLY` | `LOCAL_ONLY`: sadece Ollama, buluta sessiz geçiş YOK. `CLOUD_ALLOWED`: yerel kapalıysa Gemini'ye açık geçiş (loglanır). `CLOUD_ONLY`: sadece Gemini. `EVREN_ONLY`: yalnızca EVREN LLM; otomatik başka sağlayıcıya düşmez. `OPENAI_COMPATIBLE`: kurumun yapılandırdığı OpenAI uyumlu uç nokta. `DEMO_DETERMINISTIC`: model çağrılmaz, kurallarla yapısal çıktı. |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama adresi |
 | `OLLAMA_MODEL` | `qwen3:4b-instruct` | Yerel karar/sohbet modeli |
 | `OLLAMA_EMBED_MODEL` | `nomic-embed-text` | Yerel embedding modeli (hibrit belge erişimi) |
 | `GEMINI_API_KEY` | — | Sadece CLOUD_* politikalarında gerekli |
+| `EVREN_API_KEY` | — | `EVREN_ONLY` için gerekli; sunucu secret store veya `~/.config/evren/env` içinde tutun, repoya yazmayın |
+| `EVREN_BASE_URL` | `https://evren-llmapi.ssyz.org.tr/v1` | EVREN OpenAI uyumlu API adresi |
+| `EVREN_MODEL` | `qwen3.8-flash-next` | Erişilebilir sohbet modeli; hesap/model kataloğuna göre doğrulayın |
+| `EVREN_REASONING_EFFORT` | `low` | EVREN reasoning token bütçesi |
+| `EVREN_MAX_TOKENS` | `8192` | İstek başına üst token bütçesi |
+| `AI_OPENAI_BASE_URL`, `AI_OPENAI_MODEL`, `AI_OPENAI_API_KEY` | — | `OPENAI_COMPATIBLE` için kurumun uç noktası/modeli/anahtarı |
 
 ## Docker ile çalıştırma
 

@@ -1,117 +1,126 @@
-# ABYS Model Training Plan
+# ABYS AI ve Model Geliştirme Planı
 
-**Started:** 2026-12-02
-**Status:** Phase 0 — training scope and data readiness. No production model has been trained or promoted.
+**Başlangıç:** 2026-12-02
+**Ürün kapsamı:** Tek ABYS ürünü içinde çok sektörlü LLM ve özel amaçlı model ailesi.
+**Durum:** EVREN LLM çıkarımı uygulamaya entegre ve gerçek sentetik testlerle doğrulanmış; sayısal ML eğitim hattı deneysel aşamada. Üretime alınmış, gerçek iş verisiyle doğrulanmış yeni bir ML modeli yok.
 
-## 1. First model decision
+## 1. Model mimarisi: iki ayrı sorumluluk
 
-The first ABYS-trained model will be **ABYS-KPI-Forecaster v1**: a supervised, tabular/time-series model that forecasts a tenant's validated KPI values for the next period(s).
+ABYS tek bir modelden ibaret değildir. LLM, analitik motorların yerine geçirilmez.
 
-This is not an LLM fine-tune. ABYS already has an LLM inference layer for language tasks and a deterministic forecasting baseline. Numerical forecasts should remain reproducible, measurable, source-linked and independent of free-form LLM number generation.
+### A. LLM akıl yürütme ve açıklama
 
-The first release is intentionally narrow:
+EVREN, ABYS'nin metin ve yapılandırılmış akıl yürütme sağlayıcısıdır. Uygulamada OpenAI uyumlu Chat Completions çekirdeği ve EVREN profili vardır. Model seçimi yapılandırılabilir; fallback davranışı AI_POLICY ile açıkça belirlenir.
 
-- Inputs: approved KPI observations and point-in-time features available before each forecast origin.
-- Targets: the same KPI's subsequently observed, validated value.
-- Horizons: begin with one period; add three periods only after the one-period benchmark is reliable.
-- Output: prediction, interval, model/version, training-data snapshot, backtest metrics, freshness and explicit limitations.
-- Usage: advisory evidence only; never auto-approve a decision or execute an external action.
+Doğrulanmış EVREN yapılandırması:
+- API temel adresi: https://evren-llmapi.ssyz.org.tr/v1
+- Canlı testte seçilen model: qwen3.8-flash-next
+- reasoning_effort: low
+- Varsayılan max token sınırı: 8192; sağlayıcı katmanı görev için daha düşük bir tavan uygulayabilir.
+- Canlı bağlantı, strict JSON, sentetik KPI brifingi, ABYS assess-risk hattı ve başarısız model/anahtar yolları 1 Aralık 2026 test kaydında incelendi.
+- Gerçek testler yalnızca sentetik veri kullandı. API anahtarı log, kaynak kod veya commit'e yazılmadı.
 
-## 2. Existing baseline and evidence
+EVREN LLM, iş bağlamını/kanıtı açıklar, yönetici brifingi ve yapılandırılmış analiz üretir, risk bulgularını ve karar seçeneklerini sınıflandırıp açıklar, eksik veri ve varsayımları belirtir.
 
-`src/lib/forecasting.ts` currently compares `naive`, `SES` and `linear-trend` using one-step historical MAE, then derives intervals from historical residuals. This is a deterministic statistical baseline, not a newly trained ML model.
+LLM; kaynakta bulunmayan kayıt, KPI, finansal tutar veya nedensellik uyduramaz; deterministik hesaplamanın yerine serbest metinden sayı üretemez; insan onayı gerektiren eylemi kendiliğinden çalıştıramaz; bir tenant'ın verisini başka tenant'ın prompt'una veya modeline taşıyamaz.
 
-The existing public-market proxy experiment (`docs/benchmark/README.md`) contains 10 BIST tickers with 8 quarterly training observations and 3 blind holdout periods per ticker. It reported that the selected existing forecast beat a last-value naive baseline on 8/10 tickers, with 16.67% unweighted mean ticker MAPE. This is adjusted share-price data only; it is not a company-fundamentals forecast and is not evidence of enterprise KPI accuracy.
+EVREN kullanımının üretime açılması için güncel model listesi, fiyat/kredi, eşzamanlılık, token limiti, veri saklama/işleme şartları ve üretim secret yönetimi yeniden doğrulanmalıdır. 1 Aralık testinde ücretsiz dönem bitişi 2026-12-01 olarak raporlanmış; sonrasındaki fiyat API yanıtında bulunmamıştır. Bu nedenle eski sıfır-kredi testi güncel ticari fiyat kanıtı değildir.
 
-The existing Yahoo Finance proxy data is retained only as a clearly labelled research/evaluation artifact. Public availability does not establish commercial training or redistribution rights. Do not use it to train or ship a commercial ABYS model until the applicable rights are reviewed and recorded.
+### B. Sayısal ve özel amaçlı modeller
 
-## 3. Data contract
+KPI, talep, stok, kapasite, risk, müşteri kaybı ve benzeri sayısal işler tekrarlanabilir yöntemlerle yürütülür. Her görev için uygun deterministik istatistiksel baseline, ölçülebilir ML adayı ve veri yeterlilik kapısı bulunur.
 
-Every training observation must preserve at least:
+İlk deneysel aday **ABYS-KPI-Forecaster v1**:
+- Girdi: onaylı KPI gözlemleri ve tahmin anında bilinen özellikler.
+- Hedef: aynı KPI'ın sonraki dönemde doğrulanmış gerçekleşen değeri.
+- İlk ufuk: bir dönem. Üç dönem ancak bir dönemli model ölçümleri yeterli olduğunda.
+- Çıktı: tahmin, aralık, model/sürüm, veri snapshot'ı, backtest metriği, güncellik ve sınırlamalar.
+- Kullanım: karar için kanıt; otomatik karar onayı veya dış eylem değil.
 
-- tenant scope (used for access control; never exposed as a raw feature), entity ID, metric/KPI ID and observation ID;
-- period start/end, value, unit, currency, aggregation semantics and `known_at` (the first date/time the observation was actually available to the decision-maker);
-- source/connector ID, source record reference, provenance and data-quality/approval state;
-- source licence, explicit `training_use_approved` state and a non-empty approval-record reference;
-- sector/profile version and any external feature's source, publication time, observation time, validity and licence;
-- target actual value and the date on which it became knowable.
+## 2. Sektörler arasında genelleme
 
-Only validated observations from approved KPI definitions can become targets. Draft, quarantined, stale, synthetic-demo or unapproved observations must be excluded or separately labelled. Currency and unit conversions must retain their provenance; incomparable units must never be pooled.
+ABYS bütün sektörlere hizmet eder; bu, farklı iş metriklerini tek bir veri kümesinde gelişigüzel birleştirmek anlamına gelmez.
+- Ortak model altyapısı ve feature sözleşmesi kullanılabilir.
+- Eğitim hedefleri sektör, KPI kimliği, birim, para birimi, dönem sıklığı ve iş semantiğine göre ayrılır.
+- Birbirine benzemeyen KPI'lar tek hedefe veya tek performans skoruna karıştırılmaz.
+- Genel sektör modeli yalnızca ticari kullanıma uygun lisanslı dış veri veya açıkça izin verilmiş kurumsal veriden eğitilir.
+- Kurum/tenant'a özel model veya kalibrasyon varsayılan olarak yalnızca o tenant içinde tutulur.
+- Tenantlar arası ağırlık paylaşımı, pooled training, federated learning veya tenant verisinden türetilen artifact paylaşımı yazılı opt-in ve belgelenmiş veri kullanım hakkı olmadan kapalıdır.
 
-### Tenant and rights controls
+## 3. Veri sözleşmesi ve haklar
 
-1. Default training scope is one tenant at a time.
-2. Cross-tenant training, pooled weights, federated learning or reuse of a tenant-derived artifact requires explicit written opt-in and a documented data-use basis. It is off by default.
-3. No passwords, API keys, direct identifiers, free-text customer documents or raw personal data belong in a training dataset.
-4. External data is usable only when its commercial-use, caching, retention, attribution and derivative-model conditions are documented. An adapter being technically available is not a training licence.
-5. Every dataset snapshot is immutable/versioned and identified by a content hash. A model must be traceable to that snapshot and the training code version.
+Her eğitim gözlemi en az şunları korur:
+- Tenant kapsamı, entity ID, KPI/metric ID ve observation ID.
+- Dönem başlangıç/bitiş, değer, birim, para birimi ve aggregation semantics.
+- known_at: gözlemin karar verici tarafından ilk kez bilinebildiği zaman.
+- Kaynak/connector ID, kaynak kayıt referansı, veri soyu ve kalite/onay durumu.
+- Kaynak lisansı, açık training_use_approved durumu ve dolu onay referansı.
+- Sektör/profil sürümü ve varsa dış özelliklerin yayın, gözlem, geçerlilik zamanları ve lisansı.
+- Gerçekleşen hedef değeri ve öğrenilebilir hale geldiği zaman.
 
-## 4. Candidate models and baseline comparison
+Yalnızca doğrulanmış KPI tanımlarından gelen, izinli ve kalite onaylı gözlemler hedef olabilir. Taslak, karantinadaki, bayat, sentetik demo veya eğitim izni olmayan kayıtlar dışarıda kalır ya da ayrı etiketlenir.
 
-First compare:
+Ek kurallar:
+1. Tenant kapsamı varsayılan olarak tek tenant'tır.
+2. Şifre, API anahtarı, doğrudan kişisel tanımlayıcı ve gereksiz serbest metin eğitim verisine girmez.
+3. Kamuya açık olmak, ticari eğitim veya yeniden dağıtım lisansı olduğu anlamına gelmez.
+4. Dış verinin ticari kullanım, cache, saklama, atıf ve türev model şartları kaynak başına kayıt altına alınır.
+5. Her dataset snapshot'ı immutable/sürümlü ve content hash ile tanımlı olur.
 
-1. last-value naive and seasonal-naive baselines;
-2. the existing ABYS `naive` / `SES` / `linear-trend` selector;
-3. regularised linear regression (Ridge/ElasticNet) with lag and calendar features;
-4. a tree-based tabular model (HistGradientBoosting, CatBoost or LightGBM) only when observation count and deployment dependencies justify it.
+## 4. Sayısal model adayları ve baseline
 
-Do not start with LSTM/Transformer forecasting. A larger neural model is not justified until the pilot supplies enough independent series and history to demonstrate a walk-forward advantage.
+Karşılaştırma sırası:
+1. Last-value naive ve seasonal-naive.
+2. ABYS mevcut naive, SES ve linear-trend seçicisi.
+3. Lag ve takvim özellikli regularized linear regression (Ridge/ElasticNet).
+4. Veri sayısı ve dağıtım maliyeti haklı çıkarırsa ağaç tabanlı model (HistGradientBoosting, CatBoost veya LightGBM).
 
-Potential features, only when available at forecast time:
+Başlangıçta LSTM/Transformer forecasting kullanma. Daha büyük ağ ancak bağımsız seri ve geçmiş sayısı walk-forward backtest'te ölçülebilir fayda gösterirse değerlendirilir.
 
-- lags 1, 2, 3, 6 and 12;
-- rolling mean/median/dispersion and period-over-period changes;
-- month/quarter and known calendar effects;
-- approved sector context and point-in-time external indicators;
-- operational drivers that exist in the tenant's canonical data (orders, shipment, inventory, capacity, staffing, etc.).
+Kullanılabilecek özellikler (yalnızca forecast origin'de biliniyorsa): 1, 2, 3, 6 ve 12 dönem lag; rolling mean/median/dispersion ve dönemsel değişim; ay/çeyrek ve önceden bilinen takvim etkileri; onaylı sektör bağlamı ve zaman-kesiti doğru dış göstergeler; kanonik modelde gerçekten bulunan sipariş, sevkiyat, stok, kapasite ve iş gücü sürücüleri. Eksik girdiler uydurulmaz.
 
-Missing inputs remain missing and are reported. They are not silently replaced with fabricated business values.
+## 5. Ölçüm ve modele alma kapıları
 
-## 5. Evaluation and promotion gates
+- Chronological rolling-origin / expanding-window backtest kullan. Zaman serisi satırlarını random-shuffle etme.
+- Tahmin anında bilinmeyen gözlemi feature olarak kullanma. Backfilled/restated geçmiş için revision-time snapshot yoksa geçmişte biliniyormuş gibi varsayma.
+- Her adayı aynı seri, ufuk ve tahmin başlangıçları üzerinde en iyi mevcut baseline ile kıyasla.
+- MAE/RMSE; uygun olduğunda WAPE/MASE raporla. MAPE sıfıra yakın veya tanımsız serilerde tek metrik olamaz.
+- Metrikleri KPI, entity, sektör ve ufuk bazında ayrı göster.
+- Prediction interval coverage ve width, point error'dan ayrı raporlanır.
+- Eksik seri, dışlanan satır, kaynak tazeliği, leakage kontrolü ve başarısız koşu kaydedilir.
+- Aday; önceden belirlenmiş holdout'ta baseline'ı geçmeden ve önemli segmentlerde kabul edilemez regresyon yaratmadan terfi etmez.
+- Veri yetersizse mevcut baseline veya insufficient_data döner; model güveni yapay olarak artırılmaz.
 
-- Use chronological rolling-origin / expanding-window backtests. Never random-shuffle time-series rows. Historical input rows must have point-in-time availability; the current candidate trainer requires `known_at` to increase strictly with period and treats the previous period's `known_at` as the forecast origin. Backfilled/restated histories without revision-time snapshots are rejected rather than assumed to have been known earlier.
-- Compare every candidate with the best existing ABYS baseline on the same series, horizons and forecast origins.
-- Report MAE and RMSE; use WAPE/MASE where MAPE is unstable or undefined. Report metrics per KPI, entity, sector and horizon; do not average currencies or unlike metrics into one score.
-- Track prediction-interval coverage and width separately from point error.
-- Record missing series, excluded rows, source freshness, data leakage checks and all failed runs.
-- A candidate is not promoted unless it beats the baseline on a predeclared holdout/backtest without unacceptable regressions in key segments, and its interval calibration is reported.
-- Until enough observations exist, return the existing baseline or `insufficient_data`; never make the ML candidate appear more certain than the evidence allows.
+İlk veri yeterlilik eşiği: yıllık mevsimsellik olan hedef seriler için en az 24 ardışık dönem, yeterli bağımsız entity serisi ve en az üç kronolojik backtest başlangıcı hedeflenir. Mevcut prototip trainer daha sıkı biçimde en az 30 aylık veya 18 çeyreklik gözlem, en az 8 eğitim penceresi ve en az 3 holdout noktası ister. Bu teknik minimumlar üretim kalitesinin istatistiksel garantisi değildir.
 
-Initial data-readiness screen (to be reviewed against the pilot's actual cadence): aim for at least 24 consecutive periods per target series where annual seasonality is relevant, enough independent entity series for pooled training, and at least three chronological backtest origins. The current prototype trainer is stricter: at least 30 monthly or 18 quarterly observations. Passing this technical minimum is not sufficient evidence of production quality. These are initial engineering gates, not statistical guarantees.
+## 6. Deney/artifact kaydı
 
-## 6. Experiment and artifact record
+Her deney model adı/sürümü, feature-schema sürümü, dataset snapshot/hash, kaynak lisansları ve dışlamalar, eğitim kodu commit'i, ortam/bağımlılık kilidi, seed, eğitim/doğrulama/test aralıkları, parametreler, KPI/ufuk hata ölçümleri, aralık kapsaması, süre/kaynak tüketimi, inceleyen, terfi kararı, sınırlamalar ve rollback sürümünü kaydeder.
 
-Each experiment must record:
+Eğitim koşuları inference model_runs kayıtlarından ayrıdır. Bir inference log'u eğitim yapıldığını kanıtlamaz.
 
-- experiment/model name and semantic version;
-- dataset snapshot ID/hash, source licences and exclusions;
-- training code commit, environment/dependency lock and feature-schema version;
-- training/validation/test windows, model parameters and random seed;
-- per-KPI/per-horizon metrics, interval coverage, duration and resource use;
-- reviewer, promotion decision, known limitations and rollback model version.
+## 7. EVREN GPU / LLM eğitim sınırı
 
-Training runs are distinct from inference `model_runs`. Do not overload inference telemetry to imply that a model was trained.
+EVREN portal ekranlarında LLM sohbet/çıkarım ve ayrıca görüntü eğitimi iş akışı görülmüştür. Görüntü eğitimi sayfası YOLO ve benzeri computer-vision görevlerini gösterir; bu ekran LLM fine-tuning kanıtı değildir.
 
-## 7. Hardware and EVREN boundary
+LLM fine-tuning veya LLM model eğitimi için authenticated portalda desteklenen görev türü, dataset formatı, adapter/LoRA desteği, model listesi, çıktı/deploy yöntemi, lisans, maliyet ve saklama şartı teyit edilmelidir. Bu bilgiler doğrulanmadan GPU rezervasyonu veya ücretli eğitim işi başlatılmaz.
 
-The local development Mac is an Apple M2 with 16 GB RAM. It is adequate for data validation and classical CPU experiments, but is not the target for training or fine-tuning a large language model. The current local Python environment has pandas and NumPy but no PyTorch, TensorFlow, scikit-learn, XGBoost, LightGBM or MLflow installed.
+ABYS-KPI-Forecaster gibi structured-data modelleri H200 ölçeğinde GPU gerektirmez. CPU üzerinde baseline/ML kıyasıyla başlamak yeterlidir. EVREN GPU yalnızca desteklenen bir görev, veri hakkı ve maliyet bütçesi onaylandığında kullanılabilir.
 
-SAYZEK's 2026-06-09 EVREN announcement describes Phase 1 computer-vision training as active and Phase 3 LLM/NLP training/fine-tuning as roadmap. Its 2026-09-18 notice confirms LLM inference became available; that notice does not establish LLM fine-tuning availability. Therefore do not assume the EVREN LLM endpoint is a model-training endpoint. Re-check the authenticated training portal's current task types and terms before scheduling GPU use.
+## 8. Mevcut eğitim hattı durumu (2026-12-02)
 
-The first ABYS KPI forecaster is a structured-data ML task; it does not require H200-scale compute. Train a small baseline on CPU once licensed pilot data is available. Use EVREN GPU training only if a supported training workload, dataset rights and cost/credit budget are confirmed.
+scripts/ml/train_kpi_forecaster.py deneysel trainer'ı vardır. NumPy kullanır; CSV ile tek tenant/entity/KPI serisi alır; kaynak/lisans metadatası, açık eğitim izni ve onay referansı, known_at, onaylı kalite durumu ister. Dönem sonundan önceki veya monotonik olmayan knowledge-time verisini, karışık birim/para birimini, yinelenen/boş dönemleri ve yetersiz geçmişi reddeder. Sentetik fixture için açık flag gerekir.
 
-## 8. Training harness status (2026-12-02)
+Aylık sentetik fixture: 36 gözlem, 11 walk-forward holdout; Ridge MAE 2.064, naive MAE 20.788. Bu sonuç yalnızca yazılım hattının sentetik veriyle çalıştığını gösterir; gerçek iş tahmin kalitesi kanıtı değildir. Artifact experiment_only_not_promoted durumundadır; ham gözlemleri içermez. Gerçek izinli veriyle model eğitimi ve terfi henüz yapılmadı.
 
-A first candidate trainer exists at `scripts/ml/train_kpi_forecaster.py`. It uses NumPy only, accepts one tenant/entity/KPI series per CSV, requires source and licence metadata, explicit `training_use_approved` plus an approval reference, `known_at` per observation, and approved/validated quality status. It rejects observations whose knowledge time is before period end or is non-monotonic, mixed units/currencies, duplicate or gapped periods, and requires an explicit flag to accept synthetic fixtures. It runs chronological walk-forward evaluation against a last-value naive baseline and writes a local candidate artifact without raw observations. It does not call the ABYS database, upload data, or alter production inference.
+## 9. Sıradaki teknik işler
 
-Pipeline smoke test: 36 monthly synthetic observations; 11 walk-forward holdout points; Ridge candidate MAE 2.064 vs naive MAE 20.788. The fixture is deliberately synthetic, so this is a software-pipeline check only—not evidence of real business forecasting quality. The artifact status remains `experiment_only_not_promoted` and was written to `/tmp`, not the repository.
+1. EVREN preview başlatma betiği ile provider profilinin aynı model varsayılanını kullanmasını sağla.
+2. LLM ve sayısal model kullanımını ayrı telemetry, bütçe ve governance ile izle.
+3. Sektör/KPI bazlı veri yeterlilik kontrolü ve veri snapshot raporunu tamamla.
+4. Lisans/izin metadatası tam olan veri setleri için dataset registry oluştur.
+5. KPI Forecaster adayını aynı veri üzerinde baseline/SES/trend ile karşılaştıran deney raporu üret.
+6. Yalnızca veri ve backtest kapıları geçen modeli sürümlü inference yoluna al.
+7. EVREN LLM fine-tuning desteğini portal/servis sözleşmesiyle doğrula; inference desteğini training desteği gibi sunma.
 
-## 9. Immediate blockers / next actions
-
-1. Select the first pilot sector and tenant/company dataset.
-2. Obtain a permissioned export or connect a read-only source; include data dictionary, units, cadence and KPI definitions.
-3. Run a data-quality and history-depth assessment before training.
-4. Freeze a dataset snapshot and a chronological holdout before fitting candidates.
-5. Train and compare the first candidate with the existing ABYS baseline; publish the experiment report before integration.
-
-**Current truthful status:** the training workstream is started and its controls are implemented. The harness has only been run on synthetic monthly and quarterly fixtures to verify execution and data guards. No model has been trained or validated on real, permissioned pilot data, and no candidate has been promoted.
+**Gerçek durum:** EVREN LLM çıkarımı ABYS'ye bağlı ve gerçek sentetik çağrılarla test edilmiştir. NumPy tabanlı KPI tahmin eğitim hattı yalnızca sentetik fixture ile sınanmıştır. Gerçek iş verisinde doğrulanmış özel amaçlı model yoktur; EVREN üzerinde fine-tune edilmiş ABYS LLM'i de yoktur.

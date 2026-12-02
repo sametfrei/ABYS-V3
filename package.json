@@ -1,7 +1,7 @@
 {
   "name": "abys-app",
   "version": "1.0.0",
-  "description": "TAIS ABYS deterministic Windows desktop demo",
+  "description": "ABYS — Enterprise Decision Intelligence and Business Orchestration Platform",
   "author": "TAIS",
   "private": true,
   "main": "desktop/main.cjs",

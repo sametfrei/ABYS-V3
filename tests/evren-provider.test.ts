@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { evrenProvider } from "../src/lib/ai/providers/evren";
+import { EVREN_DEFAULT_MODEL, evrenProfile, evrenProvider } from "../src/lib/ai/providers/evren";
 
 function sseResponse(frames: unknown[]): Response {
   const body =
@@ -18,6 +18,12 @@ function sseResponse(frames: unknown[]): Response {
 }
 
 describe("EVREN provider", () => {
+  it("uses the live-verified Qwen model when no model override is configured", () => {
+    delete process.env.EVREN_MODEL;
+    expect(EVREN_DEFAULT_MODEL).toBe("qwen3.8-flash-next");
+    expect(evrenProfile.model()).toBe("qwen3.8-flash-next");
+  });
+
   const originalFetch = global.fetch;
   const originalEnv = {
     EVREN_API_KEY: process.env.EVREN_API_KEY,
