@@ -146,3 +146,10 @@ python3 -m unittest scripts.ml.test_pipeline -v
 7. EVREN LLM fine-tuning desteğini authenticated portal/servis sözleşmesiyle doğrula; inference desteğini training desteği gibi sunma.
 
 **Gerçek durum:** EVREN LLM çıkarımı ABYS'ye bağlı ve gerçek sentetik çağrılarla test edilmiştir. NumPy tabanlı KPI tahmin eğitim hattı yalnızca sentetik fixture ile sınanmıştır. Gerçek iş verisinde doğrulanmış özel amaçlı model yoktur; EVREN üzerinde fine-tune edilmiş ABYS LLM'i de yoktur.
+
+
+## 10. LLM ürün hattı (2026-12-02)
+
+İlk ürün işi tamamlandı: Ask ABYS, yetki kontrollü kayıt/belge retrieval'ından sonra LLM ile kanıta dayalı sentez üretebilir. Provider sözleşmesi EVREN/OpenAI uyumlu, Ollama ve Gemini tarafından desteklenir. Model; en fazla 20 sunucu kaynaklı kanıtı alır, her statement ve üst özeti E1..En ref kimliklerine bağlar. Bilinmeyen kaynak ref'leri doğrulama katmanında reddedilir. LLM başarısızsa kayıt tabanlı yanıt korunur; bunun LLM sentezi olmadığı arayüzde belirtilir. Ask LLM koşuları ask_grounded_answer görev adıyla token/kredi/latency telemetrisine yazılır; prompt ve kanıt içeriği kaydedilmez.
+
+Bu, fine-tuning değildir. Şu an temel EVREN modeli kullanılır; özel ABYS LLM ağırlığı/adapter'ı yoktur. Sonraki işler sektör profili ve KPI sözlüğünü kanıt seviyesiyle Ask/brifing bağlamına eklemek, çok sektörlü kalite değerlendirmesini genişletmek ve ancak EVREN'in LLM fine-tuning sözleşmesi, lisans, maliyet ve veri hakları doğrulanırsa özel eğitim değerlendirmektir. Ayrıntılı sıra docs/LLM_PRODUCT_AND_TRAINING_ROADMAP.md içindedir.

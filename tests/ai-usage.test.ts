@@ -148,6 +148,51 @@ describe("Sağlayıcı çekirdeği: düşünme eforu ve kullanım kaydı", () =>
     expect(bodies[2].reasoning_effort).toBe("minimal");
   });
 
+  it("grounded Ask çağrısını ask_grounded_answer olarak ve prompt içeriği olmadan kaydeder", async () => {
+    process.env.EVREN_API_KEY = "gizli-ask-anahtari";
+    global.fetch = vi.fn(async () =>
+      sseResponse([
+        {
+          choices: [{
+            delta: {
+              content: JSON.stringify({
+                answer: "Açık sevkiyat aksiyonu gecikiyor.",
+                answerSourceRefs: ["E1"],
+                statements: [{
+                  label: "fact",
+                  text: "Sevkiyat planı 2 gündür açık.",
+                  sourceRefs: ["E1"],
+                }],
+              }),
+            },
+            finish_reason: "stop",
+          }],
+          usage: { prompt_tokens: 90, completion_tokens: 55, total_tokens: 145 },
+        },
+        "[DONE]",
+      ])
+    ) as typeof fetch;
+    const logged: Parameters<ModelRunLogger>[0][] = [];
+    const provider = withModelRunLogging(evrenProvider, { orgId: "org-x", actor: "test" }, async (params) => {
+      logged.push(params);
+    });
+    const result = await provider.answerGroundedQuestion!({
+      question: "Hangi aksiyon açık?",
+      evidence: [{ ref: "E1", source: "aksiyon:12345678", text: "Sevkiyat planı 2 gündür açık." }],
+    });
+    expect(result.statements).toHaveLength(1);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({
+      taskType: "ask_grounded_answer",
+      provider: "evren",
+      outputValid: true,
+      resultCount: 1,
+    });
+    expect(logged[0].usage).toMatchObject({ calls: 1, promptTokens: 90, completionTokens: 55 });
+    expect(JSON.stringify(logged)).not.toContain("gizli-ask-anahtari");
+    expect(JSON.stringify(logged)).not.toContain("Sevkiyat planı");
+  });
+
   it("model_runs kaydı başarısız çağrıda da kullanımı içerir; API anahtarı kayda girmez", async () => {
     process.env.EVREN_API_KEY = "gizli-anahtar-degeri";
     global.fetch = vi.fn(async () =>

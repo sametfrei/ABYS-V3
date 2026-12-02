@@ -14,6 +14,7 @@ import { answerTaisQuestion } from "@/lib/demo/tais/ask";
 import type { TaisDecisionMeta } from "@/lib/demo/tais/executive-summary";
 import type { AiDecisionCase } from "@/lib/ai/provider";
 import { localizedError, requestLocale } from "@/lib/api-i18n";
+import { getLoggedProvider } from "@/lib/ai/instrumented";
 
 /**
  * Ask ABYS (master plan md.15): yetki-farkındalıklı yönetici asistanı.
@@ -211,6 +212,50 @@ export async function POST(req: NextRequest) {
     answer = `Kurumsal belgelerde ${chunks.length} ilgili bölüm bulundu.`;
   }
 
+  // --- LLM sentezi: model yeni kayıt aramaz; yalnızca yukarıda yetki kontrollü
+  // kanıt olarak toplanan ifadeleri özetler. Her çıktı ifadesi sunucu kaynaklı
+  // request-local E1..En referanslarına bağlanır; modelin yeni kaynak üretmesine izin verilmez.
+  let synthesis: "llm" | "records" = "records";
+  let synthesisProvider: string | undefined;
+  let synthesisNote: string | undefined;
+  let answerSources: string[] | undefined;
+  if (statements.length > 0) {
+    try {
+      const provider = await getLoggedProvider({ orgId: org, actor: session.displayName });
+      if (provider.answerGroundedQuestion) {
+        const evidence = statements.slice(0, 20).map((statement, index) => ({
+          ref: "E" + (index + 1),
+          source: statement.source,
+          text: statement.text,
+        }));
+        const evidenceByRef = new Map(evidence.map((item) => [item.ref, item]));
+        const grounded = await provider.answerGroundedQuestion({ question, evidence });
+        const synthesizedStatements: Statement[] = grounded.statements.map((statement) => ({
+          label: statement.label,
+          text: statement.text,
+          source: statement.sourceRefs.map((ref) => evidenceByRef.get(ref)?.source).filter(Boolean).join(" · "),
+        }));
+        if (synthesizedStatements.length > 0) {
+          answer = grounded.answer;
+          answerSources = grounded.answerSourceRefs
+            .map((ref) => evidenceByRef.get(ref)?.source)
+            .filter((source): source is string => Boolean(source));
+          statements.splice(0, statements.length, ...synthesizedStatements);
+          synthesis = "llm";
+          synthesisProvider = provider.id;
+        } else {
+          synthesisNote = "LLM çıktısı kanıtlı ifade üretmedi; kayıt tabanlı özet gösteriliyor.";
+        }
+      } else {
+        synthesisNote = "Seçili deterministik sağlayıcı LLM sentezini desteklemiyor; kayıt tabanlı özet gösteriliyor.";
+      }
+    } catch {
+      // LLM arızası, kanıtlı deterministic retrieval cevabını bozmaz.
+      synthesisNote = "LLM sentezi kullanılamadı; kayıt tabanlı cevap gösteriliyor.";
+      console.warn("[ask] LLM sentezi kullanılamadı; kanıtlı kayıt yanıtı korunuyor.");
+    }
+  }
+
   // --- Kanıt yoksa dürüst cevap (uydurma YOK)
   if (!answer && statements.length === 0) {
     return NextResponse.json({
@@ -227,6 +272,10 @@ export async function POST(req: NextRequest) {
     evidenceAvailable: true,
     statements,
     sources,
+    synthesis,
+    ...(synthesisProvider ? { synthesisProvider } : {}),
+    ...(answerSources?.length ? { answerSources } : {}),
+    ...(synthesisNote ? { note: synthesisNote } : {}),
     viewer: { role: session.role },
   });
 }

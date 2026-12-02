@@ -11,8 +11,11 @@ import type {
   RiskAssessment,
   AnalyzeCasesParams,
   AiDecisionCase,
+  GroundedQuestionParams,
+  GroundedQuestionAnswer,
 } from "../provider";
 import { buildDecisionCasesPrompt } from "../decision-prompt";
+import { buildGroundedAnswerPrompt, validateGroundedQuestionAnswer } from "../grounded-answer";
 
 let client: GoogleGenAI | null = null;
 
@@ -331,6 +334,40 @@ async function analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecis
   return parsed.cases ?? [];
 }
 
+const groundedAnswerSchema = {
+  type: Type.OBJECT,
+  properties: {
+    answer: { type: Type.STRING },
+    answerSourceRefs: { type: Type.ARRAY, items: { type: Type.STRING } },
+    statements: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          label: { type: Type.STRING, enum: ["fact", "inference", "recommendation"] },
+          text: { type: Type.STRING },
+          sourceRefs: { type: Type.ARRAY, items: { type: Type.STRING } },
+        },
+        required: ["label", "text", "sourceRefs"],
+      },
+    },
+  },
+  required: ["answer", "answerSourceRefs", "statements"],
+};
+
+async function answerGroundedQuestion(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer> {
+  if (params.evidence.length === 0) {
+    throw new Error("Ask ABYS LLM sentezi için doğrulanmış kanıt bulunamadı.");
+  }
+  const result = await generateContentSafe(getClient(), {
+    model: "gemini-flash-latest",
+    contents: buildGroundedAnswerPrompt(params),
+    config: { responseMimeType: "application/json", responseSchema: groundedAnswerSchema },
+  });
+  if (!result.text) throw new Error("Gemini boş Ask ABYS yanıtı döndürdü.");
+  return validateGroundedQuestionAnswer(JSON.parse(result.text) as unknown, params.evidence);
+}
+
 export const geminiProvider: AiProvider = {
   id: "gemini",
   generateBriefing,
@@ -338,4 +375,5 @@ export const geminiProvider: AiProvider = {
   extractData,
   assessRisk,
   analyzeDecisionCases,
+  answerGroundedQuestion,
 };

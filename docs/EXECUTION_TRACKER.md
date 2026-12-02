@@ -373,3 +373,13 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 - Full Vitest suite (excluding the separately gated `tests/evren-real.tmp.test.ts`): 159 files passed, 2 skipped; 1,704 tests passed, 15 skipped, 0 failed. Full `npm run lint`, `npx tsc --noEmit`, and `git diff --check` passed. No production build was run because the existing Next.js build directory is shared by running local servers.
 - Search aliases improve discovery; they do not change the core onboarding SectorId taxonomy or claim that every new focus sector has its own live customer-data model. Bakery focus now has its own dossier and solution-tool links.
 - No production database, migration, deployment, EVREN request, or live customer data was touched.
+
+## 2026-12-02 — LLM product work: evidence-grounded Ask ABYS
+
+- Added provider-neutral grounded-question contract and validator. EVREN/OpenAI-compatible Chat Completions, Ollama and Gemini providers implement the optional Ask synthesis method.
+- Ask API keeps retrieval server-side and permission/tenant-scoped. It sends at most 20 request-local evidence items (E1–E20) to the selected provider; the LLM cannot query the database or invent citations. Every statement and the top-level answer must cite only supplied refs; invalid/unknown refs, missing refs, duplicate refs, malformed or oversized outputs are rejected.
+- LLM synthesis replaces the Ask summary only after validation. On provider/configuration/format failure, the prior record-based answer is retained and the UI marks it as a record answer rather than an LLM synthesis. The UI also displays the top-level answer's evidence labels.
+- Added separate model_runs task_type ask_grounded_answer with provider/model/policy/latency/token/credit metadata. Prompt, answer and evidence content are not written to telemetry.
+- Added docs/LLM_PRODUCT_AND_TRAINING_ROADMAP.md and updated MODEL_TRAINING_PLAN.md. This is inference-time product engineering, not fine-tuning; no custom ABYS weights/adapter exist yet. EVREN fine-tuning support, rights and post-2026-12-01 price remain unverified.
+- Validation: full Vitest suite (excluding separately gated tests/evren-real.tmp.test.ts) — 160 files passed, 2 skipped; 1,711 tests passed, 15 skipped, 0 failed. Full npm run lint, npx tsc --noEmit and git diff --check passed.
+- Focused API/provider/telemetry tests use mocked HTTP. No live EVREN request or credit spend was made. No production DB, migration, deployment or live customer data was touched. Local production build was not run because the shared Next.js build directory is used by running local servers.

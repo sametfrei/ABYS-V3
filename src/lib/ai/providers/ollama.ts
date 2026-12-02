@@ -10,6 +10,8 @@ import type {
   RiskAssessment,
   AnalyzeCasesParams,
   AiDecisionCase,
+  GroundedQuestionParams,
+  GroundedQuestionAnswer,
 } from "../provider";
 import {
   buildDiagnosisPrompt,
@@ -19,6 +21,7 @@ import {
   type AiDiagnosis,
   type AiOptionsResult,
 } from "../decision-prompt";
+import { buildGroundedAnswerPrompt, groundedAnswerJsonSchema, validateGroundedQuestionAnswer } from "../grounded-answer";
 
 /**
  * Yerel AI sağlayıcı: Ollama üzerinde çalışan açık kaynak model.
@@ -422,6 +425,18 @@ async function analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecis
   return [merged];
 }
 
+async function answerGroundedQuestion(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer> {
+  if (params.evidence.length === 0) {
+    throw new Error("Ask ABYS LLM sentezi için doğrulanmış kanıt bulunamadı.");
+  }
+  const raw = await chat({
+    prompt: buildGroundedAnswerPrompt(params),
+    schema: groundedAnswerJsonSchema,
+    maxTokens: 2048,
+  });
+  return validateGroundedQuestionAnswer(parseJson<unknown>(raw), params.evidence);
+}
+
 export const ollamaProvider: AiProvider = {
   id: "ollama",
   generateBriefing,
@@ -429,4 +444,5 @@ export const ollamaProvider: AiProvider = {
   extractData,
   assessRisk,
   analyzeDecisionCases,
+  answerGroundedQuestion,
 };

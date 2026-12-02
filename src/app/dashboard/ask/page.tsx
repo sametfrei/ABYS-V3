@@ -26,6 +26,9 @@ interface AskResponse {
   statements: { label: Label; text: string; source: string }[];
   sources: { kind: string; ref: string; title: string }[];
   note?: string;
+  synthesis?: "llm" | "records";
+  synthesisProvider?: string;
+  answerSources?: string[];
 }
 
 const LABEL_META: Record<Label, { key: ShellKey; color: string }> = {
@@ -145,7 +148,21 @@ export default function AskPage() {
 
         {res && (
           <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
+            {res.synthesis === "llm" && (
+              <p className="text-[10px] font-semibold tracking-wide text-abys-muted mb-2">
+                {locale === "tr" ? (res.synthesisProvider || "LLM") + " ile kanıta dayalı sentez" : "Evidence-grounded synthesis · " + (res.synthesisProvider || "LLM")}
+              </p>
+            )}
+            {res.synthesis === "records" && res.note && (
+              <p className="text-[10px] text-abys-muted mb-2">{res.note}</p>
+            )}
             <p className="text-abys-navy font-medium mb-1">{res.answer}</p>
+            {res.answerSources && res.answerSources.length > 0 && (
+              <p className="text-[11px] text-abys-muted mb-2">
+                {locale === "tr" ? "Cevap dayanakları: " : "Answer evidence: "}
+                {res.answerSources.join(" · ")}
+              </p>
+            )}
             {!res.evidenceAvailable && res.note && (
               <p className="text-xs text-abys-muted mb-2">{res.note}</p>
             )}

@@ -228,6 +228,59 @@ describe("EVREN provider", () => {
     expect(call).toBe(3);
   });
 
+  it("synthesizes Ask ABYS answers and rejects sources not present in retrieved evidence", async () => {
+    process.env.EVREN_API_KEY = "test-evren-key";
+    process.env.EVREN_BASE_URL = "https://evren.example/v1";
+    process.env.EVREN_MODEL = "qwen3.8-flash-next";
+
+    const evidence = [
+      { ref: "E1", source: "aksiyon:12345678", text: "Sevkiyat planı 2 gündür açık." },
+      { ref: "E2", source: "belge:operasyon", text: "Geciken sevkiyatlar günlük kontrol edilir." },
+    ];
+    const expected = {
+      answer: "Sevkiyat planı gecikiyor; günlük kontrol adımı uygulanmalı.",
+      answerSourceRefs: ["E1", "E2"],
+      statements: [
+        { label: "fact", text: "Sevkiyat planı 2 gündür açık.", sourceRefs: ["E1"] },
+        { label: "recommendation", text: "Günlük kontrol kaydını güncelleyin.", sourceRefs: ["E2"] },
+      ],
+    };
+    let requestBody: Record<string, unknown> | undefined;
+    global.fetch = vi.fn(async (_input, init) => {
+      requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return sseResponse([
+        { choices: [{ delta: { content: JSON.stringify(expected) }, finish_reason: null }] },
+        { choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 150, completion_tokens: 100 } },
+        "[DONE]",
+      ]);
+    }) as unknown as typeof fetch;
+
+    const result = await evrenProvider.answerGroundedQuestion!({
+      question: "Hangi sevkiyat aksiyonu gecikiyor?",
+      evidence,
+    });
+    expect(result).toEqual(expected);
+    const messages = requestBody?.messages as { role: string; content: string }[];
+    expect(messages[1].content).toContain("Sevkiyat planı 2 gündür açık");
+    const responseFormat = requestBody?.response_format as { type: string; json_schema: { strict: boolean } };
+    expect(responseFormat.type).toBe("json_schema");
+    expect(responseFormat.json_schema.strict).toBe(true);
+
+    global.fetch = vi.fn(async () => sseResponse([
+      { choices: [{ delta: { content: JSON.stringify({
+        answer: "Sahte kaynak",
+        answerSourceRefs: ["E1"],
+        statements: [{ label: "fact", text: "Yeni veri uyduruldu.", sourceRefs: ["OTHER_TENANT"] }],
+      }) }, finish_reason: null }] },
+      { choices: [{ delta: {}, finish_reason: "stop" }] },
+      "[DONE]",
+    ])) as unknown as typeof fetch;
+    await expect(evrenProvider.answerGroundedQuestion!({
+      question: "Hangi sevkiyat aksiyonu gecikiyor?",
+      evidence,
+    })).rejects.toThrow(/izin verilmeyen kaynak ref/);
+  });
+
   it("fails explicitly when the EVREN credential is missing", async () => {
     delete process.env.EVREN_API_KEY;
     await expect(

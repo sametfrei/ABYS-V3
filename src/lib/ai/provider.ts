@@ -98,6 +98,32 @@ export interface AnalyzeCasesParams {
   data: string;
 }
 
+export interface GroundedEvidenceItem {
+  /** Request-local citation key, e.g. E1. Never accepted from the model as a new source. */
+  ref: string;
+  source: string;
+  text: string;
+}
+
+export interface GroundedQuestionParams {
+  question: string;
+  evidence: GroundedEvidenceItem[];
+}
+
+export type GroundedStatementLabel = "fact" | "inference" | "recommendation";
+
+export interface GroundedAnswerStatement {
+  label: GroundedStatementLabel;
+  text: string;
+  sourceRefs: string[];
+}
+
+export interface GroundedQuestionAnswer {
+  answer: string;
+  answerSourceRefs: string[];
+  statements: GroundedAnswerStatement[];
+}
+
 export interface AiProvider {
   id: string;
   generateBriefing(params: BriefingParams): Promise<Briefing>;
@@ -105,6 +131,8 @@ export interface AiProvider {
   extractData(params: ExtractDataParams): Promise<ExtractDataResult>;
   assessRisk(params: AssessRiskParams): Promise<RiskAssessment[]>;
   analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecisionCase[]>;
+  /** Optional evidence-bound natural-language synthesis (no new data retrieval). */
+  answerGroundedQuestion?(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer>;
 }
 
 /**

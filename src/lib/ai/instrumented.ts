@@ -97,7 +97,7 @@ export function withModelRunLogging(
     }) as AiProvider[M];
   };
 
-  return {
+  const wrapped: AiProvider = {
     id: provider.id,
     generateBriefing: wrap("generateBriefing"),
     generateDailyBriefing: wrap("generateDailyBriefing"),
@@ -105,6 +105,31 @@ export function withModelRunLogging(
     assessRisk: wrap("assessRisk"),
     analyzeDecisionCases: wrap("analyzeDecisionCases"),
   };
+
+  if (provider.answerGroundedQuestion) {
+    const original = provider.answerGroundedQuestion.bind(provider);
+    wrapped.answerGroundedQuestion = async (params) => {
+      const started = now();
+      const outcome = await collectAiUsage(() => original(params));
+      const resultCount = outcome.ok ? outcome.value.statements.length : undefined;
+      await logger({
+        orgId: context.orgId,
+        taskType: "ask_grounded_answer",
+        provider: provider.id,
+        model: modelForProvider(provider.id),
+        policy: activePolicy(),
+        latencyMs: Math.max(0, now() - started),
+        outputValid: outcome.ok && outcome.value.answer.trim().length > 0 && (resultCount ?? 0) > 0,
+        resultCount,
+        actor: context.actor,
+        usage: outcome.usage,
+      }).catch(() => {});
+      if (!outcome.ok) throw outcome.error;
+      return outcome.value;
+    };
+  }
+
+  return wrapped;
 }
 
 /** Oturumlu rotalar için: aktif sağlayıcıyı kayıtlı sarmalayıcıyla döndürür. */

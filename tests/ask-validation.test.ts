@@ -87,6 +87,96 @@ describe("POST /api/ask girdi doğrulaması", () => {
     expect(((await res.json()) as { error: string }).error).toContain("Soru");
   });
 
+  it("kanıtlı kayıtları EVREN ile sentezler ve model koşusunu kaydeder", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, session);
+    const db = getDb();
+    const signalId = randomUUID();
+    await db.query(
+      "INSERT INTO signals (id, org_id, sector_id, category_id, severity, title, status, payload) VALUES ($1, $2, 'aviation', 'delivery', 'warning', 'Sevkiyat planı 2 gündür açık', 'open', '{}'::jsonb)",
+      [signalId, ORG]
+    );
+
+    const oldPolicy = process.env.AI_POLICY;
+    const oldKey = process.env.EVREN_API_KEY;
+    const oldBase = process.env.EVREN_BASE_URL;
+    const oldModel = process.env.EVREN_MODEL;
+    const originalFetch = global.fetch;
+    process.env.AI_POLICY = "EVREN_ONLY";
+    process.env.EVREN_API_KEY = "test-ask-key";
+    process.env.EVREN_BASE_URL = "https://evren.example/v1";
+    process.env.EVREN_MODEL = "qwen3.8-flash-next";
+
+    global.fetch = vi.fn(async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
+      expect(body.messages[1].content).toContain("Sevkiyat planı 2 gündür açık");
+      const content = JSON.stringify({
+        answer: "Açık risk: sevkiyat planı iki gündür tamamlanmamış.",
+        answerSourceRefs: ["E1"],
+        statements: [{
+          label: "fact",
+          text: "Sevkiyat planı 2 gündür açık.",
+          sourceRefs: ["E1"],
+        }],
+      });
+      const frames = [
+        { choices: [{ delta: { content }, finish_reason: null }] },
+        { choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 105, completion_tokens: 62, total_tokens: 167 } },
+        "[DONE]",
+      ];
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const frame of frames) {
+            const line = frame === "[DONE]" ? "data: [DONE]\n\n" : "data: " + JSON.stringify(frame) + "\n\n";
+            controller.enqueue(new TextEncoder().encode(line));
+          }
+          controller.close();
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+
+    try {
+      const response = await ask(req({ question: "Bugün açık risk nedir?" }, session));
+      expect(response.status).toBe(200);
+      const body = await response.json() as {
+        answer: string;
+        synthesis: string;
+        synthesisProvider: string;
+        statements: { label: string; text: string; source: string }[];
+        sources: { kind: string; ref: string }[];
+        answerSources: string[];
+      };
+      expect(body.synthesis).toBe("llm");
+      expect(body.synthesisProvider).toBe("evren");
+      expect(body.answer).toContain("sevkiyat planı");
+      expect(body.answerSources).toEqual(["sinyal:" + signalId.slice(0, 8)]);
+      expect(body.statements).toEqual([{
+        label: "fact",
+        text: "Sevkiyat planı 2 gündür açık.",
+        source: "sinyal:" + signalId.slice(0, 8),
+      }]);
+      expect(body.sources.some((source) => source.kind === "signal" && source.ref === signalId)).toBe(true);
+
+      const runs = await db.query<{ task_type: string; provider: string; output_valid: boolean; prompt_tokens: number; completion_tokens: number }>(
+        "SELECT task_type, provider, output_valid, prompt_tokens, completion_tokens FROM model_runs WHERE org_id = $1 AND task_type = 'ask_grounded_answer' ORDER BY created_at DESC LIMIT 1",
+        [ORG]
+      );
+      expect(runs.rows[0]).toMatchObject({
+        task_type: "ask_grounded_answer",
+        provider: "evren",
+        output_valid: true,
+        prompt_tokens: 105,
+        completion_tokens: 62,
+      });
+    } finally {
+      global.fetch = originalFetch;
+      if (oldPolicy === undefined) delete process.env.AI_POLICY; else process.env.AI_POLICY = oldPolicy;
+      if (oldKey === undefined) delete process.env.EVREN_API_KEY; else process.env.EVREN_API_KEY = oldKey;
+      if (oldBase === undefined) delete process.env.EVREN_BASE_URL; else process.env.EVREN_BASE_URL = oldBase;
+      if (oldModel === undefined) delete process.env.EVREN_MODEL; else process.env.EVREN_MODEL = oldModel;
+    }
+  });
+
   it("2000 karakterden uzun soru 400 döner", async () => {
     nextHeaders.__setTestCookie(SESSION_COOKIE, session);
     expect((await ask(req({ question: "x".repeat(2001) }))).status).toBe(400);

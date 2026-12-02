@@ -11,6 +11,8 @@ import type {
   RiskAssessment,
   AnalyzeCasesParams,
   AiDecisionCase,
+  GroundedQuestionParams,
+  GroundedQuestionAnswer,
 } from "../provider";
 import {
   buildDiagnosisPrompt,
@@ -19,6 +21,7 @@ import {
   optionsJsonSchema,
 } from "../decision-prompt";
 import type { AiDiagnosis, AiOptionsResult } from "../decision-prompt";
+import { buildGroundedAnswerPrompt, groundedAnswerJsonSchema, validateGroundedQuestionAnswer } from "../grounded-answer";
 
 /**
  * OpenAI uyumlu `POST {baseUrl}/chat/completions` sağlayıcı çekirdeği.
@@ -638,6 +641,22 @@ async function analyzeDecisionCases(profile: ChatCompletionsProfile, params: Ana
   return [merged];
 }
 
+async function answerGroundedQuestion(
+  profile: ChatCompletionsProfile,
+  params: GroundedQuestionParams
+): Promise<GroundedQuestionAnswer> {
+  if (params.evidence.length === 0) {
+    throw new Error("Ask ABYS LLM sentezi için doğrulanmış kanıt bulunamadı.");
+  }
+  const raw = await complete(profile, {
+    prompt: buildGroundedAnswerPrompt(params),
+    schema: groundedAnswerJsonSchema as JsonSchema,
+    schemaName: "abys_grounded_answer",
+    maxTokens: 4096,
+  });
+  return validateGroundedQuestionAnswer(parseJson<unknown>(raw, profile.label), params.evidence);
+}
+
 /** Profil için AiProvider üretir; tüm çağrılar aynı OpenAI uyumlu çekirdeği kullanır. */
 export function createChatCompletionsProvider(profile: ChatCompletionsProfile): AiProvider {
   return {
@@ -647,5 +666,6 @@ export function createChatCompletionsProvider(profile: ChatCompletionsProfile): 
     extractData: (params) => extractData(profile, params),
     assessRisk: (params) => assessRisk(profile, params),
     analyzeDecisionCases: (params) => analyzeDecisionCases(profile, params),
+    answerGroundedQuestion: (params) => answerGroundedQuestion(profile, params),
   };
 }
