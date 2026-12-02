@@ -7,6 +7,7 @@ never uploads data, and stores weights/metadata (not raw observations) locally.
 from __future__ import annotations
 
 import argparse
+import calendar
 import csv
 import hashlib
 import json
@@ -23,7 +24,7 @@ import numpy as np
 
 REQUIRED = {
     "tenant_id", "entity_id", "kpi_id", "period", "value", "unit",
-    "currency", "source_id", "source_license", "training_use_approved",
+    "currency", "source_id", "source_license", "known_at", "training_use_approved",
     "training_approval_ref", "quality_status",
 }
 L2 = 1.0
@@ -42,6 +43,7 @@ class Series:
     unit: str
     currency: str
     periods: list[str]
+    known_at: list[str]
     values: np.ndarray
     frequency: str
     seasonal_period: int
@@ -62,6 +64,16 @@ def period_index(value: str) -> tuple[int, str, int]:
         year, quarter = int(quarterly.group(1)), int(quarterly.group(2))
         return year * 4 + quarter - 1, "quarterly", 4
     raise DatasetError(f"Unsupported period '{value}'. Use YYYY-MM or YYYY-Qn.")
+
+
+def period_end_date(value: str, frequency: str):
+    if frequency == "monthly":
+        year, month = map(int, value.split("-"))
+    else:
+        year_text, quarter_text = value.split("-Q")
+        year, quarter = int(year_text), int(quarter_text)
+        month = quarter * 3
+    return datetime(year, month, calendar.monthrange(year, month)[1]).date()
 
 
 def read_dataset(path: Path, allow_synthetic_fixture: bool) -> Series:
@@ -115,7 +127,7 @@ def read_dataset(path: Path, allow_synthetic_fixture: bool) -> Series:
     if any(str(r["quality_status"]).strip().lower() not in {"approved", "validated"} for r in rows):
         raise DatasetError("Only approved/validated observations may be used for training.")
 
-    parsed: list[tuple[int, str, float, str, int]] = []
+    parsed: list[tuple[int, str, float, str, int, Any]] = []
     seen: set[str] = set()
     for row in rows:
         period = str(row["period"]).strip()
@@ -129,7 +141,14 @@ def read_dataset(path: Path, allow_synthetic_fixture: bool) -> Series:
             raise DatasetError(f"Non-numeric value at {period}") from exc
         if not math.isfinite(value):
             raise DatasetError(f"Non-finite value at {period}")
-        parsed.append((index, period, value, frequency, seasonal))
+        known_text = str(row["known_at"]).strip()
+        try:
+            known_date = datetime.fromisoformat(known_text[:10]).date()
+        except ValueError as exc:
+            raise DatasetError(f"Invalid known_at date at {period}; use YYYY-MM-DD or an ISO timestamp.") from exc
+        if known_date <= period_end_date(period, frequency):
+            raise DatasetError(f"known_at must be after the end of its reporting period ({period}).")
+        parsed.append((index, period, value, frequency, seasonal, known_date))
 
     parsed.sort(key=lambda x: x[0])
     frequencies = {x[3] for x in parsed}
@@ -138,6 +157,8 @@ def read_dataset(path: Path, allow_synthetic_fixture: bool) -> Series:
         raise DatasetError("Mixed period frequencies are not allowed in one series.")
     if any(parsed[i][0] - parsed[i - 1][0] != 1 for i in range(1, len(parsed))):
         raise DatasetError("Period gaps found. Resolve missing periods before training.")
+    if any(parsed[i][5] <= parsed[i - 1][5] for i in range(1, len(parsed))):
+        raise DatasetError("known_at must increase strictly with period. Point-in-time/revision history is not safe for this trainer.")
 
     return Series(
         tenant_id=tenant_id,
@@ -146,6 +167,7 @@ def read_dataset(path: Path, allow_synthetic_fixture: bool) -> Series:
         unit=unit,
         currency=currency,
         periods=[x[1] for x in parsed],
+        known_at=[x[5].isoformat() for x in parsed],
         values=np.asarray([x[2] for x in parsed], dtype=float),
         frequency=next(iter(frequencies)),
         seasonal_period=next(iter(seasonal_values)),
@@ -295,6 +317,7 @@ def main() -> int:
             "training_approval_refs_hashes": [hashlib.sha256(x.encode()).hexdigest() for x in series.training_approval_refs],
             "synthetic_fixture": series.synthetic_fixture,
             "training_window": {"start": series.periods[0], "end": series.periods[-1], "observations": n, "frequency": series.frequency},
+            "point_in_time_policy": {"known_at_strictly_increasing": True, "forecast_origin": "known_at_of_previous_period", "target_known_after_origin": True},
             "walk_forward_holdout": {"start": series.periods[test_start], "end": series.periods[-1], "candidate": candidate_metrics, "naive": naive_metrics},
             "candidate_beats_naive_mae": candidate_metrics["mae"] < naive_metrics["mae"],
             "next_period": next_period_label(series.periods[-1], series.frequency),

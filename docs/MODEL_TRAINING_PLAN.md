@@ -30,7 +30,7 @@ The existing Yahoo Finance proxy data is retained only as a clearly labelled res
 Every training observation must preserve at least:
 
 - tenant scope (used for access control; never exposed as a raw feature), entity ID, metric/KPI ID and observation ID;
-- period start/end, value, unit, currency, aggregation semantics and source-system timestamp;
+- period start/end, value, unit, currency, aggregation semantics and `known_at` (the first date/time the observation was actually available to the decision-maker);
 - source/connector ID, source record reference, provenance and data-quality/approval state;
 - source licence, explicit `training_use_approved` state and a non-empty approval-record reference;
 - sector/profile version and any external feature's source, publication time, observation time, validity and licence;
@@ -69,7 +69,7 @@ Missing inputs remain missing and are reported. They are not silently replaced w
 
 ## 5. Evaluation and promotion gates
 
-- Use chronological rolling-origin / expanding-window backtests. Never random-shuffle time-series rows.
+- Use chronological rolling-origin / expanding-window backtests. Never random-shuffle time-series rows. Historical input rows must have point-in-time availability; the current candidate trainer requires `known_at` to increase strictly with period and treats the previous period's `known_at` as the forecast origin. Backfilled/restated histories without revision-time snapshots are rejected rather than assumed to have been known earlier.
 - Compare every candidate with the best existing ABYS baseline on the same series, horizons and forecast origins.
 - Report MAE and RMSE; use WAPE/MASE where MAPE is unstable or undefined. Report metrics per KPI, entity, sector and horizon; do not average currencies or unlike metrics into one score.
 - Track prediction-interval coverage and width separately from point error.
@@ -77,7 +77,7 @@ Missing inputs remain missing and are reported. They are not silently replaced w
 - A candidate is not promoted unless it beats the baseline on a predeclared holdout/backtest without unacceptable regressions in key segments, and its interval calibration is reported.
 - Until enough observations exist, return the existing baseline or `insufficient_data`; never make the ML candidate appear more certain than the evidence allows.
 
-Initial data-readiness screen (to be reviewed against the pilot's actual cadence): aim for at least 24 consecutive periods per target series where annual seasonality is relevant, enough independent entity series for pooled training, and at least three chronological backtest origins. These are initial engineering gates, not statistical guarantees.
+Initial data-readiness screen (to be reviewed against the pilot's actual cadence): aim for at least 24 consecutive periods per target series where annual seasonality is relevant, enough independent entity series for pooled training, and at least three chronological backtest origins. The current prototype trainer is stricter: at least 30 monthly or 18 quarterly observations. Passing this technical minimum is not sufficient evidence of production quality. These are initial engineering gates, not statistical guarantees.
 
 ## 6. Experiment and artifact record
 
@@ -102,7 +102,7 @@ The first ABYS KPI forecaster is a structured-data ML task; it does not require 
 
 ## 8. Training harness status (2026-12-02)
 
-A first candidate trainer exists at `scripts/ml/train_kpi_forecaster.py`. It uses NumPy only, accepts one tenant/entity/KPI series per CSV, requires source and licence metadata, explicit `training_use_approved` plus an approval reference, and approved/validated quality status. It rejects mixed units/currencies, duplicate or gapped periods, and requires an explicit flag to accept synthetic fixtures. It runs chronological walk-forward evaluation against a last-value naive baseline and writes a local candidate artifact without raw observations. It does not call the ABYS database, upload data, or alter production inference.
+A first candidate trainer exists at `scripts/ml/train_kpi_forecaster.py`. It uses NumPy only, accepts one tenant/entity/KPI series per CSV, requires source and licence metadata, explicit `training_use_approved` plus an approval reference, `known_at` per observation, and approved/validated quality status. It rejects periods with non-monotonic knowledge times, mixed units/currencies, duplicate or gapped periods, and requires an explicit flag to accept synthetic fixtures. It rejects mixed units/currencies, duplicate or gapped periods, and requires an explicit flag to accept synthetic fixtures. It runs chronological walk-forward evaluation against a last-value naive baseline and writes a local candidate artifact without raw observations. It does not call the ABYS database, upload data, or alter production inference.
 
 Pipeline smoke test: 36 monthly synthetic observations; 11 walk-forward holdout points; Ridge candidate MAE 2.064 vs naive MAE 20.788. The fixture is deliberately synthetic, so this is a software-pipeline check only—not evidence of real business forecasting quality. The artifact status remains `experiment_only_not_promoted` and was written to `/tmp`, not the repository.
 
