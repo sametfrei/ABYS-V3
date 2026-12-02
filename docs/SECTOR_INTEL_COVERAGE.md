@@ -1,19 +1,19 @@
-# Sektörel İstihbarat — kapsam tablosu (2026-12-01, dalga 3 sonrası)
+# Sektörel İstihbarat — kapsam tablosu (2026-12-02, ticari arama eş adları ve fırın/unlu mamuller dosyası)
 
 Bu tablo koddan üretildi (`npx tsx scripts/sector-coverage.ts`). Sütunlar: S=sorun, Q=cevapsız soru, N=ihtiyaç, O=fırsat, R=risk,
 G=gelecek görünümü, V=kaynaklı bulgu, K=atıf yapılan kaynak, T=bağlı çözüm aracı.
 
-**Özet:** 21 bölüm + 88 alt bölüm (NACE Rev. 2 tam) + 10 odak alt sektör = 98 alt düğüm.
-Kendi dosyası: 84 · benzer alt sektör dosyası: 12 · **yalnızca bölüm düzeyi analiz: 0** · kapsam dışı (gerekçeli): 2.
+**Özet:** 21 bölüm + 88 alt bölüm (NACE Rev. 2 tam) + 11 odak alt sektör = 99 alt düğüm.
+Kendi dosyası: 85 · benzer alt sektör dosyası: 12 · **yalnızca bölüm düzeyi analiz: 0** · kapsam dışı (gerekçeli): 2.
 Kapsam dışı: hanehalkının kendi kullanımı için üretimi (98) ve uluslararası örgütler (99) işletme karar zekâsı konusu değildir; içerik uydurulmaz, arayüzde açıkça belirtilir. 97 (ev içi çalışan istihdamı) ILO verisiyle kendi dosyasına sahiptir. Çözüm aracı: 17.
-Kaynak: 90 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumasına takılanlar (10): unep-fwi-2024, oecd-sme-2023, oecd-hag-2025, oecd-eag-2024, oecd-steel-2025, oecd-ltc-2023, mgi-construction-2017, ihl-distortion-2023, allianz-chips-2022, gartner-procurement-2024.
+Kaynak: 91 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumasına takılanlar (10): unep-fwi-2024, oecd-sme-2023, oecd-hag-2025, oecd-eag-2024, oecd-steel-2025, oecd-ltc-2023, mgi-construction-2017, ihl-distortion-2023, allianz-chips-2022, gartner-procurement-2024.
 
 | Kod | Sektör | Kapsam | S | Q | N | O | R | G | V | K | T |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **A** | Tarım, ormancılık ve balıkçılık | Kendi dosyası | 3 | 5 | 3 | 3 | 3 | 3 | 3 | 3 | 7 |
-| 01 | Bitkisel ve hayvansal üretim, avcılık | Kendi dosyası | 3 | 3 | 1 | 1 | 2 | 1 | 4 | 3 | 4 |
+| **A** | Tarım, ormancılık ve balıkçılık | Kendi dosyası | 3 | 5 | 3 | 3 | 3 | 3 | 3 | 4 | 7 |
+| 01 | Bitkisel ve hayvansal üretim, avcılık | Kendi dosyası | 3 | 3 | 1 | 1 | 2 | 1 | 4 | 4 | 4 |
 | 02 | Ormancılık ve tomrukçuluk | Kendi dosyası | 4 | 3 | 2 | 2 | 2 | 3 | 4 | 2 | 5 |
-| 03 | Balıkçılık ve su ürünleri yetiştiriciliği | Kendi dosyası | 3 | 3 | 1 | 1 | 2 | 1 | 4 | 2 | 4 |
+| 03 | Balıkçılık ve su ürünleri yetiştiriciliği | Kendi dosyası | 3 | 3 | 1 | 1 | 2 | 1 | 4 | 3 | 4 |
 | **B** | Madencilik ve taş ocakçılığı | Kendi dosyası | 3 | 4 | 2 | 2 | 2 | 2 | 2 | 1 | 5 |
 | 05 | Kömür ve linyit çıkartılması | Kendi dosyası | 4 | 3 | 2 | 2 | 2 | 3 | 3 | 2 | 7 |
 | 06 | Ham petrol ve doğal gaz çıkarımı | Kendi dosyası | 4 | 3 | 2 | 2 | 2 | 3 | 5 | 2 | 5 |
@@ -21,8 +21,8 @@ Kaynak: 90 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumas
 | 08 | Diğer madencilik ve taş ocakçılığı | Kendi dosyası | 4 | 3 | 1 | 2 | 2 | 3 | 2 | 1 | 6 |
 | 09 | Madenciliği destekleyici hizmet faaliyetleri | Kendi dosyası | 4 | 3 | 1 | 2 | 2 | 3 | 2 | 1 | 7 |
 | **C** | İmalat | Kendi dosyası | 4 | 5 | 3 | 3 | 3 | 3 | 4 | 4 | 8 |
-| 10 | Gıda ürünleri imalatı | Kendi dosyası | 4 | 4 | 2 | 2 | 2 | 1 | 4 | 3 | 5 |
-| 11 | İçecek imalatı | Benzer alt sektör (10) | 4 | 4 | 2 | 2 | 2 | 1 | 4 | 3 | 5 |
+| 10 | Gıda ürünleri imalatı | Kendi dosyası | 4 | 4 | 2 | 2 | 2 | 1 | 4 | 4 | 5 |
+| 11 | İçecek imalatı | Benzer alt sektör (10) | 4 | 4 | 2 | 2 | 2 | 1 | 4 | 4 | 5 |
 | 12 | Tütün ürünleri imalatı | Kendi dosyası | 4 | 3 | 1 | 2 | 2 | 3 | 3 | 1 | 7 |
 | 13 | Tekstil ürünleri imalatı | Kendi dosyası | 3 | 3 | 2 | 2 | 2 | 2 | 3 | 1 | 6 |
 | 14 | Giyim eşyası imalatı | Benzer alt sektör (13) | 3 | 3 | 2 | 2 | 2 | 2 | 3 | 1 | 6 |
@@ -50,7 +50,7 @@ Kaynak: 90 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumas
 | **E** | Su temini; kanalizasyon, atık yönetimi ve iyileştirme | Kendi dosyası | 3 | 3 | 2 | 2 | 2 | 1 | 2 | 1 | 4 |
 | 36 | Suyun toplanması, arıtılması ve dağıtılması | Kendi dosyası | 4 | 3 | 2 | 2 | 2 | 3 | 4 | 2 | 5 |
 | 37 | Kanalizasyon | Kendi dosyası | 4 | 3 | 1 | 2 | 2 | 3 | 2 | 1 | 7 |
-| 38 | Atığın toplanması, ıslahı ve bertarafı; maddelerin geri kazanımı | Kendi dosyası | 4 | 3 | 1 | 2 | 2 | 3 | 3 | 2 | 7 |
+| 38 | Atığın toplanması, ıslahı ve bertarafı; maddelerin geri kazanımı | Kendi dosyası | 4 | 3 | 1 | 2 | 2 | 3 | 2 | 2 | 7 |
 | 39 | İyileştirme faaliyetleri ve diğer atık yönetimi hizmetleri | Kendi dosyası | 4 | 3 | 1 | 2 | 2 | 3 | 2 | 1 | 6 |
 | **F** | İnşaat | Kendi dosyası | 4 | 4 | 2 | 2 | 2 | 2 | 5 | 4 | 7 |
 | 41 | Bina inşaatı | Kendi dosyası | 4 | 4 | 1 | 1 | 2 | 1 | 5 | 4 | 5 |
@@ -129,6 +129,7 @@ Kaynak: 90 kayıt (öncelik 1–6); otomatik bağlantı kontrolünde bot korumas
 | ★ medya-reklam | Medya, reklam ve yaratıcı endüstriler | Kendi dosyası | 3 | 3 | 1 | 2 | 2 | 1 | 5 | 3 | 4 |
 | ★ yerel-yonetim | Kamu hizmetleri ve yerel yönetimler | Kendi dosyası | 4 | 3 | 2 | 2 | 2 | 3 | 7 | 4 | 8 |
 | ★ afet-acil | Afet yönetimi ve acil durum hizmetleri | Kendi dosyası | 3 | 3 | 2 | 1 | 1 | 1 | 3 | 2 | 3 |
+| ★ firin-unlu-mamuller | Fırın ve unlu mamuller | Kendi dosyası | 5 | 5 | 3 | 3 | 3 | 3 | 1 | 1 | 8 |
 
 ## Yalnızca bölüm düzeyi analiz alan alt sektörler (0)
 

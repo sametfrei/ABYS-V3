@@ -8,7 +8,7 @@ import { SOURCES } from "../src/lib/sector-intel/sources";
 import { SOLUTION_TOOLS as TOOLS } from "../src/lib/sector-intel/tools";
 import { getSectorView } from "../src/lib/sector-intel/catalog";
 
-const now = new Date("2026-12-01T00:00:00Z");
+const now = new Date("2026-12-02T00:00:00Z");
 const note = process.argv[2] ?? "";
 const rows: string[] = [];
 const sectionOnly: string[] = [];
@@ -34,7 +34,7 @@ const divisions = NACE_NODES.filter((n) => n.level === "division").length;
 const focus = NACE_NODES.filter((n) => n.level === "focus").length;
 const blocked = SOURCES.filter((s) => s.linkCheck?.status === "blocked").map((s) => s.id);
 const out = [
-  `# Sektörel İstihbarat — kapsam tablosu (2026-12-01${note ? `, ${note}` : ""})`,
+  `# Sektörel İstihbarat — kapsam tablosu (2026-12-02${note ? `, ${note}` : ""})`,
   "",
   "Bu tablo koddan üretildi (`npx tsx scripts/sector-coverage.ts`). Sütunlar: S=sorun, Q=cevapsız soru, N=ihtiyaç, O=fırsat, R=risk,",
   "G=gelecek görünümü, V=kaynaklı bulgu, K=atıf yapılan kaynak, T=bağlı çözüm aracı.",

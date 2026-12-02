@@ -7,8 +7,21 @@ import type { NaceNode } from "./types";
  * biyoteknoloji, afet yönetimi vb.) ilgili NACE sınıflarına bağlanır.
  */
 const S = (code: string, nameTr: string, nameEn: string): NaceNode => ({ code, section: code, nameTr, nameEn, level: "section" });
-const D = (section: string, code: string, nameTr: string, nameEn: string): NaceNode => ({ code, section, nameTr, nameEn, level: "division" });
-const F = (section: string, code: string, nameTr: string, nameEn: string, naceRefs: string[]): NaceNode => ({ code, section, nameTr, nameEn, level: "focus", naceRefs });
+const D = (
+  section: string,
+  code: string,
+  nameTr: string,
+  nameEn: string,
+  searchAliases: string[] = [],
+): NaceNode => ({ code, section, nameTr, nameEn, level: "division", searchAliases });
+const F = (
+  section: string,
+  code: string,
+  nameTr: string,
+  nameEn: string,
+  naceRefs: string[],
+  searchAliases: string[] = [],
+): NaceNode => ({ code, section, nameTr, nameEn, level: "focus", naceRefs, searchAliases });
 
 export const NACE_NODES: NaceNode[] = [
   S("A", "Tarım, ormancılık ve balıkçılık", "Agriculture, forestry and fishing"),
@@ -24,10 +37,10 @@ export const NACE_NODES: NaceNode[] = [
   D("B", "09", "Madenciliği destekleyici hizmet faaliyetleri", "Mining support service activities"),
 
   S("C", "İmalat", "Manufacturing"),
-  D("C", "10", "Gıda ürünleri imalatı", "Manufacture of food products"),
+  D("C", "10", "Gıda ürünleri imalatı", "Manufacture of food products", ["gıda", "gıda üretimi", "gıda imalatı", "gıda fabrikası", "food production", "food manufacturing"]),
   D("C", "11", "İçecek imalatı", "Manufacture of beverages"),
   D("C", "12", "Tütün ürünleri imalatı", "Manufacture of tobacco products"),
-  D("C", "13", "Tekstil ürünleri imalatı", "Manufacture of textiles"),
+  D("C", "13", "Tekstil ürünleri imalatı", "Manufacture of textiles", ["tekstil", "kumaş", "iplik", "tekstil fabrikası", "tekstil üretimi", "textile", "fabric"]),
   D("C", "14", "Giyim eşyası imalatı", "Manufacture of wearing apparel"),
   D("C", "15", "Deri ve ilgili ürünlerin imalatı", "Manufacture of leather and related products"),
   D("C", "16", "Ağaç, ağaç ürünleri ve mantar ürünleri imalatı (mobilya hariç)", "Manufacture of wood and products of wood and cork"),
@@ -45,7 +58,7 @@ export const NACE_NODES: NaceNode[] = [
   D("C", "28", "Başka yerde sınıflandırılmamış makine ve ekipman imalatı", "Manufacture of machinery and equipment n.e.c."),
   D("C", "29", "Motorlu kara taşıtı, treyler ve yarı treyler imalatı", "Manufacture of motor vehicles, trailers and semi-trailers"),
   D("C", "30", "Diğer ulaşım araçlarının imalatı", "Manufacture of other transport equipment"),
-  D("C", "31", "Mobilya imalatı", "Manufacture of furniture"),
+  D("C", "31", "Mobilya imalatı", "Manufacture of furniture", ["mobilya", "mobilyacı", "mobilya üretimi", "marangoz", "furniture"]),
   D("C", "32", "Diğer imalatlar", "Other manufacturing"),
   D("C", "33", "Makine ve ekipmanların kurulumu ve onarımı", "Repair and installation of machinery and equipment"),
 
@@ -59,32 +72,32 @@ export const NACE_NODES: NaceNode[] = [
   D("E", "39", "İyileştirme faaliyetleri ve diğer atık yönetimi hizmetleri", "Remediation activities and other waste management services"),
 
   S("F", "İnşaat", "Construction"),
-  D("F", "41", "Bina inşaatı", "Construction of buildings"),
+  D("F", "41", "Bina inşaatı", "Construction of buildings", ["inşaat", "bina yapımı", "müteahhit", "taahhüt", "construction", "contractor"]),
   D("F", "42", "Bina dışı yapıların inşaatı", "Civil engineering"),
-  D("F", "43", "Özel inşaat faaliyetleri", "Specialised construction activities"),
+  D("F", "43", "Özel inşaat faaliyetleri", "Specialised construction activities", ["tadilat", "renovasyon", "tesisat", "elektrik tesisatı", "mekanik tesisat", "şantiye", "specialty contractor"]),
 
   S("G", "Toptan ve perakende ticaret; motorlu kara taşıtlarının onarımı", "Wholesale and retail trade; repair of motor vehicles"),
-  D("G", "45", "Motorlu kara taşıtları ticareti ve onarımı", "Wholesale and retail trade and repair of motor vehicles"),
+  D("G", "45", "Motorlu kara taşıtları ticareti ve onarımı", "Wholesale and retail trade and repair of motor vehicles", ["otomotiv", "oto galeri", "oto servis", "oto tamir", "oto bakım", "oto yedek parça", "araç alım satım", "car dealership", "auto repair"]),
   D("G", "46", "Toptan ticaret (motorlu taşıtlar hariç)", "Wholesale trade"),
-  D("G", "47", "Perakende ticaret (motorlu taşıtlar hariç)", "Retail trade"),
+  D("G", "47", "Perakende ticaret (motorlu taşıtlar hariç)", "Retail trade", ["perakende", "market", "süpermarket", "bakkal", "mağaza", "mağazacılık", "alışveriş", "retail", "supermarket", "store"]),
 
   S("H", "Ulaştırma ve depolama", "Transportation and storage"),
   D("H", "49", "Kara taşımacılığı ve boru hattı taşımacılığı", "Land transport and transport via pipelines"),
   D("H", "50", "Su yolu taşımacılığı", "Water transport"),
   D("H", "51", "Hava yolu taşımacılığı", "Air transport"),
-  D("H", "52", "Taşımacılık için depolama ve destekleyici faaliyetler", "Warehousing and support activities for transportation"),
+  D("H", "52", "Taşımacılık için depolama ve destekleyici faaliyetler", "Warehousing and support activities for transportation", ["depo", "depoculuk", "depolama", "antrepo", "lojistik depo", "warehouse", "warehousing"]),
   D("H", "53", "Posta ve kurye faaliyetleri", "Postal and courier activities"),
 
   S("I", "Konaklama ve yiyecek hizmeti faaliyetleri", "Accommodation and food service activities"),
-  D("I", "55", "Konaklama", "Accommodation"),
-  D("I", "56", "Yiyecek ve içecek hizmeti faaliyetleri", "Food and beverage service activities"),
+  D("I", "55", "Konaklama", "Accommodation", ["otel", "pansiyon", "konaklama", "butik otel", "hotel", "accommodation", "guesthouse"]),
+  D("I", "56", "Yiyecek ve içecek hizmeti faaliyetleri", "Food and beverage service activities", ["restoran", "restaurant", "lokanta", "kafe", "cafe", "kahve dükkanı", "kafeterya", "catering", "yeme içme", "yiyecek içecek", "fast food"]),
 
   S("J", "Bilgi ve iletişim", "Information and communication"),
   D("J", "58", "Yayımcılık faaliyetleri", "Publishing activities"),
   D("J", "59", "Sinema filmi, video ve TV programı yapımcılığı, ses kaydı ve müzik yayımlama", "Motion picture, video and TV programme production, sound recording"),
   D("J", "60", "Programcılık ve yayıncılık faaliyetleri", "Programming and broadcasting activities"),
   D("J", "61", "Telekomünikasyon", "Telecommunications"),
-  D("J", "62", "Bilgisayar programlama, danışmanlık ve ilgili faaliyetler", "Computer programming, consultancy and related activities"),
+  D("J", "62", "Bilgisayar programlama, danışmanlık ve ilgili faaliyetler", "Computer programming, consultancy and related activities", ["yazılım", "yazılım şirketi", "bilişim", "teknoloji şirketi", "saas", "it danışmanlık", "software", "software company"]),
   D("J", "63", "Bilgi hizmet faaliyetleri", "Information service activities"),
 
   S("K", "Finans ve sigorta faaliyetleri", "Financial and insurance activities"),
@@ -119,7 +132,7 @@ export const NACE_NODES: NaceNode[] = [
   D("P", "85", "Eğitim", "Education"),
 
   S("Q", "İnsan sağlığı ve sosyal hizmet faaliyetleri", "Human health and social work activities"),
-  D("Q", "86", "İnsan sağlığı hizmetleri", "Human health activities"),
+  D("Q", "86", "İnsan sağlığı hizmetleri", "Human health activities", ["sağlık", "hastane", "klinik", "poliklinik", "tıp merkezi", "hospital", "clinic", "healthcare"]),
   D("Q", "87", "Yatılı bakım faaliyetleri", "Residential care activities"),
   D("Q", "88", "Barınacak yer sağlanmaksızın verilen sosyal yardım", "Social work activities without accommodation"),
 
@@ -152,6 +165,57 @@ export const NACE_NODES: NaceNode[] = [
   F("J", "medya-reklam", "Medya, reklam ve yaratıcı endüstriler", "Media, advertising and creative industries", ["58", "59", "60", "73"]),
   F("O", "yerel-yonetim", "Kamu hizmetleri ve yerel yönetimler", "Public services and local government", ["84.11", "84.13"]),
   F("O", "afet-acil", "Afet yönetimi ve acil durum hizmetleri", "Disaster and emergency management", ["84.24", "84.25"]),
+  F(
+    "C",
+    "firin-unlu-mamuller",
+    "Fırın ve unlu mamuller",
+    "Bakery and baked goods",
+    [
+      "10.61.05", "10.61.07", "10.61.09", "10.62.01",
+      "10.71.01", "10.71.02", "10.71.03", "10.71.04",
+      "10.72.01", "10.72.02", "10.72.03", "10.73.03",
+      "46.36.02", "46.38.04", "47.24.01", "47.24.03", "47.81.10",
+    ],
+    [
+      "unlu mamuller",
+      "unlu mamüller",
+      "unlu mamul",
+      "unlu mamüller imalatı",
+      "ekmek un",
+      "fırın",
+      "firin",
+      "fırıncılık",
+      "firincilik",
+      "ekmek",
+      "ekmek imalatı",
+      "pastane",
+      "pastacılık",
+      "pasta",
+      "kek",
+      "börek",
+      "borek",
+      "poğaça",
+      "pogaca",
+      "simit",
+      "baklava",
+      "kurabiye",
+      "bisküvi",
+      "biskuvi",
+      "kuru pasta",
+      "hamur işleri",
+      "hamur tatlıları",
+      "makarna",
+      "şehriye",
+      "sehrıye",
+      "şehriye imalatı",
+      "kuskus",
+      "fırın ürünleri",
+      "baked goods",
+      "bakery",
+      "bread",
+      "pastry",
+    ],
+  ),
 ];
 
 export const NACE_BY_CODE = new Map(NACE_NODES.map((n) => [n.code, n]));

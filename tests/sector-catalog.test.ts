@@ -5,6 +5,7 @@ import { SUBSECTOR_DOSSIERS } from "../src/lib/sector-intel/dossiers-subsectors"
 import { SOURCES, SOURCE_BY_ID, sourceFreshness } from "../src/lib/sector-intel/sources";
 import { TOOL_BY_ID } from "../src/lib/sector-intel/tools";
 import { getSectorView, listCatalog, resolveDossier } from "../src/lib/sector-intel/catalog";
+import { normalizeSectorSearchText, searchSectorCatalog } from "../src/lib/sector-intel/search";
 import type { Finding, SectorDossier } from "../src/lib/sector-intel/types";
 
 const ALL = [...SECTION_DOSSIERS, ...SUBSECTOR_DOSSIERS];
@@ -18,6 +19,47 @@ describe("NACE Rev. 2 envanteri", () => {
     expect(divisions).toHaveLength(88);
     expect(new Set(NACE_NODES.map((n) => n.code)).size).toBe(NACE_NODES.length);
     for (const d of divisions) expect(sections.some((s) => s.code === d.section), d.code).toBe(true);
+  });
+
+  it("ticari sektör adları ve Türkçe yazım varyantları katalog aramasında bulunur", () => {
+    const catalog = listCatalog();
+    for (const term of ["unlu mamuller", "unlu mamüller", "UNLU MAMÜLLER", "fırın", "firin", "pastane", "börek", "ekmek", "poğaça", "bakery"]) {
+      expect(searchSectorCatalog(term, catalog).some((item) => item.code === "firin-unlu-mamuller"), term).toBe(true);
+    }
+    expect(normalizeSectorSearchText("  UNLU MAMÜLLER  ")).toBe("unlu mamuller");
+    expect(searchSectorCatalog("unlu mamüller", catalog)[0]?.nameTr).toBe("Fırın ve unlu mamuller");
+    const commonTerms: Array<[string, string]> = [
+      ["restoran", "56"],
+      ["kafe", "56"],
+      ["market", "47"],
+      ["süpermarket", "47"],
+      ["otel", "55"],
+      ["oto servis", "45"],
+      ["yazılım", "62"],
+      ["SaaS", "62"],
+      ["hastane", "86"],
+      ["depo", "52"],
+      ["mobilya", "31"],
+      ["tekstil", "13"],
+    ];
+    for (const [term, code] of commonTerms) {
+      expect(searchSectorCatalog(term, catalog).some((item) => item.code === code), term + " -> " + code).toBe(true);
+    }
+  });
+
+  it("unlu mamuller odak alanı ilgili gıda imalatı dosyasına şeffaf biçimde bağlanır", () => {
+    const node = NACE_NODES.find((item) => item.code === "firin-unlu-mamuller");
+    expect(node?.naceRefs).toContain("10.71.04");
+    expect(node?.naceRefs).toContain("46.36.02");
+    expect(node?.naceRefs).toContain("47.24.01");
+    expect(resolveDossier("firin-unlu-mamuller")?.dossier.code).toBe("firin-unlu-mamuller");
+    expect(resolveDossier("firin-unlu-mamuller")?.scope).toBe("specific");
+    const view = getSectorView("firin-unlu-mamuller")!;
+    expect(view.sources.map((source) => source.id)).toContain("ito-bakery-nace");
+    for (const tool of view.tools) {
+      const implementation = TOOL_BY_ID.get(tool.id)!;
+      expect(implementation.run(implementation.sampleRows(), { asOf: "2026-12-02" }).ok, tool.id).toBe(true);
+    }
   });
 
   it("istenen odak alanlar (e-ticaret, savunma-havacılık, afet, İK, medya…) ilgili NACE sınıflarına bağlı", () => {

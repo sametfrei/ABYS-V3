@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale, t, type Locale, type ShellKey } from "@/lib/i18n";
+import { searchSectorCatalog } from "@/lib/sector-intel/search";
 
 type Evidence = "verified" | "inference" | "hypothesis";
 interface CatalogItem {
@@ -12,6 +13,7 @@ interface CatalogItem {
   level: "section" | "division" | "focus";
   nameTr: string;
   nameEn: string;
+  searchAliases?: string[];
   scope: string | null;
   problemCount: number;
   evidence: Record<Evidence, number>;
@@ -328,10 +330,7 @@ function Wizard({ locale, catalog, initialCode, onSaved }: { locale: Locale; cat
   const [error, setError] = useState("");
 
   const sections = catalog.filter((c) => c.level === "section");
-  const q = query.trim().toLocaleLowerCase("tr-TR");
-  const matches = q
-    ? catalog.filter((c) => c.nameTr.toLocaleLowerCase("tr-TR").includes(q) || c.nameEn.toLowerCase().includes(q) || c.code.toLowerCase() === q).slice(0, 12)
-    : [];
+  const matches = searchSectorCatalog(query, catalog, 12);
 
   useEffect(() => {
     if (!code) return;
@@ -367,6 +366,9 @@ function Wizard({ locale, catalog, initialCode, onSaved }: { locale: Locale; cat
       <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
         <h2 className="text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.step1")}</h2>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx(locale, "si.searchPlaceholder")} aria-label={tx(locale, "si.searchPlaceholder")} className="w-full rounded-lg border border-abys-cream-border bg-white/80 px-3 py-2 text-sm" />
+        {query.trim() && matches.length === 0 && (
+          <p role="status" className="text-xs text-abys-muted">{tx(locale, "si.searchNoResults")}</p>
+        )}
         {matches.length > 0 && (
           <ul className="m-0 grid list-none gap-1 p-0 sm:grid-cols-2">
             {matches.map((c) => (

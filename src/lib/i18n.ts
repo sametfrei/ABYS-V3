@@ -1761,6 +1761,7 @@ export type ShellKey =
   | "si.step2"
   | "si.step3"
   | "si.searchPlaceholder"
+  | "si.searchNoResults"
   | "si.subsector"
   | "si.wholeSection"
   | "si.scale"
@@ -5122,7 +5123,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "si.step1": { tr: "1 · Sektörünüz", en: "1 · Your sector" },
   "si.step2": { tr: "2 · İşletmeniz", en: "2 · Your business" },
   "si.step3": { tr: "3 · Önceliğiniz", en: "3 · Your priority" },
-  "si.searchPlaceholder": { tr: "Sektör ara (ör. perakende, gıda, otel, inşaat)", en: "Search sector (e.g. retail, food, hotel, construction)" },
+  "si.searchPlaceholder": { tr: "Sektör ara (ör. unlu mamuller, fırın, perakende, otel)", en: "Search sector (e.g. bakery, baked goods, retail, hotel)" },
+  "si.searchNoResults": { tr: "Eşleşme bulunamadı. Daha genel bir sektör adı veya ürün grubu deneyin.", en: "No match found. Try a broader industry name or product group." },
   "si.subsector": { tr: "Alt sektör", en: "Subsector" },
   "si.wholeSection": { tr: "Bölümün tamamı", en: "Whole section" },
   "si.scale": { tr: "Ölçek", en: "Scale" },

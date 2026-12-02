@@ -108,4 +108,6 @@ export interface NaceNode {
   level: "section" | "division" | "focus";
   /** Odak alt sektörler için ilgili NACE sınıfları (ör. 47.91). */
   naceRefs?: string[];
+  /** Kullanıcıların sektörü ararken kullandığı yaygın adlar ve yazım varyantları. */
+  searchAliases?: string[];
 }

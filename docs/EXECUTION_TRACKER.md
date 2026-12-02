@@ -363,3 +363,13 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 - scripts/ml/dataset_registry.py added: per-series readiness inspection, SHA-256 content-addressed read-only snapshot, manifest and local registry under .data/model-datasets/. Observation values are not emitted in reports; tenant/entity/KPI/source/approval references are hashed. Registering a real dataset requires an explicit operator rights-review flag and the file is copied only with --register. Synthetic data can never become training eligible.
 - Six Python ML unit tests pass. Synthetic trainer smoke passes. These controls are added to CI (requirements-ml.txt, ci-release.yml). Full Vitest suite, ESLint, TypeScript and workflow YAML validation completed successfully; local production build was not run because it would rewrite the shared Next.js build directory.
 - No customer/production data has been read, no EVREN API request was made, no DB/migration/deployment was touched.
+
+## 2026-12-02 — Sector discovery and commercial-name mapping
+
+- Sector Intelligence search now normalizes Turkish diacritics, dotless/dotted I, case, punctuation and whitespace. Search uses Turkish/English display names plus market aliases; unknown queries show a localized no-match hint.
+- Added common aliases for food production, textiles, furniture, construction/renovation, automotive trade/repair, retail/markets, warehousing, hotels, restaurants/cafes/catering, software/SaaS, and hospitals/clinics.
+- Added the distinct focus node firin-unlu-mamuller ("Fırın ve unlu mamuller") with NACE references 10.71, 10.72, 10.73 and 47.24, and a dedicated sector dossier: recipe/input cost, daily production-demand and waste, oven/line efficiency, product/branch/channel margin, and wholesale receivables. Added İTO's Ekmek, Un ve Unlu Mamuller NACE listing as the classification source.
+- Coverage regenerated: 21 NACE sections, 88 divisions, 11 focus industries (99 lower-level nodes); 85 own dossiers, 12 shared dossiers, zero division-level fallbacks, 2 justified out-of-scope nodes; 91 sources and 17 tools.
+- Full Vitest suite (excluding the separately gated `tests/evren-real.tmp.test.ts`): 159 files passed, 2 skipped; 1,704 tests passed, 15 skipped, 0 failed. Full `npm run lint`, `npx tsc --noEmit`, and `git diff --check` passed. No production build was run because the existing Next.js build directory is shared by running local servers.
+- Search aliases improve discovery; they do not change the core onboarding SectorId taxonomy or claim that every new focus sector has its own live customer-data model. Bakery focus now has its own dossier and solution-tool links.
+- No production database, migration, deployment, EVREN request, or live customer data was touched.

@@ -1307,6 +1307,21 @@ export const SOURCES: SourceRef[] = [
     note: "PDF metni okunarak doğrulandı.",
   },
   {
+    id: "ito-bakery-nace",
+    name: "Ekmek, Un ve Unlu Mamuller — Meslek Grubu NACE Kodları",
+    publisher: "İstanbul Ticaret Odası",
+    url: "https://www.ito.org.tr/tr/meslek-komiteleri/nace-kodu/ekmek-un-ve-unlu-mamuller",
+    publishedAt: "2026-12-02",
+    dataPeriod: "Sayfada listelenen faaliyet kodları",
+    geography: "Türkiye",
+    tier: 3,
+    proves:
+      "İTO'nun Ekmek, Un ve Unlu Mamuller meslek grubu; un/hamur karışımı hazırlama, simit ve ekmek imalatı, fırıncılık ürünleri toptan ticareti, ekmek/pasta/unlu mamul perakendesi ve pazar yeri fırın ürünleri satışını NACE 10.61.09, 10.71.04, 46.36.02, 46.38.04, 47.24.01, 47.24.03 ve 47.81.10 kodlarıyla listeler.",
+    linkCheck: { status: "ok", checkedAt: "2026-12-02" },
+    confidence: "high",
+    note: "Canlı meslek grubu sayfası 2026-12-02 tarihinde kontrol edildi; yayın tarihi sayfada ayrıca belirtilmiyor.",
+  },
+  {
     id: "oecd-tr-sng-2018",
     name: "Regions and Cities at a Glance 2018 — Türkiye country note",
     publisher: "OECD",

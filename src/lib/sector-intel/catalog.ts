@@ -87,6 +87,7 @@ export function listCatalog() {
       nameTr: node.nameTr,
       nameEn: node.nameEn,
       naceRefs: node.naceRefs ?? null,
+      searchAliases: node.searchAliases ?? [],
       scope: resolved?.scope ?? null,
       problemCount: resolved?.dossier.problems.length ?? 0,
       evidence: resolved ? evidenceCounts(resolved.dossier) : { verified: 0, inference: 0, hypothesis: 0 },
