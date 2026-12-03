@@ -18,6 +18,9 @@ const pgMocks = vi.hoisted(() => ({
     timeout: 0,
   },
   MssqlConnectionPool: vi.fn(),
+  mssqlTx: { begin: vi.fn(), rollback: vi.fn(), commit: vi.fn() },
+  MssqlTransaction: vi.fn(),
+  MssqlRequest: vi.fn(),
   mssqlParseConnectionString: vi.fn(() => ({ server: "erp-db", options: {}, pool: {} })),
   mysqlConnection: {
     query: vi.fn(),
@@ -35,12 +38,18 @@ vi.mock("mssql", () => ({
     parseConnectionString: pgMocks.mssqlParseConnectionString,
   }),
   DateTime2: "DateTime2",
+  ISOLATION_LEVEL: { READ_COMMITTED: 2 },
+  Transaction: pgMocks.MssqlTransaction,
+  Request: pgMocks.MssqlRequest,
 }));
 vi.mock("mysql2/promise", () => ({
   createConnection: pgMocks.mysqlCreateConnection,
 }));
 
 const { mysqlAdapter, sqlAdapter, sqlServerAdapter, validateSqlConfig } = await import("../src/lib/connectors/sql-adapter");
+
+// Bu testlerdeki hedefler loopback; iç ağ hostları allowlist ile açılır (P0 bağlantı politikası).
+process.env.ABYS_SQL_CONNECTOR_ALLOWED_HOSTS = "127.0.0.1,erp-db";
 
 const CONFIG = {
   kind: "sql" as const,
@@ -105,6 +114,10 @@ describe("PostgreSQL salt-okunur konnektörü", () => {
         changed_at: new Date("2026-11-25T10:00:00.000Z"),
       }],
     });
+    pgMocks.mssqlTx.begin.mockResolvedValue(undefined);
+    pgMocks.mssqlTx.rollback.mockResolvedValue(undefined);
+    pgMocks.MssqlTransaction.mockImplementation(function MockTx() { return pgMocks.mssqlTx; });
+    pgMocks.MssqlRequest.mockImplementation(function MockReq() { return pgMocks.mssqlRequest; });
     pgMocks.MssqlConnectionPool.mockImplementation(function MockPool() { return pgMocks.mssqlPool; });
     pgMocks.mssqlParseConnectionString.mockReturnValue({ server: "erp-db", options: {}, pool: {} });
     pgMocks.mysqlConnection.query.mockImplementation(async (query: string | { sql: string }) => {
@@ -142,7 +155,7 @@ describe("PostgreSQL salt-okunur konnektörü", () => {
       expect.stringContaining("SELECT * FROM ("),
       ["2026-11-20T00:00:00.000Z"]
     );
-    expect(pgMocks.client.query).toHaveBeenCalledWith("COMMIT");
+    expect(pgMocks.client.query).toHaveBeenCalledWith("ROLLBACK");
     expect(pgMocks.client.end).toHaveBeenCalled();
   });
 
@@ -197,6 +210,9 @@ describe("PostgreSQL salt-okunur konnektörü", () => {
     expect(pgMocks.mssqlRequest.query).toHaveBeenCalledWith(
       expect.stringContaining("SELECT TOP (5000)")
     );
+    expect(pgMocks.mssqlTx.begin).toHaveBeenCalledWith(2);
+    expect(pgMocks.mssqlTx.rollback).toHaveBeenCalled();
+    expect(pgMocks.mssqlTx.commit).not.toHaveBeenCalled();
     expect(pgMocks.mssqlPool.close).toHaveBeenCalled();
   });
 
@@ -214,14 +230,14 @@ describe("PostgreSQL salt-okunur konnektörü", () => {
       fields: { name: "MySQL Örnek Cari", balance: 900 },
     });
     expect(pgMocks.mysqlConnection.query).toHaveBeenCalledWith(
-      "SET TRANSACTION READ ONLY"
+      "SET SESSION TRANSACTION READ ONLY"
     );
     expect(pgMocks.mysqlConnection.beginTransaction).toHaveBeenCalled();
     expect(pgMocks.mysqlConnection.query).toHaveBeenCalledWith(
       expect.objectContaining({ sql: expect.stringContaining("LIMIT 5000") }),
       ["2026-11-20T00:00:00.000Z"]
     );
-    expect(pgMocks.mysqlConnection.commit).toHaveBeenCalled();
+    expect(pgMocks.mysqlConnection.rollback).toHaveBeenCalled();
     expect(pgMocks.mysqlConnection.end).toHaveBeenCalled();
   });
 

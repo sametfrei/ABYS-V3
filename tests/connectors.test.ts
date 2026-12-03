@@ -595,6 +595,7 @@ describe("Konnektör API'si", () => {
   });
 
   it("OAuth2 konfigürasyonunu yalnızca ortam değişkeni adlarıyla saklar", async () => {
+    process.env.ABYS_CONNECTOR_SECRET_SCOPES = `ABYS_CONN_DYNAMICS_CLIENT_SECRET=${ORG_A},ABYS_CONN_DYNAMICS_CLIENT_ID=${ORG_A}`;
     nextHeaders.__setTestCookie(SESSION_COOKIE, adminA);
     const res = await connectorsRoute.POST(
       jsonReq({
@@ -603,8 +604,8 @@ describe("Konnektör API'si", () => {
         config: {
           ...BASE_CONFIG,
           authType: "oauth2_client_credentials",
-          secretEnvVar: "DYNAMICS_CLIENT_SECRET",
-          oauth2ClientIdEnvVar: "DYNAMICS_CLIENT_ID",
+          secretEnvVar: "ABYS_CONN_DYNAMICS_CLIENT_SECRET",
+          oauth2ClientIdEnvVar: "ABYS_CONN_DYNAMICS_CLIENT_ID",
           oauth2TokenUrl: "https://login.microsoftonline.com/tenant/oauth2/v2.0/token",
           oauth2Scope: "https://graph.microsoft.com/.default",
         },
@@ -620,10 +621,32 @@ describe("Konnektör API'si", () => {
     const saved = body.configs.find((item) => item.name === "Dynamics OAuth");
     expect(saved?.config).toMatchObject({
       authType: "oauth2_client_credentials",
-      secretEnvVar: "DYNAMICS_CLIENT_SECRET",
-      oauth2ClientIdEnvVar: "DYNAMICS_CLIENT_ID",
+      secretEnvVar: "ABYS_CONN_DYNAMICS_CLIENT_SECRET",
+      oauth2ClientIdEnvVar: "ABYS_CONN_DYNAMICS_CLIENT_ID",
     });
     expect(JSON.stringify(saved?.config)).not.toContain("client-secret-value");
+    delete process.env.ABYS_CONNECTOR_SECRET_SCOPES;
+  });
+
+  it("P0.3: çekirdek veya izinsiz sır adlarıyla connector oluşturmayı reddeder", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, adminA);
+    for (const secretEnvVar of ["EVREN_API_KEY", "DATABASE_URL", "ABYS_SCHEDULER_TOKEN", "AUTH_SECRET", "RANDOM_LEGACY_TOKEN"]) {
+      const res = await connectorsRoute.POST(
+        jsonReq({
+          connectorId: "dynamics",
+          name: `Sızdırma denemesi ${secretEnvVar}`,
+          config: {
+            ...BASE_CONFIG,
+            authType: "oauth2_client_credentials",
+            secretEnvVar,
+            oauth2ClientIdEnvVar: "ABYS_CONN_DYNAMICS_CLIENT_ID",
+            oauth2TokenUrl: "https://login.microsoftonline.com/tenant/oauth2/v2.0/token",
+          },
+        })
+      );
+      expect(res.status, secretEnvVar).toBe(400);
+      expect(JSON.stringify(await res.json())).toContain("Connector sırrı reddedildi");
+    }
   });
 
   it("senkron çalışır, idempotent yazar ve geçmiş döner", async () => {

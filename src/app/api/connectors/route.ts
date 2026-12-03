@@ -9,6 +9,7 @@ import { getAdapter, getDefinition, listDefinitions } from "@/lib/connectors/reg
 import { createConnectorConfig, listConnectorConfigs } from "@/lib/db/repos/connectors";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { connectorConfigSecretErrors } from "@/lib/connectors/secret-policy";
 
 const restConfigSchema = z.object({
   kind: z.literal("rest"),
@@ -176,7 +177,7 @@ export async function POST(req: NextRequest) {
   const adapter = getAdapter(definition.id);
   if (!adapter) return localizedError(req, "api.connectors.adapterNotFound", 400);
 
-  const errors = adapter.validate(parsed.data.config);
+  const errors = [...adapter.validate(parsed.data.config), ...connectorConfigSecretErrors(parsed.data.config, session.orgId)];
   if (errors.length > 0) {
     return localizedErrorWith(req, "api.connectors.invalidConfig", 400, {
       details: errors.join("; "),
