@@ -78,6 +78,9 @@ export interface RiskSignal {
   ruleId: string;
   severity: RiskSeverity;
   title: string;
+  /** Dil bağımsız başlık şablonu (src/lib/server-text-i18n.ts) ve parametreleri. */
+  titleKey?: string;
+  titleParams?: Record<string, string | number | boolean | null>;
   /** İnsan okunur kural/formül ve girdiler; yeniden türetilebilir. */
   formula: string;
   observed: Record<string, number | string | null>;
@@ -102,6 +105,10 @@ export interface RiskSignalResult {
 }
 
 const round = (v: number) => Math.round(v * 10000) / 10000;
+/** Başlıkta okunur sayı: Türkçe ondalık, en fazla 1 hane (ham değer `observed` içinde kalır). */
+const display = (v: number) => v.toLocaleString("tr-TR", { maximumFractionDigits: 1 });
+/** Eşik karşılaştırmasında değer kaybı olmadan (en fazla 4 hane) Türkçe sayı. */
+const displayExact = (v: number) => v.toLocaleString("tr-TR", { maximumFractionDigits: 4, useGrouping: false });
 const RANK: Record<RiskSeverity, number> = { critical: 0, warning: 1, info: 2 };
 
 type Outcome = "adverse" | "benign" | "neutral";
@@ -110,6 +117,8 @@ interface Candidate {
   ruleId: string;
   severity: RiskSeverity;
   title: string;
+  titleKey?: string;
+  titleParams?: Record<string, string | number | boolean | null>;
   formula: string;
   observed: Record<string, number | string | null>;
   outcome: Outcome;
@@ -150,7 +159,9 @@ function thresholdRule(latest: KpiObservationPoint, def: KpiRiskDefinition, dire
     rule: "threshold",
     ruleId: "threshold.latest_vs_limit",
     severity,
-    title: `Son değer ${level} aşıldı (${v} ${op} ${ref})`,
+    title: `Son değer ${level} aşıldı (${displayExact(v)} ${op} ${displayExact(ref)})`,
+    titleKey: "signal.threshold",
+    titleParams: { level: severity === "critical" ? "critical" : severity === "warning" ? "warning" : "target", value: v, op, limit: ref },
     formula: `son_değer ${op} ${level} (${ref}); yön=${direction}`,
     observed: { latest: v, limit: ref, gap: round(v - ref) },
     outcome: "adverse",
@@ -214,7 +225,9 @@ export function detectRiskSignals(
             rule: "trend",
             ruleId: "trend.ols_slope_window",
             severity: sev,
-            title: `Son ${win.length} gözlemde ${pct > 0 ? "yükselen" : "düşen"} eğilim (%${round(pct)})`,
+            title: `Son ${win.length} gözlemde ${pct > 0 ? "yükselen" : "düşen"} eğilim (%${display(pct)})`,
+            titleKey: "signal.trend",
+            titleParams: { window: win.length, rising: pct > 0, pct: round(pct) },
             formula: `OLS eğimi × (n−1) / |ortalama| × 100; n=${win.length}; eşikler %${params.trendWarnPct}/%${params.trendCriticalPct}`,
             observed: { slope: round(slope), mean: round(mean), windowChangePct: round(pct), n: win.length },
             outcome: adverse === true ? "adverse" : adverse === false ? "benign" : "neutral",
@@ -239,7 +252,9 @@ export function detectRiskSignals(
             rule: "anomaly",
             ruleId: "anomaly.zscore_latest",
             severity: sev,
-            title: `Son değer olağan aralığın dışında (z=${round(z)})`,
+            title: `Son değer olağan aralığın dışında (z=${display(z)})`,
+            titleKey: "signal.anomalyZ",
+            titleParams: { z: round(z) },
             formula: `z = (son − ortalama) / std; taban n=${base.length}; |z| ≥ ${params.anomalyWarnZ} uyarı, ≥ ${params.anomalyCriticalZ} kritik`,
             observed: { z: round(z), baselineMean: round(m), baselineStd: round(sd), latest: latest.value, baselineN: base.length },
             outcome: adverse === true ? "adverse" : adverse === false ? "benign" : "neutral",
@@ -271,6 +286,8 @@ export function detectRiskSignals(
         ruleId: c.ruleId,
         severity: c.severity,
         title: c.title,
+        titleKey: c.titleKey,
+        titleParams: c.titleParams,
         formula: c.formula,
         observed: c.observed,
         direction,

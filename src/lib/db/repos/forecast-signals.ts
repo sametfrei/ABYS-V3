@@ -21,6 +21,7 @@ import {
 import type { RiskScoreSignalInput } from "@/lib/risk/score";
 import type { RiskForecastDetail } from "@/lib/risk/response";
 import { loadKpiSeriesScopes, type KpiScopedSeries } from "./kpi-signals";
+import { recordAuditEventInTransaction } from "./audit";
 
 /**
  * Risk sinyali üretimi (VERİ → RİSK → TAHMİN). Onaylı KPI tanımı + eşik/hedef
@@ -47,6 +48,8 @@ export interface RiskSignalRunResult {
   updated: number;
   skipped: number;
   errors: string[];
+  /** Bu çalıştırmada çözülen (artık tetiklenmeyen) sinyal kimlikleri. */
+  resolved?: string[];
 }
 
 export interface SeriesIdentity {
@@ -176,6 +179,7 @@ export function buildRiskSignals(
       title: `KPI riski: ${bucket.scope.label} — ${sig.title}`,
       payload: {
         kind: RISK_SIGNAL_CATEGORY[sig.rule],
+        ...(sig.titleKey ? { titleKey: sig.titleKey, titleParams: { ...sig.titleParams, label: bucket.scope.label } } : {}),
         engineVersion: detected.engineVersion,
         rule: sig.rule,
         ruleId: sig.ruleId,
@@ -239,6 +243,13 @@ export function buildRiskSignals(
         `${breach.level === "critical" ? "kritik" : "uyarı"} eşiğini (${breach.limit}) aşabilir`,
       payload: {
         kind: RISK_SIGNAL_CATEGORY.forecast_breach,
+        titleKey: "signal.forecast",
+        titleParams: {
+          label: bucket.scope.label,
+          days: breach.daysToBreach,
+          level: breach.level === "critical" ? "critical" : "warning",
+          limit: breach.limit,
+        },
         engineVersion: breach.engineVersion,
         rule: "forecast_breach",
         ruleId: "forecast.interval_vs_limit",
@@ -299,7 +310,7 @@ export async function generateRiskSignals(
     horizonDays,
     params: opts.params,
   });
-  const result: RiskSignalRunResult = { created: 0, updated: 0, skipped: built.skipped, errors: [] };
+  const result: RiskSignalRunResult = { created: 0, updated: 0, skipped: built.skipped, errors: [], resolved: [] };
 
   await getDb().transaction(async (tx) => {
     await tx.query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE", [orgId]);
@@ -310,22 +321,62 @@ export async function generateRiskSignals(
          ON CONFLICT (id) DO UPDATE
            SET severity = EXCLUDED.severity,
                title = EXCLUDED.title,
-               payload = EXCLUDED.payload,
+               -- Olay dönemi: çözülmüş sinyal yeniden tetiklenirse yeni dönem başlar
+               -- (önceki dönemin vaka bağı yeni dönemi kapsamaz); aksi halde korunur.
+               payload = EXCLUDED.payload || jsonb_build_object(
+                 'episodeStartedAt',
+                 CASE WHEN signals.status = 'resolved' THEN to_jsonb(now())
+                      ELSE COALESCE(signals.payload->'episodeStartedAt', to_jsonb(signals.created_at)) END,
+                 'episode',
+                 COALESCE((signals.payload->>'episode')::int, 1) + CASE WHEN signals.status = 'resolved' THEN 1 ELSE 0 END),
                status = CASE WHEN signals.status = 'resolved' THEN 'open' ELSE signals.status END
            WHERE signals.org_id = EXCLUDED.org_id
          RETURNING (xmax = 0) AS inserted`,
-        [s.id, orgId, s.sectorId, s.datasetId, s.category, s.severity, s.title, JSON.stringify(s.payload)]
+        [
+          s.id,
+          orgId,
+          s.sectorId,
+          s.datasetId,
+          s.category,
+          s.severity,
+          s.title,
+          JSON.stringify({ ...s.payload, episodeStartedAt: now.toISOString(), episode: 1 }),
+        ]
       );
       if (r.rows[0]?.inserted) result.created++;
       else if (r.rows[0]) result.updated++;
     }
     // Artık ihlal etmeyen açık motor sinyallerini "resolved" yap (insan triage durumlarına dokunma).
-    await tx.query(
-      `UPDATE signals SET status = 'resolved'
+    // Kayıt silinmez; çözüm gerekçesi payload.resolution'a yazılır ve audit'e düşülür.
+    const resolvedRows = await tx.query<{ id: string }>(
+      `UPDATE signals
+          SET status = 'resolved',
+              payload = jsonb_set(payload, '{resolution}', $4::jsonb, true)
         WHERE org_id = $1 AND category_id = ANY($2::text[]) AND status = 'open'
-          AND id <> ALL($3::text[])`,
-      [orgId, [...RISK_SIGNAL_CATEGORIES], built.signals.map((s) => s.id)]
+          AND id <> ALL($3::text[])
+        RETURNING id`,
+      [
+        orgId,
+        [...RISK_SIGNAL_CATEGORIES],
+        built.signals.map((s) => s.id),
+        JSON.stringify({
+          version: "risk-resolution-v1",
+          reason: "rule_no_longer_triggered",
+          resolvedAt: now.toISOString(),
+          asOf: now.toISOString(),
+        }),
+      ]
     );
+    result.resolved = resolvedRows.rows.map((r) => r.id);
+    if (result.resolved.length > 0) {
+      await recordAuditEventInTransaction(tx, {
+        orgId,
+        actor: opts.actor ?? "ABYS risk motoru",
+        type: "risk_signals_resolved",
+        summary: `${result.resolved.length} risk sinyali kural artık tetiklenmediği için çözüldü.`,
+        detail: JSON.stringify({ signalIds: result.resolved }),
+      });
+    }
   });
   return result;
 }

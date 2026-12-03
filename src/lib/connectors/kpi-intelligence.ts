@@ -38,6 +38,15 @@ export async function runKpiIntelligencePipeline(orgId: string, actor: string) {
       }),
     });
   }
+  if ((signals.resolved ?? []).length > 0) {
+    await recordAuditEvent({
+      orgId,
+      actor,
+      type: "kpi_anomaly_signals_resolved",
+      summary: `${signals.resolved.length} KPI aykırılık sinyali seri normale döndüğü için çözüldü.`,
+      detail: JSON.stringify({ resolved: signals.resolved }),
+    });
+  }
   let decisionCases: Awaited<ReturnType<typeof generateDecisionCasesFromKpiSignals>>;
   try {
     decisionCases = await generateDecisionCasesFromKpiSignals(orgId);
