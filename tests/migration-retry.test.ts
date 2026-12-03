@@ -9,6 +9,9 @@ const state = vi.hoisted(() => ({
   runs: 0,
 }));
 
+// PGlite mock'lanır; yine de ana DB yolu test modunda reddedildiği için ayrı bir yol verilir.
+process.env.ABYS_DB_DIR = ".data/test-only-migration-retry";
+
 vi.mock("@electric-sql/pglite", () => ({
   PGlite: class FakePGlite {
     async exec(sql: string): Promise<void> {
