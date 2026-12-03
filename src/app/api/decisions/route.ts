@@ -90,6 +90,9 @@ export async function POST(req: NextRequest) {
       if (err.reason === "already_decided") {
         return localizedError(req, "api.decisions.alreadyDecided", 409);
       }
+      if (err.reason === "case_not_decidable") {
+        return localizedError(req, "api.decisions.caseNotDecidable", 409);
+      }
       return NextResponse.json({ error: err.message }, { status: 404 });
     }
     throw err;

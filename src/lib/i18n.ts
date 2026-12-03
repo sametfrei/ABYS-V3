@@ -142,6 +142,7 @@ export type ShellKey =
   | "api.outcomes.limitRange"
   | "api.outcomes.decisionNotFound"
   | "api.decisions.alreadyDecided"
+  | "api.decisions.caseNotDecidable"
   | "api.users.emailExists"
   | "api.users.lastAdminProtected"
   | "api.scenarios.invalidSector"
@@ -2479,6 +2480,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "api.decisions.alreadyDecided": {
     tr: "Bu vaka için karar zaten kaydedilmiş; ikinci onay yeni aksiyon üretmez.",
     en: "A decision is already recorded for this case; a second approval does not create another action.",
+  },
+  "api.decisions.caseNotDecidable": {
+    tr: "Bu vaka karar almaya uygun değil (ör. arşivlenmiş); karar ve aksiyon oluşturulmadı.",
+    en: "This case cannot take a decision (e.g. it is archived); no decision or action was created.",
   },
   "api.users.emailExists": {
     tr: "Bu e-posta ile bir kullanıcı zaten var.",

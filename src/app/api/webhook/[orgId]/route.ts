@@ -3,6 +3,8 @@ import { getDb, migrate } from "@/lib/db/client";
 import {
   attachDeliveryDataset,
   deliveryInFlight,
+  findAcceptedV1Replay,
+  SIGNATURE_VERSION_REASON,
   readBodyCapped,
   recordDelivery,
   reclaimStaleDelivery,
@@ -14,13 +16,15 @@ import { insertDataset } from "@/lib/db/repos/data";
 import { parseKpis } from "@/lib/kpi";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedError } from "@/lib/api-i18n";
+import { withOrgLock } from "@/lib/db/org-lock";
 
 /**
  * İmzalı webhook alım ucu (master plan md.16).
  * POST /api/webhook/<orgId>
  *
  * Zorunlu başlıklar:
- *   X-ABYS-Signature        HMAC-SHA256(secret, "<timestamp>.<rawBody>") hex
+ *   X-ABYS-Signature        v2=<hex>, hex = HMAC-SHA256(secret, "v2.<timestamp>.<idempotencyKey>.<rawBody>")
+ *                           (geriye uyum: v1 düz hex = HMAC-SHA256(secret, "<timestamp>.<rawBody>"))
  *   X-ABYS-Timestamp        epoch ms (±5 dk pencere)
  *   X-ABYS-Idempotency-Key  benzersiz teslimat anahtarı
  *
@@ -72,14 +76,40 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ orgId: str
     return localizedError(req, "api.webhook.emptyPayload", 400);
   }
 
-  // İmza geçerli — idempotency anahtarı talep edilir (aynı teslimat iki kez işlenmez)
-  const dup = await recordDelivery({
-    orgId,
-    idempotencyKey: idempotencyKey!,
-    signature: signature!,
-    payloadSize: rawBody.length,
-    accepted: true,
+  const signatureVersion = verdict.signatureVersion ?? 1;
+  // İmza geçerli — v1 tekrar denetimi ve teslimat claim'i kurum kilidi altında atomiktir:
+  // aynı v1 imzasının eşzamanlı iki tekrarından yalnızca biri claim alır, diğeri onu görür.
+  const claim = await withOrgLock(orgId, "webhook-delivery", async () => {
+    if (signatureVersion === 1) {
+      const original = await findAcceptedV1Replay(orgId, signature!, idempotencyKey!);
+      if (original) return { kind: "replay" as const, original };
+    }
+    const recorded = await recordDelivery({
+      orgId,
+      idempotencyKey: idempotencyKey!,
+      signature: signature!,
+      payloadSize: rawBody.length,
+      accepted: true,
+      reason: SIGNATURE_VERSION_REASON[signatureVersion],
+    });
+    return { kind: "claimed" as const, duplicate: recorded.duplicate };
   });
+
+  if (claim.kind === "replay") {
+    // Aynı v1 imzası (aynı zaman damgası + gövde) başka bir anahtarla daha önce kabul
+    // edildi: yeni veri seti/KPI yazılmaz; gönderene "zaten işlendi" döner.
+    console.warn("[webhook] v1 imza tekrarı farklı idempotency anahtarıyla engellendi");
+    await recordReplayAudit(orgId, idempotencyKey!, claim.original).catch((err) =>
+      console.warn(`[webhook] tekrar denetim kaydı yazılamadı: ${err instanceof Error ? err.name : "hata"}`)
+    );
+    return NextResponse.json({
+      ok: true,
+      duplicate: true,
+      replay: true,
+      message: "Bu teslimat zaten işlendi (aynı v1 imzası başka bir idempotency anahtarıyla kabul edilmişti).",
+    });
+  }
+  const dup = claim;
   if (dup.duplicate) {
     // Aynı anahtarlı teslimat hâlâ işleniyorsa "işlendi" denmez. Claim TTL'den eskiyse
     // (işlem çökmüş) tek UPDATE ile atomik yeniden sahiplenilir; kazanan işler.
@@ -108,6 +138,39 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ orgId: str
     await releaseDelivery(orgId, idempotencyKey!).catch(() => {});
     throw err;
   }
+}
+
+/**
+ * v1 tekrarını denetime yazar. Aynı özgün teslimat için pencere içinde tek kayıt
+ * yazılır; imzalı tekrar seli audit zincirini şişirmez.
+ */
+const likeEscape = (text: string) => text.replace(/[\\%_]/g, "\\$&");
+
+async function recordReplayAudit(
+  orgId: string,
+  idempotencyKey: string,
+  original: { idempotencyKey: string; datasetId: string | null }
+) {
+  const detail = JSON.stringify({
+    signatureVersion: 1,
+    idempotencyKey,
+    originalIdempotencyKey: original.idempotencyKey,
+    datasetId: original.datasetId,
+  });
+  const recent = await getDb().query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM audit_events
+      WHERE org_id = $1 AND type = 'webhook_replay_blocked'
+        AND created_at > now() - interval '15 minutes' AND detail LIKE $2`,
+    [orgId, `%${likeEscape(`"originalIdempotencyKey":${JSON.stringify(original.idempotencyKey)}`)}%`]
+  );
+  if ((recent.rows[0]?.n ?? 0) > 0) return;
+  await recordAuditEvent({
+    orgId,
+    actor: "webhook",
+    type: "webhook_replay_blocked",
+    summary: "v1 webhook imzası farklı idempotency anahtarıyla tekrar gönderildi; işlenmedi",
+    detail,
+  });
 }
 
 async function ingestDelivery(

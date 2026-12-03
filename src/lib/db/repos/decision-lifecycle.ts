@@ -92,6 +92,12 @@ async function buildMeasurementPlanInTransaction(
  * "karar verildi ama yürütme sahipsiz kaldı" durumu oluşmaz.
  */
 
+/**
+ * Karar alabilen vaka durumları. `decided` korunur: reddedilmiş bir vakaya sonradan
+ * kabul verilebilir (mükerrer kabul ayrıca `already_decided` ile engellenir).
+ */
+export const DECIDABLE_CASE_STATUSES: ReadonlySet<string> = new Set(["open", "decided"]);
+
 export class DecisionLifecycleError extends Error {
   readonly code = "DECISION_LIFECYCLE_REJECTED";
 
@@ -101,6 +107,7 @@ export class DecisionLifecycleError extends Error {
       | "not_found"
       | "already_decided"
       | "unauthorized_approver"
+      | "case_not_decidable"
   ) {
     super(message);
     this.name = "DecisionLifecycleError";
@@ -134,13 +141,24 @@ export async function recordHumanDecision(params: {
   await migrate();
   const writeAudit = params.auditWriter ?? recordAuditEventInTransaction;
   return getDb().transaction(async (tx) => {
-    const ownedCase = await tx.query<{ sector_id: string; payload: unknown }>(
-      "SELECT sector_id, payload FROM decision_cases WHERE id = $1 AND org_id = $2",
+    // Vaka satırı transaction sonuna kadar kilitlenir: aynı vakaya eşzamanlı ikinci
+    // karar isteği burada bekler ve ilk işlem commit edildikten sonra güncel durumu
+    // ve mevcut karar kaydını görür (PostgreSQL READ COMMITTED; PGlite zaten seri).
+    const ownedCase = await tx.query<{ sector_id: string; payload: unknown; status: string }>(
+      "SELECT sector_id, payload, status FROM decision_cases WHERE id = $1 AND org_id = $2 FOR UPDATE",
       [params.caseId, params.orgId]
     );
     const caseRow = ownedCase.rows[0];
     if (!caseRow) {
       throw new DecisionLifecycleError("Vaka bulunamadı.", "not_found");
+    }
+    // Yalnızca karar verilebilir durumdaki vakalar karar alır; arşivlenmiş (ör. P0.8
+    // test kalıntısı) veya bilinmeyen durumdaki vaka için karar/aksiyon yazılmaz.
+    if (!DECIDABLE_CASE_STATUSES.has(caseRow.status)) {
+      throw new DecisionLifecycleError(
+        `Bu vaka karar almaya uygun değil (durum: ${caseRow.status}).`,
+        "case_not_decidable"
+      );
     }
 
     // Aynı vaka için ikinci bir İNSAN kabul/değişiklik kaydı yeni bir aksiyon

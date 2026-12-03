@@ -6,7 +6,13 @@ import { getDb, migrate } from "@/lib/db/client";
  *
  * Katmanlar (hepsi zorunlu):
  *  1. Kurum başına gizli anahtar (webhook_secrets)
- *  2. HMAC-SHA256 imza — gövde + zaman damgası üzerinden, timing-safe karşılaştırma
+ *  2. HMAC-SHA256 imza, timing-safe karşılaştırma:
+ *     - v2 (yeni kurulumlar): `X-ABYS-Signature: v2=<hex>`,
+ *       hex = HMAC(secret, "v2.<timestamp>.<idempotencyKey>.<rawBody>") — anahtar imzalıdır,
+ *       imza başka bir idempotency anahtarıyla kullanılamaz.
+ *     - v1 (geriye uyum): düz hex, HMAC(secret, "<timestamp>.<rawBody>"). Anahtar imzalı
+ *       olmadığından aynı imzanın başka anahtarla tekrarı, kalıcı teslimat kaydındaki
+ *       imza üzerinden (kurum kilidi altında) "zaten işlendi" sayılır.
  *  3. Zaman penceresi — eski istekler reddedilir (replay saldırısına karşı)
  *  4. Idempotency anahtarı — aynı teslimat iki kez işlenmez (benzersiz indeks)
  *  5. Hız sınırı — kurum başına dakikalık teslimat tavanı
@@ -23,9 +29,48 @@ export function webhookMaxBytes(env: Record<string, string | undefined> = proces
 const TIMESTAMP_TOLERANCE_MS = 5 * 60 * 1000; // 5 dakika
 const RATE_LIMIT_PER_MINUTE = 60;
 
+/** v1 imzası (geriye uyum): HMAC(secret, "<timestamp>.<rawBody>") hex. */
 export function signPayload(secret: string, timestamp: string, rawBody: string): string {
   return createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
 }
+
+export const WEBHOOK_SIGNATURE_V2_PREFIX = "v2=";
+
+/**
+ * v2 imzası: HMAC(secret, "v2.<timestamp>.<idempotencyKey>.<rawBody>") hex; başlık değeri
+ * `v2=<hex>`. Alanlar "." ile ayrıldığından v2'de zaman damgası yalnızca rakam, anahtar
+ * "." içermez (bkz. verifyWebhook) — alan sınırı kaydırılarak imza yeniden kullanılamaz.
+ */
+export function signPayloadV2(secret: string, timestamp: string, idempotencyKey: string, rawBody: string): string {
+  return createHmac("sha256", secret).update(`v2.${timestamp}.${idempotencyKey}.${rawBody}`).digest("hex");
+}
+
+/** Gönderen için hazır başlık değeri: `v2=<hex>`. */
+export function signatureHeaderV2(secret: string, timestamp: string, idempotencyKey: string, rawBody: string): string {
+  return WEBHOOK_SIGNATURE_V2_PREFIX + signPayloadV2(secret, timestamp, idempotencyKey, rawBody);
+}
+
+export type WebhookSignatureVersion = 1 | 2;
+
+/** Başlığı sürüme ayırır: `v2=` önekli → v2; başka bir `vN=` öneki → desteklenmiyor; diğerleri v1. */
+export function parseSignatureHeader(
+  header: string
+): { version: WebhookSignatureVersion; value: string } | { version: null } {
+  if (header.startsWith(WEBHOOK_SIGNATURE_V2_PREFIX)) {
+    return { version: 2, value: header.slice(WEBHOOK_SIGNATURE_V2_PREFIX.length) };
+  }
+  if (/^v\d+=/i.test(header)) return { version: null };
+  return { version: 1, value: header };
+}
+
+function safeEqualHex(expected: string, received: string): boolean {
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(received, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const V2_TIMESTAMP = /^\d{1,16}$/;
+const V2_IDEMPOTENCY_KEY = /^[A-Za-z0-9_:-]{1,200}$/;
 
 /** Kurumun webhook sırrını döner; yoksa üretir. */
 export async function ensureSecret(orgId: string): Promise<string> {
@@ -57,12 +102,16 @@ export type VerifyFailure =
   | "zaman_penceresi_disi"
   | "imza_gecersiz"
   | "idempotency_eksik"
+  | "idempotency_gecersiz"
+  | "imza_surumu_desteklenmiyor"
   | "hiz_siniri";
 
 export interface VerifyResult {
   ok: boolean;
   reason?: VerifyFailure;
   message?: string;
+  /** Doğrulanan imza sürümü (yalnızca ok=true iken). */
+  signatureVersion?: WebhookSignatureVersion;
 }
 
 export async function verifyWebhook(params: {
@@ -100,10 +149,28 @@ export async function verifyWebhook(params: {
     return { ok: false, reason: "org_bulunamadi", message: "Bu kurum için webhook yapılandırılmamış." };
   }
 
-  const expected = signPayload(secretRow.rows[0].secret, params.timestamp, params.rawBody);
-  const a = Buffer.from(expected, "utf8");
-  const b = Buffer.from(params.signature, "utf8");
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+  const parsed = parseSignatureHeader(params.signature);
+  if (parsed.version === null) {
+    return { ok: false, reason: "imza_surumu_desteklenmiyor", message: "Desteklenmeyen imza sürümü (v2= veya v1 hex)." };
+  }
+  if (parsed.version === 2) {
+    if (!V2_TIMESTAMP.test(params.timestamp)) {
+      return { ok: false, reason: "zaman_damgasi_gecersiz", message: "v2 imzasında zaman damgası yalnızca rakam (epoch ms) olmalı." };
+    }
+    if (!V2_IDEMPOTENCY_KEY.test(params.idempotencyKey)) {
+      return {
+        ok: false,
+        reason: "idempotency_gecersiz",
+        message: "v2 imzasında idempotency anahtarı 1–200 karakter; yalnızca harf, rakam, _ : - içerebilir.",
+      };
+    }
+  }
+  const secret = secretRow.rows[0].secret;
+  const expected =
+    parsed.version === 2
+      ? signPayloadV2(secret, params.timestamp, params.idempotencyKey, params.rawBody)
+      : signPayload(secret, params.timestamp, params.rawBody);
+  if (!safeEqualHex(expected, parsed.value)) {
     return { ok: false, reason: "imza_gecersiz", message: "İmza doğrulanamadı." };
   }
 
@@ -117,7 +184,51 @@ export async function verifyWebhook(params: {
     return { ok: false, reason: "hiz_siniri", message: `Hız sınırı aşıldı (dakikada ${RATE_LIMIT_PER_MINUTE}).` };
   }
 
-  return { ok: true };
+  return { ok: true, signatureVersion: parsed.version };
+}
+
+/** Kabul edilen teslimat kaydında imza sürümü `reason` sütununda tutulur (kalıcı metrik). */
+export const SIGNATURE_VERSION_REASON: Record<WebhookSignatureVersion, string> = { 1: "sig:v1", 2: "sig:v2" };
+
+/**
+ * v1 imza tekrarı penceresi: zaman damgası ±5 dk kabul edildiğinden aynı imzanın
+ * geçerli kalabileceği en uzun süre 10 dk'dır; sınır payıyla 15 dk geriye bakılır.
+ */
+const V1_REPLAY_LOOKBACK_MINUTES = 15;
+
+/**
+ * v1 tekrarı: aynı kurumda aynı v1 imzasıyla (= aynı zaman damgası + aynı gövde),
+ * BAŞKA bir idempotency anahtarı altında daha önce kabul edilmiş teslimat. Kayıt
+ * webhook_deliveries'te kalıcıdır (süreç yeniden başlasa da korunur) ve kuruma bağlıdır.
+ * Çağıran, kontrol + claim yazımını kurum kilidi altında yapmalıdır.
+ */
+export async function findAcceptedV1Replay(
+  orgId: string,
+  signature: string,
+  idempotencyKey: string
+): Promise<{ idempotencyKey: string; datasetId: string | null } | null> {
+  const r = await getDb().query<{ idempotency_key: string; dataset_id: string | null }>(
+    `SELECT idempotency_key, dataset_id FROM webhook_deliveries
+      WHERE org_id = $1 AND signature = $2 AND accepted = true AND idempotency_key <> $3
+        AND created_at > now() - ($4::int * interval '1 minute')
+      ORDER BY created_at ASC LIMIT 1`,
+    [orgId, signature, idempotencyKey, V1_REPLAY_LOOKBACK_MINUTES]
+  );
+  const row = r.rows[0];
+  return row ? { idempotencyKey: row.idempotency_key, datasetId: row.dataset_id } : null;
+}
+
+/** Son `days` gündeki kabul edilmiş teslimatların imza sürümü dağılımı (geçiş takibi). */
+export async function webhookSignatureUsage(orgId: string, days = 30): Promise<{ v1: number; v2: number; unknown: number }> {
+  const r = await getDb().query<{ v1: number; v2: number; unknown: number }>(
+    `SELECT count(*) FILTER (WHERE reason = 'sig:v1')::int AS v1,
+            count(*) FILTER (WHERE reason = 'sig:v2')::int AS v2,
+            count(*) FILTER (WHERE reason IS NULL OR reason NOT IN ('sig:v1', 'sig:v2'))::int AS unknown
+       FROM webhook_deliveries
+      WHERE org_id = $1 AND accepted = true AND created_at > now() - ($2::int * interval '1 day')`,
+    [orgId, days]
+  );
+  return r.rows[0] ?? { v1: 0, v2: 0, unknown: 0 };
 }
 
 /** Teslimat kaydı. Idempotency çakışması "zaten işlendi" olarak döner. */
