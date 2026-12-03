@@ -1,6 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildContentSecurityPolicy, createNonce } from "@/lib/security/csp";
 import { checkCsrf } from "@/lib/security/csrf";
+import {
+  apiBlockedByPasswordChange,
+  PASSWORD_CHANGE_COOKIE,
+  PASSWORD_CHANGE_REQUIRED_CODE,
+  SESSION_COOKIE_NAME,
+} from "@/lib/auth/password-change-gate";
+import { LOCALE_COOKIE, parseLocale, t } from "@/lib/i18n";
 
 /**
  * Her sayfa isteği için yeni nonce üretir ve nonce tabanlı CSP uygular.
@@ -16,6 +23,21 @@ export function proxy(request: NextRequest) {
     if (!verdict.ok) {
       console.warn(`[csrf] reddedildi: ${request.method} ${request.nextUrl.pathname} (${verdict.reason})`);
       return NextResponse.json({ error: verdict.message, reason: verdict.reason }, { status: 403 });
+    }
+    // M8: parola değişikliği zorunlu oturum korumalı API'lere 403 + kod alır.
+    // Yetkili kontrol yine getSession'dadır (zorunlu oturumu hiç döndürmez).
+    if (
+      apiBlockedByPasswordChange({
+        pathname: request.nextUrl.pathname,
+        sessionCookie: request.cookies.get(SESSION_COOKIE_NAME)?.value,
+        marker: request.cookies.get(PASSWORD_CHANGE_COOKIE)?.value,
+      })
+    ) {
+      const locale = parseLocale(request.cookies.get(LOCALE_COOKIE)?.value);
+      return NextResponse.json(
+        { error: t(locale, "pwChange.required"), code: PASSWORD_CHANGE_REQUIRED_CODE },
+        { status: 403 }
+      );
     }
     return NextResponse.next();
   }

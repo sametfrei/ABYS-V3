@@ -1,3 +1,4 @@
+import { getDb } from "@/lib/db/client";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { getSession, hashPassword, type SessionInfo } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { parseBody } from "@/lib/validation";
-import { passwordSchema } from "@/lib/password-policy";
+import { serverPasswordSchema as passwordSchema } from "@/lib/auth/server-password-schema";
 import { roleSchema } from "@/lib/data/route-schemas";
 import {
   countActiveSysAdmins,
@@ -92,6 +93,10 @@ export async function PATCH(
       return localizedError(req, "api.auth.userNotFound", 404);
     }
     updated = result;
+    // P0.9: devre dışı bırakılan kullanıcının oturumları silinir; yeniden etkinleştirmede dirilmez.
+    if (status === "disabled") {
+      await getDb().query("DELETE FROM sessions WHERE user_id = $1 AND org_id = $2", [id, auth.session.orgId]);
+    }
   }
 
   if (password !== undefined) {
@@ -104,6 +109,9 @@ export async function PATCH(
       return localizedError(req, "api.auth.userNotFound", 404);
     }
     updated = result;
+    // P0.9: yönetici parolayı sıfırladığında hedef kullanıcının TÜM oturumları kapanır
+    // (ele geçirilmiş bir oturum sıfırlamadan sonra geçerli kalmasın).
+    await getDb().query("DELETE FROM sessions WHERE user_id = $1 AND org_id = $2", [id, auth.session.orgId]);
   }
 
   const changes = [

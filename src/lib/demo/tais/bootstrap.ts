@@ -1,5 +1,6 @@
 import { getDb, migrate } from "@/lib/db/client";
-import { seedTaisDemo, TAIS_ORG_CODE, TAIS_DEMO_EMAIL, TAIS_DEMO_PASSWORD } from "./seed";
+import { seedTaisDemo, TAIS_ORG_CODE, TAIS_DEMO_EMAIL } from "./seed";
+import { resolveTaisDemoPassword } from "./constants";
 import { seedTaisDecisions } from "./decisions";
 
 /**
@@ -85,7 +86,7 @@ export async function bootstrapTaisDemo(): Promise<TaisBootstrapResult> {
   await migrate();
   const db = getDb();
   const adminEmail = process.env.TAIS_DEMO_ADMIN_EMAIL || TAIS_DEMO_EMAIL;
-  const adminPassword = process.env.TAIS_DEMO_ADMIN_PASSWORD || TAIS_DEMO_PASSWORD;
+  const adminPassword = resolveTaisDemoPassword();
 
   await db.exec("BEGIN");
   try {

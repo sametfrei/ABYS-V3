@@ -58,7 +58,12 @@ export function LoginForm({
       }
 
       clearSessionCache();
-      router.replace("/dashboard");
+      // M8: bilinen demo/politika altı parolayla açılan oturum önce parola değiştirir.
+      const mustChange =
+        typeof payload === "object" &&
+        payload !== null &&
+        (payload as { passwordChangeRequired?: unknown }).passwordChangeRequired === true;
+      router.replace(mustChange ? "/change-password" : "/dashboard");
       router.refresh();
     } finally {
       setBusy(false);

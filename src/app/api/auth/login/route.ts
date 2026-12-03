@@ -9,6 +9,11 @@ import {
   SESSION_COOKIE,
 } from "@/lib/auth/core";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
+import {
+  LEGACY_DEMO_PASSWORD_AUDIT_TYPE,
+  passwordChangeReason,
+} from "@/lib/auth/password-change";
+import { PASSWORD_CHANGE_COOKIE } from "@/lib/auth/password-change-gate";
 import { checkLoginRate, recordLoginFailure, resetLoginRate } from "@/lib/rate-limit";
 import { parseBody } from "@/lib/validation";
 import { LOCALE_COOKIE, parseLocale, t } from "@/lib/i18n";
@@ -70,15 +75,43 @@ export async function POST(req: NextRequest) {
   }
 
   resetLoginRate(req, email);
-  const sessionId = await createSession(user.id, user.org_id, req.headers.get("user-agent"));
+  // M8: bilinen demo parolası veya politika altı parola ile giriş kabul edilir,
+  // ancak oturum yalnızca parola değiştirmeye izin verir (hesap kilitlenmez).
+  const changeReason = passwordChangeReason(password);
+  const passwordChangeRequired = changeReason !== null;
+  const sessionId = await createSession(user.id, user.org_id, req.headers.get("user-agent"), {
+    passwordChangeRequired,
+  });
   await recordAuditEvent({
     orgId: user.org_id,
     actor: user.display_name,
     type: "login",
     summary: `${email} giriş yaptı`,
   });
+  if (changeReason) {
+    await recordAuditEvent({
+      orgId: user.org_id,
+      actor: user.display_name,
+      type: LEGACY_DEMO_PASSWORD_AUDIT_TYPE,
+      summary: `${email} için parola değişikliği zorunlu kılındı`,
+      detail: `reason=${changeReason}`,
+    });
+  }
 
   const store = await cookies();
+  // İşaret çerezi yalnızca proxy'nin 403 kodu içindir; yetki kararı oturum kaydındadır.
+  // Oturum çerezinden önce yazılır.
+  if (passwordChangeRequired) {
+    store.set(PASSWORD_CHANGE_COOKIE, "1", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: authCookieIsSecure(),
+      path: "/",
+      maxAge: 60 * 60 * 12,
+    });
+  } else if (req.cookies.get(PASSWORD_CHANGE_COOKIE)) {
+    store.set(PASSWORD_CHANGE_COOKIE, "", { path: "/", maxAge: 0 });
+  }
   store.set(SESSION_COOKIE, sessionId, {
     httpOnly: true,
     sameSite: "lax",
@@ -89,5 +122,6 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     user: { displayName: user.display_name, role: user.role, email },
+    passwordChangeRequired,
   });
 }
