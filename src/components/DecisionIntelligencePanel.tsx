@@ -45,6 +45,7 @@ interface SignalOption {
   id: string;
   title: string;
   severity: string;
+  status?: string;
 }
 
 interface ExternalContextOption {
@@ -175,7 +176,8 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
           setError(null);
           if (signalRes.ok) {
             const signalBody = (await signalRes.json()) as { signals?: SignalOption[] };
-            setSignals(Array.isArray(signalBody.signals) ? signalBody.signals : []);
+            // Normale dönüp otomatik çözülen sinyaller yeni kanıt olarak önerilmez (geçmiş korunur).
+            setSignals(Array.isArray(signalBody.signals) ? signalBody.signals.filter((x) => x.status !== "resolved") : []);
           }
           if (acceptedRes.ok) {
             const externalBody = (await acceptedRes.json()) as { observations?: ExternalContextOption[] };
