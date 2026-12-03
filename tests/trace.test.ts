@@ -195,13 +195,18 @@ describe("karar izi (uçtan uca zincir)", () => {
       `INSERT INTO kpi_values (id, org_id, dataset_id, label, value, created_at,
           definition_id, definition_hash, definition_version)
        VALUES ('trace-kv-after', $1, 'ds-trace', $2, '12', $3, $4, $5, NULL)`,
-      [ORG_A, LABEL, new Date().toISOString(), DEF_ID, HASH]
+      [ORG_A, LABEL, new Date(Date.now() + 31 * 86_400_000).toISOString(), DEF_ID, HASH]
     );
+    // Vade (onay + 30 gün) öncesi resmî kayıt reddedilir; vade sonrası gözlemle kaydedilir.
+    await expect(
+      recordVerifiedKpiOutcome({ orgId: ORG_A, decisionId, recordedBy: "CEO A" })
+    ).rejects.toMatchObject({ reason: "measurement_not_due" });
     const recorded = await recordVerifiedKpiOutcome({
       orgId: ORG_A,
       decisionId,
       note: "Gecikme indi",
       recordedBy: "CEO A",
+      now: new Date(Date.now() + 32 * 86_400_000),
     });
     outcomeId = recorded.outcomeId;
 

@@ -134,7 +134,7 @@ describe("KPI sonuç ölçümü API sınırı", () => {
           decided_by_id, decided_role, approval_permission, approval_source,
           approved_at, approval_audit_id)
        VALUES ('rec-api-ready', $1, 'case-api-ready', 'retail', 'accepted', 'CEO A',
-               '{}'::jsonb, 4000, 'TRY', 'yıllık tasarruf',
+               '{"measurementPlan":{"version":1,"status":"planned","measureAfter":"2000-01-01T00:00:00Z","note":"test: resmî ölçüm vadesi geçmiş"}}'::jsonb, 4000, 'TRY', 'yıllık tasarruf',
                'kpi-ceo-a', 'ceo', 'record_decision', 'human',
                '2025-12-19T10:00:00Z', 'audit-api-ready')`,
       [ORG_A]

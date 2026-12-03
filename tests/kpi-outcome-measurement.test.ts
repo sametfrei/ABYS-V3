@@ -159,7 +159,7 @@ async function seedDirectDecision(options: {
        (id, org_id, case_id, sector_id, choice, decided_by, payload,
         decided_by_id, decided_role, approval_permission, approval_source,
         approved_at, approval_audit_id)
-     VALUES ($1, $2, $3, $4, $5, $6, '{}'::jsonb, $7, $8, $9, $10, $11, $12)`,
+     VALUES ($1, $2, $3, $4, $5, $6, '{"measurementPlan":{"version":1,"status":"planned","measureAfter":"2000-01-01T00:00:00Z","note":"test: resmî ölçüm vadesi geçmiş"}}'::jsonb, $7, $8, $9, $10, $11, $12)`,
     [
       options.decisionId,
       orgId,
@@ -315,8 +315,9 @@ describe("KPI tabanlı gerçekleşen sonuç ölçümü", () => {
     });
     // Gerçek yaşam döngüsü olayları append-only'dir; takip ölçümü tamamlanma
     // anından sonraki gerçek bir zaman damgasıyla eklenir.
+    // Takip gözlemi resmî ölçüm vadesinden (onay + 30 gün) sonra gelir.
     await new Promise((resolve) => setTimeout(resolve, 20));
-    const afterAt = new Date().toISOString();
+    const afterAt = new Date(Date.now() + 31 * 86_400_000).toISOString();
     await seedAfterObservation(afterAt);
 
     const preview = await previewKpiOutcome({
@@ -325,6 +326,17 @@ describe("KPI tabanlı gerçekleşen sonuç ölçümü", () => {
     });
     expect(preview.status).toBe("ready");
     if (preview.status !== "ready") return;
+    // Saat henüz vadeden önce: önizleme ara değerlendirmedir, resmî değildir.
+    expect(preview.measurement.phase).toBe("interim");
+    await expect(
+      recordVerifiedKpiOutcome({ orgId: ORG_A, decisionId: decision.recordId, recordedBy: "CEO A" })
+    ).rejects.toMatchObject({ reason: "measurement_not_due" });
+    const officialPreview = await previewKpiOutcome({
+      orgId: ORG_A,
+      decisionId: decision.recordId,
+      now: new Date(Date.now() + 32 * 86_400_000),
+    });
+    expect(officialPreview).toMatchObject({ status: "ready", measurement: { phase: "official" } });
     expect(preview.measurement).toMatchObject({
       kpiLabel: LABEL,
       direction: "lower_is_better",
@@ -357,6 +369,7 @@ describe("KPI tabanlı gerçekleşen sonuç ölçümü", () => {
       note: "Gecikme 40 dakikadan 12 dakikaya indi",
       lesson: "Plan düzeltmesi gecikmeyi düşürdü",
       recordedBy: "CEO A",
+      now: new Date(Date.now() + 32 * 86_400_000),
     });
     expect(recorded.outcomeId).toBeTruthy();
 

@@ -12,6 +12,9 @@ import {
 import { recordAuditEventInTransaction } from "./audit";
 import { getKpiDefinitionSnapshot } from "./kpi-definition-provenance";
 import { hasPermission } from "@/lib/auth/permissions";
+import { measurementPlanFromPayload } from "@/lib/measurement-plan";
+import { DEFAULT_ACTION_DUE_DAYS, actionDueAtFrom } from "@/lib/action-deadline";
+import { KPI_OUTCOME_METHOD_TR, type KpiMeasurementPhase } from "@/lib/kpi-outcome-measurement";
 
 /**
  * KPI tabanlı gerçekleşen sonuç ölçümü.
@@ -24,8 +27,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 
 const NUMERIC_VALUE_REGEX = "^[+-]?[0-9]+(\\.[0-9]+)?$";
 
-const METHOD =
-  "Eylem oluşturulmadan önceki ve eylem tamamlandıktan sonraki son KPI gözlemleri karşılaştırıldı; yön kayıtlı KPI eşiklerinden türetildi. Bu, gözlenen değişimdir; eylemin nedensel etkisi kanıtlanmamıştır.";
+const METHOD = KPI_OUTCOME_METHOD_TR;
 
 export type KpiOutcomeRejectionReason =
   | KpiMeasurementInsufficientReason
@@ -63,6 +65,7 @@ interface DecisionRow {
   created_at: string | Date;
   sector_id: string;
   payload: unknown;
+  record_payload: unknown;
 }
 
 interface ActionRow {
@@ -154,18 +157,39 @@ async function latestObservation(
   return result.rows[0] ?? null;
 }
 
+/**
+ * Resmî ölçüm vadesi: onayda kaydedilen planın measureAfter alanı; plan yoksa
+ * (eski kayıt) onay zamanı + varsayılan aksiyon süresi (30 gün).
+ */
+export function officialMeasureAfter(
+  recordPayload: unknown,
+  approvedAt: string | Date | null,
+  createdAt: string | Date
+): { measureAfter: string; source: "plan" | "default" } {
+  const plan = measurementPlanFromPayload(recordPayload);
+  if (plan?.measureAfter && Number.isFinite(Date.parse(plan.measureAfter))) {
+    return { measureAfter: plan.measureAfter, source: "plan" };
+  }
+  const base = new Date(iso(approvedAt ?? createdAt));
+  return { measureAfter: actionDueAtFrom(base, DEFAULT_ACTION_DUE_DAYS), source: "default" };
+}
+
 async function computeMeasurement(
   db: Queryable,
   params: {
     orgId: string;
     decisionId: string;
     measurementEnd: string | null;
+    /** official: vade şartı uygulanır; interim: vadeden önceki veriyle ara değerlendirme. */
+    phase: KpiMeasurementPhase;
+    now: Date;
   }
 ): Promise<KpiMeasurementResult> {
   const decisionResult = await db.query<DecisionRow>(
     `SELECT r.id, r.choice, r.decided_by, r.decided_by_id, r.decided_role,
             r.approval_permission, r.approval_source, r.approved_at,
             r.approval_audit_id, r.state, r.created_at, r.sector_id, c.payload,
+            r.payload AS record_payload,
             (ae.id IS NOT NULL AND ae.type = 'decision_made'
               AND POSITION('"decisionId":"' || r.id || '"' IN COALESCE(ae.detail, '')) > 0) AS approval_audit_valid
        FROM decision_records r
@@ -324,6 +348,21 @@ async function computeMeasurement(
     }
   }
 
+  const due = officialMeasureAfter(decision.record_payload, decision.approved_at, decision.created_at);
+  let afterCutoff = actionDoneAt;
+  if (params.phase === "official") {
+    if (params.now.getTime() < Date.parse(due.measureAfter)) {
+      return {
+        status: "insufficient",
+        reason: "measurement_not_due",
+        detail:
+          `Resmî ölçüm vadesi ${due.measureAfter}; bu tarihten önceki veriler yalnızca ara değerlendirmedir ` +
+          "ve resmî sonuç/kalibrasyon olarak kaydedilmez.",
+      };
+    }
+    if (Date.parse(due.measureAfter) > Date.parse(afterCutoff)) afterCutoff = due.measureAfter;
+  }
+
   const beforeRow = await latestObservation(db, {
     orgId: params.orgId,
     label,
@@ -340,10 +379,21 @@ async function computeMeasurement(
   const afterRow = await latestObservation(db, {
     orgId: params.orgId,
     label,
-    cutoff: actionDoneAt,
+    cutoff: afterCutoff,
     after: true,
     measurementEnd: params.measurementEnd,
   });
+  const anyFollowUp =
+    !afterRow && params.phase === "official" && afterCutoff !== actionDoneAt
+      ? await latestObservation(db, { orgId: params.orgId, label, cutoff: actionDoneAt, after: true, measurementEnd: params.measurementEnd })
+      : null;
+  if (!afterRow && anyFollowUp) {
+    return {
+      status: "insufficient",
+      reason: "no_observation_after_due",
+      detail: `"${label}" için resmî ölçüm vadesinden (${due.measureAfter}) sonra yeni KPI gözlemi yok.`,
+    };
+  }
   if (!afterRow) {
     return {
       status: "insufficient",
@@ -435,8 +485,11 @@ async function computeMeasurement(
     actionStartedAt,
     actionDoneAt,
     baselineCutoff: actionStartedAt,
-    measurementAt: new Date().toISOString(),
+    measurementAt: params.now.toISOString(),
     method: METHOD,
+    phase: params.phase,
+    measureAfter: due.measureAfter,
+    measureAfterSource: due.source,
     definition: {
       id: definition.id,
       name: definition.name,
@@ -455,17 +508,50 @@ async function computeMeasurement(
   return { status: "ready", measurement };
 }
 
-/** Kayıt yazmadan önizleme: aynı deterministik kurallar. */
+/**
+ * Kayıt yazmadan önizleme: aynı deterministik kurallar. Vade geldiyse resmî
+ * ölçüm kurallarıyla, gelmediyse ara değerlendirme (phase=interim) olarak hesaplar.
+ */
 export async function previewKpiOutcome(params: {
   orgId: string;
   decisionId: string;
   measurementEnd?: string | null;
+  now?: Date;
+}): Promise<KpiMeasurementResult> {
+  await migrate();
+  const now = params.now ?? new Date();
+  const official = await computeMeasurement(getDb(), {
+    orgId: params.orgId,
+    decisionId: params.decisionId,
+    measurementEnd: params.measurementEnd ?? null,
+    phase: "official",
+    now,
+  });
+  if (official.status === "insufficient" && official.reason === "measurement_not_due") {
+    return computeMeasurement(getDb(), {
+      orgId: params.orgId,
+      decisionId: params.decisionId,
+      measurementEnd: params.measurementEnd ?? null,
+      phase: "interim",
+      now,
+    });
+  }
+  return official;
+}
+
+/** Ara değerlendirme: vadeden bağımsız, kaydedilmez (izleme ekranları için). */
+export async function interimKpiEvaluation(params: {
+  orgId: string;
+  decisionId: string;
+  now?: Date;
 }): Promise<KpiMeasurementResult> {
   await migrate();
   return computeMeasurement(getDb(), {
     orgId: params.orgId,
     decisionId: params.decisionId,
-    measurementEnd: params.measurementEnd ?? null,
+    measurementEnd: null,
+    phase: "interim",
+    now: params.now ?? new Date(),
   });
 }
 
@@ -476,6 +562,8 @@ export interface RecordKpiOutcomeParams {
   lesson?: string;
   measurementEnd?: string | null;
   recordedBy: string;
+  /** Test/zamanlayıcı için saat; verilmezse şimdi. */
+  now?: Date;
 }
 
 export interface RecordKpiOutcomeResult {
@@ -506,10 +594,13 @@ export async function recordVerifiedKpiOutcome(
       );
     }
 
+    // Yalnızca resmî ölçüm kaydedilir; vade öncesi veri sonuç/kalibrasyon olmaz.
     const computed = await computeMeasurement(tx, {
       orgId: params.orgId,
       decisionId: params.decisionId,
       measurementEnd: params.measurementEnd ?? null,
+      phase: "official",
+      now: params.now ?? new Date(),
     });
     if (computed.status === "insufficient") {
       throw new KpiOutcomeError(computed.detail, computed.reason);
@@ -584,6 +675,9 @@ export async function recordVerifiedKpiOutcome(
             afterObservationCount: measurement.after.observationCount,
             actionStartedAt: measurement.actionStartedAt,
             actionDoneAt: measurement.actionDoneAt,
+            phase: "official",
+            measureAfter: measurement.measureAfter ?? null,
+            measureAfterSource: measurement.measureAfterSource ?? null,
           }),
           JSON.stringify(measurement.definition),
           measurement.definition.formulaHash,
@@ -623,6 +717,8 @@ export async function recordVerifiedKpiOutcome(
             pctChange: measurement.pctChange,
             result: measurement.result,
             method: measurement.method,
+            phase: "official",
+            measureAfter: measurement.measureAfter ?? null,
             verified: true,
           },
         }),

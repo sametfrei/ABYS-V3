@@ -220,7 +220,27 @@ export interface DecisionTrace {
   };
   /** Eksik adımların adları (zincirde bulunmayanlar). */
   missingSteps: Array<keyof DecisionTrace["steps"]>;
+  /**
+   * Ara değerlendirme: resmî ölçüm vadesinden önceki veriyle hesaplanır, KAYDEDİLMEZ,
+   * sonuç/kalibrasyon sayılmaz. Resmî ölçüm varsa veya hesaplanamıyorsa null/gerekçeli.
+   */
+  interim?: InterimEvaluation | null;
 }
+
+export type InterimEvaluation =
+  | {
+      status: "ready";
+      kpiLabel: string;
+      direction: string;
+      before: { value: number; at: string };
+      after: { value: number; at: string };
+      delta: number;
+      pctChange: number | null;
+      result: string;
+      measureAfter: string | null;
+      evaluatedAt: string;
+    }
+  | { status: "insufficient"; reason: string; measureAfter: string | null };
 
 function rec(v: unknown): Record<string, unknown> | null {
   return typeof v === "object" && v !== null && !Array.isArray(v)

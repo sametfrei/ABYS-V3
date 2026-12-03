@@ -58,6 +58,8 @@ const { GET: riskGET } = await import("../src/app/api/risk/route");
 const { POST: decisionsPOST } = await import("../src/app/api/decisions/route");
 const { PATCH: actionsPATCH } = await import("../src/app/api/actions/route");
 const { GET: traceGET } = await import("../src/app/api/trace/[caseId]/route");
+const { runPostIngest } = await import("../src/lib/learning/post-ingest");
+const { recordVerifiedKpiOutcome } = await import("../src/lib/db/repos/kpi-outcomes");
 
 const ORG_A = "org-chain-a";
 const ORG_B = "org-chain-b";
@@ -83,6 +85,7 @@ function renderFixture(name: string): Buffer {
 
 const BEFORE_CSV = renderFixture("teslim-oncesi.csv");
 const AFTER_CSV = renderFixture("teslim-sonrasi.csv");
+const FOLLOW_CSV = Buffer.from("Tarih;KPI;Değer\n" + ddmmyyyy(TODAY + 31 * DAY) + ";Teslim Süresi;22\n", "utf8");
 
 function asCookie(session: string | undefined) {
   nextHeaders.__setTestCookie(SESSION_COOKIE, session);
@@ -248,10 +251,17 @@ describe("uçtan uca zincir: veri → sinyal → risk → vaka → karar → aks
       expect(typeof c.payload.rawConfidence).toBe("number");
       expect(c.payload.confidenceCalibration).toMatchObject({ applied: false, samples: 0 });
     }
-    // Ölçülebilir zincir için KPI aykırılık sinyalinden doğan vaka seçilir
-    // (origin.kind = 'kpi_signal'); risk motoru vakaları için bkz. it.fails aşağıda.
-    const measurable = cases.rows.find((c) => c.payload.origin?.kind === "kpi_signal");
-    expect(measurable).toBeDefined();
+    // Aynı KPI + gözlem dönemi: eşik/trend/anomali/KPI aykırılığı TEK birleşik vakada.
+    expect(cases.rows).toHaveLength(1);
+    const measurable = cases.rows[0];
+    const merged = (measurable.payload as { mergedSignals?: Array<{ signalId: string; categoryId: string; role: string }> })
+      .mergedSignals ?? [];
+    expect(merged.length).toBe(signals.rows.length);
+    expect(new Set(merged.map((m) => m.signalId))).toEqual(signalIds);
+    expect(merged.some((m) => m.categoryId === "kpi_anomaly")).toBe(true);
+    expect(merged.some((m) => m.categoryId !== "kpi_anomaly")).toBe(true);
+    expect(merged.filter((m) => m.role === "primary")).toHaveLength(1);
+    expect(top.decisionCaseId).toBe(measurable.id);
     caseId = measurable!.id;
     rawConfidence = measurable!.payload.rawConfidence!;
     const calibration = await getConfidenceCalibration(ORG_A);
@@ -321,7 +331,29 @@ describe("uçtan uca zincir: veri → sinyal → risk → vaka → karar → aks
     expect(res.status).toBe(200);
     expect(res.body.written).toBe(3);
     expect(res.body.postIngest.errors).toEqual([]);
-    expect(res.body.postIngest.outcomesMeasured).toBe(1);
+    // Resmî ölçüm vadesi (onay + 30 gün) gelmedi: erken veri sonuç/kalibrasyon olmaz.
+    expect(res.body.postIngest.outcomesMeasured).toBe(0);
+    expect(await n("SELECT count(*)::int AS n FROM decision_kpi_measurements WHERE org_id = $1", [ORG_A])).toBe(0);
+    expect(await n("SELECT count(*)::int AS n FROM outcomes WHERE org_id = $1", [ORG_A])).toBe(0);
+
+    // Ara değerlendirme izde görünür ama kaydedilmez.
+    const early = await (await trace(caseId)).json();
+    expect(early.trace.steps.outcome.status).toBe("missing");
+    expect(early.trace.interim).toMatchObject({ status: "ready", result: "improved", before: { value: 52 }, after: { value: 25 } });
+    expect(early.trace.steps.calibration.data?.outcomeCounted ?? false).toBe(false);
+
+    // Manuel resmî kayıt da vadeden önce reddedilir.
+    await expect(recordVerifiedKpiOutcome({ orgId: ORG_A, decisionId, recordedBy: "CEO A" })).rejects.toMatchObject({
+      reason: "measurement_not_due",
+    });
+
+    // Vade sonrası gözlem gelir; vade geldiğinde post-ingest resmî ölçümü yapar.
+    const dueRes = await upload("teslim-izleme.csv", FOLLOW_CSV);
+    expect(dueRes.status).toBe(200);
+    expect(dueRes.body.postIngest.outcomesMeasured).toBe(0); // gerçek saat: vade henüz gelmedi
+    const later = await runPostIngest(ORG_A, { actor: "Zamanlayıcı", now: new Date(TODAY + 32 * DAY) });
+    expect(later.errors).toEqual([]);
+    expect(later.outcomesMeasured).toBe(1);
 
     const m = await getDb().query<{ outcome_id: string }>(
       "SELECT outcome_id FROM decision_kpi_measurements WHERE org_id = $1 AND decision_id = $2",
@@ -358,8 +390,9 @@ describe("uçtan uca zincir: veri → sinyal → risk → vaka → karar → aks
       result: "improved",
       kpiLabel: LABEL,
       before: { value: 52 },
-      after: { value: 25 },
+      after: { value: 22 },
     });
+    expect(t.interim).toBeNull();
     expect(t.steps.calibration.data).toMatchObject({ outcomeCounted: true, outcomeResult: "improved" });
     expect(t.steps.calibration.data.bucketSamples).toBe(bucketSamplesBefore + 1);
 
@@ -380,19 +413,13 @@ describe("uçtan uca zincir: veri → sinyal → risk → vaka → karar → aks
     expect(before.measurements).toBe(1);
   });
 
-  it("6b. risk motoru vakasının izinde tahmin adımı etiket eşleşmesiyle bulunur", async () => {
-    const riskCase = await getDb().query<{ id: string }>(
-      `SELECT id FROM decision_cases
-        WHERE org_id = $1 AND payload->'origin'->>'kind' = 'kpi_risk_signal'
-        ORDER BY created_at ASC, id ASC LIMIT 1`,
-      [ORG_A]
-    );
-    expect(riskCase.rows[0]).toBeDefined();
+  it("6b. birleşik vakanın izinde tüm alt sinyaller ve tahmin adımı bulunur", async () => {
     asCookie(ceoA);
-    const res = await trace(riskCase.rows[0].id);
+    const res = await trace(caseId);
     expect(res.status).toBe(200);
     const { trace: t } = await res.json();
     expect(t.steps.signals.status).toBe("present");
+    expect(t.steps.signals.data.signals.length).toBeGreaterThanOrEqual(2);
     expect(t.steps.forecast).toMatchObject({ status: "present", data: { linkage: "label_match", label: LABEL } });
   });
 
@@ -409,43 +436,11 @@ describe("uçtan uca zincir: veri → sinyal → risk → vaka → karar → aks
     });
   });
 
-  // BİLİNEN HATA (raporlandı): risk motoru sinyallerinden (eşik/trend/anomali/
-  // tahmin-aşımı) üretilen vakaların origin.kind'ı 'kpi_risk_signal'dir; ancak
-  // ölçüm planı (src/lib/measurement-plan.ts kpiLabelForCasePayload) ve
-  // doğrulanmış ölçüm (src/lib/db/repos/kpi-outcomes.ts kpiLabelFromPayload)
-  // yalnızca 'kpi_signal' tanır. Bu vakalar kabul edilince plan
-  // 'no_measurable_kpi' olur ve sonuç asla doğrulanmış ölçülemez. Düzeltildiğinde
-  // bu test kırmızıya döner: it.fails → it yapın.
-  let riskPlan: Record<string, unknown> | undefined;
-  it("9. risk motoru vakası da POST /api/decisions ile kabul edilebilir", async () => {
-    const riskCase = await getDb().query<{ id: string }>(
-      `SELECT c.id FROM decision_cases c
-        WHERE c.org_id = $1 AND c.payload->'origin'->>'kind' = 'kpi_risk_signal'
-          AND NOT EXISTS (SELECT 1 FROM decision_records r WHERE r.org_id = c.org_id AND r.case_id = c.id)
-        ORDER BY c.created_at ASC, c.id ASC LIMIT 1`,
-      [ORG_A]
-    );
-    expect(riskCase.rows[0]).toBeDefined();
-    asCookie(ceoA);
-    const res = await decisionsPOST(
-      jsonReq("http://localhost/api/decisions", "POST", {
-        caseId: riskCase.rows[0].id,
-        sectorId: SECTOR,
-        choice: "accepted",
-        chosenAction: "Eşik aşımını incele",
-      })
-    );
-    expect(res.status).toBe(200);
-    const { recordId } = (await res.json()) as { recordId: string };
+  it("9. birleşik vaka kabul edildiğinde ölçüm planı 'planned' (risk motoru kökenli vaka da ölçülebilir)", async () => {
     const rec = await getDb().query<{ payload: { measurementPlan?: Record<string, unknown> } }>(
       "SELECT payload FROM decision_records WHERE org_id = $1 AND id = $2",
-      [ORG_A, recordId]
+      [ORG_A, decisionId]
     );
-    riskPlan = rec.rows[0].payload.measurementPlan;
-    expect(riskPlan).toBeDefined();
-  });
-
-  it("9b. risk motoru vakasının ölçüm planı 'planned' olur", () => {
-    expect(riskPlan).toMatchObject({ status: "planned", kpiLabel: LABEL });
+    expect(rec.rows[0].payload.measurementPlan).toMatchObject({ status: "planned", kpiLabel: LABEL });
   });
 });

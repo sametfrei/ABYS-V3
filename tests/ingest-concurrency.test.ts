@@ -93,7 +93,7 @@ beforeAll(async () => {
   await db.query(
     `INSERT INTO decision_records (id, org_id, case_id, sector_id, choice, decided_by, payload,
         decided_by_id, decided_role, approval_permission, approval_source, approved_at, approval_audit_id)
-     VALUES ('rec-cc', $1, 'case-cc', 'retail', 'accepted', 'CEO', '{}'::jsonb,
+     VALUES ('rec-cc', $1, 'case-cc', 'retail', 'accepted', 'CEO', '{"measurementPlan":{"version":1,"status":"planned","measureAfter":"2000-01-01T00:00:00Z","note":"test: resmî ölçüm vadesi geçmiş"}}'::jsonb,
         'cc-ceo-p', 'ceo', 'record_decision', 'human', '2025-12-19T10:00:00Z', 'audit-cc')`, [ORG_P]);
   await db.query(
     `INSERT INTO audit_events (id, org_id, actor, type, summary, detail)

@@ -1,7 +1,8 @@
+import { interimKpiEvaluation } from "@/lib/db/repos/kpi-outcomes";
 import { getDb, migrate } from "@/lib/db/client";
 import { getConfidenceCalibration } from "@/lib/db/repos/decision-ledger";
 import { measurementPlanFromPayload } from "@/lib/measurement-plan";
-import { assembleDecisionTrace, type DecisionTrace, type TraceRaw } from "./assemble";
+import { assembleDecisionTrace, type DecisionTrace, type InterimEvaluation, type TraceRaw } from "./assemble";
 
 /**
  * Karar izi okuma sorguları — YALNIZCA okuma; her sorgu org_id ile kapsamlıdır
@@ -377,5 +378,33 @@ export async function loadDecisionTraceRaw(orgId: string, id: string): Promise<T
 /** Org kapsamlı tam iz; kayıt yoksa (veya başka kurumundaysa) null. */
 export async function getDecisionTrace(orgId: string, id: string): Promise<DecisionTrace | null> {
   const raw = await loadDecisionTraceRaw(orgId, id);
-  return raw ? assembleDecisionTrace(raw) : null;
+  if (!raw) return null;
+  const trace = assembleDecisionTrace(raw);
+  const dec = trace.steps.decision.data;
+  const accepted = dec && (dec.choice === "accepted" || dec.choice === "modified");
+  const official = trace.steps.outcome.status === "present" && trace.steps.outcome.data?.verified;
+  if (accepted && !official && trace.steps.action.status === "present") {
+    trace.interim = await interimFor(orgId, dec.id, dec.measurementPlan?.measureAfter ?? null);
+  } else {
+    trace.interim = null;
+  }
+  return trace;
+}
+
+async function interimFor(orgId: string, decisionId: string, planAfter: string | null): Promise<InterimEvaluation> {
+  const r = await interimKpiEvaluation({ orgId, decisionId });
+  if (r.status === "insufficient") return { status: "insufficient", reason: r.reason, measureAfter: planAfter };
+  const m = r.measurement;
+  return {
+    status: "ready",
+    kpiLabel: m.kpiLabel,
+    direction: m.direction,
+    before: { value: m.before.value, at: m.before.at },
+    after: { value: m.after.value, at: m.after.at },
+    delta: m.delta,
+    pctChange: m.pctChange,
+    result: m.result,
+    measureAfter: m.measureAfter ?? planAfter,
+    evaluatedAt: m.measurementAt,
+  };
 }

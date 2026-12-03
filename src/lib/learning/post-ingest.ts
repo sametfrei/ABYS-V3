@@ -20,6 +20,8 @@ const MAX_DECISIONS_PER_RUN = 50;
 
 export interface PostIngestOptions {
   actor?: string;
+  /** Saat (test/zamanlayıcı); resmî ölçüm vadesi bununla karşılaştırılır. */
+  now?: Date;
 }
 
 export interface PostIngestSummary {
@@ -99,7 +101,12 @@ async function captureSnapshots(orgId: string, actor: string, summary: PostInges
   }
 }
 
-async function measureDueDecisions(orgId: string, actor: string, summary: PostIngestSummary): Promise<void> {
+async function measureDueDecisions(
+  orgId: string,
+  actor: string,
+  summary: PostIngestSummary,
+  now: Date
+): Promise<void> {
   const due = await getDb().query<{ id: string }>(
     `SELECT r.id
        FROM decision_records r
@@ -109,9 +116,14 @@ async function measureDueDecisions(orgId: string, actor: string, summary: PostIn
                      WHERE a.org_id = r.org_id AND a.decision_id = r.id AND a.status = 'done')
         AND NOT EXISTS (SELECT 1 FROM decision_kpi_measurements m
                          WHERE m.org_id = r.org_id AND m.decision_id = r.id)
+        -- Resmî ölçüm vadesi: plan measureAfter; plan yoksa onay + 30 gün.
+        AND COALESCE(
+              (r.payload->'measurementPlan'->>'measureAfter')::timestamptz,
+              COALESCE(r.approved_at, r.created_at) + interval '30 days'
+            ) <= $3
       ORDER BY r.created_at ASC, r.id ASC
       LIMIT $2`,
-    [orgId, MAX_DECISIONS_PER_RUN]
+    [orgId, MAX_DECISIONS_PER_RUN, now.toISOString()]
   );
   for (const row of due.rows) {
     try {
@@ -119,6 +131,7 @@ async function measureDueDecisions(orgId: string, actor: string, summary: PostIn
         orgId,
         decisionId: row.id,
         recordedBy: actor,
+        now,
       });
       summary.outcomesMeasured += 1;
     } catch (err) {
@@ -182,7 +195,7 @@ export async function runPostIngest(orgId: string, opts: PostIngestOptions = {})
   try {
     await withOrgLock(orgId, "post-ingest:outcomes", async () => {
       try {
-        await measureDueDecisions(orgId, actor, summary);
+        await measureDueDecisions(orgId, actor, summary, opts.now ?? new Date());
       } catch (err) {
         summary.errors.push(safeMessage("outcomes", err));
       }
