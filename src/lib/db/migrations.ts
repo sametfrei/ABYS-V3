@@ -1795,4 +1795,23 @@ export const MIGRATIONS: Migration[] = [
         ON kpi_aggregate_observations(org_id, label, period_start DESC);
     `,
   },
+  {
+    id: 58,
+    name: "KPI seri birlestirme sozlesmesi: ayni etiketli farkli konnektor kaynaklari yalnizca acik sozlesmeyle tek seride",
+    sql: `
+      CREATE TABLE kpi_series_merge_contracts (
+        id          TEXT PRIMARY KEY,
+        org_id      TEXT NOT NULL REFERENCES organizations(id),
+        label       TEXT NOT NULL,
+        method      TEXT NOT NULL CHECK (method IN ('pooled_measures','union')),
+        config_ids  JSONB NOT NULL,
+        rationale   TEXT NOT NULL,
+        created_by  TEXT NOT NULL,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX kpi_series_merge_contracts_label
+        ON kpi_series_merge_contracts(org_id, label);
+    `,
+  },
 ];

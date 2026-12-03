@@ -132,7 +132,8 @@ Akış: konnektör → kanonik sözleşme doğrulaması → `connector_records` 
 - **Veri kalitesi:** eksik alan, geçersiz/negatif sayı, bilinmeyen birim, tutarsız değer, iki döneme yayılan özet kaydı ve belirsiz iş anahtarı kopyası kaydı dışlar; gözlem `partial` olur ve seriye yazılmaz. Sıfır payda, geçerli kayıt yokluğu ve karışık para birimi `not_calculable` üretir. Açık dönem `partial` sayılır.
 - **Tekrar ve geç kayıt:** aynı kayıt (kaynak + varlık + dış kimlik) bir kez sayılır. Kimlikler deterministiktir, yeniden işleme aynı satırları günceller. Tam olmaktan çıkan dönemin `kpi_values` satırı geri çekilir.
 - **Kiracı:** her sorgu `org_id` + `config_id` kapsamlıdır.
-- **Tahmin:** bir etikette `aggregate:%` serisi varsa kayıt başına konnektör satırları tahmin serisine katılmaz. Elle girilen noktalar korunur.
+- **Tahmin serisi kimliği:** org + etiket + kaynak kapsamı. Kapsamlar: `org` (elle giriş/dosya yüklemesi) ve her konnektör için `connector:<datasetId>`. Aynı veri kümesinde `aggregate:%` serisi varsa kayıt başına satırlar o seriye katılmaz. Tek konnektörlü etikette varsayılan seri `org` + o konnektördür (mevcut davranış). İki veya daha fazla konnektör aynı etiketi üretiyorsa açık birleştirme sözleşmesi (`kpi_series_merge_contracts`, migration 58, `/api/kpi-series-merge`) olmadan seri **belirsizdir**: birleştirme yapılmaz, tahmin kaynak seçimi ister. Bu durumda zamanlanmış anlık görüntü `ambiguous_sources` ile atlanır. Sözleşme yöntemleri: `pooled_measures` (dönemsel tam gözlemlerin ham toplamlarından Σpay/Σpayda; eksik/kısmi/uyumsuz dönem dışlanır) ve `union` (bağımsız gözlemler; aynı döneme iki kaynaktan gelen toplulaştırılmış değer dışlanır). Risk/anomali sinyalleri zaten veri kümesi + tanım kapsamlıdır.
+- **Kaynak sürüm politikası (`connector_records`):** eski `source_updated_at` güncel kaydı ezemez (`STALE_SOURCE_VERSION`). Eşit zaman damgasında farklı içerikte jsonb md5 büyük olan kazanır ve sonuç geliş sırasından bağımsızdır (`SOURCE_VERSION_CONFLICT`). Zaman damgasız kayıt sürümlü kaydı ezemez (`UNVERSIONED_SOURCE_UPDATE`); kaynak hiç sürüm vermiyorsa son yazan kazanır. Ayrıştırılamayan zaman damgası yazılmaz (`INVALID_SOURCE_TIMESTAMP`). Karşılaştırma tek `INSERT … ON CONFLICT DO UPDATE … WHERE` içindedir, eşzamanlı senkronlarda yarış oluşmaz. Retler karantinaya izlenebilir yazılır (tekrar işlemede çoğalmaz). Daha önce kabul edilmiş sürümün yeniden gelişi değişiklik yok sayılır. KPI ve bütünlük kontrolü yalnızca kabul edilen sürümleri görür.
 
 | Paket | Kaynak kanonik varlık | Ham kayıttan hesaplanan KPI |
 |---|---|---|
@@ -150,6 +151,5 @@ Akış: konnektör → kanonik sözleşme doğrulaması → `connector_records` 
 
 - Varlıklar arası birleştirme (ör. sevkiyat × sipariş) yok; her KPI tek kanonik varlıktan hesaplanır.
 - Depo operasyonu, yer hizmeti olayı ve ayrı kalite denetimi varlık olarak modellenmedi (parti alanlarına katlandı).
-- Aynı etiketi üreten birden fazla konnektör yapılandırması tahmin serisinde etiket bazında birleşir (mevcut davranış).
-- `connector_records` güncellemesi `source_updated_at` sırasına bakmadan son yazanı tutar (mevcut davranış). Eski bir sürüm geç gelirse günceli ezebilir.
-- Migration 57 yalnızca eklemelidir: `kpi_aggregate_observations` tablosu.
+- Dijital ikiz (`enterprise-state`) ve karar sonuç ölçümü (`decision-lifecycle`, `kpi-outcomes`) KPI'yı hâlâ etiketle okur; çok kaynaklı etikette kaynak kapsamı bu ekranlara henüz taşınmadı.
+- Migration 57 (`kpi_aggregate_observations`) ve 58 (`kpi_series_merge_contracts`) yalnızca eklemelidir.

@@ -17,7 +17,7 @@ const CAPTURE_IDEMPOTENCY_HOURS = 20;
 
 interface CapturedItem {
   label: string;
-  status: "captured" | "skipped_recent" | "insufficient_data" | "not_forecastable";
+  status: "captured" | "skipped_recent" | "insufficient_data" | "not_forecastable" | "ambiguous_sources";
   snapshotId?: string;
 }
 
@@ -39,6 +39,11 @@ export async function POST() {
   const results: CapturedItem[] = [];
 
   for (const label of labels) {
+    if (label.ambiguous) {
+      // Birden fazla konnektör, birleştirme sözleşmesi yok: tek seri yok.
+      results.push({ label: label.label, status: "ambiguous_sources" });
+      continue;
+    }
     if (label.numericPoints < MIN_FORECAST_POINTS) {
       results.push({ label: label.label, status: "insufficient_data" });
       continue;

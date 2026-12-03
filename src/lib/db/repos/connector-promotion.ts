@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { connectorDatasetId } from "./connector-dataset";
 import type { Transaction } from "@electric-sql/pglite";
 import { getDb, migrate } from "../client";
 import type { CanonicalRecord, ConnectorConfig } from "@/lib/connectors/types";
@@ -114,7 +115,7 @@ export async function promoteConnectorRecords(params: {
     };
   }
 
-  const datasetId = stableId("connector-dataset", params.orgId, params.configId);
+  const datasetId = connectorDatasetId(params.orgId, params.configId);
   const org = await db.query<{ sector_id: string }>(
     "SELECT sector_id FROM organizations WHERE id = $1",
     [params.orgId]

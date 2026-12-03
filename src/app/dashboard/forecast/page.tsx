@@ -13,12 +13,21 @@ import {
   type ShellKey,
 } from "@/lib/i18n";
 
+interface SeriesSource {
+  scope: string;
+  kind: "org" | "connector";
+  sourceLabel: string;
+  numericPoints: number;
+}
+
 interface LabelRow {
   label: string;
   numericPoints: number;
   totalPoints: number;
   lastAt: string | null;
   forecastable: boolean;
+  ambiguous?: boolean;
+  sources?: SeriesSource[];
 }
 
 interface ForecastPoint {
@@ -64,6 +73,13 @@ interface ForecastData {
     note: string;
   };
   adjustedPoints?: ForecastPoint[] | null;
+  series?: {
+    scope: string | null;
+    resolution: "single" | "merged" | "explicit" | "ambiguous" | "empty";
+    ambiguous: boolean;
+    sources: SeriesSource[];
+    mergeContract: { method: string; configIds: string[] } | null;
+  };
   insufficientData: boolean;
   minRequired: number;
   provenance: {
@@ -241,6 +257,7 @@ export default function ForecastPage() {
   const locale = useLocale();
   const [labels, setLabels] = useState<LabelRow[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedScope, setSelectedScope] = useState<string | null>(null);
   const [data, setData] = useState<ForecastData | null>(null);
   const [alerts, setAlerts] = useState<AnomalySummary[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -324,12 +341,14 @@ export default function ForecastPage() {
     }
   }
 
-  async function pick(label: string) {
+  async function pick(label: string, scope: string | null = null) {
     setSelected(label);
+    setSelectedScope(scope);
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/forecast?label=${encodeURIComponent(label)}&horizon=3`, {
+      const scopeQuery = scope ? `&scope=${encodeURIComponent(scope)}` : "";
+      const res = await fetch(`/api/forecast?label=${encodeURIComponent(label)}&horizon=3${scopeQuery}`, {
         cache: "no-store",
       });
       const body = await res.json();
@@ -392,7 +411,9 @@ export default function ForecastPage() {
               >
                 {l.label}
                 <span className="ml-2 text-[11px] opacity-70">
-                  {formatMessage(locale, "forecast.seriesNumeric", { count: l.numericPoints })}
+                  {l.ambiguous
+                    ? formatMessage(locale, "forecast.sourcesCount", { count: l.sources?.length ?? 0 })
+                    : formatMessage(locale, "forecast.seriesNumeric", { count: l.numericPoints })}
                 </span>
               </button>
             ))}
@@ -469,7 +490,40 @@ export default function ForecastPage() {
                 )}
               </div>
 
-              {data.insufficientData || !data.forecast ? (
+              {data.series && data.series.sources.filter((source) => source.kind === "connector").length > 1 && (
+                <div className="mb-3" data-testid="series-scope">
+                  <p className="text-[11px] text-abys-muted mb-1">{t(locale, "forecast.sourceScope")}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      ...(data.series.mergeContract
+                        ? [{ scope: null as string | null, text: t(locale, "forecast.sourceMerged") }]
+                        : []),
+                      ...data.series.sources.map((source) => ({
+                        scope: source.scope as string | null,
+                        text: `${source.kind === "org" ? t(locale, "forecast.sourceOrg") : source.sourceLabel} · ${source.numericPoints}`,
+                      })),
+                    ].map((option) => (
+                      <button
+                        key={option.scope ?? "default"}
+                        onClick={() => pick(data.label, option.scope)}
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] ${
+                          selectedScope === option.scope
+                            ? "bg-abys-navy text-white border-abys-navy"
+                            : "border-abys-ink/15 text-abys-ink hover:bg-white/60"
+                        }`}
+                      >
+                        {option.text}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {data.series?.ambiguous ? (
+                <p className="text-sm text-abys-muted" data-testid="ambiguous-sources">
+                  {t(locale, "forecast.ambiguousSources")}
+                </p>
+              ) : data.insufficientData || !data.forecast ? (
                 <p className="text-sm text-abys-muted">
                   {formatMessage(locale, "forecast.insufficientData", {
                     min: data.minRequired,

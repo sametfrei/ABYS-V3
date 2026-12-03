@@ -51,13 +51,22 @@ export async function GET(req: NextRequest) {
     return localizedError(req, "api.forecast.labelTooLong", 400);
   }
 
-  const series = await getKpiSeries(session.orgId, label);
+  // Seri kapsamı: varsayılan (tek kaynak / açık birleştirme sözleşmesi) ya da
+  // açıkça seçilmiş kaynak ("org", "connector:<id>", "merged").
+  const rawScope = req.nextUrl.searchParams.get("scope");
+  if (rawScope !== null && !/^(org|merged|connector:[0-9a-f]{32})$/.test(rawScope)) {
+    return localizedError(req, "api.forecast.invalidScope", 400);
+  }
+  const scope = rawScope ?? undefined;
+  const series = await getKpiSeries(session.orgId, label, 120, { scope });
   const forecast = forecastSeries(series.values, horizon);
 
   // Aralık kalibrasyonu: bu etiketin geçmiş ölçülmüş tahminleri varsa,
   // P10–P90 gerçekleşen kapsamaya göre ölçeklenir. Ham model çıktısı
   // `forecast.points`, kalibre edilmiş aralıklar `adjustedPoints` içindedir.
-  const snapshots = await listForecastSnapshots({ orgId: session.orgId, label, limit: 50 });
+  // Anlık görüntüler etiketin varsayılan serisine aittir; açıkça seçilmiş başka
+  // bir kaynağın aralığı bu geçmişle kalibre edilmez.
+  const snapshots = scope ? [] : await listForecastSnapshots({ orgId: session.orgId, label, limit: 50 });
   const intervalAdjustment = computeIntervalAdjustment(snapshots.map((item) => item.evaluation));
   const adjustedPoints =
     forecast && intervalAdjustment.status === "applied"
@@ -77,10 +86,21 @@ export async function GET(req: NextRequest) {
     insufficientData: forecast === null,
     minRequired: MIN_FORECAST_POINTS,
     // Yetersiz veride neyin eksik olduğu açıkça söylenir; tahmin uydurulmaz.
+    series: {
+      scope: series.scope,
+      resolution: series.resolution,
+      ambiguous: series.resolution === "ambiguous",
+      sources: series.sources,
+      mergeContract: series.mergeContract,
+      mergeExcludedPeriods: series.mergeExcludedPeriods,
+    },
     insufficiency:
       forecast === null
         ? {
-            reason: "not_enough_numeric_observations",
+            // Birden fazla konnektör aynı etiketi üretiyor ve birleştirme
+            // sözleşmesi yok: kaynaklar karıştırılmaz, kapsam seçilmelidir.
+            reason:
+              series.resolution === "ambiguous" ? "ambiguous_sources" : "not_enough_numeric_observations",
             have: series.numericPoints,
             need: MIN_FORECAST_POINTS,
             missing: Math.max(0, MIN_FORECAST_POINTS - series.numericPoints),

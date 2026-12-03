@@ -239,6 +239,11 @@ export type ShellKey =
   | "api.demo.productionDisabled"
   | "api.twin.invalidAsOf"
   | "api.forecast.labelTooLong"
+  | "api.forecast.invalidScope"
+  | "api.kpiMerge.invalid"
+  | "api.kpiMerge.tooFewSources"
+  | "api.kpiMerge.unknownConfig"
+  | "api.kpiMerge.notFound"
   | "api.integration.authorizationRequired"
   | "api.integration.advisorRequired"
   | "api.webhook.invalidJson"
@@ -600,6 +605,11 @@ export type ShellKey =
   | "forecast.modelLinearTrend"
   | "forecast.chartAria"
   | "forecast.insufficientData"
+  | "forecast.ambiguousSources"
+  | "forecast.sourceScope"
+  | "forecast.sourceOrg"
+  | "forecast.sourceMerged"
+  | "forecast.sourcesCount"
   | "forecast.addMissingHistory"
   | "forecast.intervalAdjusted"
   | "forecast.selectedModel"
@@ -2834,6 +2844,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "asOf must be a valid ISO timestamp.",
   },
   "api.forecast.labelTooLong": { tr: "Etiket çok uzun.", en: "The label is too long." },
+  "api.forecast.invalidScope": { tr: "Geçersiz seri kapsamı.", en: "Invalid series scope." },
+  "api.kpiMerge.invalid": { tr: "Birleştirme sözleşmesi geçersiz.", en: "The merge contract is invalid." },
+  "api.kpiMerge.tooFewSources": { tr: "Birleştirme için en az iki farklı konnektör gerekir.", en: "At least two different connectors are required to merge." },
+  "api.kpiMerge.unknownConfig": { tr: "Konnektörlerden en az biri bu kuruma ait değil.", en: "At least one connector does not belong to this organization." },
+  "api.kpiMerge.notFound": { tr: "Bu KPI için birleştirme sözleşmesi yok.", en: "No merge contract exists for this KPI." },
   "api.integration.authorizationRequired": {
     tr: "Yetki gerekli: kurumsal oturum ya da read:advisors kapsamlı API anahtarı.",
     en: "Authorization required: an organization session or an API key with the read:advisors scope.",
@@ -3590,6 +3605,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "forecast.modelSes": { tr: "Üstel düzeltme (SES)", en: "Exponential smoothing (SES)" },
   "forecast.modelLinearTrend": { tr: "Doğrusal trend", en: "Linear trend" },
   "forecast.chartAria": { tr: "Geçmiş ve tahmin grafiği", en: "History and forecast chart" },
+  "forecast.ambiguousSources": { tr: "Bu KPI birden fazla veri kaynağından geliyor ve birleştirme sözleşmesi yok. Kaynaklar karıştırılmaz; tahmin için bir kaynak seçin.", en: "This KPI comes from more than one data source and has no merge contract. Sources are not mixed; choose a source to forecast." },
+  "forecast.sourceScope": { tr: "Veri kaynağı", en: "Data source" },
+  "forecast.sourceOrg": { tr: "Kurum (elle / dosya)", en: "Organization (manual / file)" },
+  "forecast.sourceMerged": { tr: "Sözleşmeyle birleşik", en: "Merged by contract" },
+  "forecast.sourcesCount": { tr: "{count} kaynak · seçim gerekli", en: "{count} sources · choose one" },
   "forecast.insufficientData": {
     tr: "Tahmin için en az {min} sayısal gözlem gerekir. Mevcut: {current}.",
     en: "A forecast requires at least {min} numeric observations. Current: {current}.",

@@ -335,6 +335,7 @@ async function writeObservation(
   const { id, params, entity, spec, contract, observation, definition } = input;
   const detail = {
     measures: observation.measures,
+    sums: observation.sums,
     exclusions: observation.exclusions,
     groups: observation.groups,
     recordsSuperseded: observation.recordsSuperseded,

@@ -42,6 +42,11 @@ export interface AggregatedObservation {
   value: number | null;
   /** Hesaplayıcıya giden toplulaştırılmış girdiler (pay/payda toplamları). */
   measures: Record<string, number>;
+  /**
+   * Toplanabilir ham ölçü toplamları (finalize öncesi). Kaynaklar arası açık
+   * birleştirme sözleşmesinde dönem değerini yeniden hesaplamak için kullanılır.
+   */
+  sums: Record<string, number>;
   recordsUsed: number;
   recordsExcluded: number;
   recordsOutsidePopulation: number;
@@ -454,6 +459,7 @@ export function aggregateKpi(
       status,
       value,
       measures: Object.keys(inputs).length > 0 ? inputs : sums,
+      sums,
       recordsUsed: used.length,
       recordsExcluded,
       recordsOutsidePopulation: work.outside,

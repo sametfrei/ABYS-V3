@@ -600,6 +600,65 @@ export async function finishSyncRun(params: {
 }
 
 /** Idempotent kanonik kayıt yazımı: aynı (config, entity, external_id) güncellenir. */
+/**
+ * Kaynak sürüm politikası (connector_records):
+ * - Geçerli `sourceUpdatedAt` olan kayıt yalnızca saklı sürümden **daha
+ *   yeniyse** yazılır. Eski sürüm reddedilir (STALE_SOURCE_VERSION).
+ * - Aynı zaman damgası + aynı içerik: değişiklik yok (idempotent tekrar).
+ * - Aynı zaman damgası + farklı içerik: içerik özeti (jsonb md5) büyük olan
+ *   kazanır. Sonuç geliş sırasından bağımsızdır; kaybeden sürüm
+ *   SOURCE_VERSION_CONFLICT olarak izlenir.
+ * - Zaman damgası olmayan kayıt, sürümlü saklı kaydı ezemez
+ *   (UNVERSIONED_SOURCE_UPDATE). Kaynak hiç sürüm vermiyorsa (saklı kayıt da
+ *   sürümsüz) son yazan kazanır: sıralamayı kanıtlayacak bilgi yoktur.
+ * - Ayrıştırılamayan zaman damgası kaydı yazdırmaz (INVALID_SOURCE_TIMESTAMP).
+ * Karşılaştırma tek bir `INSERT … ON CONFLICT DO UPDATE … WHERE` içinde
+ * yapılır. PostgreSQL çakışan satırı kilitleyip koşulu en son işlenmiş
+ * sürüme göre değerlendirir, bu yüzden eşzamanlı senkronlar eski sürümü
+ * yazamaz.
+ */
+export type SourceVersionRejectionCode =
+  | "STALE_SOURCE_VERSION"
+  | "SOURCE_VERSION_CONFLICT"
+  | "UNVERSIONED_SOURCE_UPDATE"
+  | "INVALID_SOURCE_TIMESTAMP";
+
+export interface SourceVersionRejection {
+  entity: CanonicalRecord["entity"];
+  externalId: string;
+  code: SourceVersionRejectionCode;
+  incomingSourceUpdatedAt: string | null;
+  storedSourceUpdatedAt: string | null;
+}
+
+export interface CanonicalUpsertResult {
+  /** Saklı güncel sürümle eşleşen kayıtlar (yazılan + değişmeyen tekrar). */
+  written: number;
+  /** Değişmeden yeniden gelen kayıt sayısı (written içinde). */
+  unchanged: number;
+  /**
+   * Sonraki aşamalara (KPI, bütünlük) geçecek kayıtlar: yazıldığı anda güncel
+   * olan her sürüm, geliş sırasıyla (aynı kaydın tarihli sürümleri geçerli
+   * gözlemlerdir). Reddedilen eski/çelişen sürümler buraya girmez.
+   */
+  accepted: CanonicalRecord[];
+  rejected: SourceVersionRejection[];
+}
+
+function normalizeSourceTimestamp(value: string | null): { ok: true; iso: string | null } | { ok: false } {
+  if (value === null || value === undefined || String(value).trim() === "") return { ok: true, iso: null };
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? { ok: false } : { ok: true, iso: parsed.toISOString() };
+}
+
+const REJECTION_REASON: Record<SourceVersionRejectionCode, string> = {
+  STALE_SOURCE_VERSION: "Gelen kayıt sürümü saklı sürümden eski; güncel kayıt korunarak reddedildi.",
+  SOURCE_VERSION_CONFLICT:
+    "Aynı kaynak zaman damgasında farklı içerik geldi; deterministik içerik özeti kuralıyla saklı sürüm korundu.",
+  UNVERSIONED_SOURCE_UPDATE: "Zaman damgası olmayan kayıt sürümlü saklı kaydı güncelleyemez.",
+  INVALID_SOURCE_TIMESTAMP: "Kaynak güncelleme zamanı ayrıştırılamadı; kayıt yazılmadı.",
+};
+
 export async function upsertCanonicalRecords(
   orgId: string,
   configId: string,
@@ -607,9 +666,19 @@ export async function upsertCanonicalRecords(
   tx?: Transaction,
   options: { runId?: string } = {}
 ): Promise<number> {
-  if (records.length === 0) return 0;
+  return (await upsertCanonicalRecordsVersioned(orgId, configId, records, tx, options)).written;
+}
+
+export async function upsertCanonicalRecordsVersioned(
+  orgId: string,
+  configId: string,
+  records: CanonicalRecord[],
+  tx?: Transaction,
+  options: { runId?: string } = {}
+): Promise<CanonicalUpsertResult> {
+  const result: CanonicalUpsertResult = { written: 0, unchanged: 0, accepted: [], rejected: [] };
+  if (records.length === 0) return result;
   if (!tx) await migrate();
-  let written = 0;
   const write = async (executor: Transaction) => {
     const owned = await executor.query<{ id: string }>(
       "SELECT id FROM connector_configs WHERE id = $1 AND org_id = $2",
@@ -618,7 +687,48 @@ export async function upsertCanonicalRecords(
     if (!owned.rows[0]) {
       throw new Error("Konnektör konfigürasyonu bu organizasyona ait değil.");
     }
-    for (const record of records) {
+    const reject = async (
+      record: CanonicalRecord,
+      code: SourceVersionRejectionCode,
+      incoming: string | null,
+      stored: string | null
+    ) => {
+      result.rejected.push({
+        entity: record.entity,
+        externalId: record.externalId,
+        code,
+        incomingSourceUpdatedAt: incoming,
+        storedSourceUpdatedAt: stored,
+      });
+      // Aynı reddin tekrar işlenmesi yeni inceleme kaydı açmaz.
+      const pending = await executor.query<{ id: string }>(
+        `SELECT id FROM data_quality_issues
+          WHERE org_id = $1 AND source = $2 AND code = $3 AND source_ref = $4 AND status = 'pending'
+            AND entity = $5 AND payload->>'incomingSourceUpdatedAt' IS NOT DISTINCT FROM $6
+          LIMIT 1`,
+        [orgId, `connector:${configId}`, code, record.externalId, record.entity, incoming]
+      );
+      if (pending.rows[0]) return;
+      await quarantineIssue({
+        orgId,
+        source: `connector:${configId}`,
+        entity: record.entity,
+        sourceRef: record.externalId,
+        code,
+        connectorRunId: options.runId ?? null,
+        reason: REJECTION_REASON[code],
+        payload: { incomingSourceUpdatedAt: incoming, storedSourceUpdatedAt: stored },
+        tx: executor,
+      });
+    };
+
+    for (const inputRecord of records) {
+      const normalized = normalizeSourceTimestamp(inputRecord.sourceUpdatedAt);
+      if (!normalized.ok) {
+        await reject(inputRecord, "INVALID_SOURCE_TIMESTAMP", String(inputRecord.sourceUpdatedAt), null);
+        continue;
+      }
+      const record: CanonicalRecord = { ...inputRecord, sourceUpdatedAt: normalized.iso };
       const existingRecord = await executor.query<{
         data: { fields?: CanonicalRecord["fields"] };
         source_updated_at: string | Date | null;
@@ -629,12 +739,17 @@ export async function upsertCanonicalRecords(
         [orgId, configId, record.entity, record.externalId]
       );
       const recordData = { contractVersion: CANONICAL_CONTRACT_VERSION, fields: record.fields };
-      await executor.query(
+      const upserted = await executor.query<{ id: string }>(
         `INSERT INTO connector_records
            (id, org_id, config_id, entity, external_id, data, source_updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (org_id, config_id, entity, external_id)
-         DO UPDATE SET data = EXCLUDED.data, source_updated_at = EXCLUDED.source_updated_at, synced_at = now()`,
+         DO UPDATE SET data = EXCLUDED.data, source_updated_at = EXCLUDED.source_updated_at, synced_at = now()
+          WHERE connector_records.source_updated_at IS NULL
+             OR EXCLUDED.source_updated_at > connector_records.source_updated_at
+             OR (EXCLUDED.source_updated_at = connector_records.source_updated_at
+                 AND md5(EXCLUDED.data::text) > md5(connector_records.data::text))
+         RETURNING id`,
         [
           randomBytes(8).toString("hex"),
           orgId,
@@ -645,6 +760,54 @@ export async function upsertCanonicalRecords(
           record.sourceUpdatedAt,
         ]
       );
+      if (!upserted.rows[0]) {
+        // Koşul sağlanmadı: saklı sürüm korunur. Nedeni kilitli güncel satırdan.
+        const stored = await executor.query<{
+          data: { fields?: CanonicalRecord["fields"] } | string;
+          source_updated_at: string | Date | null;
+        }>(
+          `SELECT data, source_updated_at FROM connector_records
+            WHERE org_id = $1 AND config_id = $2 AND entity = $3 AND external_id = $4`,
+          [orgId, configId, record.entity, record.externalId]
+        );
+        const row = stored.rows[0];
+        const storedData = typeof row?.data === "string" ? JSON.parse(row.data) : row?.data;
+        const storedAt = timestampFingerprint(row?.source_updated_at ?? null);
+        if (storedAt === record.sourceUpdatedAt && fieldFingerprint(storedData?.fields ?? {}) === fieldFingerprint(record.fields)) {
+          // Aynı sürümün tekrar işlenmesi: değişiklik yok, kayıt günceldir.
+          result.unchanged++;
+          result.written++;
+          result.accepted.push(record);
+          continue;
+        }
+        if (record.sourceUpdatedAt !== null) {
+          // Daha önce kabul edilmiş tarihli bir sürümün yeniden işlenmesi (ör. aynı
+          // dosyanın tekrar yüklenmesi) eski veri gelişi değildir: geçmişte aynı
+          // zaman damgası ve içerikle kayıtlıysa değişiklik yok sayılır.
+          const replay = await executor.query<{ found: number }>(
+            `SELECT 1 AS found FROM connector_record_history
+              WHERE org_id = $1 AND config_id = $2 AND entity = $3 AND external_id = $4
+                AND source_updated_at = $5 AND data = $6::jsonb
+              LIMIT 1`,
+            [orgId, configId, record.entity, record.externalId, record.sourceUpdatedAt, JSON.stringify(recordData)]
+          );
+          if (replay.rows[0]) {
+            result.unchanged++;
+            result.written++;
+            result.accepted.push(record);
+            continue;
+          }
+        }
+        const code: SourceVersionRejectionCode =
+          record.sourceUpdatedAt === null
+            ? "UNVERSIONED_SOURCE_UPDATE"
+            : storedAt === record.sourceUpdatedAt
+              ? "SOURCE_VERSION_CONFLICT"
+              : "STALE_SOURCE_VERSION";
+        await reject(record, code, record.sourceUpdatedAt, storedAt);
+        continue;
+      }
+      result.accepted.push(record);
 
       const proposedLink = buildCanonicalEntityLink(orgId, configId, record);
       const currentLink = await executor.query<{
@@ -753,7 +916,7 @@ export async function upsertCanonicalRecords(
           ]
         );
       }
-      written++;
+      result.written++;
     }
   };
   if (tx) {
@@ -761,7 +924,7 @@ export async function upsertCanonicalRecords(
   } else {
     await getDb().transaction(write);
   }
-  return written;
+  return result;
 }
 
 export async function getLastCheckpoint(orgId: string, configId: string): Promise<string | null> {
