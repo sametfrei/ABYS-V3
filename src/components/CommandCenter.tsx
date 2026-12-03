@@ -12,6 +12,7 @@ import {
   type ShellKey,
 } from "@/lib/i18n";
 import { useSession } from "@/lib/use-session";
+import { formatScore, severityKey } from "@/app/dashboard/risk/view-model";
 import { kpiSignalTitle } from "@/lib/signal-title";
 import {
   canFollowNotice,
@@ -416,6 +417,28 @@ function RiskModule({ data, locale }: { data: CommandData; locale: Locale }) {
         <p className="mt-3 text-[11px] text-abys-muted">
           {t(locale, "commandCenter.signalsTotal")}: {risk.signalsTotal}
         </p>
+      </div>
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-xs font-semibold text-abys-navy">{t(locale, "risk.topItems")}</p>
+          <Link href="/dashboard/risk" className="text-[11px] text-abys-accent hover:underline">
+            {t(locale, "risk.viewAll")}
+          </Link>
+        </div>
+        {risk.ranked.length === 0 ? (
+          <p className="text-sm text-abys-muted">{t(locale, "risk.emptyShort")}</p>
+        ) : (
+          <ol className="space-y-1.5 list-none p-0 m-0">
+            {risk.ranked.map((item) => (
+              <li key={item.kpiKey} className="flex items-center gap-2 text-sm text-abys-ink">
+                <span className="text-xs text-abys-muted w-5">#{item.rank}</span>
+                <span className="flex-1 truncate">{item.kpiLabel}</span>
+                <span className="text-xs text-abys-muted">{t(locale, severityKey(item.severity))}</span>
+                <span className="font-semibold text-abys-navy">{formatScore(item.score, locale)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Block

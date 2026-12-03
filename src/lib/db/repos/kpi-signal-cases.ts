@@ -9,6 +9,9 @@ import {
 } from "@/lib/anomaly";
 import { classifyKpiAnomaly } from "./kpi-signals";
 import { recordAuditEventInTransaction } from "./audit";
+import { getConfidenceCalibration } from "./decision-ledger";
+import { withCalibratedConfidence } from "@/lib/decision-calibration";
+import { RISK_SIGNAL_CATEGORIES } from "@/lib/risk/signal-kinds";
 
 /**
  * KPI sinyalinden deterministik karar vakası taslağı.
@@ -24,7 +27,8 @@ import { recordAuditEventInTransaction } from "./audit";
  * açıkça "hesaplanmadı" denir).
  */
 
-const ELIGIBLE_CATEGORIES = new Set(["kpi_anomaly", "kpi_opportunity"]);
+const RISK_ENGINE_CATEGORIES = new Set<string>(RISK_SIGNAL_CATEGORIES);
+const ELIGIBLE_CATEGORIES = new Set(["kpi_anomaly", "kpi_opportunity", ...RISK_SIGNAL_CATEGORIES]);
 
 export interface KpiSignalCaseResult {
   scannedSignals: number;
@@ -73,6 +77,27 @@ interface SignalRow {
       definitionVerified?: boolean;
     };
     thresholds?: { warn: number | null; critical: number | null; target: number | null } | null;
+    /** Risk motoru sinyalleri (eşik/trend/anomali/tahmin). */
+    engineVersion?: string;
+    rule?: string;
+    ruleId?: string;
+    formula?: string;
+    asOf?: string;
+    observed?: Record<string, unknown>;
+    evidence?: { datasetId?: string; kpiId?: string; observationIds?: string[] };
+    confidence?: { score?: number; rationale?: string[] };
+    limits?: string[];
+    forecast?: {
+      horizonDays?: number;
+      level?: string;
+      basis?: string;
+      limit?: number;
+      daysToBreach?: number;
+      predicted?: number;
+      interval?: { p10?: number; p90?: number };
+      model?: string;
+      backtest?: { mae?: number; mape?: number | null; points?: number };
+    };
     method?: { engine?: string; window?: number; threshold?: number };
     note?: string;
   };
@@ -373,6 +398,170 @@ async function verifySignalProvenance(
   return { ok: true, classification, warn, critical, target };
 }
 
+/**
+ * Risk motoru sinyalleri (kpi_risk_* / kpi_forecast_breach) için savunma
+ * katmanı: kapsam/tanım parmak izi güncel `kpi_definitions` satırından, kanıt
+ * gözlemleri org kapsamlı `kpi_values` kaydından yeniden doğrulanır.
+ */
+async function verifyRiskSignalProvenance(
+  db: Queryable,
+  orgId: string,
+  signal: SignalRow
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const payload = signal.payload ?? {};
+  const series = payload.series;
+  if (payload.classification !== "risk") return { ok: false, reason: "unclassified_signal" };
+  if (!signal.dataset_id || !signal.dataset_label) return { ok: false, reason: "missing_dataset" };
+  if (series?.scopeVerified !== true) return { ok: false, reason: "scope_unverified" };
+  if (series.definitionVerified !== true) return { ok: false, reason: "definition_unverified" };
+  if (!signal.definition_id || !signal.formula_text || signal.formula_text.trim() === "") {
+    return { ok: false, reason: "missing_definition" };
+  }
+  const currentHash = computeKpiDefinitionHash({
+    formulaText: signal.formula_text,
+    unit: signal.definition_unit,
+    source: signal.definition_source ?? "manual",
+    sourceRef: signal.definition_source_ref,
+    warn: num(signal.warn_threshold),
+    critical: num(signal.critical_threshold),
+    target: num(signal.target),
+  });
+  if (!currentHash || series.definitionId !== signal.definition_id || series.definitionHash !== currentHash) {
+    return { ok: false, reason: "definition_mismatch" };
+  }
+  const ids = payload.evidence?.observationIds;
+  if (!payload.engineVersion || !Array.isArray(ids) || ids.length === 0 || typeof payload.confidence?.score !== "number") {
+    return { ok: false, reason: "insufficient_evidence" };
+  }
+  const found = await db.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM kpi_values
+      WHERE org_id = $1 AND dataset_id = $2 AND label = $3 AND id = ANY($4::text[])`,
+    [orgId, signal.dataset_id, payload.label ?? "", ids]
+  );
+  if (Number(found.rows[0]?.n ?? 0) !== new Set(ids).size) {
+    return { ok: false, reason: "source_observation_missing" };
+  }
+  return { ok: true };
+}
+
+function buildRiskCase(signal: SignalRow): AiDecisionCase | null {
+  const payload = signal.payload ?? {};
+  const label = payload.label;
+  const metricValue = payload.metricValue;
+  const confidence = payload.confidence?.score;
+  if (!label || typeof metricValue !== "number" || typeof confidence !== "number") return null;
+  if (!signal.dataset_id || !signal.dataset_label) return null;
+  if (!signal.formula_text || signal.formula_text.trim() === "") return null;
+  const forecast = payload.forecast;
+  const warn = num(signal.warn_threshold);
+  const critical = num(signal.critical_threshold);
+  const target = num(signal.target);
+  const thresholdText = `uyarı ${warn ?? "—"}, kritik ${critical ?? "—"}, hedef ${target ?? "—"}`;
+  const isForecast = signal.category_id === "kpi_forecast_breach";
+  const categoryLabel = isForecast ? "Tahmin riski" : "KPI riski";
+  const formulaVersion =
+    signal.definition_source_ref ?? (signal.definition_source === "manual" ? "manual" : "unknown");
+  const observed = payload.observed ? JSON.stringify(payload.observed) : "—";
+  const impact = isForecast && forecast
+    ? `${label} son değeri ${metricValue}; ${forecast.model ?? "model"} tahmini ${forecast.daysToBreach} gün içinde ` +
+      `${forecast.predicted} (aralık ${forecast.interval?.p10}–${forecast.interval?.p90}) ile ${forecast.level === "critical" ? "kritik" : "uyarı"} ` +
+      `eşiğini (${forecast.limit}) aşabilir. Tanımlı eşikler: ${thresholdText}.`
+    : `${label} son değeri ${metricValue}. ${signal.title} Tanımlı eşikler: ${thresholdText}.`;
+  return {
+    categoryId: signal.category_id,
+    categoryLabel,
+    severity: (["critical", "warning", "info", "healthy"].includes(signal.severity)
+      ? signal.severity
+      : "warning") as AssessedSeverity,
+    title: signal.title,
+    businessImpact: `${impact} Ekonomik etki hesaplanmadı: para birimi ve etki katsayısı tanımlı değil.`,
+    confidence: Math.max(0, Math.min(100, Math.round(confidence))),
+    confidenceRationale: (payload.confidence?.rationale ?? []).join(" ") || "Güven skoru kanıt ve veri durumundan hesaplandı.",
+    evidence: [
+      {
+        source: `Veri seti: ${signal.dataset_label}`,
+        fact:
+          `${label} = ${metricValue}; veri seti ${signal.dataset_id}; ` +
+          `${payload.evidence?.observationIds?.length ?? 0} kanıt gözlemi (son: ${payload.observationId ?? "—"}); ` +
+          `tanım hash ${payload.series?.definitionHash ?? "—"}.`,
+        reliability: "verified" as const,
+      },
+      {
+        source: "KPI tanımı",
+        fact: `Formül: ${signal.formula_text} (sürüm/köken: ${formulaVersion}).`,
+        reliability: "verified" as const,
+      },
+      {
+        source: "Risk motoru",
+        fact:
+          `Motor ${payload.engineVersion}; kural ${payload.ruleId ?? payload.rule ?? "—"}; ` +
+          `formül: ${payload.formula ?? "—"}; gözlenen: ${observed}.`,
+        reliability: "verified" as const,
+      },
+      ...(isForecast && forecast
+        ? [
+            {
+              source: "Tahmin motoru",
+              fact:
+                `Model ${forecast.model}; ufuk ${forecast.horizonDays} gün; geriye dönük test MAE ${forecast.backtest?.mae ?? "—"} ` +
+                `(${forecast.backtest?.points ?? "—"} nokta). Doğruluk veya kalibrasyon iddiası yoktur.`,
+              reliability: "estimated" as const,
+            },
+          ]
+        : []),
+      {
+        source: "Sinyal kaydı",
+        fact: `Sinyal ${signal.id} · ${signal.category_id} · ${signal.severity}.`,
+        reliability: "verified" as const,
+      },
+      {
+        source: "Nedensellik",
+        fact: "Eşik/trend/tahmin sinyali nedensellik kanıtı değildir; kök neden ayrıca doğrulanmalıdır.",
+        reliability: "unknown" as const,
+      },
+    ],
+    assumptions: [
+      "Risk yönü KPI tanımındaki tutarlı eşik konumundan türetildi.",
+      ...(isForecast
+        ? ["Tahmin, geçmiş serinin istatistiksel ekstrapolasyonudur; serinin aynı davranışı sürdüreceği varsayılır."]
+        : ["Serinin gelecekte aynı yönde süreceği varsayılmadı."]),
+    ],
+    historicalComparison: `Seri ${payload.seriesPoints ?? "—"} gözlem; son değer ${metricValue}.`,
+    counterfactual: {
+      narrative: isForecast
+        ? "Aksiyon alınmazsa tahmin edilen eşik aşımı gerçekleşebilir; bu bir olasılık değil, ekstrapolasyon sonucudur."
+        : "Aksiyon alınmazsa eşik dışı durumun sürüp sürmeyeceği sonraki gözlemlerle doğrulanmalıdır.",
+      projectedImpact: "Ölçülmedi (ekonomik etki için yeterli veri yok).",
+      timeHorizon: isForecast && forecast?.horizonDays ? `${forecast.horizonDays} gün` : "Sonraki ölçüm dönemi",
+    },
+    options: buildOptions("risk"),
+    recommendedOptionRank: 1,
+  };
+}
+
+function buildRiskOrigin(signal: SignalRow): Record<string, unknown> {
+  const payload = signal.payload ?? {};
+  return {
+    kind: "kpi_risk_signal",
+    signalId: signal.id,
+    signalCategory: signal.category_id,
+    engineVersion: payload.engineVersion ?? null,
+    rule: payload.rule ?? null,
+    ruleId: payload.ruleId ?? null,
+    label: payload.label,
+    datasetId: signal.dataset_id,
+    datasetLabel: signal.dataset_label,
+    observationId: payload.observationId ?? null,
+    evidenceObservationIds: payload.evidence?.observationIds ?? [],
+    metricValue: payload.metricValue,
+    forecast: payload.forecast ?? null,
+    definitionHash: payload.series?.definitionHash ?? null,
+    scopeVerified: payload.series?.scopeVerified ?? false,
+    definitionVerified: payload.series?.definitionVerified ?? false,
+    formulaText: signal.formula_text,
+  };
+}
+
 function confidenceFor(
   signal: SignalRow,
   seriesPointCount: number
@@ -592,6 +781,9 @@ export async function generateDecisionCasesFromKpiSignals(
     skippedReasons: {},
     cases: [],
   };
+  // Kurumun kendi ölçülmüş sonuçlarından kalibrasyon (org izolasyonlu).
+  // Transaction dışında okunur; aynı çalıştırmadaki tüm vakalara aynı profil uygulanır.
+  const calibration = await getConfidenceCalibration(orgId);
   const skip = (reason: string) => {
     result.skipped++;
     result.skippedReasons[reason] = (result.skippedReasons[reason] ?? 0) + 1;
@@ -611,17 +803,21 @@ export async function generateDecisionCasesFromKpiSignals(
         continue;
       }
 
-      const eligibility = await verifySignalProvenance(tx, orgId, signal);
+      const isRisk = RISK_ENGINE_CATEGORIES.has(signal.category_id);
+      const eligibility = isRisk
+        ? await verifyRiskSignalProvenance(tx, orgId, signal)
+        : await verifySignalProvenance(tx, orgId, signal);
       if (!eligibility.ok) {
         skip(eligibility.reason);
         continue;
       }
 
-      const decisionCase = buildCase(signal);
-      if (!decisionCase) {
+      const builtCase = isRisk ? buildRiskCase(signal) : buildCase(signal);
+      if (!builtCase) {
         skip("insufficient_evidence");
         continue;
       }
+      const decisionCase = withCalibratedConfidence(builtCase, calibration);
 
       const caseId = stableCaseId(orgId, signal.id);
       const inserted = await tx.query<{ id: string }>(
@@ -640,7 +836,7 @@ export async function generateDecisionCasesFromKpiSignals(
           decisionCase.confidence,
           JSON.stringify({
             ...decisionCase,
-            origin: {
+            origin: isRisk ? buildRiskOrigin(signal) : {
               kind: "kpi_signal",
               signalId: signal.id,
               observationId: signal.payload.observationId ?? null,

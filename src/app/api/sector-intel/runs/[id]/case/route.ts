@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createCaseFromSolutionRun, getSolutionRun, SolutionCaseError } from "@/lib/db/repos/sector-intel";
 import { buildSolutionCase, productSectorFor } from "@/lib/sector-intel/solution-case";
 import { requireSession } from "../../../session";
+import { getConfidenceCalibration } from "@/lib/db/repos/decision-ledger";
 
 /**
  * POST — kullanıcı verisiyle yapılan çözüm analizini karar vakasına çevirir.
@@ -15,6 +16,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const { id } = await params;
   const run = await getSolutionRun(auth.session.orgId, id);
   if (!run) return NextResponse.json({ error: "Çözüm aracı çalıştırması bulunamadı." }, { status: 404 });
+  // P1: güven, kurumun ölçülmüş karar sonuçlarıyla kalibre edilir (yetersiz örnekte uygulanmaz).
+  const calibration = await getConfidenceCalibration(auth.session.orgId);
   try {
     const out = await createCaseFromSolutionRun({
       orgId: auth.session.orgId,
@@ -23,7 +26,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       // Karar Merkezi vakaları kurumun sektörüne göre listeler; vaka kurum
       // sektörüyle kaydedilir (NACE kökeni payload.origin.naceCode'da kalır).
       sectorId: session.sectorId || productSectorFor(run.naceCode),
-      buildCase: buildSolutionCase,
+      buildCase: (r) => buildSolutionCase(r, calibration),
     });
     return NextResponse.json(out, { status: out.created ? 201 : 200 });
   } catch (err) {
