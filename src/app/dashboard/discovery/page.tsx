@@ -214,8 +214,10 @@ interface Discovery {
   catalog: {
     id: string;
     label: string;
+    labelEn?: string | null;
     version: number;
-    subsectors: { id: string; label: string }[];
+    naceCodes?: string[];
+    subsectors: { id: string; label: string; labelEn?: string }[];
     kpis: number;
   }[];
   provenance: { engine: string; note: string };
@@ -648,7 +650,7 @@ export default function DiscoveryPage() {
                     <option value="">{t(locale, "discovery.packPlaceholder")}</option>
                     {data.catalog.map((pack) => (
                       <option key={pack.id} value={pack.id}>
-                        {pack.label} · v{pack.version}
+                        {(locale === "en" && pack.labelEn) || pack.label} · v{pack.version}
                       </option>
                     ))}
                   </select>
@@ -663,7 +665,7 @@ export default function DiscoveryPage() {
                     <option value="">{t(locale, "discovery.subsectorGeneral")}</option>
                     {(data.catalog.find((pack) => pack.id === packId)?.subsectors ?? []).map((sub) => (
                       <option key={sub.id} value={sub.id}>
-                        {sub.label}
+                        {(locale === "en" && sub.labelEn) || sub.label}
                       </option>
                     ))}
                   </select>

@@ -3,6 +3,7 @@ import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { getDb, migrate } from "../client";
 import { discoverBusiness } from "@/lib/industry/classifier";
 import { getPack, INDUSTRY_PACKS } from "@/lib/industry/packs";
+import { getSectorFocus } from "./sector-intel";
 import { buildKpiDraftSpecs, type KpiDraftSourceKind } from "@/lib/understanding/kpi-drafts";
 import { persistKpiDraftsInTransaction } from "@/lib/understanding/kpi-draft-store";
 import type { DiscoveryInput, DiscoveryResult, IndustryPack } from "@/lib/industry/types";
@@ -200,7 +201,7 @@ function fingerprint(input: DiscoveryInputSummary, schema: ObservedEntitySchema[
 export async function buildDiscovery(orgId: string): Promise<DiscoveryBuild> {
   await migrate();
   const db = getDb();
-  const [orgResult, schema, labelResult, definitionResult] = await Promise.all([
+  const [orgResult, schema, labelResult, definitionResult, focus] = await Promise.all([
     db.query<{ sector_id: string | null }>(
       "SELECT sector_id FROM organizations WHERE id = $1",
       [orgId]
@@ -214,6 +215,7 @@ export async function buildDiscovery(orgId: string): Promise<DiscoveryBuild> {
       "SELECT name FROM kpi_definitions WHERE org_id = $1 ORDER BY name",
       [orgId]
     ),
+    getSectorFocus(orgId),
   ]);
 
   const entityCounts: Record<string, number> = {};
@@ -240,6 +242,9 @@ export async function buildDiscovery(orgId: string): Promise<DiscoveryBuild> {
     kpiLabels,
     entityFields,
     entityFieldTypes,
+    // NACE odağı zayıf ipucudur; parmak izine girmez (onaylı profillerin
+    // idempotens kontrolü geriye uyumlu kalır).
+    naceCode: focus?.naceCode ?? null,
   };
   const inputs = { sectorId, entityCounts, fieldNames, kpiLabels };
 
@@ -522,7 +527,9 @@ export async function confirmBusinessProfile(params: {
 
   const build = await buildDiscovery(params.orgId);
   const ranking = build.result.rankings.find((candidate) => candidate.packId === pack.id);
-  if (!ranking) {
+  // Kayıtlı sektör/NACE ipucu tek başına yeterli değildir: paket KPI'ları
+  // yalnızca bağlı veride en az bir yapısal sinyal varsa etkinleştirilir.
+  if (!ranking || !ranking.evidence.some((item) => item.kind !== "sector")) {
     throw new BusinessProfileError(
       "NO_DISCOVERY_EVIDENCE",
       "Seçilen sektör paketini destekleyen yeterli yapısal veri sinyali yok."
@@ -613,7 +620,9 @@ export function listIndustryPackCatalog() {
   return INDUSTRY_PACKS.map((pack) => ({
     id: pack.id,
     label: pack.label,
+    labelEn: pack.labelEn ?? null,
     version: pack.version,
+    naceCodes: pack.naceCodes ?? [],
     subsectors: pack.subsectors,
     kpis: pack.kpis.length,
   }));

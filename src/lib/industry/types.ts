@@ -21,6 +21,8 @@ export type KpiPriority = "core" | "extended";
 export interface KpiSpec {
   id: string;
   name: string;
+  /** İngilizce ad (arayüz dili İngilizce iken). */
+  nameEn?: string;
   category: KpiCategory;
   functionName: string;
   formula: string;
@@ -39,6 +41,16 @@ export interface KpiSpec {
    * eşik uydurulmaz; taslak KPI eşiksiz oluşturulur ve insan tamamlar.
    */
   suggestedThresholds?: { warn: number; critical: number };
+  /**
+   * Hesaplanabilirlik koşulu: girdilerin aynı kayıt/dönem/kapsamdan gelmesi,
+   * birim tutarlılığı vb. Hesaplayıcı yalnızca tek kayıttaki alanları kullanır.
+   */
+  dataConditions?: string;
+  /**
+   * Tanımın dayandığı kamuya açık kaynak (yalnızca tanım; eşik veya benchmark
+   * değildir). Güvenilir kaynak yoksa boş bırakılır.
+   */
+  definitionSource?: string;
 }
 
 export type KpiSpecDirection = "higher_is_better" | "lower_is_better";
@@ -46,6 +58,7 @@ export type KpiSpecDirection = "higher_is_better" | "lower_is_better";
 export interface Subsector {
   id: string;
   label: string;
+  labelEn?: string;
   keywords: string[];
 }
 
@@ -61,6 +74,13 @@ export interface PackSignals {
 export interface IndustryPack {
   id: string;
   label: string;
+  labelEn?: string;
+  /**
+   * Paketin karşılık geldiği NACE katalog kodları (bölüm harfi, sayısal kod veya
+   * ABYS odak alanı kısa adı). Yalnızca zayıf keşif ipucudur; tek başına KPI
+   * aktivasyonu yapmaz.
+   */
+  naceCodes?: string[];
   version: number;
   subsectors: Subsector[];
   kpis: KpiSpec[];
@@ -88,6 +108,11 @@ export interface DiscoveryInput {
    * kullanılabilir sayılır. Tip bilgisi yoksa alan varlığına güvenilir.
    */
   entityFieldTypes?: Record<string, Record<string, Record<string, number>>>;
+  /**
+   * Kurumun kayıtlı NACE sektör odağı. Zayıf ipucudur; veriyle çelişirse
+   * sınıflandırma yönetici onayına düşer.
+   */
+  naceCode?: string | null;
 }
 
 export interface DiscoveryEvidence {

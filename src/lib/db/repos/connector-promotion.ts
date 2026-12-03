@@ -299,7 +299,11 @@ export async function promoteConnectorRecords(params: {
         const reason =
           calculation.missingFields.length > 0
             ? `eksik alanlar: ${calculation.missingFields.join(", ")}`
-            : "payda sıfır veya geçersiz girdi";
+            : calculation.rejectedReason === "negative_input"
+              ? "negatif girdi"
+              : calculation.rejectedReason === "share_out_of_range"
+                ? "pay paydayı aşıyor (dönem/kapsam uyuşmazlığı)"
+                : "payda sıfır veya geçersiz girdi";
         warn(warnings, `${record.entity}/${record.externalId}: '${entry.key}' hesaplanamadı (${reason}).`);
         continue;
       }

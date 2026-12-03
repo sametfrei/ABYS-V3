@@ -123,8 +123,13 @@ export async function loadSectorContext(
             `Paket: ${pack.label} — ${pack.note}`,
             "Aşağıdakiler sektör KPI tanımı ve formülleridir; şirketin hesaplanmış değerleri değildir:",
             ...coreKpis.map((item) =>
-              `- ${item.name} [${item.category}]: ${item.formula}; birim: ${item.unit}; gerekli alanlar: ${item.requiredFields.join(", ")}.`
+              `- ${item.name} [${item.category}]: ${item.formula}; birim: ${item.unit}; gerekli alanlar: ${item.requiredFields.join(", ")}.` +
+              (item.dataConditions ? ` Veri koşulu: ${item.dataConditions}` : "") +
+              (item.definitionSource ? ` Tanım kaynağı: ${item.definitionSource}.` : "")
             ),
+            ...(coreKpis.some((item) => item.definitionSource)
+              ? ["Tanım kaynakları yalnızca formül tanımıdır; eşik veya sektör ortalaması değildir."]
+              : []),
           ].join("\n"),
         });
       }

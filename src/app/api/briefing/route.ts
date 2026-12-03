@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumented";
 import { getSector } from "@/lib/sectors";
+import { getPack } from "@/lib/industry/packs";
 import { getRole } from "@/lib/roles";
 import { cookies } from "next/headers";
 import { getSession, type SessionInfo } from "@/lib/auth/core";
@@ -176,10 +177,18 @@ async function sessionBriefing(session: SessionInfo, mode: "records" | "ai", loc
         pack: sector.profile
           ? {
               id: sector.profile.industryPackId,
-              label: sector.profile.industryPackLabel,
+              label:
+                locale === "en"
+                  ? getPack(sector.profile.industryPackId)?.labelEn ?? sector.profile.industryPackLabel
+                  : sector.profile.industryPackLabel,
               version: sector.profile.packVersion,
               profileVersion: sector.profile.profileVersion,
-              subsector: sector.profile.subsector,
+              subsector:
+                locale === "en"
+                  ? getPack(sector.profile.industryPackId)?.subsectors.find(
+                      (item) => item.label === sector.profile?.subsector
+                    )?.labelEn ?? sector.profile.subsector
+                  : sector.profile.subsector,
             }
           : null,
         fallbackSector: sector.fallbackSector?.label ?? null,
