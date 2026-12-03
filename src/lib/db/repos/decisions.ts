@@ -69,8 +69,9 @@ export async function listCasesForOrg(
     payload: AiDecisionCase;
     created_at: string;
   }>(
+    // Arşivlenmiş (ör. test kalıntısı) vakalar ekranlara gelmez; kayıt ve audit korunur.
     `SELECT id, sector_id, status, payload, created_at FROM decision_cases
-     WHERE org_id = $1 ${sectorId ? "AND sector_id = $2" : ""}
+     WHERE org_id = $1 AND status <> 'archived' ${sectorId ? "AND sector_id = $2" : ""}
      ORDER BY created_at DESC
      LIMIT $${sectorId ? 3 : 2}`,
     sectorId ? [orgId, sectorId, boundedLimit] : [orgId, boundedLimit]
