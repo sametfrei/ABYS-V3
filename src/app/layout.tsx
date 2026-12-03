@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
+import { LOCALE_COOKIE, parseLocale } from "@/lib/i18n";
 import "./globals.css";
 
 // Yazı tipleri sistem yığınlarından gelir (globals.css'te tanımlı).
@@ -27,8 +29,11 @@ export default async function RootLayout({
   // nonce'u yalnızca istek anında render edilen sayfalara ekleyebilir. Statik
   // önceden üretilmiş sayfa nonce'suz script taşır ve CSP tarafından engellenirdi.
   await connection();
+  // lang, CSS text-transform: uppercase için de belirleyicidir: "tr" altında
+  // İngilizce "i" harfi "İ" olur. Bu yüzden kullanıcının dil çerezinden gelir.
+  const locale = parseLocale((await cookies()).get(LOCALE_COOKIE)?.value);
   return (
-    <html lang="tr" className="h-full antialiased">
+    <html lang={locale} className="h-full antialiased">
       <body className="min-h-full flex flex-col font-sans">{children}</body>
     </html>
   );

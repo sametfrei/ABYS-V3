@@ -125,6 +125,12 @@ export interface DecisionBrief {
   caveats: string[];
 }
 
+/** Değer + (varsa) birim; birim yoksa sonda boşluk bırakmaz. */
+function withUnit(value: number | string, unit: string | null | undefined): string {
+  const u = (unit ?? "").trim();
+  return u ? `${value} ${u}` : `${value}`;
+}
+
 const RELIABILITY_ORDER: Record<EvidenceReliability, number> = { high: 3, medium: 2, low: 1 };
 
 function briefReliability(level: CausalEvidenceLevel): EvidenceReliability {
@@ -182,7 +188,7 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
   if (forecast) {
     evidence.push({
       source: "tahmin",
-      summary: `${forecast.label}: ${forecast.model} modeli, +${forecast.horizon} dönem beklenen ${forecast.p50} ${forecast.unit} (P10–P90: ${forecast.p10}–${forecast.p90})`,
+      summary: `${forecast.label}: ${forecast.model} modeli, +${forecast.horizon} dönem beklenen ${withUnit(forecast.p50, forecast.unit)} (P10–P90: ${forecast.p10}–${withUnit(forecast.p90, forecast.unit)})`,
       reliability: forecast.evidence === "high" ? "high" : forecast.evidence === "medium" ? "medium" : "low",
     });
   }
@@ -265,7 +271,7 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
     caveats.push("Dış bağlam ayrı kaynak/lisans/zaman metaverisiyle saklanır; kabul edilmiş olması tek başına doğruluğunu veya nedenselliğini garanti etmez.");
   }
   if (!forecast) {
-    caveats.push("Sayısal gelecek projeksiyonu yok: vaka verisine `metricLabel` bağlanmadığı için tahmin üretilmedi.");
+    caveats.push("Sayısal gelecek projeksiyonu yok: vakaya bağlı bir KPI serisi bulunmadığı veya seri tahmin için yetersiz olduğu için tahmin üretilmedi.");
   }
   if (anomalies.length > 0) {
     caveats.push("Anomali skoru istatistiksel bir sinyaldir; tek başına neden göstermez.");
@@ -307,14 +313,14 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
   const whyParts = [c.businessImpact];
   if (forecast) {
     whyParts.push(
-      `${forecast.label} için beklenen değer ${forecast.p50} ${forecast.unit}; kötü senaryo (P90) ${forecast.p90} ${forecast.unit}.`
+      `${forecast.label} için beklenen değer ${withUnit(forecast.p50, forecast.unit)}; kötü senaryo (P90) ${withUnit(forecast.p90, forecast.unit)}.`
     );
   }
   return {
     headline: `${severityLabel}: ${c.title}`,
     whyItMatters: whyParts.join(" "),
     whatNext: forecast
-      ? `Önümüzdeki ${forecast.horizon} dönem için ${forecast.model} modelinin aralığı ${forecast.p10}–${forecast.p90} ${forecast.unit}.`
+      ? `Önümüzdeki ${forecast.horizon} dönem için ${forecast.model} modelinin aralığı ${forecast.p10}–${withUnit(forecast.p90, forecast.unit)}.`
       : "Gelecek projeksiyonu için yeterli bağlı veri yok.",
     recommendation,
     confidence,

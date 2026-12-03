@@ -14,9 +14,12 @@ import {
 import type { RiskApiItem, RiskApiResponse } from "@/lib/risk/response";
 import {
   RISK_API_PATH,
+  RISK_LIMIT_KEYS,
+  areaLabel,
   caseHref,
   evidenceHref,
   evidenceLabelKey,
+  explanationText,
   formatScore,
   kindKey,
   loadStateFromStatus,
@@ -28,6 +31,7 @@ import {
   uniqueKinds,
   type RiskLoadState,
 } from "./view-model";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -108,7 +112,7 @@ function RiskBody({ data, locale }: { data: RiskApiResponse; locale: Locale }) {
         <ul className="flex flex-wrap gap-2 list-none p-0 m-0">
           {areas.map((a) => (
             <li key={a.areaId} className="rounded-xl border border-abys-cream-border bg-white/60 px-3 py-2 min-w-32">
-              <p className="text-[11px] text-abys-muted">{a.areaId}</p>
+              <p className="text-[11px] text-abys-muted">{areaLabel(a.areaId, locale)}</p>
               <p className="text-lg font-semibold text-abys-navy">{formatScore(a.score, locale)}</p>
               <p className="text-[10px] text-abys-muted">{t(locale, "risk.areaKpis", { count: a.kpiCount })}</p>
             </li>
@@ -133,8 +137,8 @@ function RiskBody({ data, locale }: { data: RiskApiResponse; locale: Locale }) {
       <footer className="text-[11px] text-abys-muted space-y-1" aria-label={t(locale, "risk.limits")}>
         <p className="font-semibold">{t(locale, "risk.limits")}</p>
         <ul className="list-disc list-inside">
-          {data.limits.map((l) => (
-            <li key={l}>{l}</li>
+          {RISK_LIMIT_KEYS.map((k) => (
+            <li key={k}>{t(locale, k)}</li>
           ))}
         </ul>
         <p>{t(locale, "risk.engine", { version: data.engineVersion })}</p>
@@ -163,8 +167,8 @@ function RiskItemCard({ item, locale }: { item: RiskApiItem; locale: Locale }) {
           </span>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-abys-ink">{item.kpiLabel}</p>
-            <p className="text-xs text-abys-muted mt-0.5">{item.areaId}</p>
-            <p className="text-xs text-abys-ink mt-1">{item.explanation}</p>
+            <p className="text-xs text-abys-muted mt-0.5">{areaLabel(item.areaId, locale)}</p>
+            <p className="text-xs text-abys-ink mt-1">{explanationText(item, locale)}</p>
           </div>
           <div className="w-24 shrink-0 text-right">
             <p className="text-[10px] text-abys-muted">{t(locale, "risk.score")}</p>
@@ -221,7 +225,7 @@ function RiskItemCard({ item, locale }: { item: RiskApiItem; locale: Locale }) {
                       <span className="font-semibold" style={{ color: c.color }}>
                         {t(locale, severityKey(s.severity))}
                       </span>{" "}
-                      {s.title}
+                      {localizeServerText(s.title, locale)}
                     </p>
                     <p className="text-[11px] text-abys-muted mt-0.5">
                       {key ? t(locale, key) : s.kind} · {t(locale, "risk.score")} {formatScore(s.score, locale)} ·{" "}

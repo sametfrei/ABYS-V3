@@ -15,8 +15,13 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
-const STATUS_LABEL: Record<SignalStatus, ShellKey> = {
+/** Ekranda gösterilen durum: insan triyajı + sistemin otomatik çözümü (normale dönüş). */
+type AlertStatus = SignalStatus | "resolved";
+
+const STATUS_LABEL: Record<AlertStatus, ShellKey> = {
+  resolved: "alerts.status.resolved",
   open: "alerts.status.open",
   handled: "alerts.status.handled",
   snoozed: "alerts.status.snoozed",
@@ -61,7 +66,9 @@ interface DbSignalRow {
 const DB_SEVERITIES: Signal["severity"][] = ["critical", "warning", "info", "healthy"];
 
 /** Kayıtlı risk sinyalini mevcut kart görünümüne çevirir; sayı uydurmaz. */
-function dbSignalToSignal(row: DbSignalRow, locale: Locale): Signal {
+type AlertSignal = Omit<Signal, "status"> & { status: AlertStatus };
+
+function dbSignalToSignal(row: DbSignalRow, locale: Locale): AlertSignal {
   const payload = row.payload as {
     kind?: string;
     label?: string;
@@ -137,7 +144,7 @@ function dbSignalToSignal(row: DbSignalRow, locale: Locale): Signal {
   const kpiTitle = titleParts ? kpiSignalTitle(locale, titleParts) : null;
   return {
     id: row.id,
-    status: (["open", "handled", "snoozed", "escalated"] as string[]).includes(row.status) ? row.status as SignalStatus : "open",
+    status: (["open", "handled", "snoozed", "escalated", "resolved"] as string[]).includes(row.status) ? row.status as AlertStatus : "open",
     categoryId: row.category_id,
     categoryLabel: isKpiSignal ? "KPI" : row.category_id,
     severity: DB_SEVERITIES.includes(row.severity as Signal["severity"])
@@ -177,7 +184,7 @@ export default function AlertsPage() {
   const [caseBusy, setCaseBusy] = useState(false);
   const [caseMessage, setCaseMessage] = useState("");
   const [caseError, setCaseError] = useState("");
-  const [statusOverrides, setStatusOverrides] = useState<Record<string, SignalStatus>>({});
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, AlertStatus>>({});
   const dbStatuses = Object.fromEntries((dbSignals ?? []).map((signal) => [signal.id, signal.status ?? "open"]));
   const statuses = { ...dbStatuses, ...statusOverrides };
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -278,7 +285,7 @@ export default function AlertsPage() {
                   {codeLabel(locale, "alerts.severity", s.severity)}
                 </span>
                 <div className="flex-1">
-                  <p className="text-sm text-abys-ink font-medium">{s.title}</p>
+                  <p className="text-sm text-abys-ink font-medium">{localizeServerText(s.title, locale)}</p>
                   <p className="text-xs text-abys-muted mt-0.5">
                     {s.categoryLabel} · {t(locale, STATUS_LABEL[status])}
                   </p>
@@ -356,7 +363,7 @@ function StatusButton({
   target,
   onClick,
 }: {
-  current: SignalStatus;
+  current: AlertStatus;
   target: SignalStatus;
   onClick: () => void;
 }) {

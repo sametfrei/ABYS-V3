@@ -26,6 +26,7 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -227,7 +228,7 @@ export default function DecisionsPage() {
                     >
                       {severityText(locale, c.severity)}
                     </span>
-                    <p className="text-sm text-abys-ink flex-1">{c.title}</p>
+                    <p className="text-sm text-abys-ink flex-1">{localizeServerText(c.title, locale)}</p>
                     <span className="text-xs text-abys-muted shrink-0">
                       {t(locale, "decisions.decidedBadge")}
                     </span>
@@ -453,12 +454,12 @@ function CaseCard({
             {severityText(locale, c.severity)}
           </span>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-abys-ink">{c.title}</p>
-            <p className="text-xs text-abys-muted mt-1">{c.businessImpact}</p>
+            <p className="text-sm font-medium text-abys-ink">{localizeServerText(c.title, locale)}</p>
+            <p className="text-xs text-abys-muted mt-1">{localizeServerText(c.businessImpact, locale)}</p>
             {recommended && (
               <p className="text-xs mt-2">
                 <span className="text-abys-muted">{t(locale, "decisions.recommended")}{" "}</span>
-                <span className="text-abys-navy font-medium">{recommendedTitle}</span>
+                <span className="text-abys-navy font-medium">{localizeServerText(recommendedTitle, locale)}</span>
               </p>
             )}
           </div>
@@ -525,7 +526,7 @@ function ConfidencePanel({
       <div className="flex items-center gap-3 mb-1.5">
         <ConfidenceBadge value={c.confidence} />
       </div>
-      <p className="text-sm text-abys-ink">{c.confidenceRationale}</p>
+      <p className="text-sm text-abys-ink">{localizeServerText(c.confidenceRationale, locale)}</p>
       {calibration && (
         <p className="mt-2 text-xs text-abys-muted" data-testid="calibration-hint">
           {bucket && bucket.status === "measured" && bucket.direction && bucket.improvedRate !== null ? (
@@ -593,9 +594,9 @@ function EvidencePanel({ c, defaultOpen }: { c: DecisionCase; defaultOpen: boole
                     {reliabilityText(locale, e.reliability ?? "unknown")}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-abys-ink">{e.fact}</p>
+                    <p className="text-abys-ink">{localizeServerText(e.fact, locale)}</p>
                     <p className="text-xs text-abys-muted mt-0.5">
-                      {formatMessage(locale, "decisions.evidenceSource", { source: e.source })}
+                      {formatMessage(locale, "decisions.evidenceSource", { source: localizeServerText(e.source, locale) })}
                     </p>
                   </div>
                 </div>
@@ -610,7 +611,7 @@ function EvidencePanel({ c, defaultOpen }: { c: DecisionCase; defaultOpen: boole
               </p>
               <ul className="text-sm text-abys-ink list-disc list-inside space-y-0.5">
                 {c.assumptions.map((a, i) => (
-                  <li key={i}>{a}</li>
+                  <li key={i}>{localizeServerText(a, locale)}</li>
                 ))}
               </ul>
             </div>
@@ -621,7 +622,7 @@ function EvidencePanel({ c, defaultOpen }: { c: DecisionCase; defaultOpen: boole
               <p className="text-xs text-abys-muted font-semibold mb-1">
                 {t(locale, "decisions.historicalHeading")}
               </p>
-              <p className="text-sm text-abys-ink">{c.historicalComparison}</p>
+              <p className="text-sm text-abys-ink">{localizeServerText(c.historicalComparison, locale)}</p>
             </div>
           )}
         </div>
@@ -637,15 +638,15 @@ function CounterfactualPanel({ c }: { c: DecisionCase }) {
       <p className="text-xs tracking-widest font-semibold mb-2" style={{ color: "var(--abys-critical)" }}>
         {t(locale, "decisions.counterfactualHeading")}
       </p>
-      <p className="text-sm text-abys-ink mb-2">{c.counterfactual.narrative}</p>
+      <p className="text-sm text-abys-ink mb-2">{localizeServerText(c.counterfactual.narrative, locale)}</p>
       <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-abys-muted">
         <span>
           <span className="font-semibold">{t(locale, "decisions.projectedImpact")}</span>{" "}
-          {c.counterfactual.projectedImpact}
+          {localizeServerText(c.counterfactual.projectedImpact, locale)}
         </span>
         <span>
           <span className="font-semibold">{t(locale, "decisions.timeHorizon")}</span>{" "}
-          {c.counterfactual.timeHorizon}
+          {localizeServerText(c.counterfactual.timeHorizon, locale)}
         </span>
       </div>
     </div>
@@ -1204,9 +1205,9 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
                             {reliabilityText(locale, e.reliability ?? "unknown")}
                           </span>
                           <div className="min-w-0">
-                            <p className="text-abys-ink">{e.fact}</p>
+                            <p className="text-abys-ink">{localizeServerText(e.fact, locale)}</p>
                             <p className="text-xs text-abys-muted mt-0.5">
-                              {formatMessage(locale, "decisions.evidenceSource", { source: e.source })}
+                              {formatMessage(locale, "decisions.evidenceSource", { source: localizeServerText(e.source, locale) })}
                             </p>
                           </div>
                         </div>
@@ -1245,7 +1246,7 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
                         {d.outcome && (
                           <p className="text-xs text-abys-ink mt-1">
                             {t(locale, "decisions.trace.outcome")} {d.outcome.result ?? "—"}
-                            {d.outcome.note ? ` — ${d.outcome.note}` : ""}
+                            {d.outcome.note ? ` — ${localizeServerText(d.outcome.note, locale)}` : ""}
                           </p>
                         )}
                       </div>
@@ -1458,13 +1459,13 @@ function OptionsPanel({
               {choosing.mode === "accepted" && (
                 <>
                   {t(locale, "decisions.options.willAccept")}{" "}
-                  <strong>{choosing.option?.title}</strong>
+                  <strong>{localizeServerText(choosing.option?.title, locale)}</strong>
                 </>
               )}
               {choosing.mode === "modified" && (
                 <>
                   {t(locale, "decisions.options.willApplyOther")}{" "}
-                  <strong>{choosing.option?.title}</strong>
+                  <strong>{localizeServerText(choosing.option?.title, locale)}</strong>
                 </>
               )}
               {choosing.mode === "rejected" && (
@@ -1587,18 +1588,18 @@ function OptionRow({
         )}
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-abys-ink">
-            {o.title}
+            {localizeServerText(o.title, locale)}
             {recommended && (
               <span className="text-abys-accent text-xs ml-2">
                 {t(locale, "decisions.options.recommendedBadge")}
               </span>
             )}
           </p>
-          <p className="text-xs text-abys-muted mt-0.5">{o.detail}</p>
+          <p className="text-xs text-abys-muted mt-0.5">{localizeServerText(o.detail, locale)}</p>
           {!o.feasible && (
             <p className="text-xs mt-1.5" style={{ color: "var(--abys-critical)" }}>
               {formatMessage(locale, "decisions.options.constraint", {
-                note: o.feasibilityNote,
+                note: localizeServerText(o.feasibilityNote, locale),
               })}
             </p>
           )}
@@ -1609,20 +1610,20 @@ function OptionRow({
                   <span className="font-semibold text-abys-muted">
                     {t(locale, "decisions.options.feasibility")}{" "}
                   </span>
-                  {o.feasibilityNote}
+                  {localizeServerText(o.feasibilityNote, locale)}
                 </p>
               )}
               <p>
                 <span className="font-semibold text-abys-muted">
                   {t(locale, "decisions.options.tradeoff")}{" "}
                 </span>
-                {o.tradeoffs}
+                {localizeServerText(o.tradeoffs, locale)}
               </p>
               <p>
                 <span className="font-semibold text-abys-muted">
                   {t(locale, "decisions.options.expectedOutcome")}{" "}
                 </span>
-                {o.expectedOutcome}
+                {localizeServerText(o.expectedOutcome, locale)}
               </p>
             </div>
           )}

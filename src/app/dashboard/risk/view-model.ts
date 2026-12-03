@@ -1,4 +1,5 @@
-import type { ShellKey } from "@/lib/i18n";
+import { t, type Locale, type ShellKey } from "@/lib/i18n";
+import { getSector } from "@/lib/sectors";
 import type { RiskApiItem, RiskApiSignal, RiskEvidenceLink } from "@/lib/risk/response";
 
 /**
@@ -102,3 +103,29 @@ export function caseHref(caseId: string | null): string | null {
 export function sortAreas<T extends { score: number; areaId: string }>(areas: T[]): T[] {
   return [...areas].sort((a, b) => b.score - a.score || a.areaId.localeCompare(b.areaId));
 }
+
+/** Alan (sektör) kimliğinin görünen adı; "other" ham kimlik olarak gösterilmez. */
+export function areaLabel(areaId: string, locale: Locale): string {
+  if (!areaId || areaId === "other") return t(locale, "risk.area.general");
+  return getSector(areaId)?.label ?? areaId;
+}
+
+/** Skor açıklaması bileşenlerden yerel dilde üretilir (sunucu metni Türkçedir). */
+export function explanationText(item: RiskApiItem, locale: Locale): string {
+  const top = item.signals.find((s) => s.signalId === item.topSignalId) ?? item.signals[0];
+  const key = top ? kindKey(top.kind) : null;
+  const c = item.components;
+  const factor = (n: number) =>
+    Number.isFinite(n) ? n.toLocaleString(locale, { maximumFractionDigits: 2 }) : "—";
+  return t(locale, item.signals.length === 1 ? "risk.explanationSingle" : "risk.explanation", {
+    score: formatScore(c.score, locale),
+    severity: factor(c.severityWeight),
+    confidence: factor(c.confidence),
+    imminence: factor(c.imminence),
+    impact: factor(c.impact),
+    kind: key ? t(locale, key) : top?.kind ?? "—",
+    count: item.signals.length,
+  });
+}
+
+export const RISK_LIMIT_KEYS: ShellKey[] = ["risk.limit.ordering", "risk.limit.causal"];
