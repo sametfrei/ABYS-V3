@@ -7,9 +7,9 @@ describe("KPI sinyal başlığı yerelleştirme", () => {
   it("Türkçe çıktı motorun sakladığı başlıkla aynıdır; İngilizce yeniden kurulur", () => {
     const parts = kpiTitleParts(payload)!;
     expect(kpiSignalTitle("tr", parts)).toBe("KPI aykırısı: Kasa bakiyesi (üst yönde, skor 147.71)");
-    expect(kpiSignalTitle("en", parts)).toBe("KPI anomaly: Kasa bakiyesi (upward, score 147.71)");
+    expect(kpiSignalTitle("en", parts)).toBe("KPI anomaly: Kasa bakiyesi (above baseline, score 147.71)");
     expect(kpiSignalTitle("en", { ...parts, classification: "risk", direction: "below" })).toBe(
-      "KPI risk: Kasa bakiyesi (downward, score 147.71)"
+      "KPI risk: Kasa bakiyesi (below baseline, score 147.71)"
     );
     expect(kpiSignalTitle("tr", { ...parts, classification: "opportunity" })).toBe(
       "KPI fırsatı: Kasa bakiyesi (üst yönde, skor 147.71)"

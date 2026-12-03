@@ -66,6 +66,11 @@ export type ShellKey =
   | "risk.observation"
   | "risk.noCase"
   | "risk.limits"
+  | "risk.limit.ordering"
+  | "risk.limit.causal"
+  | "risk.explanation"
+  | "risk.explanationSingle"
+  | "risk.area.general"
   | "risk.engine"
   | "risk.topItems"
   | "risk.viewAll"
@@ -966,6 +971,7 @@ export type ShellKey =
   | "alerts.severity.info"
   | "alerts.severity.healthy"
   | "alerts.status.open"
+  | "alerts.status.resolved"
   | "alerts.status.handled"
   | "alerts.status.snoozed"
   | "alerts.status.escalated"
@@ -1215,6 +1221,14 @@ export type ShellKey =
   | "trace.f.delta"
   | "trace.f.result"
   | "trace.f.method"
+  | "trace.step.interim"
+  | "trace.interim.note"
+  | "trace.interim.none"
+  | "trace.interim.unavailable"
+  | "trace.f.phase"
+  | "trace.f.phaseOfficial"
+  | "trace.f.phaseInterim"
+  | "trace.method.kpiBeforeAfter"
   | "trace.f.model"
   | "trace.f.range"
   | "trace.f.horizon"
@@ -1230,6 +1244,19 @@ export type ShellKey =
   | "trace.f.noRecord"
   | "trace.dir.lower_is_better"
   | "trace.dir.higher_is_better"
+  | "trace.sev.critical"
+  | "trace.sev.warning"
+  | "trace.sev.info"
+  | "trace.st.open"
+  | "trace.st.resolved"
+  | "trace.st.acknowledged"
+  | "trace.st.decided"
+  | "trace.st.dismissed"
+  | "trace.st.in_progress"
+  | "trace.st.done"
+  | "trace.st.cancelled"
+  | "trace.f.manualDataset"
+  | "trace.f.fileDataset"
   | "trace.res.improved"
   | "trace.res.unchanged"
   | "trace.res.worsened"
@@ -2239,7 +2266,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "risk.emptyBody": { tr: "Sıralanacak açık sinyal bulunmuyor. Veri yükleyerek izlemeyi başlatın.", en: "There are no open signals to rank. Upload data to start monitoring." },
   "risk.emptyUpload": { tr: "Veri yükle (KPI)", en: "Upload data (KPI)" },
   "risk.areas": { tr: "Alan skorları", en: "Area scores" },
-  "risk.areaKpis": { tr: "{count} KPI", en: "{count} KPIs" },
+  "risk.areaKpis": { tr: "{count} KPI", en: "KPIs: {count}" },
   "risk.ranked": { tr: "Önceliklendirilmiş riskler", en: "Prioritized risks" },
   "risk.shownOf": { tr: "{shown} / {total} gösteriliyor", en: "Showing {shown} of {total}" },
   "risk.score": { tr: "Skor", en: "Score" },
@@ -2263,6 +2290,23 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "risk.observation": { tr: "Gözlem", en: "Observation" },
   "risk.noCase": { tr: "Bağlı karar vakası yok", en: "No linked decision case" },
   "risk.limits": { tr: "Sınırlar", en: "Limits" },
+  "risk.limit.ordering": {
+    tr: "Skor önceliklendirme sırasıdır; olasılık veya tahmin doğruluğu değildir.",
+    en: "The score is a priority order, not a probability or forecast accuracy.",
+  },
+  "risk.limit.causal": {
+    tr: "Eşik, trend, anomali ve tahmin sinyalleri nedensellik kanıtı değildir.",
+    en: "Threshold, trend, anomaly and forecast signals are not evidence of causation.",
+  },
+  "risk.explanation": {
+    tr: "skor {score} = 100 × önem {severity} × güven {confidence} × yakınlık {imminence} × etki {impact} ({kind}); {count} sinyalin en yükseği.",
+    en: "score {score} = 100 × severity {severity} × confidence {confidence} × imminence {imminence} × impact {impact} ({kind}); highest of {count} signals.",
+  },
+  "risk.explanationSingle": {
+    tr: "skor {score} = 100 × önem {severity} × güven {confidence} × yakınlık {imminence} × etki {impact} ({kind}); tek sinyal.",
+    en: "score {score} = 100 × severity {severity} × confidence {confidence} × imminence {imminence} × impact {impact} ({kind}); single signal.",
+  },
+  "risk.area.general": { tr: "Genel", en: "General" },
   "risk.engine": { tr: "Motor sürümü {version}", en: "Engine version {version}" },
   "risk.topItems": { tr: "Öncelikli riskler", en: "Top risks" },
   "risk.viewAll": { tr: "Risk Merkezi →", en: "Risk Center →" },
@@ -3568,7 +3612,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "ledger.executionSummary": {
     tr: "{count} aksiyon · her geçiş değişmez olay kaydı taşır",
-    en: "{count} actions · every transition carries an immutable event record",
+    en: "Actions: {count} · every transition carries an immutable event record",
   },
   "ledger.statusOpen": { tr: "Açık", en: "Open" },
   "ledger.statusInProgress": { tr: "Yürütülüyor", en: "In progress" },
@@ -3593,7 +3637,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ledger.learningHeading": { tr: "KAPALI DÖNGÜ ÖĞRENME", en: "CLOSED-LOOP LEARNING" },
   "ledger.learningAcceptance": {
     tr: "Öneri kabul oranı {rate} · {count} karar",
-    en: "Recommendation acceptance rate {rate} · {count} decisions",
+    en: "Recommendation acceptance rate {rate} · decisions: {count}",
   },
   "ledger.rangeAccuracy": { tr: "Aralık isabeti", en: "Interval hit rate" },
   "ledger.rangeHits": {
@@ -3681,7 +3725,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ledger.executionLabel": { tr: "Yürütme:", en: "Execution:" },
   "ledger.executionMeta": {
     tr: "{status} · {owner} · {count} olay",
-    en: "{status} · {owner} · {count} events",
+    en: "{status} · {owner} · events: {count}",
   },
   "ledger.decisionState": { tr: "Karar durumu: {state}", en: "Decision state: {state}" },
   "ledger.dueDate": { tr: "· Son tarih {date}", en: "· Due {date}" },
@@ -4132,6 +4176,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "alerts.severity.info": { tr: "BİLGİ", en: "INFO" },
   "alerts.severity.healthy": { tr: "SAĞLIKLI", en: "HEALTHY" },
   "alerts.status.open": { tr: "Açık", en: "Open" },
+  "alerts.status.resolved": { tr: "Normale döndü (otomatik çözüldü)", en: "Back to normal (auto-resolved)" },
   "alerts.status.handled": { tr: "Çözüldü", en: "Handled" },
   "alerts.status.snoozed": { tr: "Ertelendi", en: "Snoozed" },
   "alerts.status.escalated": { tr: "Yükseltildi", en: "Escalated" },
@@ -4456,6 +4501,14 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "trace.f.delta": { tr: "Değişim", en: "Change" },
   "trace.f.result": { tr: "Sonuç", en: "Result" },
   "trace.f.method": { tr: "Yöntem", en: "Method" },
+  "trace.step.interim": { tr: "Ara değerlendirme (resmî sonuç değil)", en: "Interim evaluation (not an official result)" },
+  "trace.interim.note": { tr: "Resmî ölçüm tarihinden ({date}) önceki veriyle hesaplandı. Kaydedilmez ve kalibrasyona sayılmaz; resmî sonuç bu tarihten sonraki gözlemle ölçülür.", en: "Computed from data before the official measurement date ({date}). It is not recorded and does not count toward calibration; the official result uses an observation after that date." },
+  "trace.interim.none": { tr: "Ara değerlendirme için aksiyon sonrası KPI gözlemi henüz yok.", en: "No KPI observation after the action yet for an interim evaluation." },
+  "trace.interim.unavailable": { tr: "Ara değerlendirme hesaplanamadı ({reason}).", en: "Interim evaluation could not be computed ({reason})." },
+  "trace.f.phase": { tr: "Ölçüm türü", en: "Measurement type" },
+  "trace.f.phaseOfficial": { tr: "Resmî ölçüm", en: "Official measurement" },
+  "trace.f.phaseInterim": { tr: "Ara değerlendirme", en: "Interim evaluation" },
+  "trace.method.kpiBeforeAfter": { tr: "Eylem oluşturulmadan önceki ve eylem tamamlandıktan sonraki son KPI gözlemleri karşılaştırıldı; yön kayıtlı KPI eşiklerinden türetildi. Bu, gözlenen değişimdir; eylemin nedensel etkisi kanıtlanmamıştır.", en: "The latest KPI observations before the action was created and after it was completed were compared; direction comes from the recorded KPI thresholds. This is an observed change; the action's causal effect is not proven." },
   "trace.f.model": { tr: "Model", en: "Model" },
   "trace.f.range": { tr: "P10 / P50 / P90", en: "P10 / P50 / P90" },
   "trace.f.horizon": { tr: "Ufuk", en: "Horizon" },
@@ -4471,6 +4524,19 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "trace.f.noRecord": { tr: "Kayıt yok", en: "No record" },
   "trace.dir.lower_is_better": { tr: "düşük daha iyi", en: "lower is better" },
   "trace.dir.higher_is_better": { tr: "yüksek daha iyi", en: "higher is better" },
+  "trace.sev.critical": { tr: "kritik", en: "critical" },
+  "trace.sev.warning": { tr: "uyarı", en: "warning" },
+  "trace.sev.info": { tr: "bilgi", en: "info" },
+  "trace.st.open": { tr: "açık", en: "open" },
+  "trace.st.resolved": { tr: "çözüldü", en: "resolved" },
+  "trace.st.acknowledged": { tr: "görüldü", en: "acknowledged" },
+  "trace.st.decided": { tr: "karara bağlandı", en: "decided" },
+  "trace.st.dismissed": { tr: "kapatıldı", en: "dismissed" },
+  "trace.st.in_progress": { tr: "yürütülüyor", en: "in progress" },
+  "trace.st.done": { tr: "tamamlandı", en: "done" },
+  "trace.st.cancelled": { tr: "iptal", en: "cancelled" },
+  "trace.f.manualDataset": { tr: "Manuel KPI girişi", en: "Manual KPI entry" },
+  "trace.f.fileDataset": { tr: "KPI dosya yüklemesi", en: "KPI file upload" },
   "trace.res.improved": { tr: "iyileşti", en: "improved" },
   "trace.res.unchanged": { tr: "değişmedi", en: "unchanged" },
   "trace.res.worsened": { tr: "kötüleşti", en: "worsened" },
@@ -5193,7 +5259,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpiUpload.preview": { tr: "Önizle", en: "Preview" },
   "kpiUpload.commit": { tr: "İçe aktar", en: "Import" },
   "kpiUpload.mapping": { tr: "Eşleme: tarih {date} · biçim {format}", en: "Mapping: date {date} · format {format}" },
-  "kpiUpload.summary": { tr: "{entries} nokta, {labels} KPI, {fresh} yeni, {existing} zaten kayıtlı", en: "{entries} points, {labels} KPIs, {fresh} new, {existing} already stored" },
+  "kpiUpload.summary": { tr: "{entries} nokta, {labels} KPI, {fresh} yeni, {existing} zaten kayıtlı", en: "Points: {entries} · KPIs: {labels} · new: {fresh} · already stored: {existing}" },
   "kpiUpload.imported": { tr: "{written} KPI noktası yazıldı.", en: "{written} KPI points written." },
   "kpiUpload.rowError": { tr: "Satır {row} ({column}): {message}", en: "Row {row} ({column}): {message}" },
   "kpiUpload.failed": { tr: "Yükleme başarısız.", en: "Upload failed." },
@@ -5312,8 +5378,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "alerts.kpi.title.risk": { tr: "KPI riski: {label} ({direction}, skor {score})", en: "KPI risk: {label} ({direction}, score {score})" },
   "alerts.kpi.title.opportunity": { tr: "KPI fırsatı: {label} ({direction}, skor {score})", en: "KPI opportunity: {label} ({direction}, score {score})" },
   "alerts.kpi.title.unclassified": { tr: "KPI aykırısı: {label} ({direction}, skor {score})", en: "KPI anomaly: {label} ({direction}, score {score})" },
-  "alerts.kpi.dirAbove": { tr: "üst yönde", en: "upward" },
-  "alerts.kpi.dirBelow": { tr: "alt yönde", en: "downward" },
+  "alerts.kpi.dirAbove": { tr: "üst yönde", en: "above baseline" },
+  "alerts.kpi.dirBelow": { tr: "alt yönde", en: "below baseline" },
   "alerts.kpi.baseline": { tr: "Taban: {baseline} · Skor: {score} ({direction})", en: "Baseline: {baseline} · Score: {score} ({direction})" },
   "alerts.kpi.window": { tr: "Analiz penceresi: {window} · seri: {points}", en: "Analysis window: {window} · series: {points}" },
   "alerts.kpi.source": { tr: "Kaynak: {source}", en: "Source: {source}" },
@@ -5641,6 +5707,8 @@ export function shellKeys(): ShellKey[] {
 export function persistLocale(locale: Locale): void {
   if (typeof document === "undefined") return;
   document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=31536000; samesite=lax`;
+  // Büyük harf dönüşümü (Türkçe İ/ı) ve ekran okuyucular için belge dili de güncellenir.
+  document.documentElement.lang = locale;
   try {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
   } catch {
