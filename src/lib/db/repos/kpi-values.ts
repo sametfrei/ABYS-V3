@@ -11,6 +11,15 @@ import { listKpiDefinitionSnapshots } from "./kpi-definition-provenance";
  */
 
 export const MANUAL_KPI_SOURCE_LABEL = "Manuel KPI girişi";
+/**
+ * Dosya (CSV/TSV/XLSX) içe aktarımlarının veri seti. Elle girişten ayrıdır, ama
+ * yüklemeler arasında sabittir: sonuç ölçümü önce/sonra gözlemlerinin aynı veri
+ * kaynağından gelmesini şart koşar; her dosyaya ayrı veri seti bu karşılaştırmayı
+ * imkânsız kılardı. Dosya adı ve satır sayısı denetim kaydında tutulur.
+ */
+export const FILE_UPLOAD_KPI_SOURCE_LABEL = "KPI dosya yüklemesi";
+
+export type KpiEntrySource = "manual" | "file_upload";
 
 export interface KpiPoint {
   id: string;
@@ -28,12 +37,13 @@ export interface KpiEntryInput {
   period?: string | null;
 }
 
-export async function getManualDatasetId(orgId: string): Promise<string> {
+export async function getManualDatasetId(orgId: string, source: KpiEntrySource = "manual"): Promise<string> {
   await migrate();
   const db = getDb();
+  const sourceLabel = source === "file_upload" ? FILE_UPLOAD_KPI_SOURCE_LABEL : MANUAL_KPI_SOURCE_LABEL;
   const existing = await db.query<{ id: string }>(
     "SELECT id FROM datasets WHERE org_id = $1 AND source_label = $2 ORDER BY created_at ASC LIMIT 1",
-    [orgId, MANUAL_KPI_SOURCE_LABEL]
+    [orgId, sourceLabel]
   );
   if (existing.rows[0]) return existing.rows[0].id;
 
@@ -49,9 +59,12 @@ export async function getManualDatasetId(orgId: string): Promise<string> {
       datasetId,
       orgId,
       sector.rows[0]?.sector_id ?? "other",
-      MANUAL_KPI_SOURCE_LABEL,
+      sourceLabel,
       JSON.stringify({
-        description: "Kullanıcı tarafından kaydedilen KPI zaman serisi",
+        description:
+          source === "file_upload"
+            ? "Dosyadan içe aktarılan KPI zaman serisi (dosya adları denetim kaydında)"
+            : "Kullanıcı tarafından kaydedilen KPI zaman serisi",
         valueOrder: "kpi_values.created_at = gözlem zamanı",
       }),
     ]
@@ -59,13 +72,17 @@ export async function getManualDatasetId(orgId: string): Promise<string> {
   return datasetId;
 }
 
-/** Tek veya toplu KPI noktası yazar. Girdi doğrulaması çağıran katmanda yapılır. */
+/**
+ * Tek veya toplu KPI noktası yazar. Girdi doğrulaması çağıran katmanda yapılır.
+ * `source` gözlemin kaynak türünü (elle giriş / dosya) veri soyunda ayırır.
+ */
 export async function recordKpiValues(
   orgId: string,
-  entries: KpiEntryInput[]
+  entries: KpiEntryInput[],
+  source: KpiEntrySource = "manual"
 ): Promise<number> {
   if (entries.length === 0) return 0;
-  const datasetId = await getManualDatasetId(orgId);
+  const datasetId = await getManualDatasetId(orgId, source);
   // Toplu giriş atomiktir: bir satır başarısız olursa hiçbiri yazılmaz
   // (yarım seri anomali/tahmin hesaplarını bozardı).
   await getDb().transaction(async (db) => {

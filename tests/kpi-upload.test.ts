@@ -135,6 +135,13 @@ describe("KPI dosya yükleme", () => {
       [ORG_A]
     );
     expect(Number(v.rows[0].value)).toBeCloseTo(1234567.89, 2);
+    // Veri soyu: dosya noktaları "Manuel KPI girişi"ne değil, dosya yükleme veri setine bağlanır.
+    const ds = await getDb().query<{ source_label: string; n: number }>(
+      `SELECT d.source_label, count(*)::int AS n FROM kpi_values v JOIN datasets d ON d.id = v.dataset_id
+        WHERE v.org_id = $1 GROUP BY d.source_label`,
+      [ORG_A]
+    );
+    expect(ds.rows).toEqual([{ source_label: "KPI dosya yüklemesi", n: 12 }]);
   });
 
   it("aynı dosyayı tekrar yüklemek çoğaltmaz (idempotent)", async () => {

@@ -184,7 +184,8 @@ export async function POST(req: NextRequest) {
       if (errors.length === 0 && fresh.length > 0) {
         written = await recordKpiValues(
           session.orgId,
-          fresh.map((e) => ({ label: e.label, value: e.value, observedAt: e.observedAt }))
+          fresh.map((e) => ({ label: e.label, value: e.value, observedAt: e.observedAt })),
+          "file_upload"
         );
       }
     });
