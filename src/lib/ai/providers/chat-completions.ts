@@ -22,6 +22,7 @@ import {
 } from "../decision-prompt";
 import type { AiDiagnosis, AiOptionsResult } from "../decision-prompt";
 import { buildGroundedAnswerPrompt, groundedAnswerJsonSchema, validateGroundedQuestionAnswer } from "../grounded-answer";
+import { ProviderCapacityError } from "../gate";
 
 /**
  * OpenAI uyumlu `POST {baseUrl}/chat/completions` sağlayıcı çekirdeği.
@@ -241,7 +242,12 @@ async function complete(profile: ChatCompletionsProfile, {
       throw new Error(`${profile.label} erişim reddetti (HTTP ${response.status}). API anahtarını ve kullanım şartları onayını kontrol edin: ${detail}`);
     }
     if (response.status === 429 || response.status === 503) {
-      throw new Error(`${profile.label} geçici kapasite/kota sınırında (HTTP ${response.status}). Otomatik olarak başka modele geçilmedi: ${detail}`);
+      // Hızlı tekrar deneme yok: AI kapısı bu hatayı görünce sağlayıcıya üstel geri çekilme uygular.
+      throw new ProviderCapacityError(
+        profile.id,
+        response.status,
+        `${profile.label} geçici kapasite/kota sınırında (HTTP ${response.status}). Otomatik olarak başka modele geçilmedi: ${detail}`
+      );
     }
     throw new Error(`${profile.label} LLM API hatası (HTTP ${response.status}): ${detail}`);
   }
@@ -598,6 +604,8 @@ async function generateDecisionOptions(
       lastError = new Error(`${profile.label} seçenek çıktısı geçerli ve uygulanabilir bir öneri içermiyor.`);
     } catch (err) {
       lastError = err;
+      // Kota/kapasite sınırında ikinci (kompakt) deneme aynı sınıra çarpar; hemen dur.
+      if (err instanceof ProviderCapacityError) break;
     }
     console.warn(
       `[${profile.id}-two-stage] ${attempt.label} seçenek üretimi başarısız; ${attempt.label === "normal" ? "kısa prompt ile yeniden deneniyor" : "işlem güvenli biçimde durdurulacak"}.`

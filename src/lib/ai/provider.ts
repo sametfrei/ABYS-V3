@@ -103,6 +103,10 @@ export interface GroundedEvidenceItem {
   ref: string;
   source: string;
   text: string;
+  /** Distinguishes tenant records from selected sector metadata and generic references. */
+  kind?: "organization" | "sector_profile" | "industry_pack" | "sector_reference";
+  /** Verified sector source vs dossier inference/hypothesis; never implies company performance. */
+  evidenceLevel?: "verified" | "inference" | "hypothesis";
 }
 
 export interface GroundedQuestionParams {
