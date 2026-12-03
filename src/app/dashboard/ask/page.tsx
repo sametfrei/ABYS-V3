@@ -41,16 +41,8 @@ const LABEL_META: Record<Label, { key: ShellKey; color: string }> = {
  * Örnek sorular Türkçe metniyle gönderilir; sunucu niyeti Türkçe anahtar
  * sözcüklerle çözer. Görünen etiket yerelleştirilir, gönderilen istem değişmez.
  */
-const ORNEK_SORULAR: { key: ShellKey; prompt: string }[] = [
-  { key: "ask.example.risk", prompt: "Bugün en kritik operasyonel risk nedir?" },
-  { key: "ask.example.delayedTasks", prompt: "Hangi hizmet görevleri gecikiyor?" },
-  { key: "ask.example.capacity", prompt: "Hangi ekipte kapasite problemi var?" },
-  { key: "ask.example.renewals", prompt: "Yenileme tarihi yaklaşan müşteriler hangileri?" },
-  { key: "ask.example.pest", prompt: "Hangi pest-control görevleri gecikti?" },
-  { key: "ask.example.catering", prompt: "Catering operasyonunda bugün risk var mı?" },
-  { key: "ask.example.decision", prompt: "Yönetimin bugün vermesi gereken karar nedir?" },
-  { key: "ask.example.taisHealth", prompt: "TAIS'in genel operasyon sağlığı nedir?" },
-];
+const ORNEK_SORULAR = ["risk", "openRisks", "overdue", "pending", "kpi", "cash", "dataQuality", "decision"] as const;
+
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -135,11 +127,12 @@ export default function AskPage() {
         <div className="flex flex-wrap gap-2 mb-6">
           {ORNEK_SORULAR.map((s) => (
             <button
-              key={s.key}
-              onClick={() => ask(s.prompt)}
+              key={s}
+              // Sunucu niyet çözümü Türkçe anahtar sözcüklerle çalışır; istem Türkçe gider.
+              onClick={() => ask(t("tr", `ask.example.${s}` as ShellKey))}
               className="text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-muted hover:bg-white/60 hover:text-abys-ink"
             >
-              {t(locale, s.key)}
+              {t(locale, `ask.example.${s}` as ShellKey)}
             </button>
           ))}
         </div>

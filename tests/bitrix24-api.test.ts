@@ -48,7 +48,6 @@ const { GET: statusGET } = await import("../src/app/api/integrations/bitrix24/st
 const { POST: testPOST } = await import("../src/app/api/integrations/bitrix24/test/route");
 const { POST: syncPOST } = await import("../src/app/api/integrations/bitrix24/sync/route");
 const { POST: eventsPOST } = await import("../src/app/api/integrations/bitrix24/events/route");
-const { POST: resetPOST } = await import("../src/app/api/demo/tais/reset/route");
 const { TAIS_ORG_CODE } = await import("../src/lib/demo/tais/seed");
 
 function req(url: string, method: string, cookie?: string, body?: unknown) {
@@ -68,7 +67,6 @@ describe("Bitrix24 entegrasyon uçları", () => {
   let dataAdminSession: string;
   let ceoSession: string;
   let auditorSessionOrgA: string;
-  let taisCeoSession: string;
   let taisAuditorSession: string;
 
   beforeAll(async () => {
@@ -103,7 +101,6 @@ describe("Bitrix24 entegrasyon uçları", () => {
     dataAdminSession = await createSession("dataAdminUser", orgA);
     ceoSession = await createSession("ceoUserOrgA", orgA);
     auditorSessionOrgA = await createSession("auditorUserOrgA", orgA);
-    taisCeoSession = await createSession("ceoUserTais", taisOrg);
     taisAuditorSession = await createSession("auditorUserTais", taisOrg);
   });
 
@@ -296,35 +293,6 @@ describe("Bitrix24 entegrasyon uçları", () => {
       const secondBody = (await second.json()) as { ok: boolean; duplicate?: boolean };
       expect(secondBody.duplicate).toBe(true);
     });
-  });
-
-  describe("POST /api/demo/tais/reset", () => {
-    it("oturum yokken 401", async () => {
-      nextHeaders.__setTestCookie(SESSION_COOKIE, undefined);
-      const res = await resetPOST();
-      expect(res.status).toBe(401);
-    });
-
-    it("TAIS dışı kurumda 403", async () => {
-      nextHeaders.__setTestCookie(SESSION_COOKIE, ceoSession);
-      const res = await resetPOST();
-      expect(res.status).toBe(403);
-    });
-
-    it("TAIS kurumunda ama record_decision izni olmayan rolde (auditor) 403", async () => {
-      nextHeaders.__setTestCookie(SESSION_COOKIE, taisAuditorSession);
-      const res = await resetPOST();
-      expect(res.status).toBe(403);
-    });
-
-    it("TAIS kurumunda yetkili rolde (ceo) sıfırlama çalışır", async () => {
-      nextHeaders.__setTestCookie(SESSION_COOKIE, taisCeoSession);
-      const res = await resetPOST();
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as { ok: boolean; orgId: string };
-      expect(body.ok).toBe(true);
-      expect(body.orgId).toBe(taisOrg);
-    }, 30_000);
   });
 
   describe("org izolasyonu: senkron kaydı diğer kuruma sızmaz", () => {

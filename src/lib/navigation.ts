@@ -27,6 +27,7 @@ export const DASHBOARD_NAV: NavItemDefinition[] = [
   { href: "/dashboard/memory", labelKey: "nav.memory" },
   { href: "/dashboard/analysis", labelKey: "nav.analysis" },
   { href: "/dashboard/reports", labelKey: "nav.reports" },
+  { href: "/dashboard/risk", labelKey: "risk.nav" },
   { href: "/dashboard/alerts", labelKey: "nav.alerts" },
   { href: "/dashboard/integrations", labelKey: "nav.integrations" },
   { href: "/dashboard/connectors", labelKey: "nav.connectors" },

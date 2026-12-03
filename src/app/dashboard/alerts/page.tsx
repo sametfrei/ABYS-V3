@@ -7,7 +7,6 @@ import { useSession } from "@/lib/use-session";
 import { kpiSignalTitle, kpiTitleParts } from "@/lib/signal-title";
 import { SEVERITY_META, type Signal } from "@/lib/signals";
 import type { SignalStatus } from "@/lib/entities";
-import type { TaisRisk } from "@/lib/demo/tais/risks";
 import {
   DEFAULT_LOCALE,
   readLocale,
@@ -146,36 +145,8 @@ function dbSignalToSignal(row: DbSignalRow, locale: Locale): Signal {
       : "warning",
     title: kpiTitle ?? row.title,
     sources,
-    isReal: false,
-    dataAsOf: payload.timestamp ?? row.created_at,
-  };
-}
-
-/** TaisRisk kaydını mevcut Signal görünümüne çevirir (kanıt kayıtları KAYNAKLAR olarak listelenir). */
-function taisRiskToSignal(r: TaisRisk, locale: Locale): Signal {
-  const context = [r.customerName, r.locationName].filter(Boolean).join(" · ");
-  return {
-    id: r.id,
-    categoryId: r.ruleId,
-    categoryLabel: context || codeLabel(locale, "alerts.rule", r.ruleId),
-    severity: r.severity,
-    title: r.title,
-    sources: r.evidence.map((e) =>
-      formatMessage(locale, "alerts.evidenceRef", {
-        type: codeLabel(locale, "alerts.evidenceType", e.type),
-        id: e.id,
-      })
-    ),
-    recommendedAction: r.recommendedAction,
     isReal: true,
-    serviceType: r.category,
-    customerName: r.customerName,
-    locationName: r.locationName,
-    rootCause: r.rootCause,
-    expectedImpact: r.expectedImpact,
-    confidence: r.confidence,
-    dataAsOf: r.dataAsOf,
-    evidence: r.evidence,
+    dataAsOf: payload.timestamp ?? row.created_at,
   };
 }
 
@@ -183,13 +154,11 @@ export default function AlertsPage() {
   const locale = useLocale();
   // Signal inventory and triage state are always read from the authenticated tenant.
   const session = useSession();
-  const isTais = session?.orgCode === "tais-ikf-demo";
-  const [taisRisks, setTaisRisks] = useState<TaisRisk[] | null>(null);
   const [dbRows, setDbRows] = useState<DbSignalRow[] | null>(null);
   // Dil değişince kanıt satırları da yeniden yerelleştirilir.
   const dbSignals = dbRows === null ? null : dbRows.map((row) => dbSignalToSignal(row, locale));
   useEffect(() => {
-    if (!session || isTais) return;
+    if (!session) return;
     let cancelled = false;
     fetch("/api/signals", { cache: "no-store" })
       .then(async (res) => (res.ok ? ((await res.json()).signals as DbSignalRow[]) : []))
@@ -202,40 +171,20 @@ export default function AlertsPage() {
     return () => {
       cancelled = true;
     };
-  }, [session, isTais]);
+  }, [session]);
 
-  useEffect(() => {
-    if (!isTais) return;
-    let cancelled = false;
-    fetch("/api/tais/risks")
-      .then(async (r) => (r.ok ? (await r.json()).risks : null))
-      .then((rows: TaisRisk[] | null) => {
-        if (!cancelled) setTaisRisks(rows);
-      })
-      .catch(() => {
-        if (!cancelled) setTaisRisks(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isTais]);
-
-  const signals = isTais
-    ? (taisRisks ?? []).map((risk) => taisRiskToSignal(risk, locale))
-    : (dbSignals ?? []);
+  const signals = dbSignals ?? [];
   const [caseBusy, setCaseBusy] = useState(false);
   const [caseMessage, setCaseMessage] = useState("");
   const [caseError, setCaseError] = useState("");
   const [statusOverrides, setStatusOverrides] = useState<Record<string, SignalStatus>>({});
-  const taisStatuses = Object.fromEntries((taisRisks ?? []).map((risk) => [risk.id, risk.status]));
   const dbStatuses = Object.fromEntries((dbSignals ?? []).map((signal) => [signal.id, signal.status ?? "open"]));
-  const statuses = isTais ? taisStatuses : { ...dbStatuses, ...statusOverrides };
+  const statuses = { ...dbStatuses, ...statusOverrides };
   const [expanded, setExpanded] = useState<string | null>(null);
 
   if (session === undefined || session === null) return null;
 
   async function setStatus(signalId: string, status: SignalStatus) {
-    if (isTais) return;
     const response = await fetch(`/api/signals/${encodeURIComponent(signalId)}/triage`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
@@ -284,7 +233,7 @@ export default function AlertsPage() {
       />
 
       <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-2xl space-y-3">
-        {session && !isTais && (
+        {session && (
           <div className="rounded-xl border border-abys-accent/25 bg-white/70 p-4 flex flex-wrap items-center gap-2">
             <button
               onClick={() => void generateCaseDrafts()}
@@ -309,14 +258,9 @@ export default function AlertsPage() {
             )}
           </div>
         )}
-        {isTais && taisRisks === null && (
-          <p className="text-sm text-abys-muted">{t(locale, "alerts.loadingTais")}</p>
+        {signals.length === 0 && !(session && dbSignals === null) && (
+          <p className="text-sm text-abys-muted">{t(locale, "alerts.empty")}</p>
         )}
-        {signals.length === 0 &&
-          !(isTais && taisRisks === null) &&
-          !(session && dbSignals === null) && (
-            <p className="text-sm text-abys-muted">{t(locale, "alerts.empty")}</p>
-          )}
         {signals.map((s) => {
           const status = statuses[s.id] ?? "open";
           const meta = SEVERITY_META[s.severity];
@@ -337,7 +281,6 @@ export default function AlertsPage() {
                   <p className="text-sm text-abys-ink font-medium">{s.title}</p>
                   <p className="text-xs text-abys-muted mt-0.5">
                     {s.categoryLabel} · {t(locale, STATUS_LABEL[status])}
-                    {s.isReal && <span className="text-abys-accent"> · {t(locale, "alerts.taisDemoBadge")}</span>}
                   </p>
                 </div>
                 <span className="text-abys-muted text-sm">{isOpen ? "−" : "+"}</span>
@@ -388,11 +331,6 @@ export default function AlertsPage() {
                     ))}
                   </ul>
 
-                  {isTais ? (
-                    <p className="text-xs text-abys-muted mb-5">
-                      {t(locale, "alerts.taisStatusNote")}
-                    </p>
-                  ) : (
                     <div className="flex gap-2 mb-5">
                       <StatusButton current={status} target="handled" onClick={() => void setStatus(s.id, "handled")} />
                       <StatusButton current={status} target="snoozed" onClick={() => void setStatus(s.id, "snoozed")} />
@@ -401,9 +339,8 @@ export default function AlertsPage() {
                         <StatusButton current={status} target="open" onClick={() => void setStatus(s.id, "open")} />
                       )}
                     </div>
-                  )}
 
-                   {!isTais && <WarRoom signalId={s.id} />}
+                   <WarRoom signalId={s.id} />
                 </div>
               )}
             </div>

@@ -97,12 +97,7 @@ export default function DecisionsPage() {
   const [analyzerOverride, setAnalyzerOverride] = useState<boolean | null>(null);
   // Decision records are always server-owned and tenant-scoped. No localStorage fallback.
   const session = useSession();
-  const isTais = session?.orgCode === "tais-ikf-demo";
   const sector = session ? getSector(session.sectorId) ?? getSector("other") ?? null : null;
-  const sessionSector = session
-    ? getSector(session.sectorId) ?? getSector("other") ?? null
-    : null;
-  const [showTaisAnalyzer, setShowTaisAnalyzer] = useState(false);
   const [serverCases, setServerCases] = useState<DecisionCase[] | null>(null);
   const [calibration, setCalibration] = useState<CalibrationSummary | null>(null);
   useEffect(() => {
@@ -144,84 +139,6 @@ export default function DecisionsPage() {
   const cases = session ? serverCases ?? [] : [];
   const showAnalyzer = analyzerOverride ?? cases.length === 0;
   const setShowAnalyzer = (v: boolean) => setAnalyzerOverride(v);
-
-  // Kurumsal oturum var ama yerel onboarding profili yok (ör. TAIS demo
-  // girişi) — sektöre bağlı analiz akışı yerine org'un TÜM sunucu vakaları
-  // (ör. TAIS'in 6 sabit kararı) salt-okunur olarak gösterilir.
-  const [taisCases, setTaisCases] = useState<DecisionCase[] | null>(null);
-  useEffect(() => {
-    if (!isTais) return;
-    let cancelled = false;
-    fetch("/api/decision-cases")
-      .then(async (r) => (r.ok ? (await r.json()).cases : []))
-      .then((rows: { id: string; decisionId?: string; status: string; case: AiDecisionCase }[]) => {
-        if (cancelled) return;
-        setTaisCases(
-          rows.map((row) => ({
-            ...toDecisionCase(session?.sectorId ?? "other", row.case),
-            id: row.id,
-            decisionId: row.decisionId,
-            status: row.status as DecisionCase["status"],
-          }))
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setTaisCases([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isTais, session, serverReloadKey]);
-
-  if (session === undefined || session === null) return null;
-
-  if (isTais) {
-    return (
-      <div>
-        <PageHeader
-          eyebrow={t(locale, "decisions.eyebrow")}
-          title={t(locale, "decisions.title")}
-          accent={t(locale, "decisions.titleAccent")}
-          desc={t(locale, "decisions.taisSubtitle")}
-        />
-        <div className="px-4 sm:px-6 lg:px-10 pb-16 space-y-3 max-w-4xl">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setShowTaisAnalyzer((value) => !value)}
-              className="text-sm rounded-lg bg-abys-navy text-white px-4 py-2.5 hover:opacity-90 transition-opacity"
-            >
-              {showTaisAnalyzer
-                ? t(locale, "decisions.closeAnalyzer")
-                : t(locale, "decisions.openAnalyzer")}
-            </button>
-          </div>
-          {showTaisAnalyzer && sessionSector && (
-            <Analyzer
-              sector={sessionSector}
-              onDone={() => {
-                setShowTaisAnalyzer(false);
-                setServerReloadKey((key) => key + 1);
-              }}
-            />
-          )}
-          {taisCases === null && (
-            <p className="text-sm text-abys-muted">{t(locale, "decisions.loading")}</p>
-          )}
-          {taisCases !== null && taisCases.length === 0 && (
-            <p className="text-sm text-abys-muted">{t(locale, "decisions.taisEmpty")}</p>
-          )}
-          {taisCases?.map((c) => (
-            <TaisDecisionCard
-              key={c.id}
-              c={c}
-              onChanged={() => setServerReloadKey((k) => k + 1)}
-              calibration={calibration}
-            />
-          ))}
-        </div>
-      </div>
-    );
-  }
 
   if (!sector) return null;
 
@@ -496,121 +413,6 @@ function toDecisionCase(sectorId: string, ai: AiDecisionCase): DecisionCase {
     recommendedOptionId: recommended?.id ?? "",
     status: "open",
   };
-}
-
-/* ---------------- TAIS salt-okunur karar kartı ---------------- */
-
-/**
- * Sunucu-oturumlu (yerel onboarding profili olmayan) kurumlar için salt-okunur
- * karar kartı — TAIS'in sabit kararları zaten `decided` statüsünde geldiğinden
- * (bkz. seedTaisDecisions), OptionsPanel'in kabul/reddet akışı yerine
- * alternatifler düz liste olarak gösterilir; yeniden karar kaydı oluşturulmaz.
- */
-function TaisDecisionCard({
-  c,
-  onChanged,
-  calibration,
-}: {
-  c: DecisionCase;
-  onChanged: () => void;
-  calibration: CalibrationSummary | null;
-}) {
-  const locale = useLocale();
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const meta = SEVERITY_META[c.severity];
-  const recommended = c.options.find((o) => o.id === c.recommendedOptionId);
-  const recommendedTitle = recommended?.title.replace(/^Önerilen:\s*/u, "");
-
-  async function updateState(state: string) {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/decisions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decisionId: c.decisionId ?? c.id, state }),
-      });
-      if (!res.ok)
-        throw new Error(
-          (await res.json().catch(() => null))?.error ??
-            t(readLocale(), "decisions.stateUpdateFailed")
-        );
-      onChanged();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t(readLocale(), "decisions.stateUpdateFailed")
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="rounded-xl border border-abys-cream-border bg-abys-cream overflow-hidden">
-      <button onClick={() => setOpen((v) => !v)} className="w-full text-left px-5 py-4">
-        <div className="flex items-start gap-3">
-          <span
-            className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
-            style={{ color: meta.color, background: meta.soft }}
-          >
-            {severityText(locale, c.severity)}
-          </span>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-abys-ink">{c.title}</p>
-            <p className="text-xs text-abys-muted mt-1">{c.businessImpact}</p>
-            {recommended && (
-              <p className="text-xs mt-2">
-                <span className="text-abys-muted">{t(locale, "decisions.recommended")}{" "}</span>
-                <span className="text-abys-navy font-medium">{recommendedTitle}</span>
-              </p>
-            )}
-          </div>
-          <div className="shrink-0 text-right">
-            <ConfidenceBadge value={c.confidence} />
-            <p className="text-xs text-abys-muted mt-1">
-              {open ? t(locale, "decisions.collapse") : t(locale, "decisions.expand")}
-            </p>
-          </div>
-        </div>
-      </button>
-
-      {open && (
-        <div className="border-t border-abys-ink/10 px-5 py-5 space-y-6">
-          <ConfidencePanel c={c} calibration={calibration} />
-          <EvidencePanel c={c} defaultOpen={false} />
-          <CounterfactualPanel c={c} />
-           <div>
-            <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
-              {t(locale, "decisions.alternativesHeading")}
-            </p>
-            <div className="space-y-2">
-              {c.options.map((o) => (
-                <OptionRow
-                  key={o.id}
-                  o={o}
-                  recommended={o.id === c.recommendedOptionId}
-                  selectable={false}
-                  selected={false}
-                />
-              ))}
-            </div>
-           </div>
-           {error && <p className="text-xs text-abys-critical">{error}</p>}
-           <div className="flex flex-wrap gap-2">
-             <button onClick={() => updateState("approved")} disabled={busy} className="text-xs rounded-lg bg-abys-navy text-white px-3 py-1.5 disabled:opacity-50">{t(locale, "decisions.state.approve")}</button>
-             <button onClick={() => updateState("under_review")} disabled={busy} className="text-xs rounded-lg border border-abys-ink/15 px-3 py-1.5 disabled:opacity-50">{t(locale, "decisions.state.review")}</button>
-             <button onClick={() => updateState("rejected")} disabled={busy} className="text-xs rounded-lg border border-abys-ink/15 px-3 py-1.5 text-abys-critical disabled:opacity-50">{t(locale, "decisions.state.defer")}</button>
-           </div>
-           <p className="text-xs text-abys-muted">
-             {formatMessage(locale, "decisions.statusLine", { status: c.status })}
-           </p>
-         </div>
-      )}
-    </div>
-  );
 }
 
 /* ---------------- Vaka kartı ---------------- */
