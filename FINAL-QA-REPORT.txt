@@ -1,6 +1,8 @@
 TAIS ABYS WINDOWS MASAÜSTÜ DEMO - FINAL QA
 ==========================================
 Tarih: 2026-07-23 (Europe/Istanbul)
+Not: Tarihî QA kaydıdır. Sonraki sürümler hazır demo hesabı/parolası içermez;
+bu sürümden kalan demo hesabı varsa parolası değiştirilmelidir.
 
 TEKNOLOJİ VE PAKET
 ------------------
@@ -13,10 +15,10 @@ TEKNOLOJİ VE PAKET
 
 GİRİŞ QA
 --------
-- Geçersiz ceo@tais.demo / yanlis-parola: PASS (HTTP 401)
+- Geçersiz demo e-postası / yanlis-parola: PASS (HTTP 401)
 - Görünür mesaj: "E-posta ya da parola hatalı.": PASS
 - Hatalı denemeden sonra e-posta/parola alanları korunuyor: PASS
-- Geçerli ceo@tais.demo / abys-demo-2026: PASS (HTTP 200)
+- Geçerli demo hesabı (kimlik bilgisi bu kayıttan çıkarıldı): PASS (HTTP 200)
 - Büyük/küçük harf ve baştaki/sondaki boşluk normalizasyonu: PASS
 - Başarılı giriş sonrası /dashboard yönlendirmesi: PASS
 - Session cookie: HttpOnly, SameSite=Lax, masaüstü HTTP için Secure=false

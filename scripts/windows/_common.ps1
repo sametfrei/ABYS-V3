@@ -25,7 +25,19 @@ function Test-AbysHealth([int]$Port) {
   try {
     $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 3
     return $response.StatusCode -eq 200
-  } catch { return $false }
+  } catch {
+    # Taze kurulum: saglik ucu bos veri dizininde 503 db:"missing" doner; hizmet ayaktadir,
+    # veritabani ilk kurulum (/setup) istegiyle acilir.
+    try {
+      $resp = $_.Exception.Response
+      if ($resp -and [int]$resp.StatusCode -eq 503) {
+        $reader = New-Object System.IO.StreamReader($resp.GetResponseStream())
+        $body = $reader.ReadToEnd()
+        return ($body -match '"db"\s*:\s*"missing"')
+      }
+    } catch { }
+    return $false
+  }
 }
 
 function Assert-AbysNode {

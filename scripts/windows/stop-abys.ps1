@@ -2,6 +2,7 @@
 
 try {
   $root = Get-AbysRoot
+  # PID kaydi adi eski surumlerle uyumluluk icin korunur.
   $pidFile = Join-Path $root ".tais-demo.pid"
   if (-not (Test-Path -LiteralPath $pidFile)) { Write-Host "Launcher PID kaydi yok; kapatilacak launcher sureci bulunmadi."; exit 0 }
   $launcherPid = 0
