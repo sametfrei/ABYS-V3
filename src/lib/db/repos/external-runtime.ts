@@ -166,14 +166,16 @@ export interface ProviderUsage {
 export async function getProviderUsage(provider: string): Promise<ProviderUsage> {
   await migrate();
   const r = await getDb().query<{ calls_day: number; quota_day: string | Date | null; calls_month: number; quota_month: string | null; last_success_at: string | Date | null; last_error_at: string | Date | null; backoff_until: string | Date | null; failures: number; last_status: number | null }>(
-    `SELECT calls_day, quota_day, calls_month, quota_month, last_success_at, last_error_at, backoff_until, failures, last_status FROM external_api_state WHERE provider = $1`,
+    // DATE metin olarak okunur: pg sürücüsü DATE'i yerel gece yarısı Date'ine çevirir ve
+    // UTC+3'te toISOString bir önceki günü verir (sayaç 0 görünürdü). Metin her iki arka uçta aynıdır.
+    `SELECT calls_day, quota_day::text AS quota_day, calls_month, quota_month, last_success_at, last_error_at, backoff_until, failures, last_status FROM external_api_state WHERE provider = $1`,
     [provider]
   );
   const row = r.rows[0];
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
   const month = today.slice(0, 7);
-  const qd = row?.quota_day ? new Date(row.quota_day).toISOString().slice(0, 10) : null;
+  const qd = row?.quota_day ? String(row.quota_day).slice(0, 10) : null;
   const until = row?.backoff_until ? new Date(row.backoff_until) : null;
   return {
     callsToday: qd === today ? Number(row?.calls_day ?? 0) : 0,
