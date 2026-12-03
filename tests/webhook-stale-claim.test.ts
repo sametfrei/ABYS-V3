@@ -86,7 +86,15 @@ describe("webhook bayat claim kurtarma", () => {
     await seedClaim("k-race", 3600);
     const before = await datasetCount();
     const [a, b] = await Promise.all([call("k-race"), call("k-race")]);
-    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const bodies = await Promise.all([a, b].map(async (r) => ({ status: r.status, body: (await r.json()) as { duplicate?: boolean } })));
+    // Değişmez kural: tam olarak BİR işleme. Kaybeden ya "işleniyor" (409) alır ya da kazanan
+    // bitirdiyse "zaten işlendi" (200 + duplicate). Gerçek Postgres'te ikisi de olabilir;
+    // PGlite tek bağlantı olduğu için hep 409 görür.
+    const processed = bodies.filter((x) => x.status === 200 && !x.body.duplicate);
+    const loser = bodies.filter((x) => !(x.status === 200 && !x.body.duplicate));
+    expect(processed).toHaveLength(1);
+    expect(loser).toHaveLength(1);
+    expect(loser[0].status === 409 || (loser[0].status === 200 && loser[0].body.duplicate === true)).toBe(true);
     expect(await datasetCount()).toBe(before + 1);
   });
 });
