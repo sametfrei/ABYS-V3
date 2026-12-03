@@ -11,7 +11,9 @@ import { classifyKpiAnomaly } from "./kpi-signals";
 import { recordAuditEventInTransaction } from "./audit";
 import { getConfidenceCalibration } from "./decision-ledger";
 import { withCalibratedConfidence } from "@/lib/decision-calibration";
-import { RISK_SIGNAL_CATEGORIES } from "@/lib/risk/signal-kinds";
+import { RISK_SIGNAL_CATEGORIES, riskSignalKindOf } from "@/lib/risk/signal-kinds";
+import { scoreSignal, RISK_SCORE_ENGINE_VERSION, type RiskScoreComponents } from "@/lib/risk/score";
+import { seriesKeyOf } from "./forecast-signals";
 
 /**
  * KPI sinyalinden deterministik karar vakası taslağı.
@@ -36,8 +38,15 @@ export interface KpiSignalCaseResult {
   existing: number;
   skipped: number;
   skippedReasons: Record<string, number>;
-  cases: Array<{ id: string; signalId: string; title: string }>;
+  cases: Array<{ id: string; signalId: string; title: string; signalIds?: string[] }>;
+  /** Mevcut açık birleşik vakaya eklenen yeni sinyal sayısı. */
+  attached?: number;
+  /** İçeriği bağlı sinyallerle yeniden uzlaştırılan (eski) birleşik vaka sayısı. */
+  reconciled?: number;
 }
+
+export const CASE_MERGE_VERSION = "kpi-case-merge-v1";
+export const CASE_RECONCILE_VERSION = "kpi-case-reconcile-v1";
 
 interface SignalRow {
   id: string;
@@ -148,6 +157,7 @@ type SignalEligibility =
  * eşiklerle yeniden hesaplanır. Uyuşmazlıkta vaka üretilmez.
  */
 type Queryable = Pick<ReturnType<typeof getDb>, "query">;
+type AuditTx = Parameters<typeof recordAuditEventInTransaction>[0];
 
 interface SourceObservationRow {
   id: string;
@@ -466,7 +476,7 @@ function buildRiskCase(signal: SignalRow): AiDecisionCase | null {
     ? `${label} son değeri ${metricValue}; ${forecast.model ?? "model"} tahmini ${forecast.daysToBreach} gün içinde ` +
       `${forecast.predicted} (aralık ${forecast.interval?.p10}–${forecast.interval?.p90}) ile ${forecast.level === "critical" ? "kritik" : "uyarı"} ` +
       `eşiğini (${forecast.limit}) aşabilir. Tanımlı eşikler: ${thresholdText}.`
-    : `${label} son değeri ${metricValue}. ${signal.title} Tanımlı eşikler: ${thresholdText}.`;
+    : `${label} son değeri ${metricValue}: ${signalReason(signal.title)}. Tanımlı eşikler: ${thresholdText}.`;
   return {
     categoryId: signal.category_id,
     categoryLabel,
@@ -793,16 +803,23 @@ export async function generateDecisionCasesFromKpiSignals(
     // Aynı org için eşzamanlı üretimi sıraya al.
     await tx.query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE", [orgId]);
 
+    // 1) Uygun, henüz bağlanmamış sinyaller için tek-sinyal vaka taslağı.
+    const members: CaseMember[] = [];
     for (const signal of rows.rows) {
+      // Yalnızca sinyalin GÜNCEL olay dönemindeki bağ sayılır: çözülüp yeniden
+      // tetiklenen sinyal yeni bir dönemdir ve eski (kararı verilmiş) vakaya karışmaz.
+      const episodeStart = episodeStartOf(signal);
       const already = await tx.query<{ case_id: string }>(
-        "SELECT case_id FROM decision_case_signals WHERE org_id = $1 AND signal_id = $2 LIMIT 1",
-        [orgId, signal.id]
+        `SELECT case_id FROM decision_case_signals
+          WHERE org_id = $1 AND signal_id = $2
+            AND ($3::timestamptz IS NULL OR created_at >= $3::timestamptz)
+          LIMIT 1`,
+        [orgId, signal.id, episodeStart]
       );
       if (already.rows[0]) {
         result.existing++;
         continue;
       }
-
       const isRisk = RISK_ENGINE_CATEGORIES.has(signal.category_id);
       const eligibility = isRisk
         ? await verifyRiskSignalProvenance(tx, orgId, signal)
@@ -811,15 +828,88 @@ export async function generateDecisionCasesFromKpiSignals(
         skip(eligibility.reason);
         continue;
       }
-
-      const builtCase = isRisk ? buildRiskCase(signal) : buildCase(signal);
-      if (!builtCase) {
+      const built = isRisk ? buildRiskCase(signal) : buildCase(signal);
+      if (!built) {
         skip("insufficient_evidence");
         continue;
       }
-      const decisionCase = withCalibratedConfidence(builtCase, calibration);
+      members.push(toMember(signal, built, isRisk));
+    }
 
-      const caseId = stableCaseId(orgId, signal.id);
+    // 2) Aynı KPI serisi (kapsam + dönem + tanım sürümü) ve aynı sınıf → tek vaka.
+    const groups = new Map<string, CaseMember[]>();
+    for (const m of members) {
+      const key = `${m.classification}\u001f${m.seriesKey}`;
+      groups.set(key, [...(groups.get(key) ?? []), m]);
+    }
+
+    for (const group of [...groups.values()].sort((a, b) => a[0].signal.id.localeCompare(b[0].signal.id))) {
+      group.sort(compareMembers);
+      const primary = group[0];
+
+      // 2a) Aynı seri için hâlâ açık birleşik vaka varsa (aynı olay dönemi) ona ekle.
+      const open = await tx.query<{ id: string; severity: string; title: string }>(
+        `SELECT id, severity, title FROM decision_cases
+          WHERE org_id = $1 AND status = 'open'
+            AND payload->'origin'->>'seriesKey' = $2
+            AND payload->'origin'->>'classification' = $3
+            AND payload ? 'mergedSignals'
+          ORDER BY created_at DESC, id DESC LIMIT 1`,
+        [orgId, primary.seriesKey, primary.classification]
+      );
+      if (open.rows[0]) {
+        const caseId = open.rows[0].id;
+        const worst = worstSeverity([open.rows[0].severity, ...group.map((m) => m.built.severity)]);
+        const current = await tx.query<{ payload: Record<string, unknown> }>(
+          "SELECT payload FROM decision_cases WHERE org_id = $1 AND id = $2 FOR UPDATE",
+          [orgId, caseId]
+        );
+        const payload = current.rows[0].payload;
+        const known = new Set(mergedEntriesOf(payload).map((e) => e.signalId));
+        const attachedAt = new Date().toISOString();
+        const entries: MergedEntry[] = [
+          ...mergedEntriesOf(payload),
+          ...group
+            .filter((m) => !known.has(m.signal.id))
+            .map((m) => ({ ...mergedSignalEntry(m, "supporting"), attachedLater: true, attachedAt })),
+        ];
+        const rendered = renderMergedCase(payload, entries, worst);
+        await tx.query(
+          `UPDATE decision_cases SET severity = $3, payload = $4::jsonb
+            WHERE org_id = $1 AND id = $2 AND status = 'open'`,
+          [orgId, caseId, worst, JSON.stringify(rendered)]
+        );
+        for (const m of group) await linkSignal(tx, orgId, caseId, m.signal.id, LINK_REASON_ATTACHED);
+        await recordAuditEventInTransaction(tx, {
+          orgId,
+          actor: "ABYS KPI motoru",
+          type: "decision_case_signals_attached",
+          summary: `Açık birleşik vakaya ${group.length} yeni sinyal eklendi: ${open.rows[0].title}`,
+          detail: JSON.stringify({ caseId, signalIds: group.map((m) => m.signal.id), severity: worst }),
+        });
+        result.attached = (result.attached ?? 0) + group.length;
+        continue;
+      }
+
+      // 2b) Yeni birleşik vaka.
+      const merged = mergeCaseGroup(group);
+      const decisionCase = withCalibratedConfidence(merged, calibration);
+      // Kimlik olay dönemini içerir; ilk dönemde eski kimlik biçimi korunur (geriye uyum).
+      const episodeKey = (m: CaseMember) => {
+        const ep = Number((m.signal.payload as { episode?: unknown }).episode ?? 1);
+        return ep > 1 ? `${m.signal.id}#${ep}` : m.signal.id;
+      };
+      const caseId =
+        group.length === 1
+          ? stableCaseId(orgId, episodeKey(primary))
+          : stableCaseId(orgId, `merged:${group.map(episodeKey).sort().join(",")}`);
+      const origin = {
+        ...(primary.isRisk ? buildRiskOrigin(primary.signal) : buildAnomalyOrigin(primary.signal)),
+        seriesKey: primary.seriesKey,
+        classification: primary.classification,
+        mergeVersion: CASE_MERGE_VERSION,
+        signalIds: group.map((m) => m.signal.id),
+      };
       const inserted = await tx.query<{ id: string }>(
         `INSERT INTO decision_cases
            (id, org_id, sector_id, category_id, severity, title, confidence, payload)
@@ -829,68 +919,26 @@ export async function generateDecisionCasesFromKpiSignals(
         [
           caseId,
           orgId,
-          signal.sector_id,
+          primary.signal.sector_id,
           decisionCase.categoryId,
           decisionCase.severity,
           decisionCase.title,
           decisionCase.confidence,
           JSON.stringify({
             ...decisionCase,
-            origin: isRisk ? buildRiskOrigin(signal) : {
-              kind: "kpi_signal",
-              signalId: signal.id,
-              observationId: signal.payload.observationId ?? null,
-              label: signal.payload.label,
-              datasetId: signal.dataset_id,
-              datasetLabel: signal.dataset_label,
-              classification: signal.payload.classification,
-              classificationReason: signal.payload.classificationReason ?? null,
-              metricValue: signal.payload.metricValue,
-              baseline: signal.payload.baseline,
-              score: signal.payload.score,
-              direction: signal.payload.direction,
-              sampleSize: signal.payload.sampleSize ?? null,
-              seriesPoints: signal.payload.seriesPoints ?? null,
-              entity: signal.payload.series?.entity ?? null,
-              externalId: signal.payload.series?.externalId ?? null,
-              period: signal.payload.series?.period ?? null,
-              periodKnown: signal.payload.series?.periodKnown ?? false,
-              reportingFrequency: signal.payload.series?.reportingFrequency ?? null,
-              definitionHash: signal.payload.series?.definitionHash ?? null,
-              definitionVersion: signal.payload.series?.definitionVersion ?? null,
-              definitionUnit: signal.payload.series?.definitionUnit ?? null,
-              scopeVerified: signal.payload.series?.scopeVerified ?? false,
-              definitionVerified: signal.payload.series?.definitionVerified ?? false,
-              formulaVersion:
-                signal.definition_source_ref ??
-                (signal.definition_source === "manual" ? "manual" : "unknown"),
-              formulaText: signal.formula_text,
-              method: signal.payload.method ?? null,
-            },
+            origin,
+            mergedSignals: group.map((m, i) => mergedSignalEntry(m, i === 0 ? "primary" : "supporting")),
+            mergeRationale: MERGE_RATIONALE,
           }),
         ]
       );
       if (!inserted.rows[0]) {
-        result.existing++;
+        result.existing += group.length;
         continue;
       }
-
-      await tx.query(
-        `INSERT INTO decision_case_signals
-           (id, org_id, case_id, signal_id, link_reason, linked_by_id, linked_by_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (org_id, case_id, signal_id) DO NOTHING`,
-        [
-          `${caseId}-${signal.id}`.slice(0, 60),
-          orgId,
-          caseId,
-          signal.id,
-          "KPI sinyalinden deterministik olarak üretildi; kanıtlar sinyal ve KPI tanımına bağlıdır.",
-          "abys-kpi-engine",
-          "ABYS KPI motoru",
-        ]
-      );
-
+      for (const m of group) {
+        await linkSignal(tx, orgId, caseId, m.signal.id, m === primary ? LINK_REASON_PRIMARY : LINK_REASON_SUPPORTING);
+      }
       await recordAuditEventInTransaction(tx, {
         orgId,
         actor: "ABYS KPI motoru",
@@ -898,17 +946,454 @@ export async function generateDecisionCasesFromKpiSignals(
         summary: `KPI sinyalinden karar taslağı: ${decisionCase.title}`,
         detail: JSON.stringify({
           caseId,
-          signalId: signal.id,
-          label: signal.payload.label,
-          datasetId: signal.dataset_id,
-          classification: signal.payload.classification,
+          signalId: primary.signal.id,
+          signalIds: group.map((m) => m.signal.id),
+          label: primary.signal.payload.label,
+          datasetId: primary.signal.dataset_id,
+          classification: primary.classification,
         }),
       });
-
       result.generated++;
-      result.cases.push({ id: caseId, signalId: signal.id, title: decisionCase.title });
+      result.cases.push({
+        id: caseId,
+        signalId: primary.signal.id,
+        title: decisionCase.title,
+        signalIds: group.map((m) => m.signal.id),
+      });
     }
 
+    // Eski birleşik vakaların içeriğini bağlı sinyallerle uzlaştır (idempotent, silmez).
+    const reconciled = await reconcileMergedCasesInTx(tx, orgId, new Date());
+    if (reconciled.updated > 0) result.reconciled = reconciled.updated;
     return result;
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Birleştirme                                                          */
+/* ------------------------------------------------------------------ */
+
+interface CaseMember {
+  signal: SignalRow;
+  built: AiDecisionCase;
+  isRisk: boolean;
+  seriesKey: string;
+  classification: string;
+  priority: RiskScoreComponents;
+}
+
+const LINK_REASON_PRIMARY =
+  "KPI sinyalinden deterministik olarak üretildi (ana gerekçe); kanıtlar sinyal ve KPI tanımına bağlıdır.";
+const LINK_REASON_SUPPORTING =
+  "Aynı KPI serisi ve olay dönemi: destekleyici sinyal olarak birleşik vakaya bağlandı.";
+const LINK_REASON_ATTACHED =
+  "Aynı KPI serisi için açık birleşik vakaya, sonradan oluşan destekleyici sinyal olarak bağlandı.";
+
+/**
+ * Birleştirme kuralları (keyfî ağırlık yok; her biri gerekçeli):
+ * - Gruplama: aynı seri anahtarı (KPI + veri seti + kapsam + gözlem dönemi + tanım sürümü)
+ *   ve aynı sınıf (risk/fırsat). Farklı gözlem dönemi farklı seri anahtarıdır, birleşmez.
+ *   Vaka karar verilip kapandıktan sonra gelen sinyaller yeni vaka (yeni olay dönemi) açar.
+ * - Ana gerekçe: Risk Merkezi ile aynı öncelik skoru (risk-score-v1: önem ağırlığı ×
+ *   güven × yakınlık); eşitlikte sinyal kimliği.
+ * - Önem: alt sinyallerin en kötüsü — herhangi bir alt sinyal kritikse durum kritiktir.
+ * - Güven: ana sinyalin güveni. Alt sinyaller aynı gözlemlerden türediği için bağımsız
+ *   kanıt değildir; birleştirmek güveni yapay olarak artırırdı, bu yüzden artırılmaz.
+ */
+export const MERGE_RATIONALE = {
+  version: CASE_MERGE_VERSION,
+  grouping: "same_series_key_and_classification_while_case_open",
+  primary: `max_priority_${RISK_SCORE_ENGINE_VERSION}`,
+  severity: "worst_of_signals",
+  confidence: "primary_signal_not_combined",
+  note:
+    "Alt sinyaller aynı KPI gözlemlerinden türediği için bağımsız kanıt sayılmaz; birleşik güven ana sinyalin güvenidir. " +
+    "Önem, alt sinyallerin en kötüsüdür.",
+} as const;
+
+const SEVERITY_ORDER: Record<string, number> = { critical: 0, warning: 1, info: 2, healthy: 3 };
+
+function worstSeverity(list: string[]): AssessedSeverity {
+  const sorted = [...list].sort((a, b) => (SEVERITY_ORDER[a] ?? 9) - (SEVERITY_ORDER[b] ?? 9));
+  const top = sorted[0];
+  return (top in SEVERITY_ORDER ? top : "warning") as AssessedSeverity;
+}
+
+/** Yalnızca 2. ve sonraki olay dönemleri için başlangıç (ilk dönemde tüm bağlar geçerlidir). */
+function episodeStartOf(signal: SignalRow): string | null {
+  const p = signal.payload as { episodeStartedAt?: unknown; episode?: unknown };
+  if (Number(p.episode ?? 1) <= 1) return null;
+  const v = p.episodeStartedAt;
+  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null;
+}
+
+function seriesKeyForSignal(signal: SignalRow): string {
+  const p = signal.payload ?? {};
+  if (typeof (p as { seriesKey?: unknown }).seriesKey === "string") return (p as { seriesKey: string }).seriesKey;
+  const s = p.series ?? {};
+  return seriesKeyOf({
+    label: p.label ?? signal.title,
+    datasetId: s.datasetId ?? signal.dataset_id ?? "",
+    sectorId: s.sectorId ?? signal.sector_id,
+    entity: s.entity ?? null,
+    externalId: s.externalId ?? null,
+    period: s.period ?? null,
+    definitionId: s.definitionId ?? null,
+    definitionHash: s.definitionHash ?? null,
+    definitionVersion: s.definitionVersion ?? null,
+  });
+}
+
+function toMember(signal: SignalRow, built: AiDecisionCase, isRisk: boolean): CaseMember {
+  const sev = signal.severity === "critical" || signal.severity === "warning" ? signal.severity : "info";
+  const kind = riskSignalKindOf(signal.category_id) ?? "kpi_anomaly";
+  const priority = scoreSignal({
+    signalId: signal.id,
+    kpiKey: "",
+    kpiLabel: signal.payload.label ?? "",
+    areaId: signal.sector_id,
+    kind,
+    severity: sev,
+    confidence: built.confidence,
+    daysToBreach: signal.payload.forecast?.daysToBreach ?? null,
+    horizonDays: signal.payload.forecast?.horizonDays ?? null,
+  }).components;
+  return {
+    signal,
+    built,
+    isRisk,
+    seriesKey: seriesKeyForSignal(signal),
+    classification: signal.payload.classification ?? "unclassified",
+    priority,
+  };
+}
+
+function compareMembers(a: CaseMember, b: CaseMember): number {
+  return (
+    b.priority.score - a.priority.score ||
+    (SEVERITY_ORDER[a.signal.severity] ?? 9) - (SEVERITY_ORDER[b.signal.severity] ?? 9) ||
+    a.signal.id.localeCompare(b.signal.id)
+  );
+}
+
+function mergedSignalEntry(m: CaseMember, role: "primary" | "supporting") {
+  return {
+    role,
+    signalId: m.signal.id,
+    categoryId: m.signal.category_id,
+    rule: m.signal.payload.rule ?? null,
+    severity: m.signal.severity,
+    title: m.signal.title,
+    titleKey: (m.signal.payload as { titleKey?: string }).titleKey ?? null,
+    titleParams: (m.signal.payload as { titleParams?: Record<string, unknown> }).titleParams ?? null,
+    confidence: m.built.confidence,
+    priority: m.priority,
+    observationId: m.signal.payload.observationId ?? null,
+    metricValue: m.signal.payload.metricValue ?? null,
+    formula: m.signal.payload.formula ?? m.signal.payload.method?.engine ?? null,
+    observed: m.signal.payload.observed ?? null,
+  };
+}
+
+function mergeCaseGroup(group: CaseMember[]): AiDecisionCase {
+  const [primary, ...rest] = group;
+  if (rest.length === 0) return primary.built;
+  const severity = worstSeverity(group.map((m) => m.built.severity));
+  const seen = new Set<string>();
+  const evidence: AiDecisionCase["evidence"] = [];
+  for (const m of group) {
+    for (const e of m.built.evidence) {
+      const k = `${e.source}\u001f${e.fact}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      evidence.push(e);
+    }
+  }
+  return {
+    ...primary.built,
+    severity,
+    evidence: [
+      ...evidence,
+      {
+        source: MERGE_EVIDENCE_SOURCE,
+        fact: mergeEvidenceFact(group.length, primary.signal.id, primary.priority.score, severity),
+        reliability: "verified" as const,
+      },
+    ],
+    businessImpact:
+      primary.built.businessImpact +
+      supportingSegment(rest.map((m) => ({ title: m.signal.title, severity: m.signal.severity }))),
+    confidenceRationale: primary.built.confidenceRationale + mergeRationaleClause(rest.length),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Birleşik vaka metinlerinin TEK kaynaktan üretilmesi (oluşturma, sonradan ekleme
+// ve geriye dönük uzlaştırma aynı biçimi verir; tekrar çalıştırma metni değiştirmez).
+
+const MERGE_EVIDENCE_SOURCE = "Birleşik vaka";
+const SUPPORTING_MARKER = " Destekleyen sinyaller: ";
+const ATTACHED_SUFFIX = " (sonradan eklendi)";
+const RATIONALE_MARKER = " Birleşik vaka: güven ana sinyalin güvenidir; ";
+
+interface MergedEntry {
+  role: "primary" | "supporting";
+  signalId: string;
+  severity: string;
+  title: string;
+  attachedLater?: boolean;
+  attachedAt?: string;
+  priority?: { score?: number } | null;
+  [key: string]: unknown;
+}
+
+function mergedEntriesOf(payload: Record<string, unknown>): MergedEntry[] {
+  const raw = payload.mergedSignals;
+  return Array.isArray(raw)
+    ? raw.filter((e): e is MergedEntry => !!e && typeof e === "object" && typeof (e as MergedEntry).signalId === "string")
+    : [];
+}
+
+function supportingSegment(items: Array<{ title: string; severity: string; attachedLater?: boolean }>): string {
+  if (items.length === 0) return "";
+  const list = items
+    .map((e) => `${signalReason(e.title)} (${e.severity})${e.attachedLater ? ATTACHED_SUFFIX : ""}`)
+    .join("; ");
+  return `${SUPPORTING_MARKER}${list}.`;
+}
+
+function mergeEvidenceFact(count: number, primaryId: string, score: unknown, severity: string): string {
+  return (
+    `${count} sinyal aynı KPI serisinde birleştirildi; ana gerekçe en yüksek öncelik skorlu sinyal ` +
+    `(${primaryId}, skor ${score ?? "—"}). Önem alt sinyallerin en kötüsüdür (${severity}).`
+  );
+}
+
+function mergeRationaleClause(supportingCount: number): string {
+  return supportingCount > 0
+    ? `${RATIONALE_MARKER}${supportingCount} destekleyici sinyal aynı gözlemlerden türediği için bağımsız kanıt sayılmadı ve güveni artırmadı.`
+    : "";
+}
+
+/**
+ * Vaka yükünü verilen alt sinyal listesine göre yeniden çizer: destekleyici sinyal
+ * listesi, birleşik vaka kanıtı ve güven gerekçesi. Temel (ana sinyal) metinleri korunur.
+ */
+function renderMergedCase(
+  payload: Record<string, unknown>,
+  entries: MergedEntry[],
+  severity: string
+): Record<string, unknown> {
+  const primary = entries.find((e) => e.role === "primary") ?? entries[0];
+  const supporting = entries.filter((e) => e !== primary);
+  const baseOf = (text: unknown, marker: string) => {
+    const t = typeof text === "string" ? text : "";
+    const i = t.indexOf(marker.trim() === "" ? marker : marker.trimEnd());
+    return i >= 0 ? t.slice(0, i).trimEnd() : t;
+  };
+  // Birleşik kanıt öğesi yerinde güncellenir (sıra korunur); yoksa sona eklenir.
+  const mergeItem =
+    entries.length > 1 && primary
+      ? {
+          source: MERGE_EVIDENCE_SOURCE,
+          fact: mergeEvidenceFact(entries.length, primary.signalId, primary.priority?.score, severity),
+          reliability: "verified",
+        }
+      : null;
+  const evidence: Array<Record<string, unknown>> = [];
+  let placed = false;
+  for (const e of Array.isArray(payload.evidence) ? (payload.evidence as Array<Record<string, unknown>>) : []) {
+    if (e?.source !== MERGE_EVIDENCE_SOURCE) evidence.push(e);
+    else if (mergeItem && !placed) {
+      evidence.push({ ...e, ...mergeItem });
+      placed = true;
+    }
+  }
+  if (mergeItem && !placed) evidence.push(mergeItem);
+  return {
+    ...payload,
+    severity,
+    mergedSignals: entries,
+    evidence,
+    businessImpact: baseOf(payload.businessImpact, SUPPORTING_MARKER) + supportingSegment(supporting),
+    confidenceRationale: baseOf(payload.confidenceRationale, RATIONALE_MARKER) + mergeRationaleClause(supporting.length),
+  };
+}
+
+export interface MergedCaseReconcileResult {
+  scanned: number;
+  updated: number;
+  cases: Array<{ id: string; status: string; addedSignalIds: string[]; changed: string[] }>;
+}
+
+/**
+ * Geriye dönük uzlaştırma: daha önce oluşturulmuş birleşik vakaların içeriğini
+ * (destekleyici sinyal listesi, birleşik kanıt, güven gerekçesi) bağlı sinyallerle
+ * tutarlı hâle getirir. Hiçbir şey silinmez: önceki metinler `payload.reconciliations`
+ * altında saklanır ve her değişiklik audit olayı olarak yazılır. Karar verilmiş
+ * vakalarda önem ve kararın kendisi değiştirilmez. İdempotenttir.
+ */
+export async function reconcileMergedDecisionCases(
+  orgId: string,
+  options: { dryRun?: boolean; now?: Date } = {}
+): Promise<MergedCaseReconcileResult> {
+  await migrate();
+  const db = getDb();
+  // Dry-run: aynı işlem yolu çalışır, sonra her iki arka uçta da (PGlite/Postgres)
+  // geri alınması için işaretli bir hata fırlatılır; sonuç dışarıda yakalanır.
+  class DryRunRollback extends Error {
+    constructor(readonly result: MergedCaseReconcileResult) {
+      super("dry-run rollback");
+    }
+  }
+  try {
+    return await db.transaction(async (tx) => {
+      const r = await reconcileMergedCasesInTx(tx, orgId, options.now ?? new Date());
+      if (options.dryRun) throw new DryRunRollback(r);
+      return r;
+    });
+  } catch (error) {
+    if (error instanceof DryRunRollback) return error.result;
+    throw error;
+  }
+}
+
+async function reconcileMergedCasesInTx(tx: AuditTx, orgId: string, now: Date): Promise<MergedCaseReconcileResult> {
+  const result: MergedCaseReconcileResult = { scanned: 0, updated: 0, cases: [] };
+  const cases = await tx.query<{ id: string; status: string; severity: string; title: string; payload: Record<string, unknown> }>(
+    `SELECT id, status, severity, title, payload FROM decision_cases
+      WHERE org_id = $1 AND payload ? 'mergedSignals'
+      ORDER BY created_at, id FOR UPDATE`,
+    [orgId]
+  );
+  for (const c of cases.rows) {
+    result.scanned++;
+    const links = await tx.query<{ signal_id: string; link_reason: string; created_at: unknown }>(
+      `SELECT l.signal_id, l.link_reason, l.created_at FROM decision_case_signals l
+        WHERE l.org_id = $1 AND l.case_id = $2 ORDER BY l.created_at, l.signal_id`,
+      [orgId, c.id]
+    );
+    const reasonOf = new Map(links.rows.map((l) => [l.signal_id, l.link_reason]));
+    const entries = mergedEntriesOf(c.payload).map((e) =>
+      e.role === "supporting" && e.attachedLater === undefined && reasonOf.get(e.signalId) === LINK_REASON_ATTACHED
+        ? { ...e, attachedLater: true }
+        : e
+    );
+    const known = new Set(entries.map((e) => e.signalId));
+    const missing = links.rows.filter((l) => !known.has(l.signal_id));
+    const addedSignalIds: string[] = [];
+    if (missing.length > 0) {
+      const sig = await tx.query<{ id: string; category_id: string; severity: string; title: string; payload: SignalRow["payload"] }>(
+        `SELECT id, category_id, severity, title, payload FROM signals WHERE org_id = $1 AND id = ANY($2::text[])`,
+        [orgId, missing.map((l) => l.signal_id)]
+      );
+      const byId = new Map(sig.rows.map((x) => [x.id, x]));
+      for (const l of missing) {
+        const x = byId.get(l.signal_id);
+        if (!x) continue; // bağlı sinyal yoksa (silinmiş) uydurulmaz
+        entries.push({
+          role: "supporting",
+          signalId: x.id,
+          categoryId: x.category_id,
+          rule: x.payload.rule ?? null,
+          severity: x.severity,
+          title: x.title,
+          titleKey: (x.payload as { titleKey?: string }).titleKey ?? null,
+          titleParams: (x.payload as { titleParams?: Record<string, unknown> }).titleParams ?? null,
+          confidence: null,
+          priority: null,
+          observationId: x.payload.observationId ?? null,
+          metricValue: x.payload.metricValue ?? null,
+          formula: x.payload.formula ?? x.payload.method?.engine ?? null,
+          observed: x.payload.observed ?? null,
+          attachedLater: l.link_reason !== LINK_REASON_PRIMARY && l.link_reason !== LINK_REASON_SUPPORTING,
+          reconciledFromLink: true,
+        });
+        addedSignalIds.push(x.id);
+      }
+    }
+    // Karar verilmiş/kapanmış vakada önem değişmez (karar anındaki kayıt korunur).
+    const severity =
+      c.status === "open" ? worstSeverity([c.severity, ...entries.map((e) => e.severity)]) : c.severity;
+    const rendered = renderMergedCase(c.payload, entries, severity);
+    const fields = ["mergedSignals", "evidence", "businessImpact", "confidenceRationale", "severity"] as const;
+    const changed = fields.filter((f) => JSON.stringify(rendered[f] ?? null) !== JSON.stringify(c.payload[f] ?? null));
+    if (changed.length === 0) continue;
+    const previous = Object.fromEntries(changed.map((f) => [f, c.payload[f] ?? null]));
+    const history = Array.isArray(c.payload.reconciliations) ? (c.payload.reconciliations as unknown[]) : [];
+    const next = {
+      ...rendered,
+      reconciliations: [
+        ...history,
+        { version: CASE_RECONCILE_VERSION, at: now.toISOString(), caseStatus: c.status, addedSignalIds, changed, previous },
+      ],
+    };
+    await tx.query(
+      `UPDATE decision_cases SET severity = $3, payload = $4::jsonb WHERE org_id = $1 AND id = $2`,
+      [orgId, c.id, severity, JSON.stringify(next)]
+    );
+    await recordAuditEventInTransaction(tx, {
+      orgId,
+      actor: "ABYS KPI motoru",
+      type: "decision_case_merge_reconciled",
+      summary: `Birleşik vaka içeriği bağlı sinyallerle uzlaştırıldı: ${c.title}`,
+      detail: JSON.stringify({ caseId: c.id, status: c.status, addedSignalIds, changed, version: CASE_RECONCILE_VERSION }),
+    });
+    result.updated++;
+    result.cases.push({ id: c.id, status: c.status, addedSignalIds, changed });
+  }
+  return result;
+}
+
+function buildAnomalyOrigin(signal: SignalRow): Record<string, unknown> {
+  return {
+    kind: "kpi_signal",
+    signalId: signal.id,
+    observationId: signal.payload.observationId ?? null,
+    label: signal.payload.label,
+    datasetId: signal.dataset_id,
+    datasetLabel: signal.dataset_label,
+    classification: signal.payload.classification,
+    classificationReason: signal.payload.classificationReason ?? null,
+    metricValue: signal.payload.metricValue,
+    baseline: signal.payload.baseline,
+    score: signal.payload.score,
+    direction: signal.payload.direction,
+    sampleSize: signal.payload.sampleSize ?? null,
+    seriesPoints: signal.payload.seriesPoints ?? null,
+    entity: signal.payload.series?.entity ?? null,
+    externalId: signal.payload.series?.externalId ?? null,
+    period: signal.payload.series?.period ?? null,
+    periodKnown: signal.payload.series?.periodKnown ?? false,
+    reportingFrequency: signal.payload.series?.reportingFrequency ?? null,
+    definitionHash: signal.payload.series?.definitionHash ?? null,
+    definitionVersion: signal.payload.series?.definitionVersion ?? null,
+    definitionUnit: signal.payload.series?.definitionUnit ?? null,
+    scopeVerified: signal.payload.series?.scopeVerified ?? false,
+    definitionVerified: signal.payload.series?.definitionVerified ?? false,
+    formulaVersion:
+      signal.definition_source_ref ?? (signal.definition_source === "manual" ? "manual" : "unknown"),
+    formulaText: signal.formula_text,
+    method: signal.payload.method ?? null,
+  };
+}
+
+async function linkSignal(tx: Queryable, orgId: string, caseId: string, signalId: string, reason: string) {
+  await tx.query(
+    `INSERT INTO decision_case_signals
+       (id, org_id, case_id, signal_id, link_reason, linked_by_id, linked_by_name)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (org_id, case_id, signal_id) DO NOTHING`,
+    [`${caseId}-${signalId}`.slice(0, 60), orgId, caseId, signalId, reason, "abys-kpi-engine", "ABYS KPI motoru"]
+  );
+}
+
+/**
+ * Sinyal başlığı "KPI riski: <KPI> — <gerekçe>" biçimindedir; vaka metninde KPI adı
+ * zaten geçtiği için yalnızca gerekçe kullanılır (başlık tekrarı ve eksik nokta olmaz).
+ */
+function signalReason(title: string): string {
+  const parts = title.split(" — ");
+  const reason = (parts.length > 1 ? parts.slice(1).join(" — ") : title).trim();
+  return reason.replace(/[.\s]+$/, "");
 }
