@@ -10,8 +10,15 @@ import { getDb, migrate } from "@/lib/db/client";
  *  3. Zaman penceresi — eski istekler reddedilir (replay saldırısına karşı)
  *  4. Idempotency anahtarı — aynı teslimat iki kez işlenmez (benzersiz indeks)
  *  5. Hız sınırı — kurum başına dakikalık teslimat tavanı
- * Her deneme (kabul/ret) webhook_deliveries'e ve denetim günlüğüne yazılır.
+ * Yalnızca imzası doğrulanmış teslimatlar webhook_deliveries'e yazılır: imzasız
+ * denemeler idempotency anahtarını "tüketemez" ve hız sınırını dolduramaz (P0.9).
  */
+
+/** Gövde üst sınırı (bayt); `ABYS_WEBHOOK_MAX_BYTES` ile ayarlanır, varsayılan 1 MiB. */
+export function webhookMaxBytes(env: Record<string, string | undefined> = process.env): number {
+  const n = Number(env.ABYS_WEBHOOK_MAX_BYTES);
+  return Number.isFinite(n) && n >= 1024 && n <= 50 * 1024 * 1024 ? Math.floor(n) : 1024 * 1024;
+}
 
 const TIMESTAMP_TOLERANCE_MS = 5 * 60 * 1000; // 5 dakika
 const RATE_LIMIT_PER_MINUTE = 60;
@@ -103,7 +110,7 @@ export async function verifyWebhook(params: {
   // Hız sınırı — son 1 dakikadaki teslimat sayısı
   const recent = await db.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM webhook_deliveries
-     WHERE org_id = $1 AND created_at > now() - interval '1 minute'`,
+     WHERE org_id = $1 AND accepted = true AND created_at > now() - interval '1 minute'`,
     [params.orgId]
   );
   if ((recent.rows[0]?.n ?? 0) >= RATE_LIMIT_PER_MINUTE) {
@@ -145,4 +152,85 @@ export async function recordDelivery(params: {
     if (msg.includes("duplicate key") || msg.includes("unique")) return { duplicate: true };
     throw err;
   }
+}
+
+/** İşleme başarısız olursa teslimat kaydı geri alınır; gönderen yeniden deneyebilir. */
+export async function releaseDelivery(orgId: string, idempotencyKey: string): Promise<void> {
+  await getDb().query(
+    "DELETE FROM webhook_deliveries WHERE org_id = $1 AND idempotency_key = $2 AND dataset_id IS NULL",
+    [orgId, idempotencyKey]
+  );
+}
+
+export async function attachDeliveryDataset(orgId: string, idempotencyKey: string, datasetId: string): Promise<void> {
+  await getDb().query(
+    "UPDATE webhook_deliveries SET dataset_id = $3 WHERE org_id = $1 AND idempotency_key = $2",
+    [orgId, idempotencyKey, datasetId]
+  );
+}
+
+/**
+ * Claim'in "terk edilmiş" sayılacağı süre (sn); `ABYS_WEBHOOK_CLAIM_TTL_SECONDS`,
+ * varsayılan 300, sınır 30..3600. İşlem çökerse dataset_id NULL kalan claim bu
+ * süreden sonra yeniden alınabilir (sonsuz 409 yok).
+ */
+export function webhookClaimTtlSeconds(env: Record<string, string | undefined> = process.env): number {
+  const n = Number(env.ABYS_WEBHOOK_CLAIM_TTL_SECONDS);
+  if (!Number.isFinite(n) || env.ABYS_WEBHOOK_CLAIM_TTL_SECONDS === undefined || env.ABYS_WEBHOOK_CLAIM_TTL_SECONDS === "") return 300;
+  return Math.min(3600, Math.max(30, Math.floor(n)));
+}
+
+/**
+ * Bayat (TTL'i aşmış, dataset'e bağlanmamış) claim'i tek UPDATE ile atomik olarak
+ * yeniden sahiplenir; eşzamanlı iki yeniden denemeden yalnızca biri satırı döndürür.
+ */
+export async function reclaimStaleDelivery(params: {
+  orgId: string;
+  idempotencyKey: string;
+  signature: string;
+  payloadSize: number;
+  ttlSeconds?: number;
+}): Promise<boolean> {
+  const ttl = params.ttlSeconds ?? webhookClaimTtlSeconds();
+  const r = await getDb().query<{ id: string }>(
+    `UPDATE webhook_deliveries
+        SET created_at = now(), signature = $3, payload_size = $4
+      WHERE org_id = $1 AND idempotency_key = $2
+        AND accepted = true AND dataset_id IS NULL
+        AND created_at < now() - ($5::int * interval '1 second')
+      RETURNING id`,
+    [params.orgId, params.idempotencyKey, params.signature, params.payloadSize, ttl]
+  );
+  return r.rows.length > 0;
+}
+
+/** Aynı anahtarlı teslimat hâlâ işleniyor mu (claim var, dataset henüz bağlanmadı)? */
+export async function deliveryInFlight(orgId: string, idempotencyKey: string): Promise<boolean> {
+  const r = await getDb().query<{ dataset_id: string | null }>(
+    "SELECT dataset_id FROM webhook_deliveries WHERE org_id = $1 AND idempotency_key = $2 AND accepted = true",
+    [orgId, idempotencyKey]
+  );
+  return r.rows.length > 0 && r.rows[0]!.dataset_id === null;
+}
+
+/**
+ * Gövdeyi akış olarak okur; üst sınır aşılınca okumayı keser (chunked isteklerde
+ * de belleğe sınırsız veri alınmaz). Sınır aşılırsa null döner.
+ */
+export async function readBodyCapped(req: Request, maxBytes: number): Promise<string | null> {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
