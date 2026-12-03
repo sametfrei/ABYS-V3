@@ -58,3 +58,34 @@ export async function listModelRuns(orgId: string, limit = 50) {
   );
   return r.rows;
 }
+
+/**
+ * AI kapısı (P0.5) için: kurumun son 24 saatteki ÜCRETLİ sağlayıcı kullanımı.
+ * Deterministik ve yerel (ollama) koşular sayılmaz. Bir kayıt birden fazla model
+ * çağrısı taşıyabilir (call_count); bildirilmemişse 1 sayılır.
+ */
+export async function aiUsageLast24h(orgId: string): Promise<{ calls: number; credits: number }> {
+  await migrate();
+  const result = await getDb().query<{ calls: string | number | null; credits: string | number | null }>(
+    `SELECT COALESCE(SUM(COALESCE(call_count, 1)), 0) AS calls,
+            COALESCE(SUM(COALESCE(credits_charged, 0)), 0) AS credits
+       FROM model_runs
+      WHERE org_id = $1
+        AND created_at > now() - interval '24 hours'
+        AND provider NOT IN ('deterministic', 'ollama')`,
+    [orgId]
+  );
+  return { calls: Number(result.rows[0]?.calls ?? 0), credits: Number(result.rows[0]?.credits ?? 0) };
+}
+
+/** Kurulum geneli (tüm kurumlar) son 24 saatteki ücretli AI çağrı sayısı (P0.5 kurulum tavanı). */
+export async function aiUsageGlobalLast24h(): Promise<number> {
+  await migrate();
+  const result = await getDb().query<{ calls: string | number | null }>(
+    `SELECT COALESCE(SUM(COALESCE(call_count, 1)), 0) AS calls
+       FROM model_runs
+      WHERE created_at > now() - interval '24 hours'
+        AND provider NOT IN ('deterministic', 'ollama')`
+  );
+  return Number(result.rows[0]?.calls ?? 0);
+}

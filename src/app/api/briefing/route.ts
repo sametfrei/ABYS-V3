@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getActiveProvider } from "@/lib/ai/provider";
-import { getLoggedProvider } from "@/lib/ai/instrumented";
+import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumented";
 import { getSector } from "@/lib/sectors";
 import { getRole } from "@/lib/roles";
 import { cookies } from "next/headers";
@@ -70,7 +69,7 @@ export async function POST(req: NextRequest) {
   try {
     const provider = session
       ? await getLoggedProvider({ orgId: session.orgId, actor: session.displayName })
-      : await getActiveProvider();
+      : await getGatedAnonymousProvider();
     const briefing = await provider.generateDailyBriefing({
       companyName,
       sectorLabel: sector.label,

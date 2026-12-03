@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Papa from "papaparse";
-import { getActiveProvider } from "@/lib/ai/provider";
-import { getLoggedProvider } from "@/lib/ai/instrumented";
+import { markAiDraft } from "@/lib/ai/provenance";
+import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumented";
 import { getSector } from "@/lib/sectors";
 import { streamedJsonResponse } from "@/lib/ai/stream-route";
 import { cookies } from "next/headers";
@@ -137,7 +137,8 @@ export async function POST(req: NextRequest) {
   return streamedJsonResponse(async () => {
     const provider = session
       ? await getLoggedProvider({ orgId: session.orgId, actor: session.displayName })
-      : await getActiveProvider();
-    return provider.extractData({ rawText, sectorLabel: sector.label });
+      : await getGatedAnonymousProvider();
+    // WP8: çıkarım kaydedilmez ve doğrulanmamıştır; AI taslağı olarak işaretlenir.
+    return markAiDraft(await provider.extractData({ rawText, sectorLabel: sector.label }), provider.id);
   });
 }

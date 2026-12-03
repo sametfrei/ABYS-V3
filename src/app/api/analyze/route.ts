@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveProvider } from "@/lib/ai/provider";
-import { getLoggedProvider } from "@/lib/ai/instrumented";
+import { markAiDraft } from "@/lib/ai/provenance";
+import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumented";
 import { getRole } from "@/lib/roles";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
@@ -75,13 +75,14 @@ export async function POST(req: NextRequest) {
   try {
     const provider = session
       ? await getLoggedProvider({ orgId: session.orgId, actor: session.displayName })
-      : await getActiveProvider();
+      : await getGatedAnonymousProvider();
     const briefing = await provider.generateBriefing({
       roleLabel: role.label,
       roleFocus: role.focus,
       scenario,
     });
-    return NextResponse.json(briefing);
+    // WP8: senaryo brifingi kayıtlı veriye dayanmaz; AI taslağı olarak işaretlenir.
+    return NextResponse.json(markAiDraft(briefing, provider.id));
   } catch (err) {
     const message = err instanceof Error ? err.message : "Bilinmeyen hata.";
     return NextResponse.json({ error: message }, { status: 502 });
