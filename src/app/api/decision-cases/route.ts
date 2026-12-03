@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { cookies } from "next/headers";
-import { activePolicy, getActiveProvider } from "@/lib/ai/provider";
+import { activePolicy } from "@/lib/ai/provider";
 import { getSector } from "@/lib/sectors";
 import { streamedJsonResponse } from "@/lib/ai/stream-route";
 import { buildKnowledgeBlock } from "@/lib/domain-knowledge";
@@ -9,14 +9,16 @@ import { verifyDecisionCases } from "@/lib/ai/verify-cases";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
+import { AiGateError } from "@/lib/ai/gate";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { insertCases, listCasesForOrg, buildServerMemory } from "@/lib/db/repos/decisions";
 import { getConfidenceCalibration } from "@/lib/db/repos/decision-ledger";
+import { withCalibratedConfidence } from "@/lib/decision-calibration";
 import { logModelRun } from "@/lib/db/repos/model-runs";
 import { collectAiUsage } from "@/lib/ai/usage";
-import { modelForProvider } from "@/lib/ai/instrumented";
+import { getGatedAnonymousProvider, getGatedProvider, modelForProvider } from "@/lib/ai/instrumented";
 import { getDb } from "@/lib/db/client";
 import { parseBody } from "@/lib/validation";
 import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
@@ -26,6 +28,9 @@ export async function GET(req: NextRequest) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
+  if (!hasPermission(session.role, "view_decisions")) {
+    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+  }
   const sectorId = req.nextUrl.searchParams.get("sectorId") ?? undefined;
   const [cases, calibration] = await Promise.all([
     listCasesForOrg(session.orgId, sectorId),
@@ -138,7 +143,8 @@ export async function POST(req: NextRequest) {
 
   return streamedJsonResponse(async () => {
     const startedAt = Date.now();
-    const provider = await getActiveProvider();
+    // P0.5: bu rota kendi model_runs kaydını yazar; AI kapısı yine zorunludur.
+    const provider = session ? await getGatedProvider({ orgId: session.orgId }) : await getGatedAnonymousProvider();
     // Teşhis + seçenekler birden çok model çağrısıdır; token/kredi toplamı
     // hata durumunda da tek model_runs kaydına yazılır.
     const outcome = await collectAiUsage(() =>
@@ -156,7 +162,8 @@ export async function POST(req: NextRequest) {
       const error = outcome.error;
       // Başarısız sağlayıcı çağrısı da kaydedilir; Operasyon ekranı çöken
       // bir sağlayıcıyı "veri yok" sanmasın. Hata metni kaydedilmez.
-      if (session) {
+      // Kapı reddi gerçek model çağrısı değildir; kaydedilmez (bütçe şişmez).
+      if (session && !(error instanceof AiGateError)) {
         await logModelRun({
           orgId: session.orgId,
           taskType: "decision_cases",
@@ -174,12 +181,19 @@ export async function POST(req: NextRequest) {
     }
     const rawCases = outcome.value;
     // Deterministik doğrulama: desteksiz sayıları işaretle, yapısal tutarlılığı onar.
-    const { cases } = verifyDecisionCases(rawCases, {
+    const { cases: verifiedCases } = verifyDecisionCases(rawCases, {
       data,
       constraints,
       domainKnowledge,
       decisionMemory,
     });
+    // Kapalı döngü: kurumun kendi ölçülmüş sonuçlarıyla güven kalibrasyonu.
+    // Ham güven ve Türkçe açıklama payload'da saklanır. Oturumsuz akışta
+    // kurum yoktur; güven değiştirilmez.
+    const calibration = session ? await getConfidenceCalibration(session.orgId) : null;
+    const cases = calibration
+      ? verifiedCases.map((verified) => withCalibratedConfidence(verified, calibration))
+      : verifiedCases;
     // Oturum varsa: vakalar + model çalışma kaydı kurum adına kalıcılaşır.
     if (session) {
       if (cases.length > 0) await insertCases(session.orgId, sector.id, cases);

@@ -108,7 +108,7 @@ function kpiLabelFromPayload(payload: unknown): string | null {
   const origin = (payload as { origin?: unknown }).origin;
   if (typeof origin !== "object" || origin === null) return null;
   const record = origin as { kind?: unknown; label?: unknown };
-  if (record.kind !== "kpi_signal") return null;
+  if (record.kind !== "kpi_signal" && record.kind !== "kpi_risk_signal") return null;
   return typeof record.label === "string" && record.label.trim().length > 0
     ? record.label.trim()
     : null;
