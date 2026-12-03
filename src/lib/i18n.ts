@@ -410,6 +410,14 @@ export type ShellKey =
   | "connectors.entityZoneBalance"
   | "connectors.entityPriceHistory"
   | "connectors.entityEvent"
+  | "connectors.entityProductionBatch"
+  | "connectors.entityTrip"
+  | "connectors.entityFlightLeg"
+  | "connectors.entityAircraftTurnaround"
+  | "connectors.entityCareUnitPeriod"
+  | "connectors.entityServiceRequest"
+  | "connectors.entityProcurementProcess"
+  | "connectors.entityBudgetLine"
   | "connectors.authNone"
   | "connectors.authBearer"
   | "connectors.authApiKey"
@@ -1848,6 +1856,32 @@ export type ShellKey =
   | "kpi.pointCounts"
   | "kpi.latestPoints"
   | "kpi.emptyPoints"
+  | "kpiAgg.heading"
+  | "kpiAgg.intro"
+  | "kpiAgg.colPeriod"
+  | "kpiAgg.colStatus"
+  | "kpiAgg.colValue"
+  | "kpiAgg.colRecords"
+  | "kpiAgg.status.complete"
+  | "kpiAgg.status.partial"
+  | "kpiAgg.status.not_calculable"
+  | "kpiAgg.records"
+  | "kpiAgg.details"
+  | "kpiAgg.method"
+  | "kpiAgg.numerator"
+  | "kpiAgg.denominator"
+  | "kpiAgg.window"
+  | "kpiAgg.sources"
+  | "kpiAgg.reason.records_excluded"
+  | "kpiAgg.reason.open_period"
+  | "kpiAgg.reason.coverage_truncated"
+  | "kpiAgg.reason.no_valid_records"
+  | "kpiAgg.reason.zero_denominator"
+  | "kpiAgg.reason.incompatible_currency"
+  | "kpiAgg.reason.share_out_of_range"
+  | "kpiAgg.reason.negative_input"
+  | "kpiAgg.reason.missing_inputs"
+  | "kpiAgg.reason.invalid_inputs"
   | "kpi.colTime"
   | "kpi.colValue"
   | "kpi.delete"
@@ -3100,6 +3134,14 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "connectors.entityZoneBalance": { tr: "Bölge su dengesi", en: "Zone water balance" },
   "connectors.entityPriceHistory": { tr: "Fiyat/maliyet geçmişi", en: "Price/cost history" },
   "connectors.entityEvent": { tr: "Olay", en: "Event" },
+  "connectors.entityProductionBatch": { tr: "Üretim partisi (gıda)", en: "Production batch (food)" },
+  "connectors.entityTrip": { tr: "Sefer / rota", en: "Trip / route" },
+  "connectors.entityFlightLeg": { tr: "Uçuş bacağı", en: "Flight leg" },
+  "connectors.entityAircraftTurnaround": { tr: "Uçak yer dönüşü", en: "Aircraft turnaround" },
+  "connectors.entityCareUnitPeriod": { tr: "Sağlık birimi dönem özeti (anonim)", en: "Care unit period summary (anonymous)" },
+  "connectors.entityServiceRequest": { tr: "Hizmet talebi / başvuru", en: "Service request / application" },
+  "connectors.entityProcurementProcess": { tr: "Satın alma süreci", en: "Procurement process" },
+  "connectors.entityBudgetLine": { tr: "Bütçe gerçekleşme satırı", en: "Budget execution line" },
   "connectors.authNone": { tr: "Kimlik yok", en: "No authentication" },
   "connectors.authBearer": { tr: "Bearer token", en: "Bearer token" },
   "connectors.authApiKey": { tr: "API key", en: "API key" },
@@ -5291,6 +5333,32 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.pointCounts": { tr: "{numeric} sayısal / {total} toplam", en: "{numeric} numeric / {total} total" },
   "kpi.latestPoints": { tr: "{label} — SON NOKTALAR", en: "{label} — LATEST POINTS" },
   "kpi.emptyPoints": { tr: "Bu metrik için henüz nokta yok.", en: "No points for this metric yet." },
+  "kpiAgg.heading": { tr: "Dönemsel hesaplama kökeni", en: "Period calculation provenance" },
+  "kpiAgg.intro": { tr: "Ham kaynak kayıtlarından dönem toplamlarıyla hesaplanır; yalnızca tam dönemler seriye yazılır.", en: "Calculated from raw source records using period totals; only complete periods enter the series." },
+  "kpiAgg.colPeriod": { tr: "Dönem", en: "Period" },
+  "kpiAgg.colStatus": { tr: "Veri kalitesi", en: "Data quality" },
+  "kpiAgg.colValue": { tr: "Değer", en: "Value" },
+  "kpiAgg.colRecords": { tr: "Kayıt", en: "Records" },
+  "kpiAgg.status.complete": { tr: "Tam", en: "Complete" },
+  "kpiAgg.status.partial": { tr: "Kısmi", en: "Partial" },
+  "kpiAgg.status.not_calculable": { tr: "Hesaplanamadı", en: "Not calculable" },
+  "kpiAgg.records": { tr: "{used} kullanıldı · {excluded} dışlandı", en: "{used} used · {excluded} excluded" },
+  "kpiAgg.details": { tr: "Teknik köken", en: "Technical provenance" },
+  "kpiAgg.method": { tr: "Yöntem", en: "Method" },
+  "kpiAgg.numerator": { tr: "Pay", en: "Numerator" },
+  "kpiAgg.denominator": { tr: "Payda", en: "Denominator" },
+  "kpiAgg.window": { tr: "Dönem penceresi", en: "Period window" },
+  "kpiAgg.sources": { tr: "Kaynak kayıtlar", en: "Source records" },
+  "kpiAgg.reason.records_excluded": { tr: "Bazı kayıtlar veri kalitesi nedeniyle dışlandı", en: "Some records were excluded for data quality" },
+  "kpiAgg.reason.open_period": { tr: "Dönem henüz kapanmadı", en: "Period is still open" },
+  "kpiAgg.reason.coverage_truncated": { tr: "Kaynak kayıt kapsamı sınırlı", en: "Source coverage was truncated" },
+  "kpiAgg.reason.no_valid_records": { tr: "Geçerli kayıt yok", en: "No valid records" },
+  "kpiAgg.reason.zero_denominator": { tr: "Payda sıfır", en: "Zero denominator" },
+  "kpiAgg.reason.incompatible_currency": { tr: "Farklı para birimleri birleştirilemez", en: "Different currencies cannot be combined" },
+  "kpiAgg.reason.share_out_of_range": { tr: "Pay paydayı aşıyor (dönem/kapsam uyuşmazlığı)", en: "Numerator exceeds denominator (period/scope mismatch)" },
+  "kpiAgg.reason.negative_input": { tr: "Negatif girdi", en: "Negative input" },
+  "kpiAgg.reason.missing_inputs": { tr: "Gerekli girdi eksik", en: "Required input missing" },
+  "kpiAgg.reason.invalid_inputs": { tr: "Geçersiz girdi", en: "Invalid input" },
   "kpi.colTime": { tr: "Zaman", en: "Time" },
   "kpi.colValue": { tr: "Değer", en: "Value" },
   "kpi.delete": { tr: "Sil", en: "Delete" },

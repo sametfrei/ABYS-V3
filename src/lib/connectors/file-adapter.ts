@@ -7,6 +7,7 @@ import type {
   FileConnectorConfig,
   SyncOutcome,
 } from "./types";
+import { CANONICAL_ENTITY_NAMES } from "./types";
 
 /**
  * Dosya içe aktarma adaptörü (CSV / TSV / XLSX / XLS / JSON).
@@ -20,10 +21,7 @@ export const FILE_MAX_BYTES = 5 * 1024 * 1024;
 export const FILE_DEFAULT_MAX_ROWS = 5_000;
 export const FILE_HARD_MAX_ROWS = 20_000;
 
-const ENTITIES: CanonicalEntity[] = [
-  "customer", "supplier", "employee", "product", "order", "invoice",
-  "payment", "account", "project", "inventory", "order_line", "production_run", "resource_usage", "shipment", "asset_failure", "cash_movement", "shift", "measurement", "zone_balance", "price_history", "event",
-];
+const ENTITIES: readonly CanonicalEntity[] = CANONICAL_ENTITY_NAMES;
 
 export type FileFormat = "csv" | "excel" | "json";
 

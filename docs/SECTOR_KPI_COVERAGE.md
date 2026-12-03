@@ -116,13 +116,40 @@ Belediye ve kamu hizmet birimleri; başvuru/talep çözümü, SLA, bütçe gerç
 |---|---|---|
 | İşletme keşfi | Bağlı | `discoverBusiness` tüm paketleri sıralar; NACE ipucu `buildDiscovery` ile eklenir. |
 | KPI taslakları / yönetişim | Bağlı | Onay `kpi-drafts` ile `packId:kpiId` kavramı ve `packId@version` kökenli taslak üretir; taslaklar onaysız doğar, eşik önerilmez. |
-| KPI hesaplama | Bağlı | Onaylı profil varken `connector-promotion` aynı kayıtta alanları tam olan paket KPI'larını otomatik hesaplar (uçtan uca test: gıda/fırın). |
+| KPI hesaplama | Bağlı | Onaylı profil varken `connector-promotion` paket KPI'larını ham kayıtlardan **dönemsel toplulaştırma** ile hesaplar (aşağıya bakın); sözleşmesi olmayan KPI'lar için kayıt başına hesaplama korunur. |
 | Risk/anomali sinyalleri | Genel motor | `kpi_values` üzerinde etiket bazında çalışır; yön ve eşikler onaylı tanımdan gelir (uydurma eşik yok). |
 | Tahmin altyapısı | Genel motor | Yeni KPI serileri `forecasting` ve tahmin anlık görüntülerine ek kod olmadan girer. |
 | Günlük yönetici brifingi | Bağlı | Onaylı paket etiketi (EN'de `labelEn`) ve core KPI sözlüğü sektör kanıtı olarak kullanılır. |
 | Ask ABYS sektör bağlamı | Bağlı | Paket KPI kanıtına veri koşulu ve tanım kaynağı eklenir; "eşik değildir" notu ile. |
 
+## Ham kayıt → dönemsel KPI toplulaştırması
+
+Akış: konnektör → kanonik sözleşme doğrulaması → `connector_records` → `aggregateConnectorKpis` (`src/lib/db/repos/kpi-aggregation.ts`) → saf motor (`src/lib/aggregation/engine.ts`) → `kpi_values` (yalnızca **tam** dönemler) + `kpi_aggregate_observations` (her dönem: tam / kısmi / hesaplanamadı, gerekçe ve köken).
+
+- **Sözleşmeler:** `src/lib/aggregation/kpi-contracts.ts`. 9 paketin 65 KPI'sı: 57 toplulaştırma sözleşmesi, 8 `requires_configuration` (formül dönem içi bakiye ortalaması, yıllıklaştırma veya kohort tanımı gerektirir; sayı uydurulmaz).
+- **Yöntemler:** Σ pay / Σ payda (oranların ortalaması alınmaz), Σ değer / sayım, ağırlıklı bileşik (OEE), dönem sonu kesiti (bakiye oranları).
+- **Dönem:** varsayılan ay, `Europe/Istanbul`. Başlangıç dahil, bitiş hariç (UTC). Saatsiz tarih yerel takvim günü sayılır.
+- **Veri kalitesi:** eksik alan, geçersiz/negatif sayı, bilinmeyen birim, tutarsız değer, iki döneme yayılan özet kaydı ve belirsiz iş anahtarı kopyası kaydı dışlar; gözlem `partial` olur ve seriye yazılmaz. Sıfır payda, geçerli kayıt yokluğu ve karışık para birimi `not_calculable` üretir. Açık dönem `partial` sayılır.
+- **Tekrar ve geç kayıt:** aynı kayıt (kaynak + varlık + dış kimlik) bir kez sayılır. Kimlikler deterministiktir, yeniden işleme aynı satırları günceller. Tam olmaktan çıkan dönemin `kpi_values` satırı geri çekilir.
+- **Kiracı:** her sorgu `org_id` + `config_id` kapsamlıdır.
+- **Tahmin:** bir etikette `aggregate:%` serisi varsa kayıt başına konnektör satırları tahmin serisine katılmaz. Elle girilen noktalar korunur.
+
+| Paket | Kaynak kanonik varlık | Ham kayıttan hesaplanan KPI |
+|---|---|---|
+| Gıda/fırın | `production_batch`, `shipment` | 9/9 |
+| Lojistik | `shipment`, `trip` | 7/7 |
+| Sağlık (anonim) | `care_unit_period` (kişisel alan reddedilir) | 8/8 |
+| Havacılık | `flight_leg`, `aircraft_turnaround` | 8/8 |
+| Kamu | `service_request`, `procurement_process`, `budget_line` | 5/5 |
+| İmalat | KPI alanlarını taşıyan herhangi bir varlık (gözlem zamanı) | 6/7 (stok devri yapılandırma ister) |
+| Perakende | aynı | 6/8 |
+| Bankacılık | aynı (bakiye oranları dönem sonu kesiti) | 4/6 |
+| Teknoloji | aynı | 3/7 |
+
 ## Bilinen sınırlar
 
-- Lojistik/havacılık için ham, kayıt düzeyi alanlar (ör. `delivered_at`, `departure_delay_min`) doğru pakete yönelir ama KPI hesaplanmaz: paketler toplulaştırılmış sayım alanları bekler. Kayıt düzeyinden toplulaştırma ayrı bir veri sözleşmesi işidir.
-- Migration gerekmedi; yeni şema alanı yoktur.
+- Varlıklar arası birleştirme (ör. sevkiyat × sipariş) yok; her KPI tek kanonik varlıktan hesaplanır.
+- Depo operasyonu, yer hizmeti olayı ve ayrı kalite denetimi varlık olarak modellenmedi (parti alanlarına katlandı).
+- Aynı etiketi üreten birden fazla konnektör yapılandırması tahmin serisinde etiket bazında birleşir (mevcut davranış).
+- `connector_records` güncellemesi `source_updated_at` sırasına bakmadan son yazanı tutar (mevcut davranış). Eski bir sürüm geç gelirse günceli ezebilir.
+- Migration 57 yalnızca eklemelidir: `kpi_aggregate_observations` tablosu.

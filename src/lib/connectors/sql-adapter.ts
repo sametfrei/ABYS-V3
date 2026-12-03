@@ -9,6 +9,7 @@ import {
   type SqlConnectorConfig,
   type SyncContext,
   type SyncOutcome,
+  CANONICAL_ENTITY_NAMES,
 } from "./types";
 import { canonicalFieldName, validateCanonicalRecord } from "./contracts";
 import { observeSourceSchema } from "./schema-discovery";
@@ -24,10 +25,7 @@ import {
 } from "./sql-target-policy";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const ENTITIES: CanonicalEntity[] = [
-  "customer", "supplier", "employee", "product", "order", "invoice",
-  "payment", "account", "project", "inventory", "order_line", "production_run", "resource_usage", "shipment", "asset_failure", "cash_movement", "shift", "measurement", "zone_balance", "price_history", "event",
-];
+const ENTITIES: readonly CanonicalEntity[] = CANONICAL_ENTITY_NAMES;
 const QUERY_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_ROWS = 5_000;
 /** Sonuç kümesi için yaklaşık bellek tavanı (JSON boyutu); aşılırsa senkron reddedilir. */

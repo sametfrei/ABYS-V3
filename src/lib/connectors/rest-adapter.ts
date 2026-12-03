@@ -7,6 +7,7 @@ import {
   type RestConnectorConfig,
   type SyncOutcome,
   type SyncContext,
+  CANONICAL_ENTITY_NAMES,
 } from "./types";
 import { validateOutboundUrl } from "../net/ssrf";
 import { listKpiSpecCandidates, resolveKpiSpec } from "../industry/packs";
@@ -31,29 +32,7 @@ const FETCH_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_ATTEMPTS = 3;
 const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const ENTITIES: CanonicalEntity[] = [
-  "customer",
-  "supplier",
-  "employee",
-  "product",
-  "order",
-  "invoice",
-  "payment",
-  "account",
-  "project",
-  "inventory",
-  "order_line",
-  "production_run",
-  "resource_usage",
-  "shipment",
-  "asset_failure",
-  "cash_movement",
-  "shift",
-  "measurement",
-  "zone_balance",
-  "price_history",
-  "event",
-];
+const ENTITIES: readonly CanonicalEntity[] = CANONICAL_ENTITY_NAMES;
 
 function getPath(obj: unknown, path: string | undefined): unknown {
   if (!path) return obj;

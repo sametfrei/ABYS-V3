@@ -176,13 +176,31 @@ describe("onaylanmış profil ile otomatik KPI hesaplama", () => {
     expect(provenance.rows[0]?.definition_id).toBeTruthy();
     expect(provenance.rows[0]?.definition_hash).toMatch(/^[0-9a-f]{32}$/);
     expect(provenance.rows[0]?.definition_version).toMatch(/^manufacturing@/);
+    // Paket KPI'sı artık dönemsel toplulaştırmayla hesaplanır: seri kapsamı
+    // "aggregate:month", dönem/saat dilimi ve kaynak kayıt (P-1) köken
+    // tablosundadır. `period` seri kimliğini bölmemek için boş kalır.
     expect(provenance.rows[0]).toMatchObject({
       entity: "product",
-      external_id: "P-1",
-      // Gözlem dönemi connector kaydında yok; tanımın update_frequency değeri
-      // raporlama sıklığıdır ve gözlem dönemi olarak yazılmaz.
+      external_id: "aggregate:month",
       period: null,
     });
+    const origin = await getDb().query<{
+      period_key: string;
+      timezone: string;
+      status: string;
+      records_used: number;
+      detail: { sourceRecordIds: string[] } | string;
+    }>(
+      `SELECT period_key, timezone, status, records_used, detail
+         FROM kpi_aggregate_observations
+        WHERE org_id = $1 AND label = 'İlk geçiş verimi'`,
+      [ORG]
+    );
+    expect(origin.rows).toHaveLength(1);
+    const detail = typeof origin.rows[0].detail === "string" ? JSON.parse(origin.rows[0].detail) : origin.rows[0].detail;
+    expect(origin.rows[0]).toMatchObject({ period_key: "2026-01", timezone: "Europe/Istanbul", status: "complete" });
+    expect(Number(origin.rows[0].records_used)).toBe(1);
+    expect(detail.sourceRecordIds).toEqual(["P-1"]);
     const definitionFrequency = await getDb().query<{ update_frequency: string | null }>(
       "SELECT update_frequency FROM kpi_definitions WHERE org_id = $1 AND name = 'İlk geçiş verimi'",
       [ORG]

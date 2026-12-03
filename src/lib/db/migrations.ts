@@ -1748,4 +1748,51 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    id: 57,
+    name: "KPI toplulastirma kokeni: donemsel gozlem, veri kalitesi ve kaynak kayitlar",
+    sql: `
+      -- Eklemeli: mevcut tablo değişmez, veri silinmez. Ham konnektör
+      -- kayıtlarından dönemsel olarak toplulaştırılan her KPI gözleminin
+      -- kökenini tutar: dönem (yerel takvim + saat dilimi), yöntem, formül,
+      -- kullanılan/dışlanan kayıt sayıları, veri kalitesi durumu ve kaynak
+      -- kayıt kimlikleri. Yalnızca 'complete' gözlemler kpi_values'a yazılır;
+      -- 'partial' ve 'not_calculable' burada gerekçesiyle görünür kalır.
+      CREATE TABLE kpi_aggregate_observations (
+        id                         TEXT PRIMARY KEY,
+        org_id                     TEXT NOT NULL REFERENCES organizations(id),
+        config_id                  TEXT NOT NULL,
+        dataset_id                 TEXT NOT NULL,
+        entity                     TEXT NOT NULL,
+        contract_key               TEXT NOT NULL,
+        label                      TEXT NOT NULL,
+        pack_id                    TEXT NOT NULL,
+        pack_version               INTEGER NOT NULL,
+        granularity                TEXT NOT NULL CHECK (granularity IN ('day','month')),
+        timezone                   TEXT NOT NULL,
+        period_key                 TEXT NOT NULL,
+        period_start               TIMESTAMPTZ NOT NULL,
+        period_end                 TIMESTAMPTZ NOT NULL,
+        status                     TEXT NOT NULL CHECK (status IN ('complete','partial','not_calculable')),
+        value                      TEXT,
+        kpi_value_id               TEXT,
+        method                     TEXT NOT NULL,
+        formula                    TEXT NOT NULL,
+        function_name              TEXT NOT NULL,
+        unit                       TEXT NOT NULL,
+        currency                   TEXT,
+        records_used               INTEGER NOT NULL,
+        records_excluded           INTEGER NOT NULL,
+        records_outside_population INTEGER NOT NULL,
+        reasons                    JSONB NOT NULL,
+        detail                     JSONB NOT NULL,
+        run_id                     TEXT,
+        computed_at                TIMESTAMPTZ NOT NULL
+      );
+      CREATE UNIQUE INDEX kpi_aggregate_observations_identity
+        ON kpi_aggregate_observations(org_id, config_id, entity, contract_key, granularity, timezone, period_key);
+      CREATE INDEX kpi_aggregate_observations_org_label
+        ON kpi_aggregate_observations(org_id, label, period_start DESC);
+    `,
+  },
 ];

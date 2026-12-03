@@ -1,5 +1,6 @@
 "use client";
 
+import { KpiAggregateProvenance } from "@/components/KpiAggregateProvenance";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
@@ -707,6 +708,8 @@ export default function KpiDataPage() {
             )}
           </div>
         )}
+
+        {metric.trim() && <KpiAggregateProvenance label={metric.trim()} locale={locale} />}
       </div>
     </div>
   );

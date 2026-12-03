@@ -24,6 +24,24 @@ export interface KpiSeries {
   excludedPoints: number;
 }
 
+/**
+ * Bir etiket için konnektör toplulaştırmasından dönemsel seri varsa
+ * (external_id 'aggregate:%'), aynı etiketin kayıt başına konnektör satırları
+ * tahmin serisine katılmaz: dönem toplamı ile tek kayıt değerleri tek seride
+ * karışmamalıdır. Elle girilen (external_id NULL) satırlar etkilenmez.
+ */
+const PREFER_AGGREGATE_SERIES = (alias: string) => `
+  NOT (
+    ${alias}.external_id IS NOT NULL
+    AND ${alias}.external_id NOT LIKE 'aggregate:%'
+    AND EXISTS (
+      SELECT 1 FROM kpi_values agg
+       WHERE agg.org_id = ${alias}.org_id
+         AND agg.label = ${alias}.label
+         AND agg.external_id LIKE 'aggregate:%'
+    )
+  )`;
+
 export async function listKpiLabels(orgId: string): Promise<KpiLabelSummary[]> {
   await migrate();
   const r = await getDb().query<{
@@ -36,8 +54,8 @@ export async function listKpiLabels(orgId: string): Promise<KpiLabelSummary[]> {
             count(*) FILTER (WHERE value ~ $2)::int AS numeric_points,
             count(*)::int AS total_points,
             max(created_at) AS last_at
-       FROM kpi_values
-      WHERE org_id = $1
+       FROM kpi_values v
+      WHERE org_id = $1 AND ${PREFER_AGGREGATE_SERIES("v")}
       GROUP BY label
       ORDER BY label`,
     [orgId, NUMERIC_VALUE_REGEX]
@@ -72,8 +90,8 @@ export async function getAllKpiSeries(
                 row_number() OVER (
                   PARTITION BY label ORDER BY created_at DESC, id DESC
                 ) AS rn
-           FROM kpi_values
-          WHERE org_id = $1 AND value ~ $2
+           FROM kpi_values v
+          WHERE org_id = $1 AND value ~ $2 AND ${PREFER_AGGREGATE_SERIES("v")}
        ) recent
       WHERE rn <= $3
       ORDER BY label ASC, created_at ASC, id ASC`,
@@ -103,8 +121,8 @@ export async function getKpiSeries(
     `SELECT value, created_at
        FROM (
          SELECT id, value, created_at
-           FROM kpi_values
-          WHERE org_id = $1 AND label = $2
+           FROM kpi_values v
+          WHERE org_id = $1 AND label = $2 AND ${PREFER_AGGREGATE_SERIES("v")}
           ORDER BY created_at DESC, id DESC
           LIMIT $3
        ) recent

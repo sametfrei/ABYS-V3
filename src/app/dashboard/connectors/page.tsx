@@ -206,6 +206,14 @@ const ENTITIES = [
   { value: "zone_balance", labelKey: "connectors.entityZoneBalance" },
   { value: "price_history", labelKey: "connectors.entityPriceHistory" },
   { value: "event", labelKey: "connectors.entityEvent" },
+  { value: "production_batch", labelKey: "connectors.entityProductionBatch" },
+  { value: "trip", labelKey: "connectors.entityTrip" },
+  { value: "flight_leg", labelKey: "connectors.entityFlightLeg" },
+  { value: "aircraft_turnaround", labelKey: "connectors.entityAircraftTurnaround" },
+  { value: "care_unit_period", labelKey: "connectors.entityCareUnitPeriod" },
+  { value: "service_request", labelKey: "connectors.entityServiceRequest" },
+  { value: "procurement_process", labelKey: "connectors.entityProcurementProcess" },
+  { value: "budget_line", labelKey: "connectors.entityBudgetLine" },
 ] as const;
 
 function useLocale(): Locale {

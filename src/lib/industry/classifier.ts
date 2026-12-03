@@ -1,6 +1,8 @@
 import { INDUSTRY_PACKS } from "./packs";
 import { detectBusinessConcepts, inferBusinessModelHints } from "./concepts";
 import { packsForNaceCode, type NacePackMatch } from "./nace-mapping";
+import { getKpiAggregation } from "@/lib/aggregation/kpi-contracts";
+import { isAggregationContract } from "@/lib/aggregation/types";
 import type {
   DiscoveryEvidence,
   DiscoveryInput,
@@ -178,6 +180,30 @@ function availabilityFor(
 
   return pack.kpis
     .map((kpi) => {
+      // Ham sektör varlığından toplulaştırma sözleşmesiyle hesaplanabilen KPI:
+      // sözleşmenin kaynak alanları o varlıkta birlikte varsa kullanılabilir.
+      const aggregation = getKpiAggregation(pack.id, kpi.id);
+      if (
+        entities.length > 0 &&
+        aggregation &&
+        isAggregationContract(aggregation) &&
+        aggregation.entity !== "*" &&
+        aggregation.sourceFields
+      ) {
+        const source = entities.find((candidate) => candidate.entity === aggregation.entity);
+        if (source && aggregation.sourceFields.every((field) => source.fields.has(field))) {
+          return {
+            kpi,
+            availability: "available" as const,
+            matchedFields: [...aggregation.sourceFields],
+            missingFields: [],
+            entity: source.entity,
+            partialEntities: [source.entity],
+            nonNumericFields: [] as string[],
+            scope: "entity" as const,
+          };
+        }
+      }
       if (entities.length > 0) {
         let completeAll: { entity: string; matched: string[] } | null = null;
         let bestCoLocated: { entity: string; numericFields: string[]; nonNumeric: string[] } | null = null;

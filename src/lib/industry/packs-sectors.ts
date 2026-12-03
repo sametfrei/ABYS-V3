@@ -35,9 +35,9 @@ export const FOOD_BAKERY: IndustryPack = {
   sectorHints: ["food", "bakery"],
   signals: {
     fieldKeywords: [
-      "raw_material_input_kg",
-      "raw_material_waste_kg",
-      "output_weight_kg",
+      "raw_material_input",
+      "raw_material_waste",
+      "output_weight",
       "batch_good_units",
       "batch_planned_units",
       "energy_kwh",
@@ -48,7 +48,7 @@ export const FOOD_BAKERY: IndustryPack = {
       "flour",
       "oven",
     ],
-    entityHints: ["production_run", "resource_usage"],
+    entityHints: ["production_batch", "production_run", "resource_usage"],
     labelKeywords: ["fire", "hammadde", "parti", "fırın", "ekmek", "enerji yoğunluğu", "sipariş karşılama"],
   },
   kpis: [
@@ -198,10 +198,12 @@ export const LOGISTICS: IndustryPack = {
       "transport_cost",
       "shipments",
       "damaged_deliveries",
+      "empty_distance",
+      "capacity_weight",
       "shipment",
       "vehicle",
     ],
-    entityHints: ["shipment"],
+    entityHints: ["shipment", "trip"],
     labelKeywords: ["otif", "boş kilometre", "empty km", "sevkiyat", "teslimat", "doluluk"],
   },
   kpis: [
@@ -329,9 +331,9 @@ export const HEALTHCARE: IndustryPack = {
       "bed",
       "appointment",
     ],
-    // Kanonik varlık modelinde sağlığa özgü varlık yok; genel varlıklar
-    // (measurement vb.) yanlış kanıt üretir. Sinyal alan/etiketten gelir.
-    entityHints: [],
+    // Yalnızca sağlığa özgü, anonim toplulaştırılmış kanonik varlık; genel
+    // varlıklar (measurement vb.) yanlış kanıt üreteceği için ipucu değildir.
+    entityHints: ["care_unit_period"],
     labelKeywords: ["yatak doluluk", "bed occupancy", "bekleme", "yatış", "randevu", "no-show"],
   },
   kpis: [
@@ -470,9 +472,12 @@ export const AVIATION: IndustryPack = {
       "mishandled_bags",
       "turnaround",
       "fuel_consumed_kg",
+      "scheduled_departure",
+      "seats_offered",
+      "on_block",
       "flight",
     ],
-    entityHints: [],
+    entityHints: ["flight_leg", "aircraft_turnaround"],
     labelKeywords: ["on-time performance", "load factor", "doluluk", "dakiklik", "turnaround", "bagaj"],
   },
   kpis: [
@@ -611,11 +616,13 @@ export const PUBLIC_SERVICES: IndustryPack = {
       "actual_expenditure",
       "procurements_completed",
       "total_procurement_days",
+      "sla_due_at",
+      "resolved_at",
       "citizen",
       "tender",
       "service_request",
     ],
-    entityHints: [],
+    entityHints: ["service_request", "procurement_process", "budget_line"],
     labelKeywords: ["başvuru", "sla", "bütçe gerçekleşme", "ihale", "talep", "vatandaş"],
   },
   kpis: [
