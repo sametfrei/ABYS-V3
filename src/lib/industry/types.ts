@@ -29,7 +29,19 @@ export interface KpiSpec {
   requiredFields: string[];
   priority: KpiPriority;
   note?: string;
+  /**
+   * Paketin açıkça tanımladığı yön (polarite). Yoksa `kpi-directions.ts`
+   * kataloğuna bakılır; orada da yoksa yön bilinmez kabul edilir.
+   */
+  direction?: KpiSpecDirection;
+  /**
+   * Paketin açıkça önerdiği uyarı/kritik eşikleri. Paket tanımlamadıkça
+   * eşik uydurulmaz; taslak KPI eşiksiz oluşturulur ve insan tamamlar.
+   */
+  suggestedThresholds?: { warn: number; critical: number };
 }
+
+export type KpiSpecDirection = "higher_is_better" | "lower_is_better";
 
 export interface Subsector {
   id: string;

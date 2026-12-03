@@ -16,6 +16,7 @@ import {
 import { getSemanticGraph } from "@/lib/db/repos/semantic-graph";
 import { listKpiObservationSummaries } from "@/lib/db/repos/kpi-values";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
+import { listPendingKpiDrafts } from "@/lib/understanding/kpi-draft-store";
 import { localizedError, localizedErrorFromCookies } from "@/lib/api-i18n";
 
 const confirmSchema = z.object({
@@ -38,13 +39,15 @@ export async function GET() {
     return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
   }
 
-  const [build, confirmedProfile, draftProfile, graph, observationSummaries] = await Promise.all([
-    buildDiscovery(session.orgId),
-    getConfirmedBusinessProfile(session.orgId),
-    getLatestDraftBusinessProfile(session.orgId),
-    getSemanticGraph(session.orgId, 500),
-    listKpiObservationSummaries(session.orgId),
-  ]);
+  const [build, confirmedProfile, draftProfile, graph, observationSummaries, pendingKpiDrafts] =
+    await Promise.all([
+      buildDiscovery(session.orgId),
+      getConfirmedBusinessProfile(session.orgId),
+      getLatestDraftBusinessProfile(session.orgId),
+      getSemanticGraph(session.orgId, 500),
+      listKpiObservationSummaries(session.orgId),
+      listPendingKpiDrafts(session.orgId),
+    ]);
   const observedByLabel = new Map(
     observationSummaries.map((summary) => [summary.label, summary])
   );
@@ -97,6 +100,11 @@ export async function GET() {
       resolution: graph.resolution,
       entities: graph.entities,
       provenance: graph.provenance,
+    },
+    // Profil/paket onayından türetilen, insan onayı bekleyen KPI taslakları.
+    kpiDrafts: {
+      pendingCount: pendingKpiDrafts.length,
+      items: pendingKpiDrafts,
     },
     catalog: listIndustryPackCatalog(),
     provenance: {

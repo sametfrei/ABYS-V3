@@ -179,6 +179,20 @@ interface Discovery {
     } | null;
   } | null;
   draftIsStale: boolean;
+  kpiDrafts?: {
+    pendingCount: number;
+    items: {
+      id: string;
+      name: string;
+      conceptId: string | null;
+      provenance: {
+        source: "business_profile" | "industry_pack";
+        packId: string;
+        packVersion: number;
+        profileVersion: number | null;
+      } | null;
+    }[];
+  };
   graphSummary: {
     coverage: {
       recordsRead: number;
@@ -418,8 +432,11 @@ export default function DiscoveryPage() {
       setMessage(
         body.idempotent
           ? t(readLocale(), "discovery.profileCurrent")
-          : `Profil v${body.profile.version} onaylandı; ${body.activation.createdCount} KPI etkinleştirildi, ` +
-            `${body.activation.preservedCount} mevcut tanım korundu.`
+          : formatMessage(readLocale(), "kpiDrafts.confirmedMessage", {
+              version: body.profile.version,
+              created: body.activation.createdCount,
+              preserved: body.activation.preservedCount,
+            })
       );
       await loadDiscovery();
     } catch (err) {
@@ -588,6 +605,24 @@ export default function DiscoveryPage() {
                           : "",
                       })}
                     </p>
+                  )}
+                  {(data.kpiDrafts?.pendingCount ?? 0) > 0 && (
+                    <div
+                      data-testid="kpi-drafts-pending"
+                      className="mt-2 rounded-lg bg-abys-accent-soft px-3 py-2 text-xs text-abys-accent space-y-1"
+                    >
+                      <p className="font-semibold">
+                        {formatMessage(locale, "kpiDrafts.pending", {
+                          count: data.kpiDrafts?.pendingCount ?? 0,
+                        })}
+                      </p>
+                      <p className="text-[11px] text-abys-muted">
+                        {t(locale, "kpiDrafts.provenanceNote")}
+                      </p>
+                      <Link href="/dashboard/kpi" className="text-abys-accent hover:underline">
+                        {t(locale, "kpiDrafts.reviewLink")}
+                      </Link>
+                    </div>
                   )}
                   {data.profileIsStale && (
                     <p className="mt-2 rounded-lg bg-abys-warning-soft px-3 py-2 text-xs text-abys-warning">
