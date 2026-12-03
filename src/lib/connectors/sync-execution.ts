@@ -17,6 +17,7 @@ import { commitConnectorSync } from "@/lib/db/repos/connector-sync";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { recordSyncIntelligence } from "@/lib/db/repos/connectors";
 import { runKpiIntelligenceSafely, type KpiIntelligenceResult } from "./kpi-intelligence";
+import { runPostIngest } from "@/lib/learning/post-ingest";
 import { runAutoOutcomeFollowUpsSafely, type AutoFollowupSummary } from "@/lib/sector-intel/auto-followup";
 
 export type ConnectorIntelligenceResult = KpiIntelligenceResult;
@@ -122,6 +123,12 @@ export async function executeConnectorSync(params: {
     });
 
     const warnings = [...committed.warnings];
+    // P1 WP2 (anomali zekâsından önce, izde tahmin adımı görünsün): yeni KPI noktaları geldiyse tahmin anlık görüntüsü + vadesi gelen karar
+    // sonuçlarının otomatik ölçümü. Fırlatmaz; hatalar uyarıya düşer, senkron korunur.
+    if (committed.promotion.kpiObservationCount > 0) {
+      const post = await runPostIngest(configRow.orgId, { actor });
+      for (const e of post.errors) warnings.push(`Veri sonrası öğrenme adımı: ${e}`);
+    }
     const intelligence = await runKpiIntelligenceSafely(
       configRow.orgId,
       actor,

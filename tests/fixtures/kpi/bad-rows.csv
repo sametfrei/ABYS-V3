@@ -1,0 +1,6 @@
+Tarih,KPI,Değer
+2026-01-01,Verim,90
+31.02.2026,Verim,91
+2026-01-03,Verim,abc
+2026-01-04,=HYPERLINK("http://x"),5
+2026-01-05,Verim,92

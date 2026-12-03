@@ -94,6 +94,111 @@ function optionalNumber(raw: string): number | undefined | null {
   return Number.isFinite(n) ? n : null;
 }
 
+interface UploadResponse {
+  error?: string;
+  mapping?: { dateColumn: string; format: string };
+  summary?: { entries: number; labels: string[]; newEntries: number; alreadyPresent: number };
+  errors?: { row: number; column: string; message: string }[];
+  written?: number;
+}
+
+function KpiUploadPanel({ locale, onImported }: { locale: Locale; onImported: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [numberFormat, setNumberFormat] = useState<"auto" | "tr" | "en">("auto");
+  const [result, setResult] = useState<UploadResponse | null>(null);
+  const [mappingJson, setMappingJson] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState("");
+
+  async function send(mode: "preview" | "commit") {
+    if (!file) return;
+    setBusy(true);
+    setDone("");
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      form.set("mode", mode);
+      if (mappingJson) form.set("mapping", mappingJson);
+      const res = await fetch("/api/datasets/upload", { method: "POST", body: form });
+      const body = (await res.json().catch(() => ({}))) as UploadResponse & { mapping?: Record<string, unknown> };
+      if (mode === "preview" && body.mapping) {
+        setMappingJson(JSON.stringify({ ...body.mapping, numberFormat }));
+      }
+      setResult(res.ok ? body : { ...body, error: body.error ?? t(locale, "kpiUpload.failed") });
+      if (res.ok && mode === "commit") {
+        setDone(formatMessage(locale, "kpiUpload.imported", { written: body.written ?? 0 }));
+        onImported();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
+      <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpiUpload.heading")}</h2>
+      <p className="text-sm text-abys-muted">{t(locale, "kpiUpload.help")}</p>
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <input
+          type="file"
+          accept=".csv,.tsv,.txt,.xlsx,.xls"
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            setResult(null);
+            setMappingJson("");
+            setDone("");
+          }}
+        />
+        <label className="flex items-center gap-2">
+          {t(locale, "kpiUpload.numberFormat")}
+          <select
+            value={numberFormat}
+            onChange={(e) => {
+              setNumberFormat(e.target.value as "auto" | "tr" | "en");
+              setMappingJson("");
+            }}
+            className="rounded border px-2 py-1"
+          >
+            <option value="auto">{t(locale, "kpiUpload.fmtAuto")}</option>
+            <option value="tr">{t(locale, "kpiUpload.fmtTr")}</option>
+            <option value="en">{t(locale, "kpiUpload.fmtEn")}</option>
+          </select>
+        </label>
+        <button disabled={!file || busy} onClick={() => void send("preview")} className="rounded-full border px-3 py-1 text-xs disabled:opacity-40">
+          {t(locale, "kpiUpload.preview")}
+        </button>
+        <button disabled={!file || busy || !mappingJson} onClick={() => void send("commit")} className="rounded-full border px-3 py-1 text-xs disabled:opacity-40">
+          {t(locale, "kpiUpload.commit")}
+        </button>
+      </div>
+      {result?.error && <p role="alert" className="text-sm text-abys-critical">{result.error}</p>}
+      {result?.mapping && (
+        <p className="text-xs text-abys-muted">
+          {formatMessage(locale, "kpiUpload.mapping", { date: result.mapping.dateColumn, format: result.mapping.format })}
+        </p>
+      )}
+      {result?.summary && (
+        <p className="text-sm">
+          {formatMessage(locale, "kpiUpload.summary", {
+            entries: result.summary.entries,
+            labels: result.summary.labels.length,
+            fresh: result.summary.newEntries,
+            existing: result.summary.alreadyPresent,
+          })}
+        </p>
+      )}
+      {result?.errors && result.errors.length > 0 && (
+        <ul className="text-xs text-abys-critical space-y-1">
+          {result.errors.slice(0, 20).map((e, i) => (
+            <li key={i}>{formatMessage(locale, "kpiUpload.rowError", { row: e.row, column: e.column, message: e.message })}</li>
+          ))}
+        </ul>
+      )}
+      {done && <p role="status" className="text-sm text-abys-healthy">{done}</p>}
+    </section>
+  );
+}
+
 export default function KpiDataPage() {
   const locale = useLocale();
   const [labels, setLabels] = useState<LabelRow[] | null>(null);
@@ -324,6 +429,7 @@ export default function KpiDataPage() {
             {message}
           </p>
         )}
+        <KpiUploadPanel locale={locale} onImported={() => void reloadLabels()} />
         <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
           <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpi.govHeading")}</h2>
           <p className="text-sm text-abys-muted">{t(locale, "kpi.govHelp")}</p>
