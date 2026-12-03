@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { ExportLink } from "@/components/ExportLink";
 import { OutcomeHistory } from "@/components/OutcomeHistory";
@@ -845,6 +846,14 @@ export default function DecisionLedgerPage() {
                   {entry.outcome && (
                     <OutcomeHistory decisionId={entry.decisionId} className="mt-2" />
                   )}
+                  <p className="mt-2 text-[11px]">
+                    <Link
+                      href={`/dashboard/decision-ledger/${encodeURIComponent(entry.decisionId)}`}
+                      className="text-abys-ink underline"
+                    >
+                      {t(locale, "trace.link")}
+                    </Link>
+                  </p>
                 </li>
               ))}
             </ul>
