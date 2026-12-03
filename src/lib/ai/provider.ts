@@ -128,6 +128,12 @@ export interface GroundedQuestionAnswer {
   statements: GroundedAnswerStatement[];
 }
 
+export type {
+  ExecutiveBriefingDraft,
+  ExecutiveBriefingParams,
+} from "./executive-briefing";
+import type { ExecutiveBriefingDraft, ExecutiveBriefingParams } from "./executive-briefing";
+
 export interface AiProvider {
   id: string;
   generateBriefing(params: BriefingParams): Promise<Briefing>;
@@ -137,6 +143,12 @@ export interface AiProvider {
   analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecisionCase[]>;
   /** Optional evidence-bound natural-language synthesis (no new data retrieval). */
   answerGroundedQuestion?(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer>;
+  /**
+   * Sektör bağlamlı günlük yönetici brifingi (30 Seconds to Clarity). Yalnızca
+   * sunucunun verdiği kanıtlara atıf yapan taslak döner; son politika kontrolü
+   * her sağlayıcı için sunucuda aynıdır (executive-briefing.ts).
+   */
+  generateExecutiveBriefing?(params: ExecutiveBriefingParams): Promise<ExecutiveBriefingDraft>;
 }
 
 /**

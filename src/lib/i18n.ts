@@ -2203,6 +2203,45 @@ export type ShellKey =
   | "commandCenter.blockCriticalSignals"
   | "commandCenter.emptyCriticalSignals"
   | "commandCenter.emptyBrief"
+  | "dailyBrief.heading"
+  | "dailyBrief.loading"
+  | "dailyBrief.error"
+  | "dailyBrief.retry"
+  | "dailyBrief.aiButton"
+  | "dailyBrief.recordsButton"
+  | "dailyBrief.synthesisRecords"
+  | "dailyBrief.synthesisLlm"
+  | "dailyBrief.slot.status"
+  | "dailyBrief.slot.risk"
+  | "dailyBrief.slot.impact"
+  | "dailyBrief.slot.focus"
+  | "dailyBrief.slot.followup"
+  | "dailyBrief.basis.organization"
+  | "dailyBrief.basis.sector"
+  | "dailyBrief.basis.data_gap"
+  | "dailyBrief.label.fact"
+  | "dailyBrief.label.inference"
+  | "dailyBrief.label.hypothesis"
+  | "dailyBrief.label.recommendation"
+  | "dailyBrief.noOperationalData"
+  | "dailyBrief.noSectorContext"
+  | "dailyBrief.packMismatch"
+  | "dailyBrief.separation"
+  | "dailyBrief.sources"
+  | "dailyBrief.sectorNace"
+  | "dailyBrief.sectorPack"
+  | "dailyBrief.scale.micro"
+  | "dailyBrief.scale.small"
+  | "dailyBrief.scale.medium"
+  | "dailyBrief.scale.large"
+  | "dailyBrief.model.b2b"
+  | "dailyBrief.model.b2c"
+  | "dailyBrief.model.mixed"
+  | "dailyBrief.model.public"
+  | "dailyBrief.note.provider_unsupported"
+  | "dailyBrief.note.llm_unavailable"
+  | "dailyBrief.note.llm_output_rejected"
+  | "dailyBrief.note.ai_gate"
   | "commandCenter.blockSignals"
   | "commandCenter.emptySignals"
   | "commandCenter.blockActions"
@@ -5649,6 +5688,45 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.blockCriticalSignals": { tr: "Kritik ve uyarı sinyalleri", en: "Critical and warning signals" },
   "commandCenter.emptyCriticalSignals": { tr: "Kritik veya uyarı seviyeli açık sinyal yok.", en: "No critical or warning-level open signals." },
   "commandCenter.emptyBrief": { tr: "Açık karar brifingi yok.", en: "No open decision brief." },
+  "dailyBrief.heading": { tr: "GÜNLÜK YÖNETİCİ BRİFİNGİ · 30 SANİYEDE NETLİK", en: "DAILY EXECUTIVE BRIEFING · 30 SECONDS TO CLARITY" },
+  "dailyBrief.loading": { tr: "Brifing hazırlanıyor…", en: "Preparing briefing…" },
+  "dailyBrief.error": { tr: "Brifing yüklenemedi.", en: "The briefing could not be loaded." },
+  "dailyBrief.retry": { tr: "Tekrar dene", en: "Try again" },
+  "dailyBrief.aiButton": { tr: "AI ile özetle", en: "Summarize with AI" },
+  "dailyBrief.recordsButton": { tr: "Kayıt tabanlı görünüm", en: "Records view" },
+  "dailyBrief.synthesisRecords": { tr: "Kayıt tabanlı · model çağrılmadı", en: "Records-based · no model call" },
+  "dailyBrief.synthesisLlm": { tr: "AI özeti · {provider} · kanıt kontrolünden geçti", en: "AI summary · {provider} · evidence-checked" },
+  "dailyBrief.slot.status": { tr: "Mevcut durum", en: "Current status" },
+  "dailyBrief.slot.risk": { tr: "Öncelikli risk", en: "Priority risk" },
+  "dailyBrief.slot.impact": { tr: "Olası etki", en: "Possible impact" },
+  "dailyBrief.slot.focus": { tr: "Yönetim odağı", en: "Management focus" },
+  "dailyBrief.slot.followup": { tr: "Önerilen takip", en: "Suggested follow-up" },
+  "dailyBrief.basis.organization": { tr: "Şirket verisi", en: "Company data" },
+  "dailyBrief.basis.sector": { tr: "Sektör bağlamı", en: "Sector context" },
+  "dailyBrief.basis.data_gap": { tr: "Veri yetersiz", en: "Data gap" },
+  "dailyBrief.label.fact": { tr: "Olgu", en: "Fact" },
+  "dailyBrief.label.inference": { tr: "Çıkarım", en: "Inference" },
+  "dailyBrief.label.hypothesis": { tr: "Hipotez", en: "Hypothesis" },
+  "dailyBrief.label.recommendation": { tr: "Öneri", en: "Recommendation" },
+  "dailyBrief.noOperationalData": { tr: "Kurumun doğrulanmış operasyonel verisi yok. Brifing şirket performansı, güncel olay veya gerçekleşmiş risk göstermez; sektör bilgisi yalnızca bağlamdır.", en: "No verified operational company data. The briefing shows no company performance, current events or realized risk; sector information is context only." },
+  "dailyBrief.noSectorContext": { tr: "Sektör profili tanımlı değil; sektör odağını Sektör İstihbaratı ekranından seçebilirsiniz.", en: "No sector profile is configured; choose a sector focus on the Sector Intelligence screen." },
+  "dailyBrief.packMismatch": { tr: "Sektör paketi sürümü uyuşmuyor: onaylı profil v{confirmed}, katalog v{catalog}. Yeni KPI tanımları bu profile uygulanmadı.", en: "Industry pack version mismatch: confirmed profile v{confirmed}, catalog v{catalog}. New KPI definitions were not applied to this profile." },
+  "dailyBrief.separation": { tr: "Şirket verisi ve sektör bağlamı ayrı etiketlenir; sektörel bilgi şirketin gerçekleşmiş performansı değildir.", en: "Company data and sector context are labelled separately; sector information is not the company's realized performance." },
+  "dailyBrief.sources": { tr: "Kaynaklar", en: "Sources" },
+  "dailyBrief.sectorNace": { tr: "NACE {code} · {name}", en: "NACE {code} · {name}" },
+  "dailyBrief.sectorPack": { tr: "Paket {label} v{version}", en: "Pack {label} v{version}" },
+  "dailyBrief.scale.micro": { tr: "Mikro", en: "Micro" },
+  "dailyBrief.scale.small": { tr: "Küçük", en: "Small" },
+  "dailyBrief.scale.medium": { tr: "Orta", en: "Medium" },
+  "dailyBrief.scale.large": { tr: "Büyük", en: "Large" },
+  "dailyBrief.model.b2b": { tr: "B2B", en: "B2B" },
+  "dailyBrief.model.b2c": { tr: "B2C", en: "B2C" },
+  "dailyBrief.model.mixed": { tr: "Karma", en: "Mixed" },
+  "dailyBrief.model.public": { tr: "Kamu", en: "Public sector" },
+  "dailyBrief.note.provider_unsupported": { tr: "Seçili AI sağlayıcısı brifing sentezini desteklemiyor; kayıt tabanlı brifing gösteriliyor.", en: "The selected AI provider does not support briefing synthesis; showing the records-based briefing." },
+  "dailyBrief.note.llm_unavailable": { tr: "AI özeti şu an kullanılamıyor; kayıt tabanlı brifing gösteriliyor.", en: "The AI summary is unavailable right now; showing the records-based briefing." },
+  "dailyBrief.note.llm_output_rejected": { tr: "AI çıktısı kanıt kontrolünden geçemedi; kayıt tabanlı brifing gösteriliyor.", en: "The AI output failed the evidence check; showing the records-based briefing." },
+  "dailyBrief.note.ai_gate": { tr: "AI kullanım sınırı nedeniyle model çağrılmadı; kayıt tabanlı brifing gösteriliyor.", en: "The model was not called because of the AI usage limit; showing the records-based briefing." },
   "commandCenter.blockSignals": { tr: "Öne çıkan riskler ve sinyaller", en: "Top risks and signals" },
   "commandCenter.emptySignals": { tr: "Açık sinyal yok.", en: "No open signals." },
   "commandCenter.blockActions": { tr: "Yürütmedeki aksiyonlar", en: "Actions in execution" },

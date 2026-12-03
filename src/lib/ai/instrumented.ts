@@ -130,6 +130,29 @@ export function withModelRunLogging(
     };
   }
 
+  if (provider.generateExecutiveBriefing) {
+    const original = provider.generateExecutiveBriefing.bind(provider);
+    wrapped.generateExecutiveBriefing = async (params) => {
+      const started = now();
+      const outcome = await collectAiUsage(() => original(params));
+      const resultCount = outcome.ok ? outcome.value.statements.length : undefined;
+      await logger({
+        orgId: context.orgId,
+        taskType: "executive_briefing",
+        provider: provider.id,
+        model: modelForProvider(provider.id),
+        policy: activePolicy(),
+        latencyMs: Math.max(0, now() - started),
+        outputValid: outcome.ok && (resultCount ?? 0) > 0,
+        resultCount,
+        actor: context.actor,
+        usage: outcome.usage,
+      }).catch(() => {});
+      if (!outcome.ok) throw outcome.error;
+      return outcome.value;
+    };
+  }
+
   return wrapped;
 }
 
@@ -140,7 +163,7 @@ export function withModelRunLogging(
  */
 export function withAiGate(provider: AiProvider, context: { orgId: string }, deps: AiGateDeps): AiProvider {
   const gated = { ...provider } as AiProvider;
-  const methods = [...Object.keys(TASK_TYPES), "answerGroundedQuestion"] as const;
+  const methods = [...Object.keys(TASK_TYPES), "answerGroundedQuestion", "generateExecutiveBriefing"] as const;
   for (const method of methods) {
     const original = (provider as unknown as Record<string, unknown>)[method];
     if (typeof original !== "function") continue;

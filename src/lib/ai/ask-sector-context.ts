@@ -12,6 +12,41 @@ export interface AskSectorEvidence extends GroundedEvidenceItem {
   evidenceLevel?: "verified" | "inference" | "hypothesis";
 }
 
+/**
+ * Aynı sektör bağlamının yapılandırılmış özeti (yönetici brifingi için).
+ * Kanıt metinleriyle aynı kaynaklardan ve aynı kurum filtresiyle üretilir;
+ * ikinci bir sektör bağlamı sistemi değildir.
+ */
+export interface SectorContextSummary {
+  profile: {
+    industryPackId: string;
+    industryPackLabel: string | null;
+    profileVersion: number;
+    packVersion: number;
+    catalogPackVersion: number | null;
+    subsector: string | null;
+    /** Onaylı profil sürümü katalogdaki paket sürümünden farklıysa true. */
+    packVersionMismatch: boolean;
+  } | null;
+  focus: {
+    naceCode: string;
+    naceNameTr: string;
+    naceNameEn: string;
+    scale: "micro" | "small" | "medium" | "large";
+    operatingModel: "b2b" | "b2c" | "mixed" | "public";
+    scope: "specific" | "shared" | "section";
+    /** Yönetimin açıkça seçtiği öncelikler (seçilmediyse boş). */
+    prioritiesSelected: boolean;
+    priorities: { id: string; text: string; evidence: "verified" | "inference" | "hypothesis"; successKpi: string }[];
+  } | null;
+  fallbackSector: { id: string; label: string } | null;
+}
+
+export interface SectorContext {
+  evidence: AskSectorEvidence[];
+  summary: SectorContextSummary;
+}
+
 function add(
   items: AskSectorEvidence[],
   item: Omit<AskSectorEvidence, "ref">
@@ -36,16 +71,34 @@ export async function buildAskSectorEvidence(
   orgId: string,
   fallbackSectorId?: string | null
 ): Promise<AskSectorEvidence[]> {
+  return (await loadSectorContext(orgId, fallbackSectorId)).evidence;
+}
+
+/** Kanıt listesi + yapılandırılmış özet; Ask ABYS ve günlük brifing ortak kullanır. */
+export async function loadSectorContext(
+  orgId: string,
+  fallbackSectorId?: string | null
+): Promise<SectorContext> {
   const [profile, focus] = await Promise.all([
     getConfirmedBusinessProfile(orgId),
     getSectorFocus(orgId),
   ]);
 
   const items: AskSectorEvidence[] = [];
+  const summary: SectorContextSummary = { profile: null, focus: null, fallbackSector: null };
 
   if (profile) {
     const pack = getPack(profile.industryPackId);
     const subsector = pack?.subsectors.find((item) => item.id === profile.subsectorId);
+    summary.profile = {
+      industryPackId: profile.industryPackId,
+      industryPackLabel: pack?.label ?? null,
+      profileVersion: profile.version,
+      packVersion: profile.industryPackVersion,
+      catalogPackVersion: pack?.version ?? null,
+      subsector: subsector?.label ?? profile.subsectorId ?? null,
+      packVersionMismatch: Boolean(pack && pack.version !== profile.industryPackVersion),
+    };
     add(items, {
       source: `Onaylı işletme profili · ${profile.industryPackId} · profil v${profile.version}`,
       kind: "sector_profile",
@@ -108,6 +161,22 @@ export async function buildAskSectorEvidence(
       const selected = focus.priorities.length
         ? dossier.problems.filter((problem) => focus.priorities.includes(problem.id))
         : dossier.problems.slice(0, 3);
+      summary.focus = {
+        naceCode: node.code,
+        naceNameTr: node.nameTr,
+        naceNameEn: node.nameEn,
+        scale: focus.scale,
+        operatingModel: focus.operatingModel,
+        scope,
+        // Kayıtlı öncelik kimliği dosyada artık yoksa "seçili" sayılmaz.
+        prioritiesSelected: focus.priorities.length > 0 && selected.length > 0,
+        priorities: selected.map((problem) => ({
+          id: problem.id,
+          text: problem.text,
+          evidence: problem.evidence,
+          successKpi: problem.successKpi,
+        })),
+      };
       if (selected.length > 0) {
         add(items, {
           source: `Sektörel sorun ve KPI bağlamı · NACE ${node.code}`,
@@ -170,6 +239,7 @@ export async function buildAskSectorEvidence(
   if (items.length === 0 && fallbackSectorId) {
     const sector = getSector(fallbackSectorId);
     if (sector) {
+      summary.fallbackSector = { id: sector.id, label: sector.label };
       add(items, {
         source: `Organizasyon sektör seçimi · ${sector.label}`,
         kind: "sector_profile",
@@ -185,5 +255,5 @@ export async function buildAskSectorEvidence(
     }
   }
 
-  return items.slice(0, 6);
+  return { evidence: items.slice(0, 6), summary };
 }

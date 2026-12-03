@@ -22,6 +22,13 @@ import {
 } from "../decision-prompt";
 import type { AiDiagnosis, AiOptionsResult } from "../decision-prompt";
 import { buildGroundedAnswerPrompt, groundedAnswerJsonSchema, validateGroundedQuestionAnswer } from "../grounded-answer";
+import {
+  buildExecutiveBriefingPrompt,
+  executiveBriefingJsonSchema,
+  validateExecutiveBriefingDraft,
+  type ExecutiveBriefingDraft,
+  type ExecutiveBriefingParams,
+} from "../executive-briefing";
 import { ProviderCapacityError } from "../gate";
 
 /**
@@ -665,6 +672,22 @@ async function answerGroundedQuestion(
   return validateGroundedQuestionAnswer(parseJson<unknown>(raw, profile.label), params.evidence);
 }
 
+async function generateExecutiveBriefing(
+  profile: ChatCompletionsProfile,
+  params: ExecutiveBriefingParams
+): Promise<ExecutiveBriefingDraft> {
+  if (params.evidence.length === 0) {
+    throw new Error("Yönetici brifingi için kanıt bulunamadı.");
+  }
+  const raw = await complete(profile, {
+    prompt: buildExecutiveBriefingPrompt(params),
+    schema: executiveBriefingJsonSchema as unknown as JsonSchema,
+    schemaName: "abys_executive_briefing",
+    maxTokens: 4096,
+  });
+  return validateExecutiveBriefingDraft(parseJson<unknown>(raw, profile.label), params);
+}
+
 /** Profil için AiProvider üretir; tüm çağrılar aynı OpenAI uyumlu çekirdeği kullanır. */
 export function createChatCompletionsProvider(profile: ChatCompletionsProfile): AiProvider {
   return {
@@ -675,5 +698,6 @@ export function createChatCompletionsProvider(profile: ChatCompletionsProfile): 
     assessRisk: (params) => assessRisk(profile, params),
     analyzeDecisionCases: (params) => analyzeDecisionCases(profile, params),
     answerGroundedQuestion: (params) => answerGroundedQuestion(profile, params),
+    generateExecutiveBriefing: (params) => generateExecutiveBriefing(profile, params),
   };
 }

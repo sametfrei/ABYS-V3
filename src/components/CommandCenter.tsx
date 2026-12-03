@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ForecastPreview } from "@/components/ForecastPreview";
+import { DailyBriefingCard } from "@/components/DailyBriefingCard";
 import {
   DEFAULT_LOCALE,
   readLocale,
@@ -36,7 +37,7 @@ import { localizeServerText } from "@/lib/server-text-i18n";
  * `/api/command-center` yanıtından beslenir; her modül yalnızca kendi
  * sorumluluğundaki veriyi seçer:
  *
- * - Yönetici Özeti: brifing + gerçek öngörü önizlemesi
+ * - Yönetici Özeti: sektör bağlamlı günlük brifing + en kritik vaka brifingi + öngörü önizlemesi
  * - Kritik İstihbarat: kritik/uyarı sinyalleri
  * - Karar Merkezi: açık kararlar + kötüleşmeyen ölçülmüş sonuçlar
  * - Risk Merkezi: risk dağılımı + geciken aksiyonlar + kötüleşen sonuçlar
@@ -335,6 +336,7 @@ function OverviewModule({ data, locale }: { data: CommandData; locale: Locale })
   const { brief, calibration } = selectExecutiveOverview(data);
   return (
     <div className="space-y-5">
+      <DailyBriefingCard locale={locale} />
       {brief ? (
         <ExecutiveBrief locale={locale} brief={brief} calibration={calibration} />
       ) : (

@@ -22,6 +22,13 @@ import {
   type AiOptionsResult,
 } from "../decision-prompt";
 import { buildGroundedAnswerPrompt, groundedAnswerJsonSchema, validateGroundedQuestionAnswer } from "../grounded-answer";
+import {
+  buildExecutiveBriefingPrompt,
+  executiveBriefingJsonSchema,
+  validateExecutiveBriefingDraft,
+  type ExecutiveBriefingDraft,
+  type ExecutiveBriefingParams,
+} from "../executive-briefing";
 
 /**
  * Yerel AI sağlayıcı: Ollama üzerinde çalışan açık kaynak model.
@@ -437,6 +444,18 @@ async function answerGroundedQuestion(params: GroundedQuestionParams): Promise<G
   return validateGroundedQuestionAnswer(parseJson<unknown>(raw), params.evidence);
 }
 
+async function generateExecutiveBriefing(params: ExecutiveBriefingParams): Promise<ExecutiveBriefingDraft> {
+  if (params.evidence.length === 0) {
+    throw new Error("Yönetici brifingi için kanıt bulunamadı.");
+  }
+  const raw = await chat({
+    prompt: buildExecutiveBriefingPrompt(params),
+    schema: executiveBriefingJsonSchema,
+    maxTokens: 2048,
+  });
+  return validateExecutiveBriefingDraft(parseJson<unknown>(raw), params);
+}
+
 export const ollamaProvider: AiProvider = {
   id: "ollama",
   generateBriefing,
@@ -445,4 +464,5 @@ export const ollamaProvider: AiProvider = {
   assessRisk,
   analyzeDecisionCases,
   answerGroundedQuestion,
+  generateExecutiveBriefing,
 };
