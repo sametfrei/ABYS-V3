@@ -68,10 +68,10 @@ const decisionCasesBodySchema = z.object({
 });
 
 
-/** Sayı doğrulamasında KPI bağı için kurumun KPI tanım adları (oturumsuzsa yok). */
-async function kpiLabels(orgId: string | undefined): Promise<string[]> {
+/** Sayı doğrulamasında KPI bağı ve birimi için kurumun KPI tanımları (oturumsuzsa yok). */
+async function kpiLabels(orgId: string | undefined): Promise<{ name: string; unit: string | null }[]> {
   if (!orgId) return [];
-  return (await listDefinitions(orgId).catch(() => [])).map((definition) => definition.name);
+  return (await listDefinitions(orgId).catch(() => [])).map((definition) => ({ name: definition.name, unit: definition.unit }));
 }
 
 export async function POST(req: NextRequest) {

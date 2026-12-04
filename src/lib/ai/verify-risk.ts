@@ -1,4 +1,4 @@
-import { buildNumberContext, dropUnsupportedSentences, type NumberContext, type NumberLocale } from "./number-claims";
+import { buildNumberContext, dropUnsupportedSentences, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
 import type { RiskAssessment } from "./provider";
 
 /**
@@ -26,7 +26,7 @@ const EMPTY_ACTION = "Model önerisi kaynak veride bulunmayan sayılar içerdiğ
 
 export interface RiskVerificationOptions {
   /** Kurumun KPI tanım adları (girdideki tablo satırı adlarına ek olarak). */
-  labels?: readonly string[];
+  labels?: readonly KpiLabel[];
   /** Model çıktısının dili (sayı biçimi için); girdi TR biçimiyle okunur. */
   locale?: NumberLocale;
 }

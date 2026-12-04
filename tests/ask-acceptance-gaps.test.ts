@@ -28,6 +28,9 @@ const evidence: GroundedEvidenceItem[] = [
   },
 ];
 
+/** Route'un kurumun KPI tanımlarından verdiği ad ve birim. */
+const UNITS = [{ name: "Satış", unit: "TL" }];
+
 function answer(text: string, statements: [string, string[]][]): GroundedQuestionAnswer {
   return {
     answer: text,
@@ -57,7 +60,9 @@ describe("Sunucuda hesaplanmayan sayılar gösterilmez", () => {
         ["Hedefe kalan fark 20.000 TL.", ["E2"]],
       ]),
       evidence,
-      "Satış hedefe göre nasıl?"
+      "Satış hedefe göre nasıl?",
+      "tr",
+      UNITS
     );
     expect(result.statements.map((s) => s.text)).toEqual(["Kasım satışı 80.000 TL; gerçekleşme %80."]);
     expect(result.answer).toBe("Satış hedefin %80'inde.");
@@ -74,24 +79,27 @@ describe("Sunucuda hesaplanmayan sayılar gösterilmez", () => {
         kind: "derived_calculation" as const,
       },
     ];
-    const result = enforceGroundedNumbers(answer("Kalan fark 20.000 TL.", [["Hedefe kalan fark 20.000 TL.", ["E4"]]]), withGap, "x");
+    const result = enforceGroundedNumbers(answer("Kalan fark 20.000 TL.", [["Hedefe kalan fark 20.000 TL.", ["E4"]]]), withGap, "x", "tr", UNITS);
     expect(result.statements).toHaveLength(1);
     expect(result.droppedForNumbers).toBe(0);
   });
 
   it("TR ve EN sayı biçimleri; yeniden yuvarlama ve model hesabı fark kabul edilmez", () => {
-    const ctx = buildNumberContext({ sources: evidence.map((item) => ({ text: item.text, serverDerived: item.kind === "derived_calculation", locale: "tr" as const })) });
+    const ctx = buildNumberContext({
+      labels: UNITS,
+      sources: evidence.map((item) => ({ text: item.text, serverDerived: item.kind === "derived_calculation", locale: "tr" as const })),
+    });
     const bad = (text: string, locale: "tr" | "en" = "tr") => unsupportedClaims(text, ctx, locale).map((c) => c.raw);
-    expect(bad("80.000 TL, +%14,29, +10.000 TL")).toEqual([]);
-    expect(bad("80,000 TL, +14.29%, 80%", "en")).toEqual([]);
-    expect(bad("aylık %14 iyileşme")).toEqual(["14"]);
+    expect(bad("Satış 80.000 TL, +%14,29, +10.000 TL")).toEqual([]);
+    expect(bad("Sales 80,000 TL, +14.29%, 80% of target", "en")).toEqual([]);
+    expect(bad("Satış aylık %14 iyileşme")).toEqual(["14"]);
     expect(bad("1,7 günlük fark")).toEqual(["1,7"]);
     // "2 kaynak" adet olarak serbest; "3 gün" süre ölçümüdür, kanıtta yoksa desteksiz.
     expect(bad("2 kaynak, 3 gün")).toEqual(["3"]);
   });
 
   it("ölçü/çarpan birimli küçük sayılar istisna değildir: '5 katı', '%3', '2 puan', '4 TL'", () => {
-    const ctx = buildNumberContext({ sources: [{ text: "Satış 80000 TL; İade oranı %4,8; hedef %1.", locale: "tr" }] });
+    const ctx = buildNumberContext({ labels: ["Satış", "İade oranı"], sources: [{ text: "Satış 80000 TL; İade oranı %4,8; hedef %1.", locale: "tr" }] });
     const bad = (text: string, locale: "tr" | "en" = "tr") => unsupportedClaims(text, ctx, locale).map((c) => c.raw);
     expect(bad("İade oranı hedefin 5 katı")).toEqual(["5"]);
     expect(bad("hedefin 5 katına çıktı")).toEqual(["5"]);
@@ -99,7 +107,7 @@ describe("Sunucuda hesaplanmayan sayılar gösterilmez", () => {
     expect(bad("3% increase, 2x higher", "en")).toEqual(["3", "2"]);
     expect(bad("2 puan düştü; 4 TL fark")).toEqual(["2", "4"]);
     // Kanıtta geçen küçük değer birimli yazılsa da desteklidir.
-    expect(bad("hedef %1")).toEqual([]);
+    expect(bad("İade oranı hedef %1")).toEqual([]);
     // Adet/sıra anlamındaki küçük sayılar serbest kalır.
     expect(bad("2 kaynak, 3 öneri, 1. öncelik")).toEqual([]);
   });
@@ -110,13 +118,23 @@ describe("Sunucuda hesaplanmayan sayılar gösterilmez", () => {
     ).toThrow(/kanıtta olmayan sayı/);
   });
 
-  it("kullanıcının sorusundaki sayı desteklenir", () => {
+  it("kullanıcının sorusundaki sayı kurum verisi değildir; yalnızca açık varsayım olarak aktarılır", () => {
     const result = enforceGroundedNumbers(
-      answer("120.000 TL hedefi kayıtlarda yok.", [["120.000 TL hedefine ait kayıt yok.", ["E1"]]]),
+      answer("Satış 80.000 TL. Sorunuzdaki varsayım: 120.000 TL hedef; kayıtlarda bu hedef yok.", [
+        ["Sorunuzdaki varsayım: 120.000 TL hedef; kurum kayıtlarında bu hedef yok.", ["E1"]],
+        ["Satış hedefi 120.000 TL.", ["E1"]],
+        ["Kasım satışı 80.000 TL.", ["E1"]],
+      ]),
       evidence,
-      "120.000 TL hedefine göre durum nedir?"
+      "120.000 TL hedefine göre durum nedir?",
+      "tr",
+      UNITS
     );
-    expect(result.statements).toHaveLength(1);
+    expect(result.statements.map((s) => s.text)).toEqual([
+      "Sorunuzdaki varsayım: 120.000 TL hedef; kurum kayıtlarında bu hedef yok.",
+      "Kasım satışı 80.000 TL.",
+    ]);
+    expect(result.answer).toBe("Satış 80.000 TL. Sorunuzdaki varsayım: 120.000 TL hedef; kayıtlarda bu hedef yok.");
   });
 });
 

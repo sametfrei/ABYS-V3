@@ -23,7 +23,7 @@ function baseCase(overrides: Partial<AiDecisionCase> = {}): AiDecisionCase {
 }
 
 describe("sayı iddiaları (number-claims)", () => {
-  const ctx = buildNumberContext({ sources: [{ text: "Uçuş 40, tazminat 6.000 EUR, 1.234,5 TL.", locale: "tr" }] });
+  const ctx = buildNumberContext({ sources: [{ text: "Uçuş 40, tazminat 6.000 EUR, kayıp 1.234,5 TL.", locale: "tr" }] });
   const bad = (text: string) => unsupportedClaims(text, ctx, "tr").map((c) => c.raw);
 
   it("saat/kod biçimlerini ve adet anlamındaki küçük sayıları atlar, anlamlı sayıları denetler", () => {
@@ -31,7 +31,9 @@ describe("sayı iddiaları (number-claims)", () => {
   });
 
   it("TR ondalık/binlik biçimlerini çözer; 12,5 asla 125 sayılmaz", () => {
-    expect(bad("Toplam 1.234,5 TL")).toEqual([]);
+    expect(bad("Kayıp 1.234,5 TL")).toEqual([]);
+    // Bağlamı olmayan (hangi ölçüme ait olduğu belirsiz) eşleşme kabul edilmez.
+    expect(bad("Toplam 1.234,5 TL")).toEqual(["1.234,5"]);
     expect(bad("12,5 kat artış")).toEqual(["12,5"]);
   });
 });

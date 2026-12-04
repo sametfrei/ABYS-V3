@@ -1,5 +1,13 @@
 import { fenceUntrusted } from "./untrusted";
-import { buildNumberContext, dropUnsupportedSentences, labelsFromSourceRefs, unsupportedClaims, type NumberLocale } from "./number-claims";
+import {
+  buildNumberContext,
+  citedMetric,
+  dropUnsupportedSentences,
+  labelsFromSourceRefs,
+  unsupportedClaims,
+  type KpiLabel,
+  type NumberLocale,
+} from "./number-claims";
 import type {
   GroundedAnswerStatement,
   GroundedEvidenceItem,
@@ -62,6 +70,7 @@ export function buildGroundedAnswerPrompt(params: GroundedQuestionParams): strin
     "2. kind=organization olan kanıtlar tenant kayıtları/belgeleridir ve yalnızca bunlar şirketin gerçekleşmiş performansını, olaylarını veya KPI değerlerini kanıtlayabilir.",
     "2a. kind=derived_calculation ABYS sunucusunun kurum kayıtlarından yaptığı deterministik hesaptır (hedef gerçekleşme oranı, önceki döneme göre mutlak ve yüzde değişim) ya da bir değerin neden hesaplanmadığını söyler. Bu sayıları aynen kullan; yeniden hesaplama, yuvarlamayı değiştirme, bu kayıtlarda olmayan yeni oran veya yüzde üretme. \"hesaplanmadı\" diyen bir değer için kendi hesabını yapma; hesaplanmadığını ve nedenini söyle.",
     "2b. Kanıtta yazılı olmayan hiçbir sayı üretme: fark, kalan miktar, toplam, ortalama, kat, oran, yüzde veya yuvarlanmış değer dahil. Gereken hesap kanıtta yoksa hesaplanmadığını söyle. Kanıtta olmayan sayı içeren ifadeler sunucu tarafından kullanıcıya gösterilmez.",
+    "2c. Kullanıcının sorusundaki sayılar kurum verisi değildir; onları gerçekleşmiş değer gibi yazma. Kullanman gerekirse aynı cümlede açıkça varsayım olarak etiketle (ör. \"Sorunuzdaki varsayım: %25; kurum kayıtlarında bu değer yok.\").",
     "3. kind=sector_profile organizasyonun seçtiği/onayladığı sektör, ölçek, iş modeli ve öncelik yapılandırmasıdır. Yapılandırma olgusunu söyleyebilirsin; bunu işletmenin performans sonucu gibi yorumlama.",
     "4. kind=industry_pack KPI sözlüğü ve hesaplama tanımıdır; gerçekleşen şirket KPI değeri değildir. Eksik girdiler varsa KPI hesaplama veya tahmin etme.",
     "5. kind=sector_reference genel sektörel bağlamdır. evidenceLevel=verified ise yalnızca belirtilen coğrafya/dönem/kapsamla sınırlı sektör olgusu olarak aktar. inference veya hypothesis ise mutlaka sektörel çıkarım/hipotez olarak işaretle; bu bilgiyi kurumda gerçekleşmiş olay gibi sunma.",
@@ -196,27 +205,44 @@ export function validateGroundedQuestionAnswer(
  * birimle geçmelidir; kat, yüzde değişim, fark gibi türetilmiş değerler yalnızca
  * sunucunun hesapladığı kanıttan (derived_calculation) gelebilir. Desteksiz sayı
  * içeren ifade (veya özet cümle) gösterilmez; hiç ifade kalmazsa hata fırlatılır
- * ve rota kanıtlı kayıt cevabına döner.
+ * ve rota kanıtlı kayıt cevabına döner. Kullanıcının sorusundaki sayılar kurum
+ * verisi sayılmaz; yalnızca aynı cümlede açıkça varsayım olarak etiketlenmişse
+ * gösterilir.
  */
 export function enforceGroundedNumbers(
   result: GroundedQuestionAnswer,
   evidence: readonly GroundedEvidenceItem[],
   question: string,
   locale: NumberLocale = "tr",
+  kpiLabels: readonly KpiLabel[] = [],
 ): GroundedQuestionAnswer & { droppedForNumbers: number } {
+  const labels = [...kpiLabels, ...labelsFromSourceRefs(evidence.map((item) => item.source))];
+  // Kurum kanıtı: soru bu bağlama girmez.
   const context = buildNumberContext({
-    labels: labelsFromSourceRefs(evidence.map((item) => item.source)),
-    sources: [
-      { text: question, locale },
-      ...evidence.map((item) => ({ text: item.text, serverDerived: item.kind === "derived_calculation", locale: "tr" as const })),
-    ],
+    labels,
+    sources: evidence.map((item) => ({ text: item.text, serverDerived: item.kind === "derived_calculation", locale: "tr" as const })),
   });
-  const statements = result.statements.filter((statement) => unsupportedClaims(statement.text, context, locale).length === 0);
+  // Kullanıcının verdiği değerler: yalnızca açık varsayım cümlesinde aktarılabilir.
+  const assumptions = buildNumberContext({ labels, sources: [{ text: question, locale }] });
+  // Metinde KPI adı geçmeyen sayılar, ifadenin atıf yaptığı kanıtlar tek bir
+  // KPI'ya aitse o KPI'ya bağlanır; aksi halde bağsız kalır ve eşleşmez.
+  const sourceByRef = new Map(evidence.map((item) => [item.ref, item.source]));
+  const metricFor = (refs: readonly string[]) =>
+    citedMetric(labelsFromSourceRefs(refs.map((ref) => sourceByRef.get(ref) ?? "")), context);
+  const statements = result.statements.filter(
+    (statement) => unsupportedClaims(statement.text, context, locale, assumptions, metricFor(statement.sourceRefs)).length === 0
+  );
   const droppedStatements = result.statements.length - statements.length;
   if (statements.length === 0) {
     throw new Error("LLM ifadelerinin tamamı kanıtta olmayan sayı içeriyor.");
   }
-  const { text: answer, removed } = dropUnsupportedSentences(result.answer, context, locale);
+  const { text: answer, removed } = dropUnsupportedSentences(
+    result.answer,
+    context,
+    locale,
+    assumptions,
+    metricFor(result.answerSourceRefs)
+  );
   if (!answer) throw new Error("LLM özet cevabı kanıtta olmayan sayı içeriyor.");
   const statementRefs = new Set(statements.flatMap((statement) => statement.sourceRefs));
   const answerSourceRefs = result.answerSourceRefs.filter((ref) => statementRefs.has(ref));

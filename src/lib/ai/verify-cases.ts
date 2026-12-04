@@ -1,5 +1,5 @@
 import type { AiDecisionCase } from "./provider";
-import { buildNumberContext, unsupportedClaims, type NumberContext, type NumberLocale } from "./number-claims";
+import { buildNumberContext, unsupportedClaims, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
 
 /**
  * Deterministik çıktı doğrulayıcı: "uydurma sayı yasak" kuralını koda taşır.
@@ -88,7 +88,7 @@ export interface VerificationResult {
 export function verifyDecisionCases(
   cases: AiDecisionCase[],
   sources: VerificationSources,
-  options: { labels?: readonly string[]; locale?: NumberLocale } = {}
+  options: { labels?: readonly KpiLabel[]; locale?: NumberLocale } = {}
 ): VerificationResult {
   const sourceText = [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory].join("\n");
   const locale = options.locale ?? "tr";

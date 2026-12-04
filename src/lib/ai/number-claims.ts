@@ -16,6 +16,21 @@
  *    gibi tek ayırıcı + üç hane belirsizdir; yerel ayar verilmemişse çözülmez ve
  *    doğrulanmamış sayılır.
  *
+ * 4. Eşleşme yapılamıyorsa iddia doğrulanmamıştır: KPI'ya bağlanamayan sayı
+ *    başka bir KPI'nın aynı değerini kullanamaz. Bağsız sayılar yalnızca yine
+ *    bağsız bir kaynak değeriyle, aynı yakın bağlam sözcüğünü paylaşıyorsa
+ *    (ör. "3 gün WMS kesintisi") eşleşir. TR/EN KPI adları için sabit eş
+ *    anlamlılar kullanılır (İade oranı = Return rate).
+ * 5. Birim: kaynak değerinin birimi (doğrudan, tablo satırından ya da KPI
+ *    tanımından) iddianın birimiyle aynı olmalıdır; birimsiz "4,8" iddiası
+ *    "%4,8" kaynağıyla, "%4,8" iddiası birimi bilinmeyen kaynakla eşleşmez.
+ *    Yalnızca aynı birimin yazım eşdeğerleri (TL = ₺ = TRY, % = yüzde =
+ *    percent, gün = day) kabul edilir. Tek istisna: açık işlem ifadesindeki
+ *    birimsiz işlenen ("(4,2 − 2,5)") aynı KPI'nın birimli değerine eşlenir.
+ * 6. Kullanıcının sorusundaki sayılar kurum verisi değildir; yalnızca aynı
+ *    cümlede açıkça varsayım olarak etiketlenmişse ("Sorunuzdaki varsayım:
+ *    %25") aktarılabilir.
+ *
  * Tarihler, saatler, kaynak referansları (E1, kpi:…@…), kodlar ve satır başı
  * liste numaraları sayı iddiası sayılmaz. 10'a kadar tam sayılar yalnızca
  * adet/sıra anlamında (birimsiz, türetilmiş değil, bir KPI adının hemen
@@ -42,6 +57,10 @@ export interface NumberOccurrence {
   serverDerived?: boolean;
   /** Yıl (1900–2100) olarak yorumlanan birimsiz tam sayı. */
   year?: boolean;
+  /** Sayının yakın bağlamındaki içerik sözcükleri (KPI'sız eşleşme için). */
+  anchors: string[];
+  /** Açık bir işlem ifadesinin işleneni mi: "(4,2 − 2,5)", "(80.000 / 100.000)", "70.000 → 80.000". */
+  operand?: boolean;
 }
 
 // ── 1. Sayı ayrıştırma ────────────────────────────────────────────────────
@@ -113,6 +132,27 @@ function wordMatches(labelWord: string, word: string): boolean {
   return word.startsWith(stem) && word.length <= labelWord.length + 6;
 }
 
+/** TR/EN KPI eş anlamlıları (aynı grup = aynı KPI). */
+const KPI_ALIASES: readonly string[][] = [
+  ["iade oranı", "return rate", "returns rate", "refund rate"],
+  ["satış", "sales"],
+  ["hata oranı", "error rate", "defect rate"],
+  ["stok devir hızı", "inventory turnover", "stock turnover"],
+  ["teslimat süresi", "delivery time", "lead time", "delivery lead time"],
+  ["zamanında teslimat oranı", "on time delivery rate", "on-time delivery rate"],
+  ["müşteri memnuniyeti", "customer satisfaction"],
+  ["müşteri kayıp oranı", "churn rate", "customer churn rate"],
+  ["şikayet oranı", "complaint rate"],
+  ["gelir", "revenue"],
+  ["maliyet", "cost"],
+  ["brüt kâr marjı", "gross margin", "gross profit margin"],
+  ["kâr marjı", "profit margin"],
+  ["doluluk oranı", "occupancy rate"],
+  ["stok seviyesi", "inventory level", "stock level"],
+];
+
+export type KpiLabel = string | { name: string; unit?: string | null };
+
 const GENERIC_LABELS = new Set(["kpi", "not", "note", "kaynak", "source", "toplam", "total", "hesaplanan"]);
 
 /** Sekmeli/;-ayrımlı satırların ilk hücresi ve "Ad: sayı" satırları KPI adı sayılır. */
@@ -142,13 +182,26 @@ export function labelsFromSourceRefs(refs: readonly string[]): string[] {
 }
 
 function buildPatterns(labels: readonly string[]): LabelPattern[] {
-  const byKey = new Map<string, LabelPattern>();
+  const byPhrase = new Map<string, LabelPattern>();
   for (const label of labels) {
     const pattern = toPattern(label);
-    if (pattern && !GENERIC_LABELS.has(pattern.key)) byKey.set(pattern.key, pattern);
+    if (!pattern || GENERIC_LABELS.has(pattern.key)) continue;
+    if (!byPhrase.has(pattern.key)) byPhrase.set(pattern.key, pattern);
+    // Eş anlamlılar aynı KPI anahtarına bağlanır (ör. "return rate" → "iade oranı").
+    const group = KPI_ALIASES.find((names) => names.some((name) => toPattern(name)?.key === pattern.key));
+    for (const alias of group ?? []) {
+      const aliasPattern = toPattern(alias);
+      if (aliasPattern && !byPhrase.has(aliasPattern.key)) byPhrase.set(aliasPattern.key, { key: pattern.key, words: aliasPattern.words });
+    }
   }
   // Uzun adlar önce: "iade oranı" "oranı"ndan önce eşleşsin.
-  return [...byKey.values()].sort((a, b) => b.words.length - a.words.length);
+  return [...byPhrase.values()].sort((a, b) => b.words.length - a.words.length);
+}
+
+function unitFromText(unit: string | null | undefined): NumberUnit | null {
+  if (!unit?.trim()) return null;
+  for (const [pattern, parsed] of UNIT_AFTER) if (pattern.test(` ${unit.trim()}`)) return parsed;
+  return null;
 }
 
 interface LabelHit {
@@ -232,6 +285,8 @@ interface ExtractOptions {
   patterns: readonly LabelPattern[];
   /** Kaynak modu: KPI bağı satır/cümle sonunda sıfırlanır; tablo satırı birimi hücrelere geçer. */
   source?: boolean;
+  /** Metinde KPI adı geçmiyorsa kullanılacak KPI (ör. ifadenin atıf yaptığı tek KPI). */
+  defaultMetric?: string | null;
 }
 
 function rowUnit(line: string): NumberUnit | null {
@@ -298,12 +353,22 @@ export function extractOccurrences(text: string, options: ExtractOptions): Numbe
     // KPI bağı: kaynakta satır/cümle içinde, model metninde metin boyunca son geçen ad.
     const scopeStart = options.source ? Math.max(text.lastIndexOf("\n", index), lastSentenceEnd(text, index)) : -1;
     const hit = [...hits].reverse().find((h) => h.end <= index && h.start > scopeStart);
-    const metric = hit?.key ?? null;
+    const metric = hit?.key ?? options.defaultMetric ?? null;
     if (options.source && unit === null) {
       const lineStart = text.lastIndexOf("\n", index) + 1;
       const lineEnd = text.indexOf("\n", index);
       unit = rowUnit(text.slice(lineStart, lineEnd === -1 ? undefined : lineEnd));
     }
+
+    const anchors = [
+      ...(clause.match(/\p{L}+/gu) ?? []).slice(-4),
+      ...((rest.split(/[;:()\[\],.!?\n]/u)[0] ?? "").match(/\p{L}+/gu) ?? []).slice(0, 3),
+    ]
+      .map(lower)
+      .filter((word) => word.length >= 3 && !ANCHOR_STOPWORDS.has(word) && !MONTH_SET.has(word));
+
+    const operand =
+      /(?:[−–\/×*→]|\s[-+])\s*(?:\p{L}+\s+)?$/u.test(before) || /^\s*(?:[−–\/×*→]|[-+]\s)/u.test(masked.slice(end));
 
     const isInteger = /^\d+$/.test(raw);
     const year = isInteger && unit === null && !derived && value !== null && value >= 1900 && value <= 2100;
@@ -322,9 +387,22 @@ export function extractOccurrences(text: string, options: ExtractOptions): Numbe
       metric,
       exempt: count || dayOfMonth || scale,
       year,
+      anchors,
+      operand,
     });
   }
   return out;
+}
+
+const MONTH_SET = new Set(MONTHS.split("|"));
+const ANCHOR_STOPWORDS = new Set([
+  "ile", "için", "olarak", "oldu", "olan", "idi", "ise", "gibi", "daha", "çok", "yaklaşık", "kadar", "göre", "değer",
+  "değeri", "son", "toplam", "bir", "bu", "the", "and", "with", "for", "was", "are", "about", "approximately",
+  "value", "latest", "from", "than", "this", "that", "yüzde", "percent", "kaynak", "source", "veri", "data",
+]);
+
+function anchorsMatch(a: readonly string[], b: readonly string[]): boolean {
+  return a.some((x) => b.some((y) => x === y || (x.length >= 5 && y.length >= 5 && x.slice(0, 5) === y.slice(0, 5))));
 }
 
 function lastSentenceEnd(text: string, index: number): number {
@@ -350,10 +428,12 @@ export interface NumberContext {
 
 export function buildNumberContext(params: {
   sources: readonly NumberSource[];
-  labels?: readonly string[];
+  labels?: readonly KpiLabel[];
   locale?: NumberLocale;
 }): NumberContext {
-  const patterns = buildPatterns([...(params.labels ?? []), ...params.sources.flatMap((s) => labelsFromText(s.text))]);
+  const labels = params.labels ?? [];
+  const names = labels.map((label) => (typeof label === "string" ? label : label.name));
+  const patterns = buildPatterns([...names, ...params.sources.flatMap((s) => labelsFromText(s.text))]);
   const facts: NumberOccurrence[] = [];
   const years = new Set<number>();
   for (const source of params.sources) {
@@ -362,12 +442,50 @@ export function buildNumberContext(params: {
       facts.push({ ...occurrence, serverDerived: !!source.serverDerived });
     }
   }
+  // KPI birimi birimsiz kaynak değerine uygulanır: önce KPI tanımındaki birim
+  // (yetkili), tanımda yoksa kaynakta birimiyle yazılmış ham değerlerden tek bir
+  // birim çıkıyorsa o. Birden çok aday birim varsa uygulanmaz (eşleşme olmaz).
+  const definitionUnits = new Map<string, Set<NumberUnit>>();
+  const observedUnits = new Map<string, Set<NumberUnit>>();
+  const addUnit = (map: Map<string, Set<NumberUnit>>, metric: string | null | undefined, unit: NumberUnit | null) => {
+    if (!metric || !unit) return;
+    map.set(metric, (map.get(metric) ?? new Set<NumberUnit>()).add(unit));
+  };
+  for (const label of labels) {
+    if (typeof label !== "string") addUnit(definitionUnits, toPattern(label.name)?.key, unitFromText(label.unit));
+  }
+  for (const fact of facts) if (!fact.derived && !fact.serverDerived) addUnit(observedUnits, fact.metric, fact.unit);
+  const unitFor = (map: Map<string, Set<NumberUnit>>, metric: string) =>
+    new Set([...map].filter(([key]) => sameMetric(key, metric)).flatMap(([, units]) => [...units]));
+  for (const fact of facts) {
+    if (fact.unit || !fact.metric) continue;
+    const defined = unitFor(definitionUnits, fact.metric);
+    const known = defined.size > 0 ? defined : unitFor(observedUnits, fact.metric);
+    if (known.size === 1) fact.unit = [...known][0];
+  }
   return { patterns, facts, years };
 }
 
-function unitsCompatible(claim: NumberUnit | null, fact: NumberUnit | null): boolean {
-  if (claim === "x" || fact === "x") return claim === fact;
-  return claim === null || fact === null || claim === fact;
+/**
+ * Atıf yapılan kaynak etiketlerinin tek bir KPI'ya çözülmesi (ör. ifade yalnızca
+ * "kpi:Satış@…" ve "hesap:Satış ← …" kanıtlarına atıf yapıyorsa "satış").
+ * Birden çok KPI ya da hiç KPI yoksa null: sayı KPI'ya bağlanamaz.
+ */
+export function citedMetric(labels: readonly string[], context: NumberContext): string | null {
+  const keys = new Set(labels.flatMap((label) => labelHits(label, context.patterns).slice(0, 1).map((hit) => hit.key)));
+  if (keys.size !== 1) return null;
+  return [...keys][0];
+}
+
+/**
+ * Birimler aynı olmalı (yazım eşdeğerleri ayrıştırmada aynı birime çevrilir).
+ * Tek tanımlı istisna: açık bir işlem ifadesinin birimsiz işleneni ("(4,2 − 2,5)",
+ * "(80.000 / 100.000)") birimli kaynak değerine eşlenebilir; KPI ve değer yine
+ * aynı olmak zorundadır. Kat birimi yalnızca kat birimiyle eşleşir.
+ */
+function unitsCompatible(claim: NumberOccurrence, fact: NumberOccurrence): boolean {
+  if (claim.unit === fact.unit) return true;
+  return claim.unit === null && !!claim.operand && fact.unit !== null && fact.unit !== "x";
 }
 
 /**
@@ -385,35 +503,74 @@ function sameValue(a: number, b: number): boolean {
   return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a));
 }
 
+/**
+ * İddia ile kaynak değeri aynı şeyi mi anlatıyor: ikisi de KPI'ya bağlıysa aynı
+ * KPI ailesi; kaynak KPI'sızsa aynı yakın bağlam sözcüğü. İddia KPI'sızken
+ * KPI'ya bağlı kaynak değeri kabul edilmez (başka KPI'nın sayısı olabilir).
+ */
+function related(claim: NumberOccurrence, fact: NumberOccurrence): boolean {
+  if (claim.metric && fact.metric) return sameMetric(claim.metric, fact.metric);
+  if (fact.metric) return false;
+  return anchorsMatch(claim.anchors, fact.anchors);
+}
+
 export function isClaimSupported(claim: NumberOccurrence, context: NumberContext): boolean {
   if (claim.exempt) return true;
   if (claim.value === null) return false;
   if (claim.year) return context.years.has(claim.value);
   const candidates = context.facts.filter(
-    (fact) => fact.value !== null && sameValue(fact.value, claim.value as number) && unitsCompatible(claim.unit, fact.unit)
+    (fact) =>
+      fact.value !== null &&
+      sameValue(fact.value, claim.value as number) &&
+      unitsCompatible(claim, fact) &&
+      related(claim, fact)
   );
-  if (claim.derived) {
-    return candidates.some(
-      (fact) =>
-        (fact.serverDerived && (!claim.metric || !fact.metric || sameMetric(fact.metric, claim.metric))) ||
-        (fact.derived && sameMetric(fact.metric, claim.metric))
-    );
-  }
-  return candidates.some((fact) => !claim.metric || !fact.metric || sameMetric(fact.metric, claim.metric));
+  if (claim.derived) return candidates.some((fact) => fact.serverDerived || fact.derived);
+  return candidates.length > 0;
 }
 
-/** Metindeki desteksiz sayı iddiaları (KPI bağı metin boyunca korunur). */
-export function unsupportedClaims(text: string, context: NumberContext, locale?: NumberLocale): NumberOccurrence[] {
-  return extractOccurrences(text, { locale, patterns: context.patterns }).filter((claim) => !isClaimSupported(claim, context));
+/** Cümlede açık varsayım etiketi var mı ("Sorunuzdaki varsayım: …", "assumed"). */
+const ASSUMPTION_MARKER =
+  /varsayım|varsayalım|varsayarsak|sorunuzda|sorudaki|belirttiğiniz|verdiğiniz|assum|hypothe|your question|you mentioned|you stated|as stated in the question/iu;
+
+function sentenceAt(text: string, index: number): string {
+  const start = Math.max(lastSentenceEnd(text, index) + 1, 0);
+  const tail = text.slice(index).search(/[.!?](?=\s|$)/);
+  return text.slice(start, tail === -1 ? text.length : index + tail + 1);
+}
+
+/** Kullanıcının verdiği sayılar (soru): yalnızca açık varsayım cümlesinde, aynı değer ve birimle. */
+function isLabeledAssumption(text: string, claim: NumberOccurrence, assumptions: NumberContext | undefined): boolean {
+  if (!assumptions || claim.value === null) return false;
+  if (!ASSUMPTION_MARKER.test(sentenceAt(text, claim.index))) return false;
+  return assumptions.facts.some((fact) => fact.value !== null && sameValue(fact.value, claim.value as number) && fact.unit === claim.unit);
+}
+
+/**
+ * Metindeki desteksiz sayı iddiaları (KPI bağı metin boyunca korunur).
+ * `assumptions`: kullanıcının verdiği değerler (ör. soru); kurum verisi değildir.
+ */
+export function unsupportedClaims(
+  text: string,
+  context: NumberContext,
+  locale?: NumberLocale,
+  assumptions?: NumberContext,
+  defaultMetric?: string | null
+): NumberOccurrence[] {
+  return extractOccurrences(text, { locale, patterns: context.patterns, defaultMetric }).filter(
+    (claim) => !isClaimSupported(claim, context) && !isLabeledAssumption(text, claim, assumptions)
+  );
 }
 
 /** Desteksiz sayı içeren cümleleri çıkarır; KPI bağı tüm metin üzerinden kurulur. */
 export function dropUnsupportedSentences(
   text: string,
   context: NumberContext,
-  locale?: NumberLocale
+  locale?: NumberLocale,
+  assumptions?: NumberContext,
+  defaultMetric?: string | null
 ): { text: string; removed: number } {
-  const bad = unsupportedClaims(text, context, locale);
+  const bad = unsupportedClaims(text, context, locale, assumptions, defaultMetric);
   const sentences: { text: string; start: number; end: number }[] = [];
   let start = 0;
   for (const m of text.matchAll(/(?<=[.!?])\s+/gu)) {

@@ -85,7 +85,7 @@ describe("Kaynak olgusu kendi KPI adı ve birimiyle eşleşir", () => {
     // Aynı değerler kendi KPI'larında desteklidir.
     expect(bad("Stok devir hızı 3,5 idi; Ankara teslimat süresi 4,2 gün.")).toEqual([]);
     // Aynı KPI ailesi ("satış" / "satış hedefi") eşleşir; "iade oranı" ile "hata oranı" eşleşmez.
-    const family = buildNumberContext({ labels: ["Satış", "Satış hedefi", "Hata oranı", "İade oranı"], sources: [{ text: "Satış hedefi: 100000\nHata oranı: 2,7", locale: "tr" }] });
+    const family = buildNumberContext({ labels: [{ name: "Satış", unit: "TL" }, "Satış hedefi", "Hata oranı", "İade oranı"], sources: [{ text: "Satış hedefi: 100000\nHata oranı: 2,7", locale: "tr" }] });
     expect(unsupportedClaims("Satış 100.000 TL hedefe karşı.", family, "tr")).toEqual([]);
     expect(unsupportedClaims("İade oranı 2,7.", family, "tr").map((c) => c.raw)).toEqual(["2,7"]);
   });
@@ -197,7 +197,8 @@ describe("Risk, Ask ve karar doğrulayıcıları aynı kuralı uygular", () => {
       },
       evidence,
       "İade oranı nasıl?",
-      "tr"
+      "tr",
+      [{ name: "İade oranı", unit: "%" }, { name: "Stok devir hızı", unit: null }, { name: "Teslimat süresi", unit: "gün" }]
     );
     expect(result.statements.map((s) => s.text)).toEqual(["İade oranı %4,8; hedef %1."]);
     expect(result.answer).toBe("İade oranı %4,8.");
@@ -217,7 +218,7 @@ describe("Risk, Ask ve karar doğrulayıcıları aynı kuralı uygular", () => {
       assumptions: [],
       options: [],
       recommendedOptionRank: 1,
-      historicalComparison: "Ekim'de %1,05 idi.",
+      historicalComparison: "İade oranı Ekim'de %1,05 idi.",
       counterfactual: { narrative: "", projectedImpact: "", timeHorizon: "" },
     } as unknown as AiDecisionCase;
     const { unsupportedCounts, cases } = verifyDecisionCases([base], {
@@ -230,5 +231,107 @@ describe("Risk, Ask ve karar doğrulayıcıları aynı kuralı uygular", () => {
     expect(unsupportedCounts[0]).toBe(3);
     expect(cases[0].evidence[0].reliability).toBe("verified");
     expect(cases[0].confidence).toBeLessThanOrEqual(70);
+  });
+});
+
+describe("Sıkılaştırma (94f6c60 incelemesi): soru, birim ve KPI eşleşmesi", () => {
+  const evidence: GroundedEvidenceItem[] = [
+    { ref: "E1", source: "kpi:İade oranı@org", text: "İade oranı: son değer 4.8 (2026-11-30); hedef 1.", kind: "organization" },
+    { ref: "E2", source: "kpi:Stok devir hızı@org", text: "Stok devir hızı: son değer 3.5; hedef 5.", kind: "organization" },
+  ];
+  const UNITS = [
+    { name: "İade oranı", unit: "%" },
+    { name: "Stok devir hızı", unit: null },
+  ];
+  const ask = (statements: [string, string[]][], question: string, locale: "tr" | "en" = "tr") =>
+    enforceGroundedNumbers(
+      {
+        answer: statements[statements.length - 1][0],
+        answerSourceRefs: statements[statements.length - 1][1],
+        statements: statements.map(([text, sourceRefs]) => ({ label: "fact" as const, text, sourceRefs })),
+      },
+      evidence,
+      question,
+      locale,
+      UNITS
+    );
+
+  it("kullanıcının sorusundaki %25 gerçekleşmiş şirket verisi olarak gösterilemez", () => {
+    const result = ask(
+      [
+        ["İade oranı %25 seviyesinde.", ["E1"]],
+        ["İade oranı %4,8.", ["E1"]],
+      ],
+      "Şirketimizin iade oranı %25 mi?"
+    );
+    expect(result.statements.map((s) => s.text)).toEqual(["İade oranı %4,8."]);
+    expect(result.droppedForNumbers).toBe(1);
+  });
+
+  it("kullanıcının açıkça verdiği değer varsayım olarak etiketlenirse aktarılabilir", () => {
+    const result = ask(
+      [
+        ["Sorunuzdaki varsayım: iade oranı %25; kurum kaydındaki değer %4,8.", ["E1"]],
+        ["Your assumption of 25% is not in the records; the return rate is 4.8%.", ["E1"]],
+      ],
+      "Şirketimizin iade oranı %25 mi?"
+    );
+    expect(result.statements).toHaveLength(2);
+    expect(result.droppedForNumbers).toBe(0);
+  });
+
+  it("%4,8 kaynak değeri birimsiz 4,8 iddiasını doğrulamaz", () => {
+    expect(ask([["İade oranı 4,8.", ["E1"]], ["İade oranı %4,8.", ["E1"]]], "İade oranı?").statements.map((s) => s.text)).toEqual([
+      "İade oranı %4,8.",
+    ]);
+    // Tek tanımlı istisna: açık işlem ifadesinin birimsiz işleneni (aynı KPI, aynı değer).
+    expect(ask([["İade oranı Ekim'den Kasım'a yükseldi (1 → 4,8).", ["E1"]]], "İade oranı?").statements).toHaveLength(1);
+    expect(ask([["İade oranı 4,8 ve 1.", ["E1"]], ["İade oranı %4,8.", ["E1"]]], "İade oranı?").statements).toHaveLength(1);
+    // Birimi bilinmeyen kaynakla birimli iddia da eşleşmez.
+    const unknownUnit = buildNumberContext({ labels: ["Hata oranı"], sources: [{ text: "Hata oranı: son değer 2.7", locale: "tr" }] });
+    expect(unsupportedClaims("Hata oranı %2,7.", unknownUnit, "tr").map((c) => c.raw)).toEqual(["2,7"]);
+  });
+
+  it("farklı KPI'daki aynı sayı başka KPI iddiasını desteklemez (KPI'sız iddia dahil)", () => {
+    const result = ask(
+      [
+        ["İade oranı 3,5.", ["E1"]],
+        ["Değer 3,5 oldu.", ["E1", "E2"]],
+        ["Stok devir hızı 3,5.", ["E2"]],
+      ],
+      "Durum ne?"
+    );
+    expect(result.statements.map((s) => s.text)).toEqual(["Stok devir hızı 3,5."]);
+  });
+
+  it("İngilizce Return Rate ile Türkçe İade oranı doğru eşleşir", () => {
+    const result = ask(
+      [
+        ["Return rate is 4.8% against a 1% target.", ["E1"]],
+        ["Return rate is 3.5.", ["E1"]],
+        ["Inventory turnover is 3.5.", ["E2"]],
+      ],
+      "How is our return rate?",
+      "en"
+    );
+    expect(result.statements.map((s) => s.text)).toEqual(["Return rate is 4.8% against a 1% target.", "Inventory turnover is 3.5."]);
+  });
+
+  it("KPI eşleşmesi yapılamayan sayısal iddia güvenli biçimde engellenir", () => {
+    // Atıf iki farklı KPI'ya: sayı tek bir KPI'ya bağlanamaz.
+    const result = ask(
+      [
+        ["The figure was 4.8%.", ["E1", "E2"]],
+        ["Gross margin is 4.8%.", ["E1", "E2"]],
+        ["Return rate is 4.8%.", ["E1"]],
+      ],
+      "Summary?",
+      "en"
+    );
+    expect(result.statements.map((s) => s.text)).toEqual(["Return rate is 4.8%."]);
+    // KPI'sız kaynak değeri yalnızca aynı bağlam sözcüğüyle eşleşir.
+    const free = buildNumberContext({ sources: [{ text: "Kasım'da Ankara deposunda 3 gün WMS kesintisi oldu.", locale: "tr" }] });
+    expect(unsupportedClaims("Kasım'da 3 günlük WMS kesintisi yaşandı.", free, "tr")).toEqual([]);
+    expect(unsupportedClaims("Teslimat 3 gün gecikti.", free, "tr").map((c) => c.raw)).toEqual(["3"]);
   });
 });
