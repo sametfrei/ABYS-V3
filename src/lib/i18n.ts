@@ -2177,6 +2177,7 @@ export type ShellKey =
   | "ask.sessionRequired"
   | "ask.failed"
   | "ask.label.fact"
+  | "ask.label.derived"
   | "ask.label.inference"
   | "ask.label.recommendation"
   | "ask.statementSource"
@@ -5693,6 +5694,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ask.sessionRequired": { tr: "Bu sayfa kurumsal oturum gerektirir. Lütfen giriş yapın.", en: "This page requires an institutional session. Please sign in." },
   "ask.failed": { tr: "Cevap alınamadı.", en: "No answer could be retrieved." },
   "ask.label.fact": { tr: "KAYIT", en: "RECORD" },
+  "ask.label.derived": { tr: "HESAPLANAN", en: "CALCULATED" },
   "ask.label.inference": { tr: "ÇIKARIM", en: "INFERENCE" },
   "ask.label.recommendation": { tr: "ÖNERİ", en: "RECOMMENDATION" },
   "ask.statementSource": { tr: "kaynak: {source}", en: "source: {source}" },

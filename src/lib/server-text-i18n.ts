@@ -39,6 +39,23 @@ function enNum(s: string): string {
   return s.replace(/(\d),(\d)/g, "$1.$2");
 }
 
+/** Ask karşılaştırma değeri: "%2" → "2%", "-1 yüzde puan" → "-1 percentage points"; diğerleri sayı + birim. */
+function enKpiValue(s: string): string {
+  return enNum(s)
+    .replace(/^([+-]?)%([-\d.]+)$/, "$1$2%")
+    .replace(/ yüzde puan$/, " percentage points");
+}
+
+const KPI_NOT_COMPUTED_EN: Record<string, string> = {
+  "KPI tanımında hedef yok; hedef gerçekleşme hesaplanmadı": "no target in the KPI definition; target attainment was not calculated",
+  "önceki dönem değeri 0 olduğu için yüzde değişim hesaplanmadı": "the previous-period value is 0, so no percentage change was calculated",
+  "önceki dönem değeri negatif olduğu için yüzde değişim hesaplanmadı": "the previous-period value is negative, so no percentage change was calculated",
+  "önceki dönem verisi yok; dönemsel değişim hesaplanmadı": "no previous-period data; period-over-period change was not calculated",
+  "ölçüm dönemi belirlenemedi; dönemsel değişim hesaplanmadı": "the measurement period could not be determined; period-over-period change was not calculated",
+  "karşılaştırılabilir önceki dönem yok; dönemsel değişim hesaplanmadı": "no comparable previous period; period-over-period change was not calculated",
+  "birden fazla kaynaktan oluşan seride dönemsel karşılaştırma hesaplanmadı": "no period-over-period comparison was calculated for a series built from multiple sources",
+};
+
 const LEVEL_EN: Record<string, string> = {
   "kritik eşik": "the critical threshold",
   "uyarı eşiği": "the warning threshold",
@@ -194,6 +211,27 @@ const RULES: Rule[] = [
   [/(?<=^|; |\. )([^.;:]+?) son değeri ([-\d.,]+?)\.(?= |$)/g, (_m, label, v) => `Latest value of ${label}: ${enNum(v)}.`],
   [/^Soru, kayıtlı "(.+)" KPI'sıyla eşleştirildi \((sektör paketindeki TR–EN KPI adı|TR–EN KPI sözlüğü)\)\.$/g, (_m, label, via) =>
     `Question matched to the registered KPI "${label}" (${via.startsWith("sektör") ? "TR–EN KPI name in the sector pack" : "TR–EN KPI glossary"}).`],
+  // --- Ask KPI hedef/dönem karşılaştırması (ask-kpi-evidence.ts comparisonStatements) ---
+  [/^(.+) hedefi \(KPI tanımı\): (.+); tanımda hedef için ayrı dönem belirtilmemiş\.$/g, (_m, label, v) =>
+    `Target for ${label} (KPI definition): ${enKpiValue(v)}; the definition specifies no separate target period.`],
+  [/^(.+) önceki dönem \(([^,]+), veri tarihi (\d{4}-\d{2}-\d{2})\): (.+); güncel dönem (\S+) \(veri tarihi (\d{4}-\d{2}-\d{2})\)\.$/g,
+    (_m, label, p1, d1, v, p2, d2) => `${label} previous period (${p1}, data date ${d1}): ${enKpiValue(v)}; current period ${p2} (data date ${d2}).`],
+  [/^Hesaplanan \(sunucu, deterministik\): (.+) hedef gerçekleşme oranı %([-\d.,]+) \(([^)]+)\)(; hedef karşılandı|; hedef karşılanmadı)?\.$/g,
+    (_m, label, pct, calc, status) =>
+      `Calculated (server, deterministic): ${label} target attainment ${enNum(pct)}% (${enNum(calc)})${status === "; hedef karşılandı" ? "; target met" : status ? "; target not met" : ""}.`],
+  [/^Hesaplanan \(sunucu, deterministik\): (.+) hedefe göre fark (.+?) \((?:hedefin %([\d.,]+) (üzerinde|altında)|hedef seviyesinde); düşük değer daha iyi\)(; hedef karşılandı|; hedef karşılanmadı)\.$/g,
+    (_m, label, gap, pct, side, status) =>
+      `Calculated (server, deterministic): ${label} gap to target ${enKpiValue(gap)} (` +
+      (pct ? `${enNum(pct)}% ${side === "üzerinde" ? "above" : "below"} target` : "at target") +
+      `; lower is better)${status === "; hedef karşılandı" ? "; target met" : "; target not met"}.`],
+  [/^Hesaplanan \(sunucu, deterministik\): (.+) önceki döneme göre mutlak değişim (.+?)(?:, yüzde değişim ([+-]?)%([-\d.,]+))?(; iyileşme|; kötüleşme|; değişim yok)?\.$/g,
+    (_m, label, change, sign, pct, assessment) =>
+      `Calculated (server, deterministic): ${label} absolute change vs previous period ${enKpiValue(change)}` +
+      (pct ? `, percentage change ${sign}${enNum(pct)}%` : "") +
+      (assessment === "; iyileşme" ? "; improved" : assessment === "; kötüleşme" ? "; worsened" : assessment ? "; no change" : "") +
+      "."],
+  [/^Hesaplanan \(sunucu, deterministik\): (.+?): (.+)\.$/g, (m, label, note) =>
+    KPI_NOT_COMPUTED_EN[note] ? `Calculated (server, deterministic): ${label}: ${KPI_NOT_COMPUTED_EN[note]}.` : m],
   // --- Tahmin varsayımları (api/forecast/route.ts) ---
   [/^En az (\d+) sayısal gözlem gerekir; eksikse tahmin üretilmez\.$/g, (_m, n) =>
     `At least ${n} numeric observations are required; otherwise no forecast is produced.`],

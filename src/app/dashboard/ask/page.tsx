@@ -24,7 +24,8 @@ type Label = "fact" | "inference" | "recommendation";
 interface AskResponse {
   answer: string;
   evidenceAvailable: boolean;
-  statements: { label: Label; text: string; source: string }[];
+  /** `derived`: sunucunun deterministik hesabı; kaynak kaydından ayrı gösterilir. */
+  statements: { label: Label; text: string; source: string; derived?: boolean }[];
   sources: { kind: string; ref: string; title: string }[];
   note?: string;
   synthesis?: "llm" | "records";
@@ -168,7 +169,9 @@ export default function AskPage() {
             {res.statements.length > 0 && (
               <ul className="space-y-2.5 mt-4">
                 {res.statements.map((s, i) => {
-                  const meta = LABEL_META[s.label] ?? LABEL_META.fact;
+                  const meta = s.derived
+                    ? { key: "ask.label.derived" as ShellKey, color: "var(--abys-navy)" }
+                    : (LABEL_META[s.label] ?? LABEL_META.fact);
                   return (
                     <li key={i} className="text-sm">
                       <span

@@ -32,6 +32,8 @@ interface Statement {
   label: Label;
   text: string;
   source: string;
+  /** Sunucunun deterministik hesabı; kaynak verisinden ayrı işaretlenir. */
+  derived?: true;
 }
 
 export async function POST(req: NextRequest) {
@@ -151,6 +153,7 @@ export async function POST(req: NextRequest) {
   //     kapsamıyla eklenir. Aynı etiket birden fazla kaynaktan geliyorsa ve
   //     birleştirme sözleşmesi yoksa değerler ayrı listelenir, belirsizlik söylenir.
   const kpiEvidence = await buildAskKpiEvidence(org, question);
+  const kpiComparisons = kpiEvidence?.comparisons ?? [];
   if (kpiEvidence) {
     statements.push(...kpiEvidence.statements);
     sources.push(...kpiEvidence.sources);
@@ -225,7 +228,7 @@ export async function POST(req: NextRequest) {
             ref: "E" + (index + 1),
             source: statement.source,
             text: statement.text,
-            kind: "organization" as const,
+            kind: statement.derived ? ("derived_calculation" as const) : ("organization" as const),
           }));
         const sectorEvidence = sectorContext.slice(0, 20 - organizationEvidence.length).map((item, index) => ({
           ...item,
@@ -299,6 +302,7 @@ export async function POST(req: NextRequest) {
     synthesis,
     ...(synthesisProvider ? { synthesisProvider } : {}),
     ...(answerSources?.length ? { answerSources } : {}),
+    ...(kpiComparisons.length ? { kpiComparisons } : {}),
     ...(synthesisNote ? { note: synthesisNote } : {}),
     viewer: { role: session.role },
   });

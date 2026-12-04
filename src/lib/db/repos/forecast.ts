@@ -422,6 +422,39 @@ export async function getKpiSeries(
   return buildSeries(orgId, label, limit, selection, sources, rows);
 }
 
+export interface KpiScopedObservation {
+  value: number;
+  observedAt: string;
+  /** Kayıtta açıkça verilmiş gözlem dönemi (ör. "2026-11"); yoksa null. */
+  period: string | null;
+}
+
+/**
+ * Tek bir kaynak kapsamındaki ("org" | "connector:<id>") en yeni sayısal
+ * gözlemler, en yeniden eskiye. Seri ile aynı kapsam ve toplu-seri tercihi
+ * uygulanır; dönem etiketi olduğu gibi döner (Ask dönem karşılaştırması için).
+ */
+export async function getRecentScopedKpiObservations(
+  orgId: string,
+  label: string,
+  scope: string,
+  limit = 2
+): Promise<KpiScopedObservation[]> {
+  await migrate();
+  const r = await getDb().query<{ value: string; created_at: string | Date; period: string | null }>(
+    `SELECT v.value, v.created_at, v.period
+       FROM kpi_values v
+       JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
+      WHERE v.org_id = $1 AND v.label = $2 AND ${SCOPE_SQL} = $3
+        AND ${PREFER_AGGREGATE_SERIES("v")}
+        AND v.value ~ '^[+-]?[0-9]+(\\.[0-9]+)?$'
+      ORDER BY v.created_at DESC, v.id DESC
+      LIMIT $4`,
+    [orgId, label, scope, Math.max(1, limit)]
+  );
+  return r.rows.map((row) => ({ value: Number(row.value), observedAt: toIso(row.created_at), period: row.period }));
+}
+
 export async function listKpiLabels(orgId: string): Promise<KpiLabelSummary[]> {
   await migrate();
   const [sourcesByLabel, contracts] = await Promise.all([loadSources(orgId), mergeContractsByLabel(orgId)]);

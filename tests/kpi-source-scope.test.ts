@@ -490,14 +490,24 @@ describe("brifing ve Ask ABYS kaynak kanıtı", () => {
       actor: "test",
     });
     const merged = await buildAskKpiEvidence(ORG, `${LABEL} ne durumda?`);
-    expect(merged?.statements).toHaveLength(1);
+    // Birleşik seride dönemsel karşılaştırma yapılmaz ve bu ayrı işaretli bir notla söylenir.
+    expect(merged?.statements).toHaveLength(2);
     expect(merged?.statements[0].text).toContain("birleştirme sözleşmesi (union)");
+    expect(merged?.statements[1]).toMatchObject({
+      derived: true,
+      text: expect.stringContaining("birden fazla kaynaktan oluşan seride dönemsel karşılaştırma hesaplanmadı"),
+    });
+    expect(merged?.comparisons).toEqual([]);
     await deleteKpiSeriesMergeContract(ORG, LABEL);
 
     const single = await buildAskKpiEvidence(SINGLE, `${LABEL} ne durumda?`);
-    expect(single?.statements).toEqual([
-      expect.objectContaining({ label: "fact", text: expect.stringContaining("son değer 13") }),
-    ]);
+    // Tek kaynak: son değer kaynak olgusu; hedef tanımdan, hesaplar ayrı işaretli.
+    expect(single?.statements[0]).toEqual(
+      expect.objectContaining({ label: "fact", text: expect.stringContaining("son değer 13") })
+    );
+    expect(single?.statements.slice(1).filter((s) => !s.derived).map((s) => s.source)).toEqual([`kpi-tanım:${LABEL}`]);
+    expect(single?.comparisons).toHaveLength(1);
+    expect(single?.comparisons[0]).toMatchObject({ seriesRef: `kpi:${LABEL}@org`, current: { value: 13 } });
     expect(await buildAskKpiEvidence(ORG, "Açık aksiyonlar kimde?")).toBeNull();
   });
 
