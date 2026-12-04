@@ -1566,6 +1566,7 @@ export type ShellKey =
   | "kpiDrafts.reviewLink"
   | "kpiDrafts.confirmedMessage"
   | "kpiDrafts.provenanceNote"
+  | "kpiDrafts.otherPack"
   | "organization.eyebrow"
   | "organization.title"
   | "organization.titleAccent"
@@ -5025,6 +5026,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpiDrafts.reviewLink": { tr: "KPI taslaklarını incele ve onayla", en: "Review and approve KPI drafts" },
   "kpiDrafts.confirmedMessage": { tr: "Profil v{version} onaylandı; {created} KPI taslağı oluşturuldu (onay bekliyor), {preserved} mevcut tanım korundu.", en: "Profile v{version} confirmed; {created} KPI drafts created (awaiting approval), {preserved} existing definitions preserved." },
   "kpiDrafts.provenanceNote": { tr: "Taslaklar onaylanan iş profilinden/sektör paketinden türetildi; doğrulama ve insan onayı olmadan izleme ve sinyallere katılmaz.", en: "Drafts are derived from the confirmed business profile / industry pack; they do not feed monitoring or signals until validated and approved by a person." },
+  "kpiDrafts.otherPack": { tr: "{count} taslak önceki sektör paketinden kaldı; onaylı profile ait olmadığı için onay listesine alınmadı.", en: "{count} drafts remain from a previous industry pack; they are not listed for approval because they do not belong to the confirmed profile." },
   "organization.eyebrow": { tr: "ORGANİZASYON", en: "ORGANIZATION" },
   "organization.title": { tr: "Şirket ve", en: "Companies and" },
   "organization.titleAccent": { tr: "şubeler.", en: "branches." },

@@ -48,6 +48,12 @@ export async function GET() {
       listKpiObservationSummaries(session.orgId),
       listPendingKpiDrafts(session.orgId),
     ]);
+  const activeSourceRef = confirmedProfile
+    ? `${confirmedProfile.industryPackId}@${confirmedProfile.industryPackVersion}`
+    : null;
+  const activeKpiDrafts = activeSourceRef
+    ? pendingKpiDrafts.filter((draft) => draft.sourceRef === activeSourceRef)
+    : pendingKpiDrafts;
   const observedByLabel = new Map(
     observationSummaries.map((summary) => [summary.label, summary])
   );
@@ -102,9 +108,12 @@ export async function GET() {
       provenance: graph.provenance,
     },
     // Profil/paket onayından türetilen, insan onayı bekleyen KPI taslakları.
+    // Sektör değiştiyse önceki paketin onaylanmamış taslakları onay listesine
+    // alınmaz; ayrı sayılır (silinmez, gizlenmez).
     kpiDrafts: {
-      pendingCount: pendingKpiDrafts.length,
-      items: pendingKpiDrafts,
+      pendingCount: activeKpiDrafts.length,
+      items: activeKpiDrafts,
+      otherPackCount: pendingKpiDrafts.length - activeKpiDrafts.length,
     },
     catalog: listIndustryPackCatalog(),
     provenance: {

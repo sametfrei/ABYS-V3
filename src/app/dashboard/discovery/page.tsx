@@ -181,6 +181,8 @@ interface Discovery {
   draftIsStale: boolean;
   kpiDrafts?: {
     pendingCount: number;
+    /** Önceki sektör paketinden kalan, onaylı profile ait olmayan taslaklar. */
+    otherPackCount?: number;
     items: {
       id: string;
       name: string;
@@ -625,6 +627,14 @@ export default function DiscoveryPage() {
                         {t(locale, "kpiDrafts.reviewLink")}
                       </Link>
                     </div>
+                  )}
+                  {(data.kpiDrafts?.otherPackCount ?? 0) > 0 && (
+                    <p
+                      data-testid="kpi-drafts-other-pack"
+                      className="mt-2 rounded-lg bg-abys-cream px-3 py-2 text-[11px] text-abys-muted"
+                    >
+                      {formatMessage(locale, "kpiDrafts.otherPack", { count: data.kpiDrafts?.otherPackCount ?? 0 })}
+                    </p>
                   )}
                   {data.profileIsStale && (
                     <p className="mt-2 rounded-lg bg-abys-warning-soft px-3 py-2 text-xs text-abys-warning">
