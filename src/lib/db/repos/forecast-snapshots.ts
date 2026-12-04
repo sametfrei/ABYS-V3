@@ -60,21 +60,83 @@ export interface ForecastSnapshotSourceCheck {
   detail: string | null;
 }
 
-/** Aynı etiket için verilen zamandan sonra anlık görüntü var mı? */
-export async function hasSnapshotSince(
+/** Toplu yakalamada aynı etiket + aynı kaynak kapsamı için ikinci görüntü bu süre içinde alınmaz. */
+export const CAPTURE_IDEMPOTENCY_HOURS = 20;
+
+/**
+ * Otomatik anlık görüntü yakalama yollarının (toplu capture ve veri girişi
+ * sonrası) ortak kurum kilidi: kontrol + kayıt bu kilit altında yapılır, aynı
+ * kapsam için eşzamanlı iki yakalama çift kayıt üretemez.
+ */
+export const FORECAST_CAPTURE_LOCK = "forecast-snapshot-capture";
+
+/**
+ * Kanonik kaynak kapsamı anahtarı: seri kapsamı + seriye katılan kapsamlar +
+ * birleştirme sözleşmesinin yöntemi ve konnektörleri. Diziler sıralanır ve
+ * yinelenenler atılır; anahtar nesne değil dizi olduğundan özellik sırası
+ * sonucu etkilemez. Sözleşme kimliği (id) anahtara girmez: aynı yöntem ve
+ * aynı konnektörlerle yeniden oluşturulan sözleşme aynı kapsamdır.
+ */
+export function snapshotScopeKey(
+  source: Pick<ForecastSnapshotSource, "seriesScope" | "sourceScopes" | "mergeContract">
+): string {
+  const scopes = [...new Set(source.sourceScopes)].sort();
+  const contract = source.mergeContract
+    ? [source.mergeContract.method, [...new Set(source.mergeContract.configIds)].sort()]
+    : null;
+  return JSON.stringify([source.seriesScope, scopes, contract]);
+}
+
+/**
+ * Aynı etiket ve aynı kanonik kaynak kapsamı için koşulu sağlayan görüntü
+ * var mı (kurum kapsamlı). `sinceIso`: bu andan sonra alınmış; `coversObservedAt`:
+ * bu gözlemi (veya daha yenisini) kapsayan.
+ *
+ * Kapsamı kayıtlı olmayan eski görüntü (migration 59 öncesi) yalnızca aday
+ * seri tek kaynaklı varsayılan seriyse eşleşir; bu, eski etiket bazlı davranışı
+ * tek kaynaklı kurumlarda korur. Açık kapsam, birleşik seri veya belirsiz
+ * etiketin kaynağı için eski kayıt aynı kapsam kabul edilmez.
+ */
+export async function findSnapshotForScope(
   orgId: string,
   label: string,
-  sinceIso: string
-): Promise<boolean> {
+  source: ForecastSnapshotSource,
+  condition: { sinceIso: string } | { coversObservedAt: string }
+): Promise<string | null> {
   await migrate();
-  const r = await getDb().query(
-    `SELECT 1 FROM forecast_snapshots
-      WHERE org_id = $1 AND label = $2 AND created_at > $3
-      LIMIT 1`,
-    [orgId, label, sinceIso]
+  const [sql, value] =
+    "sinceIso" in condition
+      ? ["created_at > $3", condition.sinceIso]
+      : ["last_observed_at >= $3", condition.coversObservedAt];
+  const r = await getDb().query<{
+    id: string;
+    series_scope: string | null;
+    source_scopes: string[] | string | null;
+    merge_contract: ForecastSnapshotSource["mergeContract"] | string | null;
+  }>(
+    `SELECT id, series_scope, source_scopes, merge_contract FROM forecast_snapshots
+      WHERE org_id = $1 AND label = $2 AND ${sql}
+      ORDER BY created_at DESC, id DESC`,
+    [orgId, label, value]
   );
-  return r.rows.length > 0;
+  const key = snapshotScopeKey(source);
+  for (const row of r.rows) {
+    if (row.series_scope === null) {
+      if (source.resolution === "single") return row.id;
+      continue;
+    }
+    const stored = snapshotScopeKey({
+      seriesScope: row.series_scope,
+      sourceScopes: parseJson<string[]>(row.source_scopes) ?? [],
+      mergeContract: parseJson<NonNullable<ForecastSnapshotSource["mergeContract"]>>(row.merge_contract),
+    });
+    if (stored === key) return row.id;
+  }
+  return null;
 }
+
+const parseJson = <T>(value: T | string | null): T | null =>
+  value === null ? null : typeof value === "string" ? (JSON.parse(value) as T) : value;
 
 /** Anlık görüntü anında sabitlenen kaynak kapsamı. */
 export interface ForecastSnapshotSource {

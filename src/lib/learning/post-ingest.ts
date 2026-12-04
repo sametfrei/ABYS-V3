@@ -1,7 +1,12 @@
 import { getDb, migrate } from "@/lib/db/client";
 import { withOrgLock } from "@/lib/db/org-lock";
 import { getKpiSeries, listKpiLabels } from "@/lib/db/repos/forecast";
-import { insertForecastSnapshot, snapshotSourceFromSeries } from "@/lib/db/repos/forecast-snapshots";
+import {
+  FORECAST_CAPTURE_LOCK,
+  findSnapshotForScope,
+  insertForecastSnapshot,
+  snapshotSourceFromSeries,
+} from "@/lib/db/repos/forecast-snapshots";
 import { KpiOutcomeError, recordVerifiedKpiOutcome } from "@/lib/db/repos/kpi-outcomes";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { MIN_FORECAST_POINTS, forecastSeries } from "@/lib/forecasting";
@@ -60,14 +65,10 @@ async function captureSnapshots(orgId: string, actor: string, summary: PostInges
         summary.snapshotsSkipped += 1;
         continue;
       }
-      // Yeni gözlem yoksa (son görüntü aynı/daha yeni gözlemi kapsıyorsa) atla.
-      const covered = await getDb().query(
-        `SELECT 1 FROM forecast_snapshots
-          WHERE org_id = $1 AND label = $2 AND last_observed_at >= $3
-          LIMIT 1`,
-        [orgId, label.label, lastObservedAt]
-      );
-      if (covered.rows.length > 0) {
+      // Yeni gözlem yoksa (aynı KPI + aynı kaynak kapsamındaki son görüntü
+      // aynı/daha yeni gözlemi kapsıyorsa) atla. Başka kaynağın görüntüsü engellemez.
+      const source = snapshotSourceFromSeries(orgId, series);
+      if (await findSnapshotForScope(orgId, label.label, source, { coversObservedAt: lastObservedAt })) {
         summary.snapshotsSkipped += 1;
         continue;
       }
@@ -83,7 +84,7 @@ async function captureSnapshots(orgId: string, actor: string, summary: PostInges
         p90: first.p90,
         lastObservedAt,
         createdBy: actor,
-        source: snapshotSourceFromSeries(orgId, series),
+        source,
       });
       captured += 1;
     } catch (err) {
@@ -165,7 +166,8 @@ export async function runPostIngest(orgId: string, opts: PostIngestOptions = {})
   }
   // Kurum başına serileştirilir: eşzamanlı iki çalıştırma çift snapshot/ölçüm yazamaz.
   try {
-    await withOrgLock(orgId, "post-ingest:snapshots", async () => {
+    // Toplu capture ile aynı kilit: iki yol aynı kapsam için aynı anda yazamaz.
+    await withOrgLock(orgId, FORECAST_CAPTURE_LOCK, async () => {
       try {
         await captureSnapshots(orgId, actor, summary);
       } catch (err) {

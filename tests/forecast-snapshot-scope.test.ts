@@ -384,9 +384,24 @@ describe("API akışı, kiracı yalıtımı ve geriye uyumluluk", () => {
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as { seriesScope: string }).seriesScope).toBe(`connector:${a}`);
 
+    // Toplu capture belirsiz etikette varsayılan (birleşik) seri üretmez; her
+    // kaynak kendi açık kapsamında ele alınır: A az önce alındı, B alınır.
     const capture = await captureRoute.POST();
-    const captured = (await capture.json()) as { results: { label: string; status: string }[] };
-    expect(captured.results.find((item) => item.label === LABEL)?.status).toBe("ambiguous_sources");
+    const captured = (await capture.json()) as {
+      results: { label: string; status: string; scope?: string; sourceResolution: string }[];
+    };
+    const forLabel = captured.results.filter((item) => item.label === LABEL);
+    expect(forLabel).toHaveLength(2);
+    expect(forLabel.every((item) => item.sourceResolution === "ambiguous")).toBe(true);
+    expect(forLabel.find((item) => item.scope === `connector:${a}`)?.status).toBe("skipped_recent");
+    expect(forLabel.find((item) => item.scope === `connector:${connectorDatasetId(ORG, "cfg-api-b")}`)?.status).toBe(
+      "captured"
+    );
+    const merged = await getDb().query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM forecast_snapshots WHERE org_id = $1 AND series_scope = 'merged'",
+      [ORG]
+    );
+    expect(merged.rows[0].n).toBe(0);
   });
 
   it("başka kurumun veri kümesi kapsam olarak kullanılamaz; görüntüler ve gerçekleşen değerler kuruma özeldir", async () => {

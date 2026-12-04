@@ -5,27 +5,36 @@ import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getKpiSeries, listKpiLabels } from "@/lib/db/repos/forecast";
 import {
-  hasSnapshotSince,
+  CAPTURE_IDEMPOTENCY_HOURS,
+  FORECAST_CAPTURE_LOCK,
+  findSnapshotForScope,
   insertForecastSnapshot,
   snapshotSourceFromSeries,
 } from "@/lib/db/repos/forecast-snapshots";
+import { withOrgLock } from "@/lib/db/org-lock";
 import { MIN_FORECAST_POINTS, forecastSeries } from "@/lib/forecasting";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedErrorFromCookies } from "@/lib/api-i18n";
 
-/** Aynı etiket için bu süre içinde ikinci anlık görüntü alınmaz (tekrar çalıştırma güvenli). */
-const CAPTURE_IDEMPOTENCY_HOURS = 20;
-
 interface CapturedItem {
   label: string;
-  status: "captured" | "skipped_recent" | "insufficient_data" | "not_forecastable" | "ambiguous_sources";
+  status: "captured" | "skipped_recent" | "insufficient_data" | "not_forecastable";
+  /** Seri kapsamı ("org" | "connector:<id>" | "merged"); seri çözülemediyse yok. */
+  scope?: string;
+  /** single | merged | ambiguous (belirsiz etikette kaynak başına ayrı görüntü). */
+  sourceResolution: "single" | "merged" | "ambiguous";
   snapshotId?: string;
 }
 
 /**
- * POST /api/forecast/snapshots/capture — tahmin edilebilir tüm KPI etiketleri
+ * POST /api/forecast/snapshots/capture — tahmin edilebilir tüm KPI serileri
  * için anlık görüntü alır. Cron/zamanlayıcıdan güvenle tekrar çağrılabilir:
- * aynı etiket için 20 saat içinde ikinci kayıt oluşmaz. Dış sistem çağrısı yok.
+ * aynı KPI etiketi + aynı kanonik kaynak kapsamı için 20 saat içinde ikinci
+ * kayıt oluşmaz; farklı kaynaklar birbirini engellemez. Birden fazla
+ * konnektörden gelen, sözleşmesiz (belirsiz) etikette kaynaklar birleştirilmez:
+ * her kaynak kendi açık kapsamıyla ayrı görüntü alır. Kontrol ve kayıt ortak
+ * kurum kilidi altındadır (eşzamanlı çağrılar çift kayıt üretmez).
+ * Dış sistem çağrısı yok.
  */
 export async function POST() {
   const store = await cookies();
@@ -35,48 +44,58 @@ export async function POST() {
     return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
   }
 
-  const labels = await listKpiLabels(session.orgId);
-  const since = new Date(Date.now() - CAPTURE_IDEMPOTENCY_HOURS * 60 * 60 * 1000).toISOString();
-  const results: CapturedItem[] = [];
-
-  for (const label of labels) {
-    if (label.ambiguous) {
-      // Birden fazla konnektör, birleştirme sözleşmesi yok: tek seri yok.
-      results.push({ label: label.label, status: "ambiguous_sources" });
-      continue;
+  const orgId = session.orgId;
+  const results: CapturedItem[] = await withOrgLock(orgId, FORECAST_CAPTURE_LOCK, async () => {
+    const out: CapturedItem[] = [];
+    const labels = await listKpiLabels(orgId);
+    const since = new Date(Date.now() - CAPTURE_IDEMPOTENCY_HOURS * 60 * 60 * 1000).toISOString();
+    for (const label of labels) {
+      const sourceResolution = label.ambiguous ? "ambiguous" : label.resolution === "merged" ? "merged" : "single";
+      // Belirsiz etiket: varsayılan seri yok; her kaynak kendi açık kapsamında.
+      const candidates = label.ambiguous
+        ? label.sources.map((source) => ({ scope: source.scope as string | undefined, points: source.numericPoints }))
+        : [{ scope: undefined, points: label.numericPoints }];
+      for (const candidate of candidates) {
+        if (candidate.points < MIN_FORECAST_POINTS) {
+          out.push({ label: label.label, status: "insufficient_data", scope: candidate.scope, sourceResolution });
+          continue;
+        }
+        const series = await getKpiSeries(orgId, label.label, 120, candidate.scope ? { scope: candidate.scope } : {});
+        if (series.numericPoints < MIN_FORECAST_POINTS) {
+          out.push({ label: label.label, status: "insufficient_data", scope: candidate.scope, sourceResolution });
+          continue;
+        }
+        const source = snapshotSourceFromSeries(orgId, series);
+        if (await findSnapshotForScope(orgId, label.label, source, { sinceIso: since })) {
+          out.push({ label: label.label, status: "skipped_recent", scope: source.seriesScope, sourceResolution });
+          continue;
+        }
+        const forecast = forecastSeries(series.values, 3);
+        const first = forecast?.points[0];
+        const lastObservedAt = series.timestamps[series.timestamps.length - 1];
+        if (!forecast || !first || !lastObservedAt) {
+          out.push({ label: label.label, status: "not_forecastable", scope: source.seriesScope, sourceResolution });
+          continue;
+        }
+        const snapshotId = await insertForecastSnapshot({
+          orgId,
+          label: label.label,
+          model: forecast.model,
+          evidence: forecast.evidence,
+          horizon: forecast.horizon,
+          seriesPoints: series.numericPoints,
+          p10: first.p10,
+          p50: first.value,
+          p90: first.p90,
+          lastObservedAt,
+          createdBy: session.displayName,
+          source,
+        });
+        out.push({ label: label.label, status: "captured", scope: source.seriesScope, sourceResolution, snapshotId });
+      }
     }
-    if (label.numericPoints < MIN_FORECAST_POINTS) {
-      results.push({ label: label.label, status: "insufficient_data" });
-      continue;
-    }
-    if (await hasSnapshotSince(session.orgId, label.label, since)) {
-      results.push({ label: label.label, status: "skipped_recent" });
-      continue;
-    }
-    const series = await getKpiSeries(session.orgId, label.label);
-    const forecast = forecastSeries(series.values, 3);
-    const first = forecast?.points[0];
-    const lastObservedAt = series.timestamps[series.timestamps.length - 1];
-    if (!forecast || !first || !lastObservedAt) {
-      results.push({ label: label.label, status: "not_forecastable" });
-      continue;
-    }
-    const snapshotId = await insertForecastSnapshot({
-      orgId: session.orgId,
-      label: label.label,
-      model: forecast.model,
-      evidence: forecast.evidence,
-      horizon: forecast.horizon,
-      seriesPoints: series.numericPoints,
-      p10: first.p10,
-      p50: first.value,
-      p90: first.p90,
-      lastObservedAt,
-      createdBy: session.displayName,
-      source: snapshotSourceFromSeries(session.orgId, series),
-    });
-    results.push({ label: label.label, status: "captured", snapshotId });
-  }
+    return out;
+  });
 
   const captured = results.filter((item) => item.status === "captured").length;
   if (captured > 0) {
@@ -85,7 +104,7 @@ export async function POST() {
       actor: session.displayName,
       type: "forecast_snapshots_captured",
       summary: `${captured} tahmin anlık görüntüsü yakalandı`,
-      detail: `${CAPTURE_IDEMPOTENCY_HOURS}sa idempotans penceresi`,
+      detail: `${CAPTURE_IDEMPOTENCY_HOURS}sa idempotans penceresi (KPI + kaynak kapsamı)`,
     });
   }
 
