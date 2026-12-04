@@ -1,5 +1,6 @@
 import type { IndustryPack, KpiSpec } from "./types";
 import { SECTOR_PACKS } from "./packs-sectors";
+import { withEnglishContent } from "./packs-en";
 
 /**
  * Sektör zekâ paketleri (v1). Her KPI'nın formülü ve gerekli kanonik alanları
@@ -435,7 +436,33 @@ const TECHNOLOGY: IndustryPack = {
  * Yeni sektör paketleri packs-sectors.ts içindedir; mevcut dört paketin
  * KPI tanımları ve sürümleri değiştirilmedi.
  */
-export const INDUSTRY_PACKS: IndustryPack[] = [MANUFACTURING, RETAIL, BANKING, TECHNOLOGY, ...SECTOR_PACKS];
+export const INDUSTRY_PACKS: IndustryPack[] = [MANUFACTURING, RETAIL, BANKING, TECHNOLOGY, ...SECTOR_PACKS].map(
+  withEnglishContent
+);
+
+let packFormulaEnCache: Map<string, string | null> | null = null;
+
+/**
+ * Saklı TR formül metni bir sektör paketi formülüyle birebir aynıysa onun
+ * İngilizcesini döndürür. Kullanıcı formülü düzenlediyse eşleşme olmaz ve
+ * null döner (kullanıcı içeriği çevrilmez). Aynı TR metin paketlerde farklı
+ * EN karşılıklara sahipse belirsizdir, null döner.
+ */
+export function packFormulaEnglish(formulaText: string | null | undefined): string | null {
+  if (!formulaText) return null;
+  if (!packFormulaEnCache) {
+    packFormulaEnCache = new Map();
+    for (const pack of INDUSTRY_PACKS) {
+      for (const kpi of pack.kpis) {
+        if (!kpi.formulaEn) continue;
+        const key = kpi.formula.trim();
+        const prev = packFormulaEnCache.get(key);
+        packFormulaEnCache.set(key, prev === undefined || prev === kpi.formulaEn ? kpi.formulaEn : null);
+      }
+    }
+  }
+  return packFormulaEnCache.get(formulaText.trim()) ?? null;
+}
 
 export function getPack(id: string): IndustryPack | undefined {
   return INDUSTRY_PACKS.find((p) => p.id === id);

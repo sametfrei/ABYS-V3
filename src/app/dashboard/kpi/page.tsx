@@ -53,6 +53,8 @@ interface Definition {
   source: string;
   governanceState: string;
   formulaText: string | null;
+  /** Saklı formül paket formülüyle aynıysa resmî İngilizcesi (sunucudan). */
+  formulaTextEn?: string;
   unit: string | null;
   target: number | null;
   warnThreshold: number | null;
@@ -447,7 +449,7 @@ export default function KpiDataPage() {
               <div className="min-w-0">
                 <strong>{item.name}</strong>
                 <div className="text-xs text-abys-muted">
-                  {item.source} · {stateLabel(locale, item.governanceState)} · {t(locale, "kpi.govFormula")}: {item.formulaText ?? "—"} · {t(locale, "kpi.govUnit")}: {item.unit ?? "—"} · {t(locale, "kpi.govTarget")}: {item.target ?? "—"} · {t(locale, "kpi.govWarn")}: {item.warnThreshold ?? "—"} · {t(locale, "kpi.govCritical")}: {item.criticalThreshold ?? "—"}
+                  {item.source} · {stateLabel(locale, item.governanceState)} · {t(locale, "kpi.govFormula")}: {(locale === "en" && item.formulaTextEn) || item.formulaText || "—"} · {t(locale, "kpi.govUnit")}: {item.unit ?? "—"} · {t(locale, "kpi.govTarget")}: {item.target ?? "—"} · {t(locale, "kpi.govWarn")}: {item.warnThreshold ?? "—"} · {t(locale, "kpi.govCritical")}: {item.criticalThreshold ?? "—"}
                 </div>
               </div>
               {item.governanceState === "calculable" && (

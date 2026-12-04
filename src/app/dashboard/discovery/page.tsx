@@ -43,7 +43,16 @@ interface Ranking {
 }
 
 interface KpiAvailability {
-  kpi: { id: string; name: string; nameEn?: string; category: string; formula: string; unit: string; priority: string };
+  kpi: {
+    id: string;
+    name: string;
+    nameEn?: string;
+    category: string;
+    formula: string;
+    formulaEn?: string;
+    unit: string;
+    priority: string;
+  };
   availability: "available" | "partial" | "unavailable";
   matchedFields: string[];
   missingFields: string[];
@@ -67,6 +76,7 @@ interface KpiAvailability {
 interface DetectedConcept {
   id: string;
   label: string;
+  labelEn?: string;
   kind: string;
   confidence: number;
   entityCount: number;
@@ -77,10 +87,12 @@ interface DetectedConcept {
 interface BusinessModelHint {
   id: string;
   label: string;
+  labelEn?: string;
   confidence: number;
   requiredConceptIds: string[];
   supportingConceptIds: string[];
   evidence: string[];
+  evidenceEn?: string[];
   note: string;
 }
 
@@ -848,7 +860,7 @@ export default function DiscoveryPage() {
                             </span>
                           ) : null}
                         </td>
-                        <td className="py-1 text-xs text-abys-muted max-w-[220px]">{k.kpi.formula}</td>
+                        <td className="py-1 text-xs text-abys-muted max-w-[220px]">{(locale === "en" && k.kpi.formulaEn) || k.kpi.formula}</td>
                         <td className="py-1 text-xs text-abys-muted max-w-[180px]">
                           {k.observed ? (
                             <>
@@ -904,8 +916,8 @@ export default function DiscoveryPage() {
                         className="rounded-full border border-abys-cream-border bg-white/60 px-2.5 py-1 text-xs text-abys-ink"
                         title={`${concept.entityCount} · ${concept.recordCount}`}
                       >
-                        {concept.label}
-                        <span className="ml-1.5 text-[10px] text-abys-muted">%{concept.confidence}</span>
+                        {(locale === "en" && concept.labelEn) || concept.label}
+                        <span className="ml-1.5 text-[10px] text-abys-muted">{locale === "en" ? `${concept.confidence}%` : `%${concept.confidence}`}</span>
                       </span>
                     ))}
                   </div>
@@ -928,10 +940,10 @@ export default function DiscoveryPage() {
                       {data.businessModelHints.slice(0, 3).map((hint) => (
                         <li key={hint.id} className="text-sm text-abys-ink">
                           <div className="flex items-center justify-between gap-2">
-                            <span>{hint.label}</span>
-                            <span className="font-mono text-[10px] text-abys-muted">%{hint.confidence}</span>
+                            <span>{(locale === "en" && hint.labelEn) || hint.label}</span>
+                            <span className="font-mono text-[10px] text-abys-muted">{locale === "en" ? `${hint.confidence}%` : `%${hint.confidence}`}</span>
                           </div>
-                          <p className="text-[10px] text-abys-muted">{hint.evidence.join(" · ")}</p>
+                          <p className="text-[10px] text-abys-muted">{(locale === "en" && hint.evidenceEn ? hint.evidenceEn : hint.evidence).join(" · ")}</p>
                         </li>
                       ))}
                     </ul>

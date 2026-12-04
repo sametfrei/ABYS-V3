@@ -26,11 +26,14 @@ export interface KpiSpec {
   category: KpiCategory;
   functionName: string;
   formula: string;
+  /** Formülün İngilizcesi (aynı hesap; arayüz dili İngilizce iken). */
+  formulaEn?: string;
   unit: string;
   /** Kanonik alan adları; semantic mapping bu adlara eşler. */
   requiredFields: string[];
   priority: KpiPriority;
   note?: string;
+  noteEn?: string;
   /**
    * Paketin açıkça tanımladığı yön (polarite). Yoksa `kpi-directions.ts`
    * kataloğuna bakılır; orada da yoksa yön bilinmez kabul edilir.
@@ -46,11 +49,13 @@ export interface KpiSpec {
    * birim tutarlılığı vb. Hesaplayıcı yalnızca tek kayıttaki alanları kullanır.
    */
   dataConditions?: string;
+  dataConditionsEn?: string;
   /**
    * Tanımın dayandığı kamuya açık kaynak (yalnızca tanım; eşik veya benchmark
    * değildir). Güvenilir kaynak yoksa boş bırakılır.
    */
   definitionSource?: string;
+  definitionSourceEn?: string;
 }
 
 export type KpiSpecDirection = "higher_is_better" | "lower_is_better";
@@ -88,6 +93,7 @@ export interface IndustryPack {
   /** Organizasyonun mevcut sektör alanı için zayıf ipucu (tek başına yeterli değil). */
   sectorHints: string[];
   note: string;
+  noteEn?: string;
 }
 
 export interface DiscoveryInput {
