@@ -30,6 +30,9 @@ export interface ConnectorDefinition {
   entities: CanonicalEntity[];
   docsUrl?: string;
   note: string;
+  /** EN arayüz için ad ve açıklama (TR alanlarla aynı anlam). */
+  labelEn?: string;
+  noteEn?: string;
 }
 
 /**

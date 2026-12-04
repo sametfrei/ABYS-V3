@@ -75,6 +75,8 @@ const EXACT_EN: Record<string, string> = {
   "Anomali skoru istatistiksel bir sinyaldir; tek başına neden göstermez.": "An anomaly score is a statistical signal; on its own it does not show a cause.",
   "Kanıtlanmış nedensel bağlantı yok; neden-sonuç iddiası kurulmadı.": "No proven causal link; no cause-and-effect claim is made.",
   "Güven skoru kanıt kapsamına göre hesaplanır; yeni veri geldikçe değişir.": "The confidence score depends on evidence coverage and changes as new data arrives.",
+  "Güven skoru vakanın kanıta dayalı güvenidir; kanıt kapsamı ayrı gösterilir ve yeni veri geldikçe ikisi de değişebilir.":
+    "The confidence score is the case's evidence-based confidence; evidence coverage is shown separately and both may change as new data arrives.",
   "Bu vaka için bağlı KPI tahmini yok; gelecek projeksiyonu sınırlı.": "No linked KPI forecast for this case; forward projection is limited.",
   "Sayısal gelecek projeksiyonu yok: vakaya bağlı bir KPI serisi bulunmadığı veya seri tahmin için yetersiz olduğu için tahmin üretilmedi.": "No numeric forward projection: no KPI series is linked to the case or the series is insufficient for a forecast.",
   "Kurum bağlamı sinyalleri vaka ile açıkça ilişkilendirilmedi; karar kanıtına dahil edilmedi.": "Organisation context signals were not explicitly linked to the case and are not part of the decision evidence.",
@@ -135,6 +137,45 @@ const EXACT_EN: Record<string, string> = {
   // --- Ask ABYS (src/app/api/ask/route.ts) ---
   "LLM sentezi kullanılamadı; kayıt tabanlı cevap gösteriliyor.": "LLM synthesis unavailable; showing a records-based answer.",
   "Kayıtlı KPI etiketleri": "Registered KPI labels",
+  "Geçmiş sırası kayıt zamanına göredir (created_at ASC).": "History is ordered by record time (created_at ASC).",
+  "Aralıklar artık hataların P10–P90 yüzdeliklerinden türetilir; istatistiksel garanti değildir.":
+    "Intervals are derived from the P10–P90 percentiles of residuals; they are not a statistical guarantee.",
+  "e-posta/SKU güçlü kimlik; diğerleri kaynak-kapsamlı": "email/SKU are strong identities; others are source-scoped",
+  "İlişkiler açık kanonik referans alanlarından türetilir. Güçlü kaynaklar-arası kimlikler tek düğümde birleşir; çözülemeyen hedefler unresolved kalır.":
+    "Relationships are derived from explicit canonical reference fields. Strong cross-source identities merge into one node; unresolvable targets stay unresolved.",
+  "Para birimleri asla birleştirilmez; para birimi olmayan tutarlar yalnızca sayılır.": "Currencies are never combined; amounts without a currency are only counted.",
+  "Sınıflandırma öneridir; düşük güvende yönetici onayı gerekir. Hiçbir KPI veri yokken hesaplanmış sayılmaz.":
+    "The classification is a suggestion; low confidence requires manager approval. No KPI counts as computed without data.",
+  "Kurumsal durum verisi eski": "Organization state data is stale",
+  "Ardışık başarısız konnektör çalıştırmaları": "Consecutive failed connector runs",
+  "Takılı kalmış senkron çalıştırması": "Stuck sync run",
+  "Gecikmiş zamanlanmış senkron": "Overdue scheduled sync",
+  "Çözülemeyen iş nesnesi referansları": "Unresolved business object references",
+  "Onay bekleyen kimlik çakışmaları": "Identity conflicts awaiting approval",
+  "Aynı etiketli KPI birden fazla kaynaktan geliyor": "A KPI with the same label comes from more than one source",
+  "Bu zaman noktasında kayıtlı kurumsal durum yok": "No recorded organization state at this point in time",
+  "Kanonik varlık kaydı yok; durum yalnızca KPI gözlemlerinden": "No canonical entity records; state comes from KPI observations only",
+  "Kanıtlanmış kurumsal durum verisi yok": "No evidenced organization state data",
+  "Seçilen zamandan önce yakalanmış kaynak kayıt geçmişi bulunmuyor.": "No source record history was captured before the selected time.",
+  "Bağlı kaynaklardan kanonik varlık kaydı gelmedi.": "No canonical entity records came from connected sources.",
+  "Bağlı sistemden eşlenmiş alan yok.": "No fields mapped from a connected system.",
+  "Mevcut KPI serisi yok.": "No KPI series available.",
+  "Ortak iş kavramı tespit edilemedi; iş modeli çıkarımı için alan adları yetersiz.":
+    "No common business concept detected; field names are insufficient to infer a business model.",
+  "Sektör paketi eşleşmedi; ortak iş kavramları ve olası iş modelleri yalnızca öneri olarak sunulur.":
+    "No sector pack matched; common business concepts and possible business models are offered only as suggestions.",
+  "Kavram kombinasyonuna dayalı öneridir; doğrulanmış sektör değildir.": "Suggestion based on a combination of concepts; not a verified sector.",
+  "Sınıflandırma bağlı verinin yapısal sinyallerinden türetilir; şirket adı veya tek bir sektör etiketi kullanılmaz. Düşük güvende yönetici onayı gerekir. KPI'lar yalnızca gerekli alanlar mevcutsa 'kullanılabilir' sayılır. Ortak iş kavramları ve iş modeli ipuçları sektör paketinden bağımsızdır ve doğrulanmış sektör iddiası değildir.":
+    "Classification is derived from structural signals in connected data; the company name or a single sector label is not used. Low confidence requires manager approval. KPIs count as 'available' only when the required fields exist. Common business concepts and business-model hints are independent of sector packs and are not a verified sector claim.",
+  "Onay bekleyen açık karar vakası yok.": "No open decision cases are awaiting approval.",
+  "Bu soruyu yanıtlayacak kayıt ya da belge bulunamadı.": "No record or document was found that answers this question.",
+  "ABYS yalnızca kurumun kendi kayıtlarından ve erişim izniniz olan belgelerden cevap verir; tahmin üretmez.":
+    "ABYS answers only from the organization's own records and documents you are allowed to access; it does not guess.",
+  "Kurumun kayıtlı sektör bağlamı bulundu; ancak işletmeye özgü performans veya risk sonucu için şirket kayıtları ayrıca gereklidir.":
+    "The organization's registered sector context was found; company records are still required for business-specific performance or risk results.",
+  "LLM çıktısı kanıtlı ifade üretmedi; kayıt tabanlı özet gösteriliyor.": "The LLM output produced no evidenced statement; showing a records-based summary.",
+  "Seçili deterministik sağlayıcı LLM sentezini desteklemiyor; kayıt tabanlı özet gösteriliyor.":
+    "The selected deterministic provider does not support LLM synthesis; showing a records-based summary.",
 };
 
 type Rule = [RegExp, (...m: string[]) => string];
@@ -149,7 +190,62 @@ const RULES: Rule[] = [
   [/: son değer ([-\d.,]+) \((\d{4}-\d{2}-\d{2})\)/g, (_m, v, d) => `: latest value ${enNum(v)} (${d})`],
   [/Kurum \(elle giriş \/ dosya\)/g, () => "Organization (manual entry / file)"],
   [/; kaynak: /g, () => "; source: "],
-  [/(^|; )([^.;:]+?) son değeri ([-\d.,]+)\.$/g, (_m, pre, label, v) => `${pre}Latest value of ${label}: ${enNum(v)}.`],
+  // Ayraç geriye bakışla eşleşir (tüketilmez): çok KPI'lı cevapta her cümle çevrilir.
+  [/(?<=^|; |\. )([^.;:]+?) son değeri ([-\d.,]+?)\.(?= |$)/g, (_m, label, v) => `Latest value of ${label}: ${enNum(v)}.`],
+  [/^Soru, kayıtlı "(.+)" KPI'sıyla eşleştirildi \((sektör paketindeki TR–EN KPI adı|TR–EN KPI sözlüğü)\)\.$/g, (_m, label, via) =>
+    `Question matched to the registered KPI "${label}" (${via.startsWith("sektör") ? "TR–EN KPI name in the sector pack" : "TR–EN KPI glossary"}).`],
+  // --- Tahmin varsayımları (api/forecast/route.ts) ---
+  [/^En az (\d+) sayısal gözlem gerekir; eksikse tahmin üretilmez\.$/g, (_m, n) =>
+    `At least ${n} numeric observations are required; otherwise no forecast is produced.`],
+  // --- Ask ABYS diğer şablonları (ask/route.ts) ---
+  [/^(\d+) açık aksiyon var\.$/g, (_m, n) => `${n} open ${n === "1" ? "action" : "actions"}.`],
+  [/^"(.+)" — sorumlu: (.+), durum: (yürütülüyor|açık)$/g, (_m, title, owner, st) =>
+    `"${title}" — owner: ${owner}, status: ${st === "açık" ? "open" : "in progress"}`],
+  [/^Onayınızı bekleyen (\d+) karar vakası var\.$/g, (_m, n) => `${n} decision ${n === "1" ? "case awaits" : "cases await"} your approval.`],
+  [/ \(kritiklik: (\w+), güven: %(\d+)\)$/g, (_m, sev, c) => ` (severity: ${sev}, confidence: ${c}%)`],
+  [/^Açık vaka sayısı: (\d+)$/g, (_m, n) => `Open cases: ${n}`],
+  [/^Kayıtlı (\d+) sonuçtan (\d+) tanesinde iyileşme sağlandı\.$/g, (_m, n, k) =>
+    `${k} of ${n} recorded ${n === "1" ? "outcome" : "outcomes"} improved.`],
+  [/^(İyileşti|Kötüleşti|Değişmedi): /g, (_m, r) => `${r === "İyileşti" ? "Improved" : r === "Kötüleşti" ? "Worsened" : "Unchanged"}: `],
+  [/^Çıkarılan ders: /g, () => "Lesson learned: "],
+  [/^Kurumsal belgelerde (\d+) ilgili bölüm bulundu\.$/g, (_m, n) => `${n} relevant ${n === "1" ? "section was" : "sections were"} found in organization documents.`],
+  [/^"(.+)" (\d+) ayrı veri kaynağından geliyor ve birleştirme sözleşmesi yok; bu değerler tek bir kurumsal değer olarak birleştirilmedi\. Kaynakları ayrı değerlendirin veya birleştirme sözleşmesi tanımlayın\.$/g,
+    (_m, label, n) =>
+      `"${label}" comes from ${n} separate data sources with no merge contract; these values were not combined into a single organization value. Assess the sources separately or define a merge contract.`],
+  [/(^|\. )([^.;:]+?) için tek kurumsal değer yok \(kaynaklar ayrı: /g, (_m, pre, label) =>
+    `${pre}No single organization value for ${label} (sources kept separate: `],
+  [/birleştirme sözleşmesi \(([^)]+)\) ile (\d+) kaynaktan/g, (_m, method, n) => `merge contract (${method}) across ${n} sources`],
+  // --- Sektör keşfi kanıtı ve eksik bilgi (src/lib/industry/classifier.ts, concepts.ts) ---
+  [/^Kanonik alan: /g, () => "Canonical field: "],
+  [/^KPI etiketi: /g, () => "KPI label: "],
+  [/^Varlık: (.+) \((\d+) kayıt\)$/g, (_m, e, n) => `Entity: ${e} (${n} ${n === "1" ? "record" : "records"})`],
+  [/^Alt sektör ipucu: /g, () => "Subsector hint: "],
+  [/^Kayıtlı sektör alanı: /g, () => "Registered sector area: "],
+  [/^Kayıtlı NACE odağı: (\S+) \((bölüm|kod) (\S+)\)$/g, (_m, code, lvl, m) =>
+    `Registered NACE focus: ${code} (${lvl === "bölüm" ? "section" : "code"} ${m})`],
+  [/^Eksik kanonik alan: /g, () => "Missing canonical field: "],
+  [/^Alanlar farklı varlıklara dağılmış: /g, () => "Fields are spread across different entities: "],
+  [/^Sayısal olmayan alan: /g, () => "Non-numeric field: "],
+  [/^Kayıtlı NACE odağı \((\S+)\) veriden çıkan sektörle \((.+)\) uyuşmuyor; yönetici onayı gerekir\.$/g, (_m, code, sector) =>
+    `The registered NACE focus (${code}) does not match the sector inferred from the data (${sector}); manager approval is required.`],
+  [/^NACE odağı \((\S+)\) birden çok sektör paketine eşleniyor; yönetici onayı gerekir\.$/g, (_m, code) =>
+    `The NACE focus (${code}) maps to more than one sector pack; manager approval is required.`],
+  // --- Dijital ikiz durum uyarıları (src/lib/db/repos/enterprise-state.ts) ---
+  [/^Son senkron (\d+) dakika önce; eşik (\d+) saat\.$/g, (_m, m, h) => `Last sync ${m} minutes ago; threshold ${h} hours.`],
+  [/^(\d+) konnektör art arda hata veriyor\.$/g, (_m, n) => `${n} ${n === "1" ? "connector is" : "connectors are"} failing repeatedly.`],
+  [/^(\d+) çalıştırma (\d+) dakikadan uzun süredir açık\.$/g, (_m, n, m) => `${n} ${n === "1" ? "run has" : "runs have"} been open for more than ${m} minutes.`],
+  [/^(\d+) konnektör planlanan pencereden sonra çalışmadı\.$/g, (_m, n) => `${n} ${n === "1" ? "connector" : "connectors"} did not run after the scheduled window.`],
+  [/^(\d+) referans hedefi kaynakta bulunamadı\.$/g, (_m, n) => `${n} reference ${n === "1" ? "target was" : "targets were"} not found in the source.`],
+  [/^(\d+) kanonik kimlik çakışması inceleme bekliyor\.$/g, (_m, n) => `${n} canonical identity ${n === "1" ? "conflict awaits" : "conflicts await"} review.`],
+  [/^(.+?)(?: \(kaynak: (.+)\))? kritik eşikte$/g, (_m, label, src) => `${label}${src ? ` (source: ${src})` : ""} at critical threshold`],
+  [/^Son değer ([-\d.,]+); hedef ([^.]+?|[-\d.,]+)\.( |$)/g, (_m, v, target, tail) =>
+    `Latest value ${enNum(v)}; target ${target === "tanımsız" ? "undefined" : enNum(target)}.${tail}`],
+  [/ ?Bu etiket birden fazla veri kaynağından geliyor ve birleştirme sözleşmesi yok; değer yalnız bu kaynağa aittir\./g, () =>
+    " This label comes from more than one data source with no merge contract; the value belongs to this source only."],
+  [/^(.+): kaynaklar birleştirme sözleşmesi olmadan tek değer olarak sunulmadı; her kaynak ayrı gösterilir\.$/g, (_m, list) =>
+    `${list}: sources were not presented as a single value without a merge contract; each source is shown separately.`],
+  [/^(\d+) KPI için gözlem var; bağlı kaynaklardan kanonik varlık kaydı \(müşteri, sipariş, stok vb\.\) gelmedi, bu yüzden varlık sayıları ve bağımlılıklar boş\.$/g,
+    (_m, n) => `Observations exist for ${n} ${n === "1" ? "KPI" : "KPIs"}; no canonical entity records (customer, order, inventory, etc.) came from connected sources, so entity counts and dependencies are empty.`],
   // --- Sinyal gerekçeleri (src/lib/intelligence/risk-signals.ts) ---
   [/Son değer (kritik eşik|uyarı eşiği|hedef) aşıldı \(([^)]*)\)/g, (_m, lvl, cmp) =>
     lvl === "hedef"
@@ -231,10 +327,13 @@ const RULES: Rule[] = [
   [/Vaka güveni %(\d+) \(/g, (_m, n) => `Case confidence ${n}% (`],
   [/^Vaka güveni %(\d+)\.$/g, (_m, n) => `Case confidence ${n}%.`],
   [/^Vaka kanıtı kapsamı: (\d+)\/6 kaynak türü mevcut\.$/g, (_m, n) => `Case evidence coverage: ${n}/6 source types present.`],
-  [/^Tahmin kanıt düzeyi: (\w+)\.$/g, (_m, l) => `Forecast evidence level: ${l}.`],
+  [/^Tahmin kanıt düzeyi: (\S+)\.$/g, (_m, l) =>
+    `Forecast evidence level: ${({ yüksek: "high", orta: "medium", düşük: "low" } as Record<string, string>)[l] ?? l}.`],
   [/(\d+) kanıt \((\d+) şirket verisi, (\d+) sektör referansı\); kanıt gücü ([\d.,]+)\./g, (_m, n, a, b, st) =>
     `${n} evidence items (${a} company data, ${b} sector reference); evidence strength ${enNum(st)}.`],
   [/Veri kapsamı: (\d+)\/(\d+) gerekli KPI mevcut \(([\d.,]+)\)\./g, (_m, a, b, r) => `Data coverage: ${a}/${b} required KPIs present (${enNum(r)}).`],
+  [/Karşılaştırılabilir bağımsız sinyal yok; uyum nötr \(([\d.,]+)\) varsayıldı\./g, (_m, v) =>
+    `No comparable independent signal; neutral agreement (${enNum(v)}) assumed.`],
   [/Veri yaşı (\d+) gün; tazelik ([\d.,]+)\./g, (_m, d, f) => `Data age ${d} ${d === "1" ? "day" : "days"}; freshness ${enNum(f)}.`],
   [/Sinyal uyumu: (\d+) destekleyen, (\d+) çelişen sinyal \(([\d.,]+)\)\./g, (_m, a, b, r) =>
     `Signal agreement: ${a} supporting, ${b} contradicting (${enNum(r)}).`],
@@ -291,9 +390,37 @@ function enFormula(f: string): string {
     .replace(/adım=(\d+) gün/g, (_m, d) => `step=${d} ${d === "1" ? "day" : "days"}`);
 }
 
+/** Saklı Türkçe metne sızmış İngilizce enum değerlerinin Türkçesi. */
+const ENUM_TR: Record<string, string> = {
+  critical: "kritik",
+  warning: "uyarı",
+  info: "bilgi",
+  high: "yüksek",
+  medium: "orta",
+  low: "düşük",
+};
+
+/**
+ * TR temizlik geçişi: üreticiler (ve eski saklı kayıtlar) Türkçe cümleye ham
+ * enum ("(critical)", "kritiklik: warning", "düzeyi: medium") veya noktalı
+ * ondalık ("son değer 9.5", "tazelik 0.99") yazabiliyor. Enum'lar yalnızca
+ * bilinen kalıplarda dönüştürülür; tarih, kimlik ve sürümlere dokunulmaz.
+ */
+function localizeTr(text: string): string {
+  return text
+    .replace(/\((critical|warning|info)\)/g, (_m, e) => `(${ENUM_TR[e]})`)
+    .replace(/\[(critical|warning|info)\]/g, (_m, e) => `[${ENUM_TR[e]}]`)
+    .replace(/(kritiklik|önem|seviye): (critical|warning|info)\b/g, (_m, k, e) => `${k}: ${ENUM_TR[e]}`)
+    .replace(/(kanıt düzeyi|güven düzeyi|veri kalitesi|belirsizlik): (high|medium|low)\b/gi, (_m, k, e) => `${k}: ${ENUM_TR[e.toLowerCase()]}`)
+    // Ondalık nokta → virgül. Tam 3 haneli kesir TR binlik ayracı olabilir
+    // ("12.500"), dokunulmaz; tarih (03.12.2026), sürüm (v1.2), kimlik ve
+    // model adları (qwen3.8) harf/nokta komşuluğu nedeniyle eşleşmez.
+    .replace(/(?<![\w.,])(-?\d+)\.(\d{1,2}|\d{4,})(?![\w,]|\.\d)/g, "$1,$2");
+}
+
 export function localizeServerText(text: string | null | undefined, locale: Locale): string {
   if (text === null || text === undefined) return "";
-  if (locale === "tr") return text;
+  if (locale === "tr") return localizeTr(text);
   const exact = EXACT_EN[text.trim()];
   if (exact) return exact;
   let out = text;

@@ -81,10 +81,11 @@ describe("Karar brifingi motoru", () => {
     expect(brief.whyItMatters).toContain("1,2M");
     expect(brief.whatNext).toContain("100–150");
     expect(brief.recommendation?.label).toBe("Tahsilat kampanyası");
-    expect(brief.confidence).toBeGreaterThan(50);
+    // Güven tek anlam taşır: vaka güveniyle aynı sayı (kapsam ayrı gösterge).
+    expect(brief.confidence).toBe(BASE_CASE.confidence);
   });
 
-  it("eksik kaynaklarda güven düşer ve sınırlar açıkça yazılır", () => {
+  it("eksik kaynaklarda kanıt kapsamı düşer (güven vaka güveni olarak kalır) ve sınırlar açıkça yazılır", () => {
     const sparse = buildDecisionBrief({
       case: { ...BASE_CASE, evidence: [] },
       caseSignals: [],
@@ -116,7 +117,9 @@ describe("Karar brifingi motoru", () => {
       outcomes: [{ result: "improved", lesson: null }],
       externalContext: [],
     });
-    expect(sparse.confidence).toBeLessThan(rich.confidence);
+    expect(sparse.evidenceCoverage.present).toBeLessThan(rich.evidenceCoverage.present);
+    expect(sparse.evidenceCoverage.total).toBe(6);
+    expect(sparse.confidence).toBe(rich.confidence);
     expect(sparse.caveats.some((c) => c.includes("tahmin"))).toBe(true);
     expect(sparse.caveats.some((c) => c.includes("nedensel"))).toBe(true);
     expect(sparse.whatNext).toContain("yeterli");
@@ -303,6 +306,7 @@ describe("GET /api/decision-cases/[id]/intelligence", () => {
         context: { source: string; summary: string }[];
         recommendation: { label: string } | null;
         confidence: number;
+        evidenceCoverage: { present: number; total: number };
       };
       sources: {
         forecastUsed: boolean;
@@ -334,6 +338,7 @@ describe("GET /api/decision-cases/[id]/intelligence", () => {
     expect(body.sources.outcomeScope).toBe("case");
     expect(body.brief.recommendation?.label).toBe("Tahsilat kampanyası");
     expect(body.brief.confidence).toBeGreaterThan(50);
+    expect(body.brief.evidenceCoverage.total).toBe(6);
     expect(body.provenance.engine).toContain("decision-brief.ts");
   });
 });

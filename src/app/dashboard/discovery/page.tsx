@@ -11,6 +11,7 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -42,7 +43,7 @@ interface Ranking {
 }
 
 interface KpiAvailability {
-  kpi: { id: string; name: string; category: string; formula: string; unit: string; priority: string };
+  kpi: { id: string; name: string; nameEn?: string; category: string; formula: string; unit: string; priority: string };
   availability: "available" | "partial" | "unavailable";
   matchedFields: string[];
   missingFields: string[];
@@ -223,6 +224,22 @@ interface Discovery {
     kpis: number;
   }[];
   provenance: { engine: string; note: string };
+}
+
+/** Paket/alt sektör adını katalogdaki resmî EN karşılığıyla gösterir (yoksa TR ad). */
+function packName(catalog: Discovery["catalog"], packId: string, label: string, locale: Locale): string {
+  if (locale !== "en") return label;
+  return catalog.find((pack) => pack.id === packId)?.labelEn || label;
+}
+
+function subsectorName(
+  catalog: Discovery["catalog"],
+  packId: string,
+  sub: { id: string; label: string },
+  locale: Locale
+): string {
+  if (locale !== "en") return sub.label;
+  return catalog.find((pack) => pack.id === packId)?.subsectors.find((s) => s.id === sub.id)?.labelEn || sub.label;
 }
 
 const AVAILABILITY_STYLE: Record<string, string> = {
@@ -527,11 +544,13 @@ export default function DiscoveryPage() {
                       {formatMessage(locale, "discovery.confidence", { value: data.confidence })}
                     </span>
                   </div>
-                  <p className="font-serif text-2xl text-abys-navy mt-1">{data.primary.label}</p>
+                  <p className="font-serif text-2xl text-abys-navy mt-1">
+                    {packName(data.catalog, data.primary.packId, data.primary.label, locale)}
+                  </p>
                   <p className="text-sm text-abys-muted">
                     {data.primary.subsector
                       ? formatMessage(locale, "discovery.subsectorPrefix", {
-                          label: data.primary.subsector.label,
+                          label: subsectorName(data.catalog, data.primary.packId, data.primary.subsector, locale),
                         })
                       : ""}
                     {formatMessage(locale, "discovery.score", { score: data.primary.score })}
@@ -557,7 +576,7 @@ export default function DiscoveryPage() {
                     ) : (
                       data.primary.evidence.map((e, i) => (
                         <li key={i} className="text-xs text-abys-ink">
-                          • {e.signal}
+                          • {localizeServerText(e.signal, locale)}
                         </li>
                       ))
                     )}
@@ -772,7 +791,7 @@ export default function DiscoveryPage() {
                 <ul className="space-y-1 list-none p-0 m-0">
                   {data.rankings.map((r) => (
                     <li key={r.packId} className="flex items-center justify-between text-sm text-abys-ink">
-                      <span>{r.label}</span>
+                      <span>{packName(data.catalog, r.packId, r.label, locale)}</span>
                       <span className="font-mono text-abys-muted">{r.score}/100</span>
                     </li>
                   ))}
@@ -801,7 +820,7 @@ export default function DiscoveryPage() {
                     {data.kpis.map((k) => (
                       <tr key={k.kpi.id} className="text-abys-ink align-top">
                         <td className="py-1">
-                          {k.kpi.name}
+                          {(locale === "en" && k.kpi.nameEn) || k.kpi.name}
                           <span className="block text-[10px] text-abys-muted">
                             {k.kpi.category} · {k.kpi.priority}
                           </span>
@@ -982,13 +1001,13 @@ export default function DiscoveryPage() {
                     <p className="text-[10px] text-abys-muted">{t(locale, "discovery.sourceScoped")}</p>
                   </div>
                 </div>
-                <p className="text-[10px] text-abys-muted mt-2">{data.graphSummary.resolution.linkStrategy}</p>
+                <p className="text-[10px] text-abys-muted mt-2">{localizeServerText(data.graphSummary.resolution.linkStrategy, locale)}</p>
                 <p className="text-[11px] text-abys-muted mt-3">
                   {data.graphSummary.entities.length === 0
                     ? t(locale, "discovery.graphEmpty")
                     : data.graphSummary.entities.map((entity) => `${entity.entity}=${entity.count}`).join(" · ")}
                 </p>
-                <p className="text-[10px] text-abys-muted mt-2">{data.graphSummary.provenance.note}</p>
+                <p className="text-[10px] text-abys-muted mt-2">{localizeServerText(data.graphSummary.provenance.note, locale)}</p>
               </div>
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
                 <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
@@ -1190,10 +1209,10 @@ export default function DiscoveryPage() {
                     </p>
                     {digitalTwin.risks.slice(0, 3).map((risk) => (
                       <p key={`${risk.code}:${risk.title}`} className={`text-[10px] mt-1 ${risk.severity === "critical" ? "text-abys-warning" : "text-abys-muted"}`}>
-                        {risk.title} — {risk.evidence}
+                        {localizeServerText(risk.title, locale)} — {localizeServerText(risk.evidence, locale)}
                       </p>
                     ))}
-                    <p className="text-[10px] text-abys-muted mt-2">{digitalTwin.financials.policy}</p>
+                    <p className="text-[10px] text-abys-muted mt-2">{localizeServerText(digitalTwin.financials.policy, locale)}</p>
                   </>
                 )}
               </div>
@@ -1225,16 +1244,16 @@ export default function DiscoveryPage() {
                   </p>
                   <ul className="space-y-0.5">
                     {data.missingInformation.map((m, i) => (
-                      <li key={i}>• {m}</li>
+                      <li key={i}>• {localizeServerText(m, locale)}</li>
                     ))}
                   </ul>
                 </>
               )}
-              <p className="pt-2">{data.note}</p>
-              <p>{data.provenance.note}</p>
+              <p className="pt-2">{localizeServerText(data.note, locale)}</p>
+              <p>{localizeServerText(data.provenance.note, locale)}</p>
               <p>
                 {formatMessage(locale, "discovery.catalogLine", {
-                  list: data.catalog.map((c) => `${c.label} v${c.version}`).join(" · "),
+                  list: data.catalog.map((c) => `${(locale === "en" && c.labelEn) || c.label} v${c.version}`).join(" · "),
                 })}
               </p>
             </div>

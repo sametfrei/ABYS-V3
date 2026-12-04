@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { DecisionIntelligencePanel } from "@/components/DecisionIntelligencePanel";
 import { useSession } from "@/lib/use-session";
@@ -73,6 +74,14 @@ function severityText(locale: Locale, code: string): string {
   return label === key ? code : label;
 }
 
+/** Başarılı karar kaydının kullanıcıya geri bildirimi için özeti. */
+interface DecisionSaved {
+  title: string;
+  choice: DecisionChoice;
+  /** Sunucu gerçekten bir sorumlu aksiyon oluşturduysa true (yanıttaki actionId). */
+  actionCreated: boolean;
+}
+
 interface CalibrationSummary {
   status: "measured" | "partial" | "insufficient_evidence";
   totalWithOutcome: number;
@@ -115,6 +124,7 @@ export default function DecisionsPage() {
     };
   }, [session]);
   const [serverReloadKey, setServerReloadKey] = useState(0);
+  const [savedNotice, setSavedNotice] = useState<DecisionSaved | null>(null);
   useEffect(() => {
     if (!session || !sector) return;
     let cancelled = false;
@@ -174,6 +184,44 @@ export default function DecisionsPage() {
           )}
         </div>
 
+        {savedNotice && (
+          <div
+            role="status"
+            data-testid="decision-saved-notice"
+            className="flex flex-wrap items-start gap-3 rounded-xl border border-abys-healthy/40 bg-abys-healthy-soft px-4 py-3"
+          >
+            <div className="flex-1 min-w-0 text-sm text-abys-ink">
+              <p className="font-medium">
+                {formatMessage(locale, "decisions.savedNotice", {
+                  title: localizeServerText(savedNotice.title, locale),
+                })}
+              </p>
+              <p className="text-abys-muted mt-0.5">
+                {t(
+                  locale,
+                  savedNotice.actionCreated
+                    ? "decisions.savedNoticeAction"
+                    : savedNotice.choice === "rejected"
+                      ? "decisions.savedNoticeRejected"
+                      : "decisions.savedNoticeRecorded"
+                )}
+              </p>
+            </div>
+            {savedNotice.actionCreated && (
+              <Link href="/dashboard/actions" className="text-sm text-abys-accent hover:underline shrink-0">
+                {t(locale, "decisions.savedNoticeActionsLink")}
+              </Link>
+            )}
+            <button
+              onClick={() => setSavedNotice(null)}
+              aria-label={t(locale, "decisions.savedNoticeDismiss")}
+              className="text-sm text-abys-muted hover:text-abys-ink shrink-0"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {showAnalyzer && (
           <Analyzer
             sector={sector}
@@ -199,9 +247,13 @@ export default function DecisionsPage() {
               expanded={selectedId === c.id}
               roleId={roleId}
               onToggle={() => setSelectedId(selectedId === c.id ? null : c.id)}
-              onDecided={() => {
+              onDecided={(result) => {
                 setServerReloadKey((k) => k + 1);
                 setSelectedId(null);
+                // Kart kapanınca sayfa boş bir alanda kalmasın: bildirim görünür
+                // yapılır ve kullanıcı oraya taşınır.
+                setSavedNotice(result);
+                window.scrollTo({ top: 0, behavior: "smooth" });
               }}
               serverMode={!!session}
               calibration={calibration}
@@ -220,7 +272,8 @@ export default function DecisionsPage() {
                 return (
                   <div
                     key={c.id}
-                    className="flex items-center gap-3 rounded-xl border border-abys-cream-border bg-abys-cream/50 px-5 py-3 opacity-70"
+                    data-testid="decided-case-row"
+                    className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 rounded-xl border border-abys-cream-border bg-abys-cream/50 px-4 sm:px-5 py-3 opacity-70"
                   >
                     <span
                       className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 shrink-0"
@@ -228,8 +281,10 @@ export default function DecisionsPage() {
                     >
                       {severityText(locale, c.severity)}
                     </span>
-                    <p className="text-sm text-abys-ink flex-1">{localizeServerText(c.title, locale)}</p>
-                    <span className="text-xs text-abys-muted shrink-0">
+                    <p className="text-sm text-abys-ink order-last basis-full sm:order-none sm:basis-auto sm:flex-1 min-w-0">
+                      {localizeServerText(c.title, locale)}
+                    </p>
+                    <span className="text-xs text-abys-muted shrink-0 ml-auto sm:ml-0">
                       {t(locale, "decisions.decidedBadge")}
                     </span>
                   </div>
@@ -431,7 +486,7 @@ function CaseCard({
   expanded: boolean;
   roleId: string;
   onToggle: () => void;
-  onDecided: () => void;
+  onDecided: (result: DecisionSaved) => void;
   serverMode: boolean;
   calibration: CalibrationSummary | null;
 }) {
@@ -1306,9 +1361,10 @@ function OptionsPanel({
   onDecided,
 }: {
   c: DecisionCase;
-  onDecided: () => void;
+  onDecided: (result: DecisionSaved) => void;
 }) {
   const locale = useLocale();
+  const [saveError, setSaveError] = useState("");
   const [choosing, setChoosing] = useState<{ mode: DecisionChoice; option?: ActionOption } | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1369,6 +1425,8 @@ function OptionsPanel({
     }
 
     setBusy(true);
+    setSaveError("");
+    let actionCreated = false;
     try {
       const res = await fetch("/api/decisions", {
         method: "POST",
@@ -1383,12 +1441,16 @@ function OptionsPanel({
         }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? t(readLocale(), "decisions.options.saveFailed"));
-    } catch {
+      const saved = (await res.json().catch(() => null)) as { actionId?: string | null } | null;
+      actionCreated = Boolean(saved?.actionId);
+    } catch (err) {
+      // Kayıt başarısızsa kullanıcı sessiz kalmaz: hata formun yanında gösterilir.
+      setSaveError(err instanceof Error && err.message ? err.message : t(readLocale(), "decisions.options.saveFailed"));
       setBusy(false);
       return;
     }
     setBusy(false);
-    onDecided();
+    onDecided({ title: c.title, choice: choosing.mode, actionCreated });
   }
 
   return (
@@ -1527,6 +1589,11 @@ function OptionsPanel({
                 ) : null}
               </details>
             )}
+            {saveError ? (
+              <p role="alert" data-testid="decision-save-error" className="mb-2 text-xs text-abys-critical">
+                {saveError}
+              </p>
+            ) : null}
             <div className="flex gap-2">
               <button
                 onClick={commit}

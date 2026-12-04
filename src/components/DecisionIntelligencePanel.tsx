@@ -18,6 +18,7 @@ interface Brief {
   whatNext: string;
   recommendation: { label: string; rationale: string; expected: string | null } | null;
   confidence: number;
+  evidenceCoverage?: { present: number; total: number };
   confidenceRationale: string[];
   evidence: Evidence[];
   context: Evidence[];
@@ -82,6 +83,7 @@ const TEXT = {
     loading: "Karar zekâsı hesaplanıyor…",
     heading: "KARAR ZEKÂSI — KANIT ÖZETİ",
     confidence: "Güven %{n}",
+    coverage: "Kanıt kapsamı {p}/{t} kaynak türü",
     recommended: "ÖNERİLEN AKSİYON",
     expected: "Beklenen: ",
     evidence: "KANITLAR",
@@ -113,6 +115,7 @@ const TEXT = {
     loading: "Computing decision intelligence…",
     heading: "DECISION INTELLIGENCE — EVIDENCE SUMMARY",
     confidence: "Confidence {n}%",
+    coverage: "Evidence coverage {p}/{t} source types",
     recommended: "RECOMMENDED ACTION",
     expected: "Expected: ",
     evidence: "EVIDENCE",
@@ -282,11 +285,19 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
     <div className="rounded-xl border border-abys-accent/25 bg-white/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <p className="text-xs tracking-widest text-abys-accent font-semibold">{L.heading}</p>
-        <span
-          className="text-[11px] font-semibold rounded-full px-2 py-0.5"
-          style={{ color: confidenceColor, background: "rgba(255,255,255,0.7)" }}
-        >
-          {fill(L.confidence, { n: brief.confidence })}
+        <span className="flex flex-wrap items-center gap-2">
+          {/* Güven = vakanın güveni (vaka kartıyla aynı sayı); kapsam ayrı gösterge. */}
+          {brief.evidenceCoverage && (
+            <span className="text-[11px] text-abys-muted" data-testid="brief-coverage">
+              {fill(L.coverage, { p: brief.evidenceCoverage.present, t: brief.evidenceCoverage.total })}
+            </span>
+          )}
+          <span
+            className="text-[11px] font-semibold rounded-full px-2 py-0.5"
+            style={{ color: confidenceColor, background: "rgba(255,255,255,0.7)" }}
+          >
+            {fill(L.confidence, { n: brief.confidence })}
+          </span>
         </span>
       </div>
 

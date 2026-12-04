@@ -175,7 +175,14 @@ function KpiUploadPanel({ locale, onImported }: { locale: Locale; onImported: ()
       {result?.error && <p role="alert" className="text-sm text-abys-critical">{result.error}</p>}
       {result?.mapping && (
         <p className="text-xs text-abys-muted">
-          {formatMessage(locale, "kpiUpload.mapping", { date: result.mapping.dateColumn, format: result.mapping.format })}
+          {formatMessage(locale, "kpiUpload.mapping", {
+            date: result.mapping.dateColumn,
+            // Biçim kodu (long/wide) kullanıcıya kendi dilinde gösterilir.
+            format:
+              result.mapping.format === "long" || result.mapping.format === "wide"
+                ? t(locale, result.mapping.format === "long" ? "kpiUpload.formatLong" : "kpiUpload.formatWide")
+                : result.mapping.format,
+          })}
         </p>
       )}
       {result?.summary && (

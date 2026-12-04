@@ -38,7 +38,7 @@ const VENDOR_ENTITIES = [
   "price_history",
 ] as const;
 
-export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
+const BASE_DEFINITIONS: ConnectorDefinition[] = [
   {
     id: "rest-generic",
     label: "Genel REST / OData",
@@ -189,6 +189,34 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
       "yolu değişir, canlı kimlik olmadan doğrulanmamıştır.",
   },
 ];
+
+/** EN arayüz metinleri; TR `label`/`note` ile birebir aynı iddiayı taşır. */
+const DEFINITIONS_EN: Record<string, { labelEn?: string; noteEn: string }> = {
+  "rest-generic": { labelEn: "Generic REST / OData", noteEn: "Pagination, field mapping, incremental checkpoints and retries are supported." },
+  "file-import": {
+    labelEn: "File import (CSV / Excel / JSON)",
+    noteEn: "Uploaded files go through field mapping, contract validation, quarantine, idempotent writes and the KPI/intelligence pipeline. Cannot be scheduled; each upload is one sync run.",
+  },
+  postgresql: { labelEn: "PostgreSQL (read-only SQL)", noteEn: "Runs a SQL query using the connection URL from an environment variable; applies a read-only transaction and a row limit." },
+  sqlserver: { labelEn: "Microsoft SQL Server (read-only SQL)", noteEn: "Query, mapping and scheduled sync with a SQL Server user that has SELECT-only privileges." },
+  mysql: { labelEn: "MySQL / MariaDB (read-only SQL)", noteEn: "Read-only transaction, parameterized checkpoint and canonical data sync." },
+  erp12: { noteEn: "ERP12 is an on-premises install. The live adapter is not enabled until the vendor's API/database access method and schema are verified." },
+  sap: { noteEn: "SAP OData services connect through the generic REST adapter; the customer's service path and credentials are required." },
+  oracle: { labelEn: "Oracle Fusion / NetSuite-like REST", noteEn: "REST endpoints connect through the generic adapter; the service path varies by Oracle version." },
+  dynamics: { noteEn: "OData endpoints are supported. The OAuth2 client-credentials token flow is verified by local tests; a live Microsoft identity is required." },
+  salesforce: { noteEn: "Cursor pagination can be configured for REST API pagination (nextRecordsUrl)." },
+  hubspot: { noteEn: "CRM objects are read with the `results` and `paging.next.after` cursor structure." },
+  netsuite: { noteEn: "Endpoints returning JSON can use the generic adapter and OAuth2 client credentials; NetSuite is not verified without live credentials." },
+  odoo: { noteEn: "Odoo uses JSON-RPC/XML-RPC; without a custom JSON endpoint the adapter needs adaptation." },
+  infor: { noteEn: "Infor ION API Gateway REST endpoints are read with the generic adapter; the OAuth2 client-credentials token flow is verified by local tests, and is not verified without a live Infor tenant and credentials." },
+  ifs: { noteEn: "IFS OData v4 endpoints connect through the generic REST adapter; the customer project, service path and credentials are required." },
+  sage: { noteEn: "Sage 200 / Intacct REST endpoints can be read with OAuth2 client credentials; the service path varies by product version and is not verified without live credentials." },
+};
+
+export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = BASE_DEFINITIONS.map((definition) => ({
+  ...definition,
+  ...DEFINITIONS_EN[definition.id],
+}));
 
 const ADAPTERS: Record<string, ConnectorAdapter> = {
   "rest-generic": restAdapter,

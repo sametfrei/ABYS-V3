@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { t, type Locale } from "@/lib/i18n";
+import { pickDefaultForecastLabel, type ForecastDefaultCandidate } from "@/lib/forecast-default";
 
-interface LabelRow {
-  label: string;
-  numericPoints: number;
+interface LabelRow extends ForecastDefaultCandidate {
   forecastable: boolean;
 }
 
@@ -19,8 +18,6 @@ interface Preview {
   model: string;
   evidence: string;
 }
-
-const PREFERRED = "Haftalık fırsat hacmi (AZN)";
 
 /**
  * Önizlemede gösterilecek ondalık hane: P10, P50 ve P90 yuvarlandıktan sonra
@@ -58,9 +55,9 @@ export function ForecastPreview({ locale }: { locale: Locale }) {
         const labelsRes = await fetch("/api/forecast", { cache: "no-store" });
         if (!labelsRes.ok) return;
         const labelsBody = (await labelsRes.json()) as { labels: LabelRow[] };
-        const candidates = labelsBody.labels.filter((l) => l.forecastable && l.numericPoints >= 6);
-        if (candidates.length === 0) return;
-        const label = candidates.find((l) => l.label === PREFERRED) ?? candidates[0];
+        // Tahmin ekranıyla aynı kural: en kritik (açık sinyalli) tahmin edilebilir KPI.
+        const label = pickDefaultForecastLabel(labelsBody.labels.filter((l) => l.numericPoints >= 6));
+        if (!label) return;
 
         const res = await fetch(`/api/forecast?label=${encodeURIComponent(label.label)}&horizon=1`, {
           cache: "no-store",

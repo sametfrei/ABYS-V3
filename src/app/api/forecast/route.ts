@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getKpiSeries, listKpiLabels } from "@/lib/db/repos/forecast";
+import { getDb } from "@/lib/db/client";
 import {
   MIN_FORECAST_POINTS,
   forecastSeries,
@@ -38,10 +39,26 @@ export async function GET(req: NextRequest) {
 
   if (!label) {
     const labels = await listKpiLabels(session.orgId);
+    // Varsayılan seçim (en kritik KPI) için etiket başına açık sinyal sayısı;
+    // org_id oturumdan gelir.
+    const signalRows = await getDb().query<{ label: string; critical: number; warning: number }>(
+      `SELECT payload->>'label' AS label,
+              count(*) FILTER (WHERE severity = 'critical')::int AS critical,
+              count(*) FILTER (WHERE severity = 'warning')::int AS warning
+         FROM signals
+        WHERE org_id = $1 AND status = 'open' AND payload->>'label' IS NOT NULL
+        GROUP BY payload->>'label'`,
+      [session.orgId]
+    );
+    const signalsByLabel = new Map(signalRows.rows.map((r) => [r.label, r]));
     return NextResponse.json({
       labels: labels.map((l) => ({
         ...l,
         forecastable: l.numericPoints >= MIN_FORECAST_POINTS,
+        openSignals: {
+          critical: Number(signalsByLabel.get(l.label)?.critical ?? 0),
+          warning: Number(signalsByLabel.get(l.label)?.warning ?? 0),
+        },
       })),
       minRequired: MIN_FORECAST_POINTS,
     });

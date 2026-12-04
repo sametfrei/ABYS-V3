@@ -117,7 +117,10 @@ export interface DecisionBrief {
   whyItMatters: string;
   whatNext: string;
   recommendation: { label: string; rationale: string; expected: string | null } | null;
+  /** Vakanın kanıta dayalı güveni (decision_cases.confidence); ürün genelinde tek anlam. */
   confidence: number;
+  /** Kanıt türü kapsamı (güvenden ayrı gösterge): mevcut / toplam kaynak türü. */
+  evidenceCoverage: { present: number; total: number };
   confidenceRationale: string[];
   evidence: BriefEvidence[];
   /** Vakaya bağlanmamış, yalnızca kurum geneli bağlam sağlayan gözlemler. */
@@ -138,6 +141,9 @@ function briefReliability(level: CausalEvidenceLevel): EvidenceReliability {
   if (level === "medium") return "medium";
   return "low";
 }
+
+/** Tahmin kanıt düzeyi enum'u Türkçe metinde İngilizce sızmasın. */
+const EVIDENCE_LEVEL_TR: Record<string, string> = { high: "yüksek", medium: "orta", low: "düşük" };
 
 function clampConfidence(v: number): number {
   return Math.max(0, Math.min(100, Math.round(v)));
@@ -255,14 +261,17 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
     outcomes.length > 0,
     externalContext.some((item) => item.relevanceScore >= 0.5 && item.confidence >= 0.5),
   ];
-  const coverageScore = (coverage.filter(Boolean).length / coverage.length) * 100;
-  const confidence = clampConfidence(c.confidence * 0.5 + coverageScore * 0.5);
+  // "Güven" ürün genelinde tek anlam taşır: vakanın kanıta dayalı güveni
+  // (vaka listesi, brifing, Ask ve Risk Merkezi ile aynı sayı). Kanıt türü
+  // kapsamı güvene karıştırılmaz; ayrı ve açıkça etiketlenmiş bir göstergedir.
+  const evidenceCoverage = { present: coverage.filter(Boolean).length, total: coverage.length };
+  const confidence = clampConfidence(c.confidence);
 
   const confidenceRationale = [
     `Vaka güveni %${c.confidence}${c.confidenceRationale ? ` (${c.confidenceRationale})` : ""}.`,
     `Vaka kanıtı kapsamı: ${coverage.filter(Boolean).length}/6 kaynak türü mevcut.`,
     forecast
-      ? `Tahmin kanıt düzeyi: ${forecast.evidence}.`
+      ? `Tahmin kanıt düzeyi: ${EVIDENCE_LEVEL_TR[forecast.evidence] ?? forecast.evidence}.`
       : "Bu vaka için bağlı KPI tahmini yok; gelecek projeksiyonu sınırlı.",
   ];
 
@@ -293,7 +302,7 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
   if (context.length > 0) {
     caveats.push("Kurum bağlamı sinyalleri vaka ile açıkça ilişkilendirilmedi; karar kanıtına dahil edilmedi.");
   }
-  caveats.push("Güven skoru kanıt kapsamına göre hesaplanır; yeni veri geldikçe değişir.");
+  caveats.push("Güven skoru vakanın kanıta dayalı güvenidir; kanıt kapsamı ayrı gösterilir ve yeni veri geldikçe ikisi de değişebilir.");
 
   const recommendedIdx = Math.max(0, (c.recommendedOptionRank ?? 1) - 1);
   const option = c.options?.[recommendedIdx] ?? c.options?.[0] ?? null;
@@ -324,6 +333,7 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
       : "Gelecek projeksiyonu için yeterli bağlı veri yok.",
     recommendation,
     confidence,
+    evidenceCoverage,
     confidenceRationale,
     evidence: evidence.sort((a, b) => RELIABILITY_ORDER[b.reliability] - RELIABILITY_ORDER[a.reliability]),
     context,

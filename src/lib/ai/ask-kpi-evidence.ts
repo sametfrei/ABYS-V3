@@ -1,6 +1,7 @@
 import { getKpiSeries, loadKpiSources } from "@/lib/db/repos/forecast";
 import { mergeContractsByLabel } from "@/lib/db/repos/kpi-series-merge";
 import { classifyLabelScope } from "@/lib/db/repos/kpi-series-scope";
+import { matchKpiLabels } from "./kpi-label-match";
 
 /**
  * Ask ABYS KPI kanıtı. Soruda kurumun bir KPI etiketi geçiyorsa son değer
@@ -33,17 +34,23 @@ function latest(values: number[], timestamps: string[]): { value: number; at: st
 }
 
 export async function buildAskKpiEvidence(orgId: string, question: string): Promise<AskKpiEvidence | null> {
-  const q = question.toLocaleLowerCase("tr-TR");
   const allSources = await loadKpiSources(orgId);
-  const labels = [...allSources.keys()]
-    .filter((label) => label.trim().length >= 3 && q.includes(label.toLocaleLowerCase("tr-TR")))
-    // Uzun etiket önce: "Fire oranı (hat)" "Fire oranı"ndan önce eşleşsin.
-    .sort((a, b) => b.length - a.length || a.localeCompare(b))
-    .slice(0, MAX_LABELS);
+  // TR–EN eşleştirme: birebir etiket, paket TR↔EN adı veya kavram sözlüğü.
+  // Yalnızca kurumun kayıtlı etiketleri döner; eşleşme yoksa sayı üretilmez.
+  const matches = matchKpiLabels(question, [...allSources.keys()], MAX_LABELS);
+  const labels = matches.map((m) => m.label);
   if (labels.length === 0) return null;
 
   const contracts = await mergeContractsByLabel(orgId);
   const statements: AskKpiStatement[] = [];
+  for (const m of matches) {
+    if (m.via === "label") continue;
+    statements.push({
+      label: "inference",
+      text: `Soru, kayıtlı "${m.label}" KPI'sıyla eşleştirildi (${m.via === "pack_alias" ? "sektör paketindeki TR–EN KPI adı" : "TR–EN KPI sözlüğü"}).`,
+      source: `kpi-eşleme:${m.label}`,
+    });
+  }
   const sources: AskKpiEvidence["sources"] = [];
   const summaries: string[] = [];
 

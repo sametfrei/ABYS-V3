@@ -1298,6 +1298,12 @@ export type ShellKey =
   | "decisions.closeAnalyzer"
   | "decisions.openAnalyzer"
   | "decisions.caseCounts"
+  | "decisions.savedNotice"
+  | "decisions.savedNoticeAction"
+  | "decisions.savedNoticeRejected"
+  | "decisions.savedNoticeRecorded"
+  | "decisions.savedNoticeActionsLink"
+  | "decisions.savedNoticeDismiss"
   | "decisions.defaultUser"
   | "decisions.decidedHeading"
   | "decisions.decidedBadge"
@@ -1910,6 +1916,8 @@ export type ShellKey =
   | "kpiUpload.preview"
   | "kpiUpload.commit"
   | "kpiUpload.mapping"
+  | "kpiUpload.formatLong"
+  | "kpiUpload.formatWide"
   | "kpiUpload.summary"
   | "kpiUpload.imported"
   | "kpiUpload.rowError"
@@ -4682,7 +4690,13 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.noOpenCases": { tr: "Açık karar vakası yok. Operasyonel veri girerek yeni analiz çalıştırın.", en: "No open decision cases. Run a new analysis by entering operational data." },
   "decisions.closeAnalyzer": { tr: "Analiz panelini kapat", en: "Close the analysis panel" },
   "decisions.openAnalyzer": { tr: "Yeni analiz çalıştır", en: "Run new analysis" },
-  "decisions.caseCounts": { tr: "{open} açık vaka · {decided} karara bağlandı", en: "{open} open cases · {decided} decided" },
+  "decisions.caseCounts": { tr: "Açık vaka: {open} · karara bağlanan: {decided}", en: "Open cases: {open} · decided: {decided}" },
+  "decisions.savedNotice": { tr: "Karar kaydedildi: {title}", en: "Decision saved: {title}" },
+  "decisions.savedNoticeAction": { tr: "Sorumlu aksiyon oluşturuldu ve karar denetim kaydına işlendi.", en: "An accountable action was created and the decision was written to the audit log." },
+  "decisions.savedNoticeRejected": { tr: "Ret kararı gerekçesiyle denetim kaydına işlendi; aksiyon oluşturulmadı.", en: "The rejection was written to the audit log with its reason; no action was created." },
+  "decisions.savedNoticeRecorded": { tr: "Karar gerekçesiyle denetim kaydına işlendi.", en: "The decision was written to the audit log with its reason." },
+  "decisions.savedNoticeActionsLink": { tr: "Aksiyonları gör", en: "View actions" },
+  "decisions.savedNoticeDismiss": { tr: "Bildirimi kapat", en: "Dismiss notice" },
   "decisions.defaultUser": { tr: "Kullanıcı", en: "User" },
   "decisions.decidedHeading": { tr: "KARARA BAĞLANAN VAKALAR", en: "DECIDED CASES" },
   "decisions.decidedBadge": { tr: "✓ karar verildi", en: "✓ decided" },
@@ -4865,7 +4879,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.profileCurrent": { tr: "Bu veri kümesi için onaylı profil zaten güncel.", en: "The confirmed profile is already current for this dataset." },
   "discovery.confirmFailed": { tr: "Onaylama başarısız.", en: "Confirmation failed." },
   "discovery.primaryHeading": { tr: "BİRİNCİL SINIFLANDIRMA", en: "PRIMARY CLASSIFICATION" },
-  "discovery.confidence": { tr: "Güven %{value}", en: "Confidence {value}%" },
+  // Sektör sınıflandırmasının güveni; karar vakası "Güven"inden farklı kavram, adıyla ayrılır.
+  "discovery.confidence": { tr: "Sınıflandırma güveni %{value}", en: "Classification confidence {value}%" },
   "discovery.subsectorPrefix": { tr: "Alt sektör: {label} · ", en: "Subsector: {label} · " },
   "discovery.score": { tr: "Skor {score}/100", en: "Score {score}/100" },
   "discovery.requiresConfirmation": { tr: "Güven düşük veya sınıflandırmalar birbirine yakın. Yönetici onayı gerekir; ABYS bu sınıflandırmayı kritik bir varsayım olarak otomatik uygulamaz.", en: "Confidence is low or the classifications are close. Manager approval is required; ABYS does not apply this classification automatically as a critical assumption." },
@@ -4880,7 +4895,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.contextHeading": { tr: "İŞ BAĞLAMI", en: "BUSINESS CONTEXT" },
   "discovery.confirmedProfile": { tr: "Onaylı profil v{version}: {pack} v{packVersion}", en: "Confirmed profile v{version}: {pack} v{packVersion}" },
   "discovery.noConfirmedProfile": { tr: "Henüz onaylanmış iş profili yok. Aşağıdaki seçim yalnızca öneridir.", en: "No confirmed business profile yet. The selection below is a suggestion only." },
-  "discovery.confirmedAt": { tr: "Onay: {at} · Güven %{confidence}{subsector}", en: "Confirmed: {at} · Confidence {confidence}%{subsector}" },
+  "discovery.confirmedAt": { tr: "Onay: {at} · Sınıflandırma güveni %{confidence}{subsector}", en: "Confirmed: {at} · Classification confidence {confidence}%{subsector}" },
   "discovery.confirmedSubsector": { tr: " · Alt sektör {id}", en: " · Subsector {id}" },
   "discovery.profileStale": { tr: "Kaynak veri, onaylı profilden sonra değişti. Yeni sınıflandırmayı gözden geçirip profili yeniden onaylayın; eski profil sessizce güncellenmez.", en: "Source data changed after the confirmed profile. Review the new classification and re-confirm; the old profile is never updated silently." },
   "discovery.versionedBadge": { tr: "sürümlü · denetlenebilir", en: "versioned · auditable" },
@@ -5417,6 +5432,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpiUpload.preview": { tr: "Önizle", en: "Preview" },
   "kpiUpload.commit": { tr: "İçe aktar", en: "Import" },
   "kpiUpload.mapping": { tr: "Eşleme: tarih {date} · biçim {format}", en: "Mapping: date {date} · format {format}" },
+  "kpiUpload.formatLong": { tr: "uzun (satır başına bir KPI değeri)", en: "long (one KPI value per row)" },
+  "kpiUpload.formatWide": { tr: "geniş (sütun başına bir KPI)", en: "wide (one KPI per column)" },
   "kpiUpload.summary": { tr: "{entries} nokta, {labels} KPI, {fresh} yeni, {existing} zaten kayıtlı", en: "Points: {entries} · KPIs: {labels} · new: {fresh} · already stored: {existing}" },
   "kpiUpload.imported": { tr: "{written} KPI noktası yazıldı.", en: "{written} KPI points written." },
   "kpiUpload.rowError": { tr: "Satır {row} ({column}): {message}", en: "Row {row} ({column}): {message}" },
