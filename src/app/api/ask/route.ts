@@ -279,7 +279,8 @@ export async function POST(req: NextRequest) {
         const grounded = enforceGroundedNumbers(
           await provider.answerGroundedQuestion({ question, evidence, locale: requestLocale(req) }),
           evidence,
-          question
+          question,
+          requestLocale(req)
         );
         if (grounded.droppedForNumbers > 0) {
           synthesisNote = `Kanıtta bulunmayan sayı içeren ${grounded.droppedForNumbers} ifade gösterilmedi.`;

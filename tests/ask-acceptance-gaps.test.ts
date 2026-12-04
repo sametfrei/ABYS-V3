@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildGroundedAnswerPrompt,
-  enforceGroundedNumbers,
-  unsupportedNumbers,
-} from "../src/lib/ai/grounded-answer";
+import { buildGroundedAnswerPrompt, enforceGroundedNumbers } from "../src/lib/ai/grounded-answer";
+import { buildNumberContext, unsupportedClaims } from "../src/lib/ai/number-claims";
 import { comparisonStatements, computeKpiComparison, sourceSpreadStatement } from "../src/lib/ai/ask-kpi-evidence";
 import { documentMentions } from "../src/lib/db/repos/documents";
 import { localizeServerText } from "../src/lib/server-text-i18n";
@@ -82,26 +79,29 @@ describe("Sunucuda hesaplanmayan sayılar gösterilmez", () => {
     expect(result.droppedForNumbers).toBe(0);
   });
 
-  it("TR ve EN sayı biçimleri ve yeniden yuvarlama", () => {
-    const supported = new Set([80000, 14.29, 80, 10000]);
-    expect(unsupportedNumbers("80.000 TL, +%14,29, +10.000 TL", supported)).toEqual([]);
-    expect(unsupportedNumbers("80,000 TL, +14.29%, 80%", supported)).toEqual([]);
-    expect(unsupportedNumbers("aylık %14 iyileşme", supported)).toEqual(["14"]);
-    expect(unsupportedNumbers("1,7 günlük fark", supported)).toEqual(["1,7"]);
-    expect(unsupportedNumbers("2 kaynak, 3 gün", supported)).toEqual([]);
+  it("TR ve EN sayı biçimleri; yeniden yuvarlama ve model hesabı fark kabul edilmez", () => {
+    const ctx = buildNumberContext({ sources: evidence.map((item) => ({ text: item.text, serverDerived: item.kind === "derived_calculation", locale: "tr" as const })) });
+    const bad = (text: string, locale: "tr" | "en" = "tr") => unsupportedClaims(text, ctx, locale).map((c) => c.raw);
+    expect(bad("80.000 TL, +%14,29, +10.000 TL")).toEqual([]);
+    expect(bad("80,000 TL, +14.29%, 80%", "en")).toEqual([]);
+    expect(bad("aylık %14 iyileşme")).toEqual(["14"]);
+    expect(bad("1,7 günlük fark")).toEqual(["1,7"]);
+    // "2 kaynak" adet olarak serbest; "3 gün" süre ölçümüdür, kanıtta yoksa desteksiz.
+    expect(bad("2 kaynak, 3 gün")).toEqual(["3"]);
   });
 
   it("ölçü/çarpan birimli küçük sayılar istisna değildir: '5 katı', '%3', '2 puan', '4 TL'", () => {
-    const supported = new Set([80000, 4.8, 1]);
-    expect(unsupportedNumbers("İade oranı hedefin 5 katı", supported)).toEqual(["5"]);
-    expect(unsupportedNumbers("hedefin 5 katına çıktı", supported)).toEqual(["5"]);
-    expect(unsupportedNumbers("%3 artış", supported)).toEqual(["3"]);
-    expect(unsupportedNumbers("3% increase, 2x higher", supported)).toEqual(["3", "2"]);
-    expect(unsupportedNumbers("2 puan düştü; 4 TL fark", supported)).toEqual(["2", "4"]);
+    const ctx = buildNumberContext({ sources: [{ text: "Satış 80000 TL; İade oranı %4,8; hedef %1.", locale: "tr" }] });
+    const bad = (text: string, locale: "tr" | "en" = "tr") => unsupportedClaims(text, ctx, locale).map((c) => c.raw);
+    expect(bad("İade oranı hedefin 5 katı")).toEqual(["5"]);
+    expect(bad("hedefin 5 katına çıktı")).toEqual(["5"]);
+    expect(bad("%3 artış")).toEqual(["3"]);
+    expect(bad("3% increase, 2x higher", "en")).toEqual(["3", "2"]);
+    expect(bad("2 puan düştü; 4 TL fark")).toEqual(["2", "4"]);
     // Kanıtta geçen küçük değer birimli yazılsa da desteklidir.
-    expect(unsupportedNumbers("hedef %1", supported)).toEqual([]);
+    expect(bad("hedef %1")).toEqual([]);
     // Adet/sıra anlamındaki küçük sayılar serbest kalır.
-    expect(unsupportedNumbers("2 kaynak, 3 gün kesinti, 1. öncelik", supported)).toEqual([]);
+    expect(bad("2 kaynak, 3 öneri, 1. öncelik")).toEqual([]);
   });
 
   it("hiç desteklenen ifade kalmazsa hata (rota kayıt cevabına döner)", () => {

@@ -1,5 +1,5 @@
 import { fenceUntrusted } from "./untrusted";
-import { canonicalForms, isMeasuredNumber } from "./verify-cases";
+import { buildNumberContext, dropUnsupportedSentences, labelsFromSourceRefs, unsupportedClaims, type NumberLocale } from "./number-claims";
 import type {
   GroundedAnswerStatement,
   GroundedEvidenceItem,
@@ -191,55 +191,32 @@ export function validateGroundedQuestionAnswer(
 }
 
 /**
- * Sayı politikası (tüm sağlayıcılarda aynı, sunucuda uygulanır): model metnindeki
- * her sayı kanıt kayıtlarında veya kullanıcının sorusunda geçmelidir. Model
- * kendi hesapladığı fark/oran gibi sayıları yazarsa o ifade (veya özet cümle)
- * kullanıcıya gösterilmez. Hiç desteklenen ifade kalmazsa hata fırlatılır ve
- * rota kanıtlı kayıt cevabına döner. 10'a kadar tamsayılar yalnızca adet/sıra olarak
- * (ölçü/çarpan birimi olmadan) serbesttir.
+ * Sayı politikası (tüm sağlayıcılarda aynı, sunucuda uygulanır; kurallar
+ * `number-claims.ts`): model metnindeki her sayı kanıtta aynı KPI ve uyumlu
+ * birimle geçmelidir; kat, yüzde değişim, fark gibi türetilmiş değerler yalnızca
+ * sunucunun hesapladığı kanıttan (derived_calculation) gelebilir. Desteksiz sayı
+ * içeren ifade (veya özet cümle) gösterilmez; hiç ifade kalmazsa hata fırlatılır
+ * ve rota kanıtlı kayıt cevabına döner.
  */
-const NUMBER_IN_TEXT = /\d+(?:[.,]\d+)*/g;
-
-export function numericForms(text: string): Set<number> {
-  const out = new Set<number>();
-  for (const token of text.match(NUMBER_IN_TEXT) ?? []) {
-    for (const form of canonicalForms(token)) {
-      const value = Number(form);
-      if (Number.isFinite(value)) out.add(value);
-    }
-  }
-  return out;
-}
-
-export function unsupportedNumbers(text: string, supported: ReadonlySet<number>): string[] {
-  const missing: string[] = [];
-  for (const match of text.matchAll(NUMBER_IN_TEXT)) {
-    const token = match[0];
-    const forms = canonicalForms(token).map(Number).filter(Number.isFinite);
-    if (forms.length === 0) continue;
-    if (forms.some((value) => supported.has(value))) continue;
-    // Küçük tam sayılar yalnızca adet/sıra anlamında serbesttir ("2 kaynak");
-    // ölçü/çarpan birimiyle yazılmışsa ("5 katı", "%3", "2 puan") denetlenir.
-    if (/^\d+$/.test(token) && Number(token) <= 10 && !isMeasuredNumber(text, match.index ?? 0, token)) continue;
-    missing.push(token);
-  }
-  return missing;
-}
-
 export function enforceGroundedNumbers(
   result: GroundedQuestionAnswer,
   evidence: readonly GroundedEvidenceItem[],
   question: string,
+  locale: NumberLocale = "tr",
 ): GroundedQuestionAnswer & { droppedForNumbers: number } {
-  const supported = numericForms([question, ...evidence.map((item) => `${item.source}\n${item.text}`)].join("\n"));
-  const statements = result.statements.filter((statement) => unsupportedNumbers(statement.text, supported).length === 0);
+  const context = buildNumberContext({
+    labels: labelsFromSourceRefs(evidence.map((item) => item.source)),
+    sources: [
+      { text: question, locale },
+      ...evidence.map((item) => ({ text: item.text, serverDerived: item.kind === "derived_calculation", locale: "tr" as const })),
+    ],
+  });
+  const statements = result.statements.filter((statement) => unsupportedClaims(statement.text, context, locale).length === 0);
   const droppedStatements = result.statements.length - statements.length;
   if (statements.length === 0) {
     throw new Error("LLM ifadelerinin tamamı kanıtta olmayan sayı içeriyor.");
   }
-  const sentences = result.answer.split(/(?<=[.!?])\s+/u);
-  const kept = sentences.filter((sentence) => unsupportedNumbers(sentence, supported).length === 0);
-  const answer = kept.join(" ").trim();
+  const { text: answer, removed } = dropUnsupportedSentences(result.answer, context, locale);
   if (!answer) throw new Error("LLM özet cevabı kanıtta olmayan sayı içeriyor.");
   const statementRefs = new Set(statements.flatMap((statement) => statement.sourceRefs));
   const answerSourceRefs = result.answerSourceRefs.filter((ref) => statementRefs.has(ref));
@@ -248,6 +225,6 @@ export function enforceGroundedNumbers(
     answer,
     answerSourceRefs,
     statements,
-    droppedForNumbers: droppedStatements + (sentences.length - kept.length),
+    droppedForNumbers: droppedStatements + removed,
   };
 }

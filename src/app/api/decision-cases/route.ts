@@ -6,6 +6,7 @@ import { getSector } from "@/lib/sectors";
 import { streamedJsonResponse } from "@/lib/ai/stream-route";
 import { buildKnowledgeBlock } from "@/lib/domain-knowledge";
 import { verifyDecisionCases } from "@/lib/ai/verify-cases";
+import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
@@ -65,6 +66,13 @@ const decisionCasesBodySchema = z.object({
   constraints: z.unknown().optional(),
   decisionMemory: z.unknown().optional(),
 });
+
+
+/** Sayı doğrulamasında KPI bağı için kurumun KPI tanım adları (oturumsuzsa yok). */
+async function kpiLabels(orgId: string | undefined): Promise<string[]> {
+  if (!orgId) return [];
+  return (await listDefinitions(orgId).catch(() => [])).map((definition) => definition.name);
+}
 
 export async function POST(req: NextRequest) {
   const parsedBody = await parseBody(req, decisionCasesBodySchema);
@@ -186,7 +194,7 @@ export async function POST(req: NextRequest) {
       constraints,
       domainKnowledge,
       decisionMemory,
-    });
+    }, { labels: await kpiLabels(session?.orgId) });
     // Kapalı döngü: kurumun kendi ölçülmüş sonuçlarıyla güven kalibrasyonu.
     // Ham güven ve Türkçe açıklama payload'da saklanır. Oturumsuz akışta
     // kurum yoktur; güven değiştirilmez.

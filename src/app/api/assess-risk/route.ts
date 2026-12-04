@@ -13,8 +13,16 @@ import { SESSION_COOKIE } from "@/lib/auth/core";
 import { localizedError } from "@/lib/api-i18n";
 import { markUnverifiedAssessment } from "@/lib/ai/provenance";
 import { verifyRiskAssessments } from "@/lib/ai/verify-risk";
+import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 
 export const maxDuration = 600;
+
+
+/** Sayı doğrulamasında KPI bağı için kurumun KPI tanım adları (oturumsuzsa yok). */
+async function kpiLabels(orgId: string | undefined): Promise<string[]> {
+  if (!orgId) return [];
+  return (await listDefinitions(orgId).catch(() => [])).map((definition) => definition.name);
+}
 
 export async function POST(req: NextRequest) {
   let body: { sectorId?: string; data?: string };
@@ -76,7 +84,7 @@ export async function POST(req: NextRequest) {
     });
     // WP8: model çıktısı KPI/kayıt kanıtına bağlı değildir → "AI taslağı", güven sınırlı.
     // Girdide geçmeyen sayılar (model hesabı yüzde/fark/kat) kullanıcıya ve kalıcı sinyale gitmez.
-    const { assessments: checked } = verifyRiskAssessments(raw, data);
+    const { assessments: checked } = verifyRiskAssessments(raw, data, { labels: await kpiLabels(session?.orgId) });
     const assessments = checked.map((a) => markUnverifiedAssessment(a, provider.id));
     // Oturum varsa: ham veri (soy) + sinyaller kurum adına kalıcılaşır.
     if (session && assessments.length > 0) {

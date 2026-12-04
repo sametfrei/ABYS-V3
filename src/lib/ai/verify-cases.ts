@@ -1,4 +1,5 @@
 import type { AiDecisionCase } from "./provider";
+import { buildNumberContext, unsupportedClaims, type NumberContext, type NumberLocale } from "./number-claims";
 
 /**
  * Deterministik çıktı doğrulayıcı: "uydurma sayı yasak" kuralını koda taşır.
@@ -21,116 +22,14 @@ export interface VerificationSources {
 }
 
 /**
- * Metindeki "anlamlı" sayıları normalize edilmiş biçimde çıkarır.
- * Atlananlar: saat biçimleri (18:45), kod/işaret ekleri (TK-2043, D-100),
- * ve 10 ve altı küçük tamsayılar (adet/sıra gibi zararsız kullanım).
+ * Metindeki desteksiz sayı iddiası adedi (aynı değer bir kez sayılır).
+ * Kurallar `number-claims.ts`: aynı KPI ve uyumlu birimle kaynakta geçmeyen
+ * sayılar ile model hesabı kat/yüzde değişim/fark desteksizdir. Kaynaktaki iki
+ * sayının toplamı gibi modelin kendi hesapladığı değerler kabul edilmez.
  */
-interface NumberToken {
-  forms: string[];
-  /** Denetlenecek "anlamlı" sayı mı: 10'dan büyük biçimi var ya da ölçü/çarpan birimiyle yazılmış. */
-  significant: boolean;
-}
-
-function numberTokens(text: string): NumberToken[] {
-  const cleaned = text
-    .replace(/\b\d{1,2}[:.]\d{2}\b(?=\s|$|[,.;)])/g, " ") // saatler: 18:45, 18.45
-    .replace(/[A-ZÇĞİÖŞÜ]{1,4}-?\d+/g, " "); // kodlar: TK-2043, D-100, R4, SIP-8842
-  const tokens: NumberToken[] = [];
-  for (const match of cleaned.matchAll(/\d[\d.,]*/g)) {
-    const forms = canonicalForms(match[0]).filter((form) => Number.isFinite(Number(form)));
-    if (forms.length === 0) continue;
-    // Küçük sayılar adet/sıra olarak serbesttir; ancak ölçü/çarpan birimiyle
-    // yazılmışsa ("5 katı", "%3", "2 puan", "4 TL") türetilmiş değerdir, denetlenir.
-    const measured = isMeasuredNumber(cleaned, match.index ?? 0, match[0]);
-    tokens.push({ forms, significant: measured || forms.some((form) => Number(form) > 10) });
-  }
-  return tokens;
-}
-
-export function extractNumbers(text: string): Set<string> {
-  const out = new Set<string>();
-  for (const token of numberTokens(text)) {
-    if (!token.significant) continue;
-    for (const form of token.forms) {
-      if (Number(form) > 10 || token.forms.every((f) => Number(f) <= 10)) out.add(form);
-    }
-  }
-  return out;
-}
-
-/** Kaynaklarda geçen tüm sayı biçimleri (küçükler dahil): doğrudan eşleşme için. */
-function allNumberForms(text: string): Set<string> {
-  return new Set(numberTokens(text).flatMap((token) => token.forms));
-}
-
-const MEASURE_AFTER =
-  /^\s*(?:%|yüzde|percent|kat(?:ı|ına|ında|ın|a)?(?![\p{L}])|x(?![\p{L}])|×|times|fold|puan|points?|pp(?![\p{L}])|tl(?![\p{L}])|₺|try(?![\p{L}])|eur(?:o)?(?![\p{L}])|€|usd(?![\p{L}])|\$)/iu;
-const MEASURE_BEFORE = /(?:%|yüzde|\$|€|₺)\s*$/iu;
-
-/** Sayı bir ölçü/çarpan birimiyle (yüzde, kat, puan, para birimi) mi yazılmış? */
-export function isMeasuredNumber(text: string, index: number, token: string): boolean {
-  const bare = token.replace(/[.,]+$/, "");
-  return MEASURE_BEFORE.test(text.slice(0, index)) || MEASURE_AFTER.test(text.slice(index + bare.length));
-}
-
-/** "1.200", "1,4", "1.234,5" gibi TR biçimlerini olası kanonik değerlere çevirir. */
-export function canonicalForms(token: string): string[] {
-  const t = token.replace(/[.,]+$/, "");
-  if (!t) return [];
-  const forms = new Set<string>();
-
-  const hasDot = t.includes(".");
-  const hasComma = t.includes(",");
-  if (hasDot && hasComma) {
-    // 1.234,5 → 1234.5
-    forms.add(t.replace(/\./g, "").replace(",", "."));
-  } else if (hasComma) {
-    forms.add(t.replace(",", ".")); // ondalık: 1,4 → 1.4
-    forms.add(t.replace(/,/g, "")); // binlik: 1,200 → 1200
-  } else if (hasDot) {
-    forms.add(t.replace(/\./g, "")); // binlik: 1.200 → 1200
-    forms.add(t); // ondalık: 2.5
-  } else {
-    forms.add(t);
-  }
-  return [...forms];
-}
-
-/**
- * Bir sayı "destekli" sayılır: kaynaklarda aynen geçiyorsa YA DA kaynaklarda
- * geçen iki sayının toplamıysa (model, kodun hesapladığı iki referansı
- * toplayabilir — ör. 6.000 € rötar + 700 € bagaj = 6.700 €).
- */
-function isSupported(canon: string, sources: Set<string>): boolean {
-  if (sources.has(canon)) return true;
-  const target = Number(canon);
-  if (!Number.isFinite(target)) return false;
-  const values = [...sources].map(Number).filter((v) => Number.isFinite(v) && v < target);
-  const seen = new Set(values);
-  for (const v of values) {
-    if (seen.has(Number((target - v).toFixed(6)))) return true;
-  }
-  return false;
-}
-
-/**
- * Metindeki desteksiz anlamlı sayı adedi (sayı başına bir kez). Bir sayı,
- * biçimlerinden biri kaynaklarda aynen geçiyorsa ya da kaynaktaki iki sayının
- * toplamıysa desteklidir.
- */
-function textNumbersUnsupported(text: string | undefined, sources: Set<string>, allForms: Set<string>): number {
+function textNumbersUnsupported(text: string | undefined, context: NumberContext, locale: NumberLocale): number {
   if (!text) return 0;
-  const seen = new Set<string>();
-  let count = 0;
-  for (const token of numberTokens(text)) {
-    if (!token.significant) continue;
-    if (token.forms.some((form) => allForms.has(form) || isSupported(form, sources))) continue;
-    const key = token.forms.join("|");
-    if (seen.has(key)) continue;
-    seen.add(key);
-    count++;
-  }
-  return count;
+  return new Set(unsupportedClaims(text, context, locale).map((claim) => `${claim.value ?? claim.raw}|${claim.unit ?? ""}`)).size;
 }
 
 /** Kaynakta geçmesi gereken dönem ve olay adları (model bunları varsayımla ekleyebilir). */
@@ -188,11 +87,15 @@ export interface VerificationResult {
 
 export function verifyDecisionCases(
   cases: AiDecisionCase[],
-  sources: VerificationSources
+  sources: VerificationSources,
+  options: { labels?: readonly string[]; locale?: NumberLocale } = {}
 ): VerificationResult {
   const sourceText = [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory].join("\n");
-  const sourceNumbers = extractNumbers(sourceText);
-  const sourceForms = allNumberForms(sourceText);
+  const locale = options.locale ?? "tr";
+  const context = buildNumberContext({
+    labels: options.labels,
+    sources: [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory].map((text) => ({ text, locale: "tr" as const })),
+  });
 
   const unsupportedCounts: number[] = [];
 
@@ -218,7 +121,7 @@ export function verifyDecisionCases(
 
     // Kanıt zinciri: kaynağı doğrulanamayan sayı içeren "verified" kanıtları düşür.
     const evidence = (c.evidence ?? []).map((e) => {
-      const bad = textNumbersUnsupported(e.fact, sourceNumbers, sourceForms);
+      const bad = textNumbersUnsupported(e.fact, context, locale);
       unsupported += bad;
       if (bad > 0 && e.reliability === "verified") {
         return { ...e, reliability: "estimated" as const };
@@ -227,15 +130,15 @@ export function verifyDecisionCases(
     });
 
     // Başlık ve anlatı alanlarındaki desteksiz sayılar
-    unsupported += textNumbersUnsupported(c.title, sourceNumbers, sourceForms);
-    unsupported += textNumbersUnsupported(c.businessImpact, sourceNumbers, sourceForms);
-    unsupported += textNumbersUnsupported(c.historicalComparison, sourceNumbers, sourceForms);
-    unsupported += textNumbersUnsupported(c.counterfactual?.narrative, sourceNumbers, sourceForms);
-    unsupported += textNumbersUnsupported(c.counterfactual?.projectedImpact, sourceNumbers, sourceForms);
+    unsupported += textNumbersUnsupported(c.title, context, locale);
+    unsupported += textNumbersUnsupported(c.businessImpact, context, locale);
+    unsupported += textNumbersUnsupported(c.historicalComparison, context, locale);
+    unsupported += textNumbersUnsupported(c.counterfactual?.narrative, context, locale);
+    unsupported += textNumbersUnsupported(c.counterfactual?.projectedImpact, context, locale);
     for (const o of c.options ?? []) {
-      unsupported += textNumbersUnsupported(o.detail, sourceNumbers, sourceForms);
-      unsupported += textNumbersUnsupported(o.tradeoffs, sourceNumbers, sourceForms);
-      unsupported += textNumbersUnsupported(o.expectedOutcome, sourceNumbers, sourceForms);
+      unsupported += textNumbersUnsupported(o.detail, context, locale);
+      unsupported += textNumbersUnsupported(o.tradeoffs, context, locale);
+      unsupported += textNumbersUnsupported(o.expectedOutcome, context, locale);
     }
 
     // Güven skoru: aralık + desteksiz sayı cezası
