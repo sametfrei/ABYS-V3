@@ -129,6 +129,31 @@ describe("sektör paketleri — İngilizce içerik tamlığı", () => {
       ).toEqual({ nameEn: "Unit production cost (food)" });
     });
 
+    it("paket sürümü eşleşmiyorsa (eski/yeni/eksik/bozuk sürüm) çevrilmez", () => {
+      const food = pack("food_bakery");
+      const base = { source: "industry-pack", name: "Birim üretim maliyeti (gıda)", formulaText: "toplam üretim maliyeti / üretilen birim" };
+      for (const sourceRef of [
+        `food_bakery@${food.version - 1}`,
+        `food_bakery@${food.version + 1}`,
+        "food_bakery",
+        "food_bakery@",
+        `food_bakery@${food.version}@x`,
+        `food_bakery@${food.version}.0`,
+      ]) {
+        expect(packDefinitionEnglish({ ...base, sourceRef }), sourceRef).toEqual({});
+      }
+      expect(packDefinitionEnglish({ ...base, sourceRef: `food_bakery@${food.version}` }).nameEn).toBe("Unit production cost (food)");
+    });
+
+    it("sürümü 1'den büyük paket (manufacturing) yalnızca güncel sürümle eşleşir", () => {
+      const mfg = pack("manufacturing");
+      expect(mfg.version).toBeGreaterThan(1);
+      const kpi = mfg.kpis[0];
+      const def = { source: "industry-pack", name: kpi.name, formulaText: kpi.formula };
+      expect(packDefinitionEnglish({ ...def, sourceRef: `manufacturing@${mfg.version}` }).nameEn).toBe(kpi.nameEn);
+      expect(packDefinitionEnglish({ ...def, sourceRef: "manufacturing@1" })).toEqual({});
+    });
+
     it("kaynak referansı başka pakete işaret ediyorsa veya yoksa çevrilmez", () => {
       expect(
         packDefinitionEnglish({ source: "industry-pack", sourceRef: "retail@1", name: "Birim üretim maliyeti (gıda)", formulaText: null })

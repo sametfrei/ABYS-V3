@@ -444,7 +444,7 @@ export const INDUSTRY_PACKS: IndustryPack[] = [MANUFACTURING, RETAIL, BANKING, T
  * Paket kaynaklı bir KPI tanımının İngilizce adı ve formülü. Yalnızca şu
  * koşulların hepsi sağlanırsa döner:
  * - tanım sektör paketinden oluşturulmuş (`source === "industry-pack"`),
- * - `sourceRef` ("<packId>@<sürüm>") mevcut bir paketi gösteriyor,
+ * - `sourceRef` ("<packId>@<sürüm>") mevcut bir paketin GÜNCEL sürümünü gösteriyor,
  * - saklı ad o paketteki bir KPI'nın TR adıyla birebir aynı.
  * Formül ayrıca saklı metin paket formülüyle birebir aynıysa çevrilir.
  * Kullanıcının oluşturduğu (`manual`) ya da adını/formülünü değiştirdiği
@@ -457,8 +457,12 @@ export function packDefinitionEnglish(definition: {
   formulaText: string | null;
 }): { nameEn?: string; formulaTextEn?: string } {
   if (definition.source !== "industry-pack" || !definition.sourceRef) return {};
-  const packId = definition.sourceRef.split("@")[0];
-  const kpi = getPack(packId)?.kpis.find((item) => item.name === definition.name);
+  // Kimlik VE sürüm birebir eşleşmeli: paket güncellenince eski sürümden
+  // oluşturulmuş tanımlar yeni sürümün metinleriyle eşleştirilmez.
+  const [packId, version, ...rest] = definition.sourceRef.split("@");
+  const pack = getPack(packId);
+  if (!pack || rest.length > 0 || version !== String(pack.version)) return {};
+  const kpi = pack.kpis.find((item) => item.name === definition.name);
   if (!kpi) return {};
   return {
     ...(kpi.nameEn ? { nameEn: kpi.nameEn } : {}),
