@@ -10,6 +10,7 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
 /**
  * Ask ABYS (Faz 5): yönetici asistanı arayüzü.
@@ -146,10 +147,14 @@ export default function AskPage() {
                 {locale === "tr" ? (res.synthesisProvider || "LLM") + " ile kanıta dayalı sentez" : "Evidence-grounded synthesis · " + (res.synthesisProvider || "LLM")}
               </p>
             )}
+            {/* Kayıt tabanlı metinler Türkçe üretilir; EN arayüzde deterministik
+                kalıp çevirisi uygulanır, kalıba uymayan metin olduğu gibi kalır. */}
             {res.synthesis === "records" && res.note && (
-              <p className="text-[10px] text-abys-muted mb-2">{res.note}</p>
+              <p className="text-[10px] text-abys-muted mb-2">{localizeServerText(res.note, locale)}</p>
             )}
-            <p className="text-abys-navy font-medium mb-1">{res.answer}</p>
+            <p className="text-abys-navy font-medium mb-1" data-testid="ask-answer">
+              {res.synthesis === "llm" ? res.answer : localizeServerText(res.answer, locale)}
+            </p>
             {res.answerSources && res.answerSources.length > 0 && (
               <p className="text-[11px] text-abys-muted mb-2">
                 {locale === "tr" ? "Cevap dayanakları: " : "Answer evidence: "}
@@ -157,7 +162,7 @@ export default function AskPage() {
               </p>
             )}
             {!res.evidenceAvailable && res.note && (
-              <p className="text-xs text-abys-muted mb-2">{res.note}</p>
+              <p className="text-xs text-abys-muted mb-2">{localizeServerText(res.note, locale)}</p>
             )}
 
             {res.statements.length > 0 && (
@@ -172,7 +177,7 @@ export default function AskPage() {
                       >
                         {t(locale, meta.key)}
                       </span>
-                      <span className="text-abys-ink">{s.text}</span>
+                      <span className="text-abys-ink">{localizeServerText(s.text, locale)}</span>
                       <span className="block text-[11px] text-abys-muted mt-0.5 ml-1">
                         {formatMessage(locale, "ask.statementSource", { source: s.source })}
                       </span>
@@ -190,7 +195,7 @@ export default function AskPage() {
                 <ul className="text-xs text-abys-muted space-y-0.5">
                   {res.sources.map((s, i) => (
                     <li key={i}>
-                      <span className="font-mono text-[10px] mr-1">{s.kind}</span> {s.title}
+                      <span className="font-mono text-[10px] mr-1">{s.kind}</span> {localizeServerText(s.title, locale)}
                     </li>
                   ))}
                 </ul>

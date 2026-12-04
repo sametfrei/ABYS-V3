@@ -1,6 +1,7 @@
 import { fenceUntrusted } from "./untrusted";
 import type { GroundedEvidenceItem } from "./provider";
 import type { SectorContextSummary } from "./ask-sector-context";
+import { localizeServerText } from "../server-text-i18n";
 
 /**
  * Sektör zekâsıyla güçlendirilmiş günlük yönetici brifingi (30 Seconds to Clarity).
@@ -282,7 +283,25 @@ function clip(text: string, max = 140): string {
   // Kelime sınırında kes: yarım kalmış bir sayı kanıtta olmayan yeni bir rakam üretmesin.
   const cut = clean.slice(0, max - 1);
   const space = cut.lastIndexOf(" ");
-  return `${(space > max / 2 ? cut.slice(0, space) : cut.replace(/[\p{N}.,]+$/u, "")).trimEnd()}…`;
+  return `${(space > max / 2 ? cut.slice(0, space) : cut.replace(/[\p{N}.,]+$/u, "")).replace(/[,;:]+$/u, "").trimEnd()}…`;
+}
+
+/**
+ * Metni bütün cümlelerle `max` karaktere sığdırır; ilk cümle bile sığmıyorsa
+ * kelime sınırında `clip` uygular. Ondalık noktaları ("9.5:") cümle sonu
+ * sayılmaz: cümle sonu, ardından boşluk gelen . ! ? karakteridir.
+ */
+export function clipSentences(text: string, max = 160): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const sentences = clean.split(/(?<=[.!?])\s+/u);
+  let out = "";
+  for (const sentence of sentences) {
+    const next = out ? `${out} ${sentence}` : sentence;
+    if (next.length > max) break;
+    out = next;
+  }
+  return out || clip(clean, max);
 }
 
 /** Resmî NACE kodu (bölüm harfi veya sayısal kod) mu, yoksa ABYS odak alanı kısa adı mı? */
@@ -333,7 +352,7 @@ export function composeExecutiveBriefingDraft(params: ExecutiveBriefingParams): 
         label: "fact",
         sourceRefs: [org.topCase.ref],
         text: en
-          ? `The most critical open decision case is ${quote(locale, clip(org.topCase.title))} (${sev(locale, org.topCase.severity)}, confidence ${org.topCase.confidence}%).`
+          ? `The most critical open decision case is ${quote(locale, clip(localizeServerText(org.topCase.title, "en")))} (${sev(locale, org.topCase.severity)}, confidence ${org.topCase.confidence}%).`
           : `En kritik açık karar vakası ${quote(locale, clip(org.topCase.title))} (${sev(locale, org.topCase.severity)}, güven %${org.topCase.confidence}).`,
       });
     } else if (org.signals && (org.signals.critical > 0 || org.signals.warning > 0)) {
@@ -370,7 +389,11 @@ export function composeExecutiveBriefingDraft(params: ExecutiveBriefingParams): 
     }
 
     if (org.topCase && (org.topCase.businessImpact || org.topCase.projectedImpact)) {
-      const impact = clip(org.topCase.businessImpact || org.topCase.projectedImpact || "", 160).replace(/[.;:,\s]+$/u, "");
+      // Kayıtlı vaka metni Türkçe saklanır; EN brifingde deterministik kalıp
+      // çevirisi uygulanır. Cümle sınırında kesilir: "para…" gibi anlamı
+      // yarım bırakan kesik ifade yöneticiye gösterilmez.
+      const rawImpact = org.topCase.businessImpact || org.topCase.projectedImpact || "";
+      const impact = clipSentences(en ? localizeServerText(rawImpact, "en") : rawImpact, 160).replace(/[.;:,\s]+$/u, "");
       statements.push({
         slot: "impact",
         label: "inference",

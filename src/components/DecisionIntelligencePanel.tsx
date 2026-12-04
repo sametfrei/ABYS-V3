@@ -314,7 +314,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
             <li key={i} className="text-xs text-abys-ink flex flex-wrap gap-1.5">
               <span className="text-abys-muted">[{L.src[e.source] ?? e.source}]</span>
               <span className="flex-1">{tx(e.summary)}</span>
-              <span className="text-[10px] rounded-full bg-abys-cream px-1.5 py-0.5 text-abys-muted">
+              <span className="self-start text-[10px] rounded-full bg-abys-cream px-1.5 py-0.5 text-abys-muted">
                 {L.rel[e.reliability] ?? e.reliability}
               </span>
             </li>

@@ -446,14 +446,15 @@ function CaseCard({
     <div className="rounded-xl border border-abys-cream-border bg-abys-cream overflow-hidden">
       {/* 3 saniye ekranı */}
       <button onClick={onToggle} className="w-full text-left px-5 py-4">
-        <div className="flex items-start gap-3">
+        {/* Mobilde metin rozet/güven arasına sıkışmasın: kendi satırına iner. */}
+        <div className="flex flex-wrap sm:flex-nowrap items-start gap-3" data-testid="case-card-header">
           <span
             className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
             style={{ color: meta.color, background: meta.soft }}
           >
             {severityText(locale, c.severity)}
           </span>
-          <div className="flex-1 min-w-0">
+          <div className="order-last basis-full sm:order-none sm:basis-auto sm:flex-1 min-w-0">
             <p className="text-sm font-medium text-abys-ink">{localizeServerText(c.title, locale)}</p>
             <p className="text-xs text-abys-muted mt-1">{localizeServerText(c.businessImpact, locale)}</p>
             {recommended && (
@@ -463,7 +464,7 @@ function CaseCard({
               </p>
             )}
           </div>
-          <div className="shrink-0 text-right">
+          <div className="ml-auto sm:ml-0 shrink-0 text-right">
             <ConfidenceBadge value={c.confidence} />
             <p className="text-xs text-abys-muted mt-1">
               {expanded ? t(locale, "decisions.collapse") : t(locale, "decisions.expand")}

@@ -157,7 +157,9 @@ function RiskItemCard({ item, locale }: { item: RiskApiItem; locale: Locale }) {
   return (
     <li className="rounded-xl border border-abys-cream-border bg-abys-cream overflow-hidden">
       <div className="px-5 py-4">
-        <div className="flex items-start gap-3">
+        {/* Dar ekranda (390px) metin sütunu rozet ile skor arasında ~90px'e
+            sıkışıyordu: mobilde metin kendi satırına iner, masaüstü aynı kalır. */}
+        <div className="flex flex-wrap sm:flex-nowrap items-start gap-3" data-testid="risk-card-header">
           <span className="text-xs text-abys-muted w-5 shrink-0 mt-0.5">#{item.rank}</span>
           <span
             className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
@@ -165,12 +167,12 @@ function RiskItemCard({ item, locale }: { item: RiskApiItem; locale: Locale }) {
           >
             {t(locale, severityKey(item.severity))}
           </span>
-          <div className="flex-1 min-w-0">
+          <div className="order-last basis-full sm:order-none sm:basis-auto sm:flex-1 min-w-0">
             <p className="text-sm font-medium text-abys-ink">{item.kpiLabel}</p>
             <p className="text-xs text-abys-muted mt-0.5">{areaLabel(item.areaId, locale)}</p>
             <p className="text-xs text-abys-ink mt-1">{explanationText(item, locale)}</p>
           </div>
-          <div className="w-24 shrink-0 text-right">
+          <div className="ml-auto sm:ml-0 w-24 shrink-0 text-right">
             <p className="text-[10px] text-abys-muted">{t(locale, "risk.score")}</p>
             <p className="text-lg font-semibold text-abys-navy">{formatScore(item.score, locale)}</p>
           </div>

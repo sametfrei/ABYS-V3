@@ -132,12 +132,24 @@ const EXACT_EN: Record<string, string> = {
   "Eşik/trend/tahmin sinyali nedensellik kanıtı değildir; kök neden ayrıca doğrulanmalıdır.": "A threshold/trend/forecast signal is not evidence of causation; the root cause must be confirmed separately.",
   "Aykırılık tek başına nedensellik kanıtı değildir; kök neden ayrıca doğrulanmalıdır.": "A deviation alone is not evidence of causation; the root cause must be confirmed separately.",
   "Güven skoru kanıt ve veri durumundan hesaplandı.": "The confidence score was computed from the evidence and data state.",
+  // --- Ask ABYS (src/app/api/ask/route.ts) ---
+  "LLM sentezi kullanılamadı; kayıt tabanlı cevap gösteriliyor.": "LLM synthesis unavailable; showing a records-based answer.",
+  "Kayıtlı KPI etiketleri": "Registered KPI labels",
 };
 
 type Rule = [RegExp, (...m: string[]) => string];
 
 /** Sırası önemlidir: uzun/özel kalıplar önce. Her kalıp bir üretici şablonunun karşılığıdır. */
 const RULES: Rule[] = [
+  // --- Ask ABYS KPI cevapları (ask/route.ts, ask-kpi-evidence.ts) ---
+  [/^Sorunuzla eşleşen kayıtlı KPI verisi bulunamadı; bu konuda sayısal sonuç üretilmedi\. Kayıtlı KPI'lar: (.+)\.$/g, (_m, list) =>
+    `No recorded KPI data matched your question; no numeric result was produced. Registered KPIs: ${list}.`],
+  [/^Kayıtlı KPI etiketleri: (.+)$/g, (_m, list) => `Registered KPI labels: ${list}`],
+  [/^(\d+) açık sinyal izleniyor\.$/g, (_m, n) => `${n} open ${n === "1" ? "signal is" : "signals are"} being tracked.`],
+  [/: son değer ([-\d.,]+) \((\d{4}-\d{2}-\d{2})\)/g, (_m, v, d) => `: latest value ${enNum(v)} (${d})`],
+  [/Kurum \(elle giriş \/ dosya\)/g, () => "Organization (manual entry / file)"],
+  [/; kaynak: /g, () => "; source: "],
+  [/(^|; )([^.;:]+?) son değeri ([-\d.,]+)\.$/g, (_m, pre, label, v) => `${pre}Latest value of ${label}: ${enNum(v)}.`],
   // --- Sinyal gerekçeleri (src/lib/intelligence/risk-signals.ts) ---
   [/Son değer (kritik eşik|uyarı eşiği|hedef) aşıldı \(([^)]*)\)/g, (_m, lvl, cmp) =>
     lvl === "hedef"

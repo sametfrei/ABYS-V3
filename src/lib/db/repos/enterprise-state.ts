@@ -479,7 +479,7 @@ export async function getEnterpriseState(
       evidence: historical
         ? "Seçilen zamandan önce yakalanmış kaynak kayıt geçmişi bulunmuyor."
         : kpiOnly
-          ? `${kpis.length} KPI gözlemi var; bağlı kaynaklardan kanonik varlık kaydı (müşteri, sipariş, stok vb.) gelmedi, bu yüzden varlık sayıları ve bağımlılıklar boş.`
+          ? `${kpis.length} KPI için gözlem var; bağlı kaynaklardan kanonik varlık kaydı (müşteri, sipariş, stok vb.) gelmedi, bu yüzden varlık sayıları ve bağımlılıklar boş.`
           : "Bağlı kaynaklardan kanonik varlık kaydı gelmedi.",
     });
   }

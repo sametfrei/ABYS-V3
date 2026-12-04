@@ -5006,7 +5006,9 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.twinEmpty": { tr: "Kurumsal durum projeksiyonu henüz oluşmadı.", en: "The enterprise state projection does not exist yet." },
   "discovery.twinCanonical": { tr: "Kanonik varlık", en: "Canonical entities" },
   "discovery.twinOrders": { tr: "Sipariş", en: "Orders" },
-  "discovery.twinRisks": { tr: "Açık risk sinyali", en: "Open risk signals" },
+  // İkizin kendi durum uyarıları (veri tazeliği, konnektör, kritik KPI, kapsam);
+  // risk motorunun açık sinyal sayısı değildir — Komuta Merkezi/Ask ile çelişmesin.
+  "discovery.twinRisks": { tr: "İkiz durum uyarısı", en: "Twin state alerts" },
   "discovery.twinNoFinancials": { tr: "Sınıflandırılmış finansal tutar yok.", en: "No classified financial amounts." },
   "discovery.twinFinancialLine": { tr: "{currency}: sipariş {orders} · fatura {invoices}", en: "{currency}: orders {orders} · invoices {invoices}" },
   "discovery.twinUnclassified": { tr: "{count} tutar para birimi olmadığı için toplama katılmadı.", en: "{count} amounts were excluded from totals because they have no currency." },
@@ -5702,7 +5704,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "commandCenter.riskDistribution": { tr: "Risk dağılımı", en: "Risk distribution" },
   "commandCenter.signalsTotal": { tr: "Toplam açık sinyal", en: "Total open signals" },
-  "commandCenter.forecastEyebrow": { tr: "ÖNGÖRÜ — GELECEK HAFTA", en: "FORECAST — NEXT WEEK" },
+  // Ufuk 1 adımdır; serinin sıklığı (gün/hafta/ay) veriye bağlıdır, "hafta" varsayılmaz.
+  "commandCenter.forecastEyebrow": { tr: "ÖNGÖRÜ — SONRAKİ DÖNEM", en: "FORECAST — NEXT PERIOD" },
   "commandCenter.forecastDetail": { tr: "tahmin detayı →", en: "forecast detail →" },
   "commandCenter.forecastExpected": { tr: "beklenen · aralık {low}–{high}", en: "expected · range {low}–{high}" },
   "commandCenter.forecastAnomaly": { tr: "Erken uyarı: {count} seride sapma tespit edildi.", en: "Early warning: deviations detected in {count} series." },

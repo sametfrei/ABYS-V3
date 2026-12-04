@@ -9,7 +9,7 @@ import { clearSessionCache } from "@/lib/use-session";
 import { getRole } from "@/lib/roles";
 import { hasPermission } from "@/lib/auth/permissions";
 import type { SessionInfo } from "@/lib/auth/core";
-import { DASHBOARD_NAV } from "@/lib/navigation";
+import { DASHBOARD_NAV, resolveActiveNavHref } from "@/lib/navigation";
 import {
   DEFAULT_LOCALE,
   LOCALES,
@@ -98,10 +98,7 @@ export function DashboardShell({
     return true;
   });
 
-  const activeHref =
-    visibleNav.find((item) =>
-      item.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(item.href)
-    )?.href ?? "/dashboard";
+  const activeHref = resolveActiveNavHref(pathname, visibleNav.map((item) => item.href));
 
   return (
     <div className="min-h-screen">
@@ -132,10 +129,7 @@ export function DashboardShell({
 
         <nav className="flex-1 space-y-1">
           {visibleNav.map((item) => {
-            const active =
-              item.href === "/dashboard"
-                ? pathname === "/dashboard"
-                : pathname.startsWith(item.href);
+            const active = item.href === activeHref;
             const Icon = item.icon;
             return (
               <Link
