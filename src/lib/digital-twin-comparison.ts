@@ -36,7 +36,8 @@ export type OperationField =
 export interface DigitalTwinScenarioAdjustments {
   currencyAdjustments?: CurrencyAdjustment[];
   operationAdjustments?: Partial<Record<OperationField, number>>;
-  kpiAdjustments?: Array<{ label: string; value: number }>;
+  /** `scope`: aynı etiket birden fazla kaynakta ayrı gösteriliyorsa hangi kaynağın ayarlandığı (zorunlu). */
+  kpiAdjustments?: Array<{ label: string; value: number; scope?: string | null }>;
   risks?: Array<{
     code: string;
     severity: "critical" | "warning" | "info";
@@ -201,7 +202,17 @@ export function compareDigitalTwinScenario(
 
   for (const adjustment of adjustments.kpiAdjustments ?? []) {
     assertAdjustment(adjustment.value, `${adjustment.label} KPI değeri`);
-    const target = projected.kpis.find((item) => item.label === adjustment.label);
+    const candidates = projected.kpis.filter((item) => item.label === adjustment.label);
+    if (candidates.length > 1 && !adjustment.scope) {
+      // Aynı etiket birden fazla kaynaktan ayrı gösteriliyor: hangi kaynağın
+      // değiştiği belirtilmeden kurumsal tek değer varsayılmaz.
+      throw new Error(
+        `Senaryo KPI'sı "${adjustment.label}" birden fazla veri kaynağında var; kaynak kapsamı (scope) belirtilmeli.`
+      );
+    }
+    const target = adjustment.scope
+      ? candidates.find((item) => item.scope === adjustment.scope)
+      : candidates[0];
     if (!target) throw new Error(`Senaryo KPI'sı mevcut dijital ikizde bulunamadı: ${adjustment.label}`);
     const before = target.value;
     if (before === null) throw new Error(`${adjustment.label} için mevcut sayısal KPI değeri yok.`);
@@ -209,7 +220,7 @@ export function compareDigitalTwinScenario(
     target.thresholdStatus = "not_recalculated";
     deltas.push({
       category: "kpi",
-      key: adjustment.label,
+      key: target.scope && target.sourceResolution === "ambiguous" ? `${adjustment.label} [${target.scope}]` : adjustment.label,
       currency: null,
       unit: target.unit ?? "",
       baseline: before,

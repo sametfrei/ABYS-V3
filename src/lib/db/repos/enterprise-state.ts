@@ -7,6 +7,9 @@ import {
 import { getSemanticGraph } from "./semantic-graph";
 import { getConnectorHealthSnapshot } from "@/lib/connectors/health";
 import { evaluateAgainstThresholds } from "./kpi-registry";
+import { CONNECTOR_DATASET_INGESTED_BY } from "./connector-dataset";
+import { getKpiSeries } from "./forecast";
+import { mergeContractsByLabel } from "./kpi-series-merge";
 
 const DEFAULT_RECORD_LIMIT = 5_000;
 const STALE_DATA_MS = 24 * 60 * 60 * 1000;
@@ -44,6 +47,14 @@ export interface EnterpriseState {
     thresholdStatus: string;
     target: number | null;
     unit: string | null;
+    /**
+     * Kaynak kapsamı. Tek kaynaklı etikette değerin geldiği kapsam; birleştirme
+     * sözleşmesinde "merged"; belirsiz etikette her kaynak ayrı satırdır.
+     */
+    scope?: string | null;
+    sourceLabel?: string | null;
+    /** single: tek kaynak · merged: açık sözleşme · ambiguous: birden fazla kaynak, sözleşme yok (birleştirilmedi). */
+    sourceResolution?: "single" | "merged" | "ambiguous";
   }>;
   dependencies: Array<{ relation: string; count: number; from: string | null; to: string | null }>;
   risks: Array<{ code: string; severity: "critical" | "warning" | "info"; title: string; evidence: string }>;
@@ -158,12 +169,25 @@ export async function getEnterpriseState(
       );
   const [recordsResult, latestKpis, pendingIdentity, graph, health] = await Promise.all([
     recordsQuery,
-    getDb().query<{ label: string; value: string; created_at: string | Date }>(
-      `SELECT DISTINCT ON (label) label, value, created_at
-         FROM kpi_values
-        WHERE org_id = $1 AND ($2::timestamptz IS NULL OR created_at <= $2)
-        ORDER BY label, created_at DESC`,
-      [orgId, historical ? projectionTime.toISOString() : null]
+    // Etiket × kaynak kapsamı başına son gözlem. Aynı etiketli farklı
+    // konnektörler tek "son değer"e indirgenmez.
+    getDb().query<{
+      label: string;
+      scope: string;
+      source_label: string;
+      value: string;
+      created_at: string | Date;
+    }>(
+      `SELECT DISTINCT ON (v.label, scope) v.label, scope, d.source_label, v.value, v.created_at
+         FROM (
+           SELECT v.*, CASE WHEN d.ingested_by = $3 THEN 'connector:' || v.dataset_id ELSE 'org' END AS scope
+             FROM kpi_values v
+             JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
+            WHERE v.org_id = $1 AND ($2::timestamptz IS NULL OR v.created_at <= $2)
+         ) v
+         JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
+        ORDER BY v.label, scope, v.created_at DESC, v.id DESC`,
+      [orgId, historical ? projectionTime.toISOString() : null, CONNECTOR_DATASET_INGESTED_BY]
     ),
     getDb().query<{ count: number }>(
       `SELECT count(*)::int AS count FROM data_quality_issues
@@ -257,10 +281,71 @@ export async function getEnterpriseState(
     }
   }
 
+  // Etiket başına kapsam kararı (forecast/kpi-series-scope ile aynı kural):
+  // tek kaynak → son değer (mevcut davranış); açık sözleşme → birleşik seri;
+  // sözleşmesiz birden fazla konnektör → her kaynak ayrı, birleştirme yok.
+  const contracts = await mergeContractsByLabel(orgId);
+  const byLabel = new Map<string, typeof latestKpis.rows>();
+  for (const row of latestKpis.rows) byLabel.set(row.label, [...(byLabel.get(row.label) ?? []), row]);
+  const kpiCandidates: Array<{
+    label: string;
+    raw: string | number | null;
+    at: string | Date;
+    scope: string | null;
+    sourceLabel: string | null;
+    sourceResolution: "single" | "merged" | "ambiguous";
+  }> = [];
+  for (const [label, rowsForLabel] of [...byLabel].sort(([a], [b]) => a.localeCompare(b))) {
+    const connectors = rowsForLabel.filter((row) => row.scope.startsWith("connector:")).length;
+    if (contracts.has(label)) {
+      const merged = await getKpiSeries(orgId, label);
+      const cutoff = historical ? projectionTime.getTime() : Number.POSITIVE_INFINITY;
+      let index = -1;
+      merged.timestamps.forEach((at, i) => {
+        if (Date.parse(at) <= cutoff) index = i;
+      });
+      if (index >= 0) {
+        kpiCandidates.push({
+          label,
+          raw: merged.values[index],
+          at: merged.timestamps[index],
+          scope: "merged",
+          sourceLabel: `Birleştirme sözleşmesi (${contracts.get(label)!.method})`,
+          sourceResolution: "merged",
+        });
+      }
+      continue;
+    }
+    if (connectors >= 2) {
+      for (const row of rowsForLabel) {
+        kpiCandidates.push({
+          label,
+          raw: row.value,
+          at: row.created_at,
+          scope: row.scope,
+          sourceLabel: row.scope === "org" ? "Kurum (elle giriş / dosya)" : row.source_label,
+          sourceResolution: "ambiguous",
+        });
+      }
+      continue;
+    }
+    const latest = [...rowsForLabel].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    )[0];
+    kpiCandidates.push({
+      label,
+      raw: latest.value,
+      at: latest.created_at,
+      scope: latest.scope,
+      sourceLabel: latest.scope === "org" ? "Kurum (elle giriş / dosya)" : latest.source_label,
+      sourceResolution: "single",
+    });
+  }
+
   const kpis = await Promise.all(
-    latestKpis.rows.map(async (row) => {
-      const parsed = Number(row.value);
-      const value = Number.isFinite(parsed) ? parsed : null;
+    kpiCandidates.map(async (row) => {
+      const parsed = Number(row.raw);
+      const value = row.raw !== null && Number.isFinite(parsed) ? parsed : null;
       const threshold =
         value === null
           ? { status: "unknown", definition: null }
@@ -268,10 +353,13 @@ export async function getEnterpriseState(
       return {
         label: row.label,
         value,
-        observedAt: iso(row.created_at) ?? "",
+        observedAt: iso(row.at) ?? "",
         thresholdStatus: threshold.status,
         target: threshold.definition?.target ?? null,
         unit: threshold.definition?.unit ?? null,
+        scope: row.scope,
+        sourceLabel: row.sourceLabel,
+        sourceResolution: row.sourceResolution,
       };
     })
   );
@@ -355,11 +443,25 @@ export async function getEnterpriseState(
     });
   }
   for (const kpi of kpis.filter((item) => item.thresholdStatus === "critical")) {
+    const source = kpi.sourceResolution === "single" ? "" : ` (kaynak: ${kpi.sourceLabel})`;
     risks.push({
       code: "KPI_CRITICAL",
       severity: "critical",
-      title: `${kpi.label} kritik eşikte`,
-      evidence: `Son değer ${kpi.value}; hedef ${kpi.target ?? "tanımsız"}.`,
+      title: `${kpi.label}${source} kritik eşikte`,
+      evidence: `Son değer ${kpi.value}; hedef ${kpi.target ?? "tanımsız"}.${
+        kpi.sourceResolution === "ambiguous"
+          ? " Bu etiket birden fazla veri kaynağından geliyor ve birleştirme sözleşmesi yok; değer yalnız bu kaynağa aittir."
+          : ""
+      }`,
+    });
+  }
+  const ambiguousLabels = [...new Set(kpis.filter((item) => item.sourceResolution === "ambiguous").map((item) => item.label))];
+  if (ambiguousLabels.length > 0) {
+    risks.push({
+      code: "KPI_SOURCE_AMBIGUOUS",
+      severity: "info",
+      title: "Aynı etiketli KPI birden fazla kaynaktan geliyor",
+      evidence: `${ambiguousLabels.slice(0, 5).join(", ")}: kaynaklar birleştirme sözleşmesi olmadan tek değer olarak sunulmadı; her kaynak ayrı gösterilir.`,
     });
   }
   if (rows.length === 0) {

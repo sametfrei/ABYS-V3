@@ -75,9 +75,13 @@ function toContract(row: Row): KpiSeriesMergeContract {
 
 const COLUMNS = "id, org_id, label, method, config_ids, rationale, created_by, created_at, updated_at";
 
-export async function getKpiSeriesMergeContract(orgId: string, label: string): Promise<KpiSeriesMergeContract | null> {
-  await migrate();
-  const r = await getDb().query<Row>(
+export async function getKpiSeriesMergeContract(
+  orgId: string,
+  label: string,
+  db?: { query<T>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> }
+): Promise<KpiSeriesMergeContract | null> {
+  if (!db) await migrate();
+  const r = await (db ?? getDb()).query<Row>(
     `SELECT ${COLUMNS} FROM kpi_series_merge_contracts WHERE org_id = $1 AND label = $2`,
     [orgId, label]
   );

@@ -104,14 +104,32 @@ const SCOPE_SQL = `CASE WHEN d.ingested_by = '${CONNECTOR_DATASET_INGESTED_BY}'
 
 const toIso = (value: string | Date) => (value instanceof Date ? value.toISOString() : new Date(value).toISOString());
 
-async function loadSources(orgId: string, label?: string): Promise<Map<string, KpiSeriesSource[]>> {
+/** Sorgu yürütücüsü: bağlantı veya açık transaction (PGlite'ta transaction içinden ana bağlantı çağrılamaz). */
+export interface KpiQueryExecutor {
+  query<T>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
+}
+
+/** Org'un (isteğe bağlı tek etiketin) KPI kaynak kapsamları. */
+export async function loadKpiSources(
+  orgId: string,
+  label?: string,
+  db: KpiQueryExecutor = getDb()
+): Promise<Map<string, KpiSeriesSource[]>> {
+  return loadSources(orgId, label, db);
+}
+
+async function loadSources(
+  orgId: string,
+  label?: string,
+  db: KpiQueryExecutor = getDb()
+): Promise<Map<string, KpiSeriesSource[]>> {
   const params: unknown[] = [orgId, NUMERIC_VALUE_REGEX];
   let labelFilter = "";
   if (label !== undefined) {
     params.push(label);
     labelFilter = "AND v.label = $3";
   }
-  const r = await getDb().query<{
+  const r = await db.query<{
     label: string;
     scope: string;
     source_label: string;

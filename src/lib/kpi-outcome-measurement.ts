@@ -36,6 +36,10 @@ export type KpiMeasurementInsufficientReason =
   | "no_follow_up_observation"
   | "source_mismatch"
   | "scope_mismatch"
+  /** Etiket birden fazla kaynaktan geliyor (sözleşme yok ya da birleşik seri): ölçüm kapsamı belirlenemez. */
+  | "source_ambiguous"
+  /** Ölçüm kapsamında sonraki gözlem yok; sonraki değer başka bir kaynaktan geliyor. */
+  | "source_scope_changed"
   | "invalid_measurement_end"
   /** Resmî ölçüm vadesi (ölçüm planı measureAfter) henüz gelmedi. */
   | "measurement_not_due"
@@ -58,6 +62,11 @@ export interface KpiObservation {
 
 export interface KpiOutcomeMeasurement {
   kpiLabel: string;
+  /**
+   * Karşılaştırmanın yapıldığı kaynak kapsamı ("org" | "connector:<id>";
+   * null: tek kaynaklı etiketin tamamı). Eski kayıtlarda yoktur.
+   */
+  seriesScope?: { scope: string | null; basis: string; sourceLabel: string | null } | null;
   direction: KpiDirection;
   before: KpiObservation;
   after: KpiObservation;

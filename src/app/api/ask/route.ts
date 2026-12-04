@@ -10,6 +10,7 @@ import { retrieveChunks } from "@/lib/db/repos/documents";
 import { localizedError } from "@/lib/api-i18n";
 import { getLoggedProvider } from "@/lib/ai/instrumented";
 import { buildAskSectorEvidence } from "@/lib/ai/ask-sector-context";
+import { buildAskKpiEvidence } from "@/lib/ai/ask-kpi-evidence";
 import { enforceAiRate } from "@/lib/ai/rate";
 import { AiGateError } from "@/lib/ai/gate";
 
@@ -144,6 +145,16 @@ export async function POST(req: NextRequest) {
         sources.push({ kind: "signal", ref: s.id, title: s.title });
       }
     }
+  }
+
+  // --- KPI değerleri: soruda kurumun KPI etiketi geçiyorsa son değer kaynak
+  //     kapsamıyla eklenir. Aynı etiket birden fazla kaynaktan geliyorsa ve
+  //     birleştirme sözleşmesi yoksa değerler ayrı listelenir, belirsizlik söylenir.
+  const kpiEvidence = await buildAskKpiEvidence(org, question);
+  if (kpiEvidence) {
+    statements.push(...kpiEvidence.statements);
+    sources.push(...kpiEvidence.sources);
+    if (!answer) answer = kpiEvidence.answer;
   }
 
   // --- Belge erişimi (RAG): yukarıdakiler cevap vermediyse ya da soru

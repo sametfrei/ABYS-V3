@@ -6,8 +6,10 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { createActionInTransaction } from "./actions";
 import { recordDecisionInTransaction } from "./decisions";
 import { recordAuditEventInTransaction } from "./audit";
+import { measurementScopeBlocked, resolveMeasurementScope, scopeSqlCondition } from "./kpi-series-scope";
 import {
   kpiLabelForCasePayload,
+  type MeasurementSeriesScope,
   measurementPlanFor,
   measurementPlanFromPayload,
   type MeasurementBaseline,
@@ -39,6 +41,7 @@ async function buildMeasurementPlanInTransaction(
   const kpi = kpiLabelForCasePayload(casePayload);
   let baseline: MeasurementBaseline | null = null;
   let definition: MeasurementKpiDefinition | null = null;
+  let seriesScope: MeasurementSeriesScope | null = null;
   if (kpi) {
     const def = await db.query<{
       id: string;
@@ -59,19 +62,27 @@ async function buildMeasurementPlanInTransaction(
         target: numOrNull(defRow.target),
       };
     }
-    const obs = await db.query<{
-      id: string;
-      value: string;
-      created_at: string | Date;
-      dataset_id: string;
-    }>(
-      `SELECT id, value, created_at, dataset_id
-         FROM kpi_values
-        WHERE org_id = $1 AND label = $2 AND value ~ $3 AND created_at <= $4
-        ORDER BY created_at DESC, id DESC
-        LIMIT 1`,
-      [orgId, kpi.label, NUMERIC_VALUE_REGEX, approvedAt.toISOString()]
-    );
+    // Kaynak kapsamı: sinyalden doğan vakada sinyalin veri kümesi; değilse
+    // etiketin kapsam durumu. Birden fazla kaynak varsa baz sessizce seçilmez.
+    seriesScope = await resolveMeasurementScope(db, orgId, kpi.label, casePayload);
+    const condition = seriesScope.scope ? scopeSqlCondition(seriesScope.scope, 5) : null;
+    const obs = measurementScopeBlocked(seriesScope)
+      ? { rows: [] as Array<{ id: string; value: string; created_at: string | Date; dataset_id: string }> }
+      : await db.query<{
+          id: string;
+          value: string;
+          created_at: string | Date;
+          dataset_id: string;
+        }>(
+          `SELECT v.id, v.value, v.created_at, v.dataset_id
+             FROM kpi_values v
+             JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
+            WHERE v.org_id = $1 AND v.label = $2 AND v.value ~ $3 AND v.created_at <= $4
+              ${condition ? `AND ${condition.sql}` : ""}
+            ORDER BY v.created_at DESC, v.id DESC
+            LIMIT 1`,
+          [orgId, kpi.label, NUMERIC_VALUE_REGEX, approvedAt.toISOString(), ...(condition?.params ?? [])]
+        );
     const obsRow = obs.rows[0];
     const value = obsRow ? Number(obsRow.value) : Number.NaN;
     if (obsRow && Number.isFinite(value)) {
@@ -83,7 +94,7 @@ async function buildMeasurementPlanInTransaction(
       };
     }
   }
-  return measurementPlanFor({ casePayload, approvedAt, baseline, definition });
+  return measurementPlanFor({ casePayload, approvedAt, baseline, definition, seriesScope });
 }
 
 /**

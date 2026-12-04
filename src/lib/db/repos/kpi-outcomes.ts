@@ -13,6 +13,7 @@ import { recordAuditEventInTransaction } from "./audit";
 import { getKpiDefinitionSnapshot } from "./kpi-definition-provenance";
 import { hasPermission } from "@/lib/auth/permissions";
 import { measurementPlanFromPayload } from "@/lib/measurement-plan";
+import { measurementScopeBlocked, resolveMeasurementScope, scopeSqlCondition } from "./kpi-series-scope";
 import { DEFAULT_ACTION_DUE_DAYS, actionDueAtFrom } from "@/lib/action-deadline";
 import { KPI_OUTCOME_METHOD_TR, type KpiMeasurementPhase } from "@/lib/kpi-outcome-measurement";
 
@@ -126,6 +127,10 @@ async function latestObservation(
     /** true: cutoff'tan sonraki en yeni gözlem; false: cutoff'a kadarki en yeni. */
     after: boolean;
     measurementEnd?: string | null;
+    /** Kaynak kapsamı ("org" | "connector:<id>"); null/undefined: etiketin tamamı. */
+    scope?: string | null;
+    /** true: kapsam DIŞINDAKİ gözlemleri arar (kaynak değişimi tespiti). */
+    excludeScope?: boolean;
   }
 ): Promise<ObservationRow | null> {
   const comparator = params.after ? ">" : "<=";
@@ -139,13 +144,22 @@ async function latestObservation(
   let countCondition = `c.created_at ${comparator} $4`;
   if (params.after && params.measurementEnd) {
     values.push(params.measurementEnd);
-    conditions.push("v.created_at <= $5");
-    countCondition += " AND c.created_at <= $5";
+    conditions.push(`v.created_at <= $${values.length}`);
+    countCondition += ` AND c.created_at <= $${values.length}`;
+  }
+  if (params.scope) {
+    const index = values.length + 1;
+    const scoped = scopeSqlCondition(params.scope, index);
+    const countScoped = scopeSqlCondition(params.scope, index, { value: "c", dataset: "cd" });
+    values.push(...scoped.params);
+    conditions.push(params.excludeScope ? `NOT (${scoped.sql})` : scoped.sql);
+    countCondition += ` AND ${params.excludeScope ? `NOT (${countScoped.sql})` : countScoped.sql}`;
   }
   const result = await db.query<ObservationRow>(
     `SELECT v.value, v.created_at, v.dataset_id, d.source_label, d.sector_id,
             v.definition_id, v.definition_hash, v.definition_version,
             (SELECT count(*)::int FROM kpi_values c
+               JOIN datasets cd ON cd.id = c.dataset_id AND cd.org_id = c.org_id
               WHERE c.org_id = $1 AND c.label = $2 AND c.value ~ $3 AND ${countCondition}) AS observation_count
        FROM kpi_values v
        JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
@@ -363,11 +377,30 @@ async function computeMeasurement(
     if (Date.parse(due.measureAfter) > Date.parse(afterCutoff)) afterCutoff = due.measureAfter;
   }
 
+  // Kaynak kapsamı: onay anında plana sabitlenen kapsam; eski kayıtlarda
+  // sinyal veri kümesi ya da etiketin tek kaynağı. Başlangıç ve sonuç
+  // gözlemi aynı kapsamdan seçilir; farklı ERP/veri kümesi karşılaştırılmaz.
+  const plan = measurementPlanFromPayload(decision.record_payload);
+  const seriesScope =
+    plan?.seriesScope ?? (await resolveMeasurementScope(db, params.orgId, label, decision.payload));
+  if (measurementScopeBlocked(seriesScope)) {
+    return {
+      status: "insufficient",
+      reason: "source_ambiguous",
+      detail:
+        seriesScope.basis === "ambiguous_sources"
+          ? `"${label}" birden fazla veri kaynağından geliyor ve birleştirme sözleşmesi yok; başlangıç ve sonuç değerinin aynı kaynaktan geldiği kanıtlanamaz.`
+          : `"${label}" birleştirme sözleşmesiyle birden fazla kaynaktan hesaplanıyor; sonuç ölçümü tek kaynak kapsamı gerektirir.`,
+    };
+  }
+  const scope = seriesScope.scope;
+
   const beforeRow = await latestObservation(db, {
     orgId: params.orgId,
     label,
     cutoff: actionStartedAt,
     after: false,
+    scope,
   });
   if (!beforeRow) {
     return {
@@ -382,10 +415,31 @@ async function computeMeasurement(
     cutoff: afterCutoff,
     after: true,
     measurementEnd: params.measurementEnd,
+    scope,
   });
+  if (!afterRow && scope) {
+    const elsewhere = await latestObservation(db, {
+      orgId: params.orgId,
+      label,
+      cutoff: afterCutoff,
+      after: true,
+      measurementEnd: params.measurementEnd,
+      scope,
+      excludeScope: true,
+    });
+    if (elsewhere) {
+      return {
+        status: "insufficient",
+        reason: "source_scope_changed",
+        detail:
+          `"${label}" için ölçüm kapsamında (${seriesScope.sourceLabel ?? scope}) sonraki gözlem yok; ` +
+          `sonraki değer başka bir kaynaktan (${elsewhere.source_label}) geliyor. Farklı kaynaklar karşılaştırılmaz.`,
+      };
+    }
+  }
   const anyFollowUp =
     !afterRow && params.phase === "official" && afterCutoff !== actionDoneAt
-      ? await latestObservation(db, { orgId: params.orgId, label, cutoff: actionDoneAt, after: true, measurementEnd: params.measurementEnd })
+      ? await latestObservation(db, { orgId: params.orgId, label, cutoff: actionDoneAt, after: true, measurementEnd: params.measurementEnd, scope })
       : null;
   if (!afterRow && anyFollowUp) {
     return {
@@ -464,6 +518,11 @@ async function computeMeasurement(
   const change = classifyKpiChange(beforeValue, afterValue, direction);
   const measurement: KpiOutcomeMeasurement = {
     kpiLabel: label,
+    seriesScope: {
+      scope,
+      basis: seriesScope.basis,
+      sourceLabel: seriesScope.sourceLabel ?? beforeRow.source_label,
+    },
     direction,
     before: {
       value: beforeValue,

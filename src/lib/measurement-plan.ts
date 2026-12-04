@@ -31,6 +31,33 @@ export interface MeasurementBaseline {
   observationId: string | null;
 }
 
+/**
+ * Ölçümün sabitlendiği KPI kaynak kapsamı. Sonuç ölçümü (kpi-outcomes) aynı
+ * kapsamdaki gözlemleri karşılaştırır; farklı ERP/veri kümesinden gelen aynı
+ * etiketli değerler karşılaştırılmaz. Eski planlarda alan yoktur.
+ */
+export interface MeasurementSeriesScope {
+  /** "org" | "connector:<datasetId>" · null: tek kaynaklı etiketin tamamı (mevcut davranış). */
+  scope: string | null;
+  basis:
+    /** Vakayı doğuran sinyalin veri kümesi. */
+    | "signal_dataset"
+    /** Etiket tek kaynaktan geliyor. */
+    | "single_source"
+    /** Birden fazla konnektör, sözleşme yok: kapsam seçilemez. */
+    | "ambiguous_sources"
+    /** Açık birleştirme sözleşmesi: birleşik seri ham gözlem değildir, kaynak gerekli. */
+    | "merge_contract";
+  sourceLabel: string | null;
+}
+
+/** KPI sinyalinden doğan vakanın sinyal veri kümesi (varsa). */
+export function kpiOriginDatasetId(payload: unknown): string | null {
+  const origin = record(record(payload)?.origin);
+  if (!origin || (origin.kind !== "kpi_signal" && origin.kind !== "kpi_risk_signal")) return null;
+  return nonEmpty(origin.datasetId);
+}
+
 export interface MeasurementKpiDefinition {
   id: string;
   warn: number | null;
@@ -55,6 +82,8 @@ export interface MeasurementPlan {
   dueInDays: number;
   dueInDaysSource: "case" | "default";
   note: string;
+  /** Baz ve sonuç gözlemlerinin ait olması gereken kaynak kapsamı (yeni planlarda). */
+  seriesScope?: MeasurementSeriesScope | null;
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -113,6 +142,8 @@ export interface MeasurementPlanInput {
   baseline: MeasurementBaseline | null;
   /** Kurumdaki aynı adlı KPI tanımı. */
   definition: MeasurementKpiDefinition | null;
+  /** Kaynak kapsamı kararı; verilmezse kapsam kaydedilmez (eski davranış). */
+  seriesScope?: MeasurementSeriesScope | null;
 }
 
 export function measurementPlanFor(input: MeasurementPlanInput): MeasurementPlan {
@@ -168,10 +199,31 @@ export function measurementPlanFor(input: MeasurementPlanInput): MeasurementPlan
         ? "artış iyileşmedir"
         : "iyileşme yönü belirlenemedi";
 
+  const scopeBlocked =
+    input.seriesScope?.basis === "ambiguous_sources" || input.seriesScope?.basis === "merge_contract";
+  if (scopeBlocked) {
+    return {
+      ...base,
+      status: "awaiting_baseline",
+      kpiLabel: kpi.label,
+      kpiSource: kpi.source,
+      definitionId: input.definition?.id ?? null,
+      baseline: null,
+      direction,
+      directionBasis,
+      seriesScope: input.seriesScope ?? null,
+      note:
+        input.seriesScope?.basis === "ambiguous_sources"
+          ? `"${kpi.label}" birden fazla veri kaynağından geliyor ve birleştirme sözleşmesi yok; baz değer hangi kaynağa ait olduğu belirlenmeden seçilmez. Ölçüm için tek kaynaklı KPI sinyali veya kaynak kapsamı gerekir.`
+          : `"${kpi.label}" birleştirme sözleşmesiyle birden fazla kaynaktan hesaplanıyor; birleşik değer ham gözlem olmadığından sonuç ölçümü tek kaynak kapsamı gerektirir.`,
+    };
+  }
+
   if (!input.baseline) {
     return {
       ...base,
       status: "awaiting_baseline",
+      seriesScope: input.seriesScope ?? undefined,
       kpiLabel: kpi.label,
       kpiSource: kpi.source,
       definitionId: input.definition?.id ?? null,
@@ -185,6 +237,7 @@ export function measurementPlanFor(input: MeasurementPlanInput): MeasurementPlan
   return {
     ...base,
     status: "planned",
+    seriesScope: input.seriesScope ?? undefined,
     kpiLabel: kpi.label,
     kpiSource: kpi.source,
     definitionId: input.definition?.id ?? null,

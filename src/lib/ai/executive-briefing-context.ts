@@ -1,6 +1,14 @@
 import { getDb, migrate } from "@/lib/db/client";
 import { loadRiskScoreInputs } from "@/lib/db/repos/forecast-signals";
 import { buildRiskResponse } from "@/lib/risk/response";
+import { loadKpiSources } from "@/lib/db/repos/forecast";
+import { mergeContractsByLabel } from "@/lib/db/repos/kpi-series-merge";
+import {
+  classifyLabelScope,
+  connectorCount,
+  describeSources,
+  scopeOfDataset,
+} from "@/lib/db/repos/kpi-series-scope";
 import { loadSectorContext, type SectorContextSummary } from "./ask-sector-context";
 import type {
   BriefingLocale,
@@ -43,6 +51,8 @@ async function loadOrganizationEvidence(orgId: string): Promise<{
     overdueActions: Omit<NonNullable<OrganizationBriefingFacts["overdueActions"]>, "ref"> & { owner: string } | null;
     freshness: { lastObservationAt: string | null; observations: number } | null;
   };
+  /** En yüksek riskin dayandığı veri kümesi (kaynak kanıtı için). */
+  topRiskDatasetId: string | null;
 }> {
   await migrate();
   const db = getDb();
@@ -125,6 +135,36 @@ async function loadOrganizationEvidence(orgId: string): Promise<{
         : null,
       freshness: hasOperationalData ? { lastObservationAt: lastAt, observations: observationCount } : null,
     },
+    topRiskDatasetId: risk?.signals.find((signal) => signal.datasetId)?.datasetId ?? null,
+  };
+}
+
+/**
+ * KPI kaynak kapsamı kanıtı. Aynı etiket birden fazla konnektörden geliyorsa
+ * (birleştirme sözleşmesi yoksa) bu değerler tek kurumsal gerçek gibi
+ * sunulmamalıdır; sözleşme varsa birleşik seri olduğu açıkça belirtilir.
+ * Tek kaynaklı kurumlarda kanıt üretilmez (mevcut brifing değişmez).
+ */
+async function loadKpiSourceScopeEvidence(
+  orgId: string,
+  topRiskDatasetId: string | null
+): Promise<{ ambiguous: string[]; merged: string[]; topRiskSource: string | null }> {
+  const [sources, contracts] = await Promise.all([loadKpiSources(orgId), mergeContractsByLabel(orgId)]);
+  const ambiguous: string[] = [];
+  const merged: string[] = [];
+  for (const [label, labelSources] of sources) {
+    const scope = classifyLabelScope(label, labelSources, contracts.get(label) ?? null);
+    if (scope.resolution === "ambiguous") {
+      ambiguous.push(`${short(label, 80)} (${short(describeSources(scope), 160)})`);
+    } else if (scope.resolution === "merged" && connectorCount(labelSources) >= 2) {
+      merged.push(`${short(label, 80)} (${contracts.get(label)!.method})`);
+    }
+  }
+  const topRiskSource = topRiskDatasetId ? await scopeOfDataset(getDb(), orgId, topRiskDatasetId) : null;
+  return {
+    ambiguous: ambiguous.sort().slice(0, 5),
+    merged: merged.sort().slice(0, 5),
+    topRiskSource: topRiskSource ? short(topRiskSource.sourceLabel, 80) : null,
   };
 }
 
@@ -136,13 +176,14 @@ export async function buildExecutiveBriefingContext(params: {
   roleLabel: string;
   roleFocus: string;
 }): Promise<ExecutiveBriefingContext> {
-  const [{ facts: raw }, sectorContext] = await Promise.all([
+  const [{ facts: raw, topRiskDatasetId }, sectorContext] = await Promise.all([
     loadOrganizationEvidence(params.orgId),
     loadSectorContext(params.orgId, params.fallbackSectorId).catch(() => {
       console.warn("[briefing] Sektör bağlamı yüklenemedi; yalnızca şirket kayıtları kullanılacak.");
       return { evidence: [], summary: { profile: null, focus: null, fallbackSector: null } as SectorContextSummary };
     }),
   ]);
+  const kpiScope = await loadKpiSourceScopeEvidence(params.orgId, topRiskDatasetId);
 
   const evidence: ExecutiveBriefingEvidence[] = [];
   const push = (item: Omit<ExecutiveBriefingEvidence, "ref">): string => {
@@ -186,9 +227,27 @@ export async function buildExecutiveBriefingContext(params: {
     const ref = push({
       kind: "organization",
       source: "Risk motoru (kodda hesaplanmış) · en yüksek KPI riski",
-      text: `KPI: ${raw.topRisk.kpiLabel}; risk skoru ${raw.topRisk.score}/100; kritiklik: ${raw.topRisk.severity}. Skor ABYS risk motorunca kayıtlı sinyallerden hesaplanmıştır.`,
+      text:
+        `KPI: ${raw.topRisk.kpiLabel}; risk skoru ${raw.topRisk.score}/100; kritiklik: ${raw.topRisk.severity}. Skor ABYS risk motorunca kayıtlı sinyallerden hesaplanmıştır.` +
+        (kpiScope.topRiskSource ? ` Kaynak veri kümesi: ${kpiScope.topRiskSource}.` : ""),
     });
     organization.topRisk = { ref, ...raw.topRisk };
+  }
+  if (kpiScope.ambiguous.length > 0 || kpiScope.merged.length > 0) {
+    push({
+      kind: "organization",
+      source: "KPI kaynak kapsamı (kayıt)",
+      text: [
+        kpiScope.ambiguous.length > 0
+          ? `Birden fazla veri kaynağından gelen ve birleştirme sözleşmesi olmayan KPI'lar: ${kpiScope.ambiguous.join("; ")}. Bu KPI'lar için kaynaklar ayrı değerlendirilmeli; tek kurumsal değer gibi sunulamaz.`
+          : "",
+        kpiScope.merged.length > 0
+          ? `Açık birleştirme sözleşmesiyle birden fazla kaynaktan hesaplanan KPI'lar: ${kpiScope.merged.join("; ")}.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    });
   }
   if (raw.signals) {
     const ref = push({

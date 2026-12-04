@@ -43,7 +43,13 @@ const postSchema = z.object({
       })
       .optional(),
     kpiAdjustments: z
-      .array(z.object({ label: z.string().trim().min(1).max(160), value: adjustmentNumber }))
+      .array(
+        z.object({
+          label: z.string().trim().min(1).max(160),
+          value: adjustmentNumber,
+          scope: z.string().trim().regex(/^(org|merged|connector:[0-9a-f]{32})$/).optional(),
+        })
+      )
       .max(50)
       .optional(),
     risks: z
