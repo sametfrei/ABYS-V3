@@ -90,6 +90,53 @@ function textNumbersUnsupported(text: string | undefined, sources: Set<string>):
   return count;
 }
 
+/** Kaynakta geçmesi gereken dönem ve olay adları (model bunları varsayımla ekleyebilir). */
+const PERIOD_WORDS: Record<string, string> = {
+  ocak: "Ocak", şubat: "Şubat", mart: "Mart", nisan: "Nisan", mayıs: "Mayıs", haziran: "Haziran",
+  temmuz: "Temmuz", ağustos: "Ağustos", eylül: "Eylül", ekim: "Ekim", kasım: "Kasım", aralık: "Aralık",
+  january: "January", february: "February", march: "March", april: "April", june: "June",
+  july: "July", august: "August", september: "September", october: "October", november: "November", december: "December",
+};
+const EVENT_WORDS = ["kampanya", "bayram", "tatil", "yılbaşı", "ramazan", "campaign", "holiday", "black friday"];
+
+function words(text: string): string[] {
+  return text.toLocaleLowerCase("tr-TR").split(/[^\p{L}]+/u).filter(Boolean);
+}
+
+/**
+ * Karşı senaryo ve iş etkisinde geçen, ancak kaynak metinlerde hiç geçmeyen
+ * dönem (ay adı) ve olay (kampanya, bayram…) adlarını bulur. Bunlar modelin
+ * varsayımıdır; olgu gibi sunulmamalıdır.
+ */
+export function unsupportedAssumptions(texts: readonly (string | undefined)[], sourceText: string) {
+  const source = sourceText.toLocaleLowerCase("tr-TR");
+  const sourceWords = new Set(words(sourceText));
+  const periods: string[] = [];
+  const events: string[] = [];
+  for (const text of texts) {
+    if (!text) continue;
+    const lower = text.toLocaleLowerCase("tr-TR");
+    for (const word of words(text)) {
+      const period = PERIOD_WORDS[word];
+      if (period && !sourceWords.has(word) && !periods.includes(period)) periods.push(period);
+    }
+    for (const event of EVENT_WORDS) {
+      if (lower.includes(event) && !source.includes(event) && !events.includes(event)) events.push(event);
+    }
+  }
+  return { periods, events };
+}
+
+function assumptionNote(periods: readonly string[], events: readonly string[]): string {
+  const parts = [
+    periods.length ? `${periods.map((p) => `«${p}»`).join(", ")} dönemine` : "",
+    events.length ? `${events.map((e) => `«${e}»`).join(", ")} olayına` : "",
+  ].filter(Boolean);
+  return `Varsayım (kaynakta yok, doğrulanmadı): karşı senaryo ${parts.join(" ve ")} dayanıyor; bu bilgiler girdi verisinde yer almıyor.`;
+}
+
+const ASSUMPTION_PREFIX = "[Varsayım — kaynakta yok] ";
+
 export interface VerificationResult {
   cases: AiDecisionCase[];
   /** Vaka başına kaynaklarda bulunamayan sayı adedi (telemetri/log için). */
@@ -100,9 +147,8 @@ export function verifyDecisionCases(
   cases: AiDecisionCase[],
   sources: VerificationSources
 ): VerificationResult {
-  const sourceNumbers = extractNumbers(
-    [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory].join("\n")
-  );
+  const sourceText = [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory].join("\n");
+  const sourceNumbers = extractNumbers(sourceText);
 
   const unsupportedCounts: number[] = [];
 
@@ -136,7 +182,8 @@ export function verifyDecisionCases(
       return e;
     });
 
-    // Anlatı alanlarındaki desteksiz sayılar
+    // Başlık ve anlatı alanlarındaki desteksiz sayılar
+    unsupported += textNumbersUnsupported(c.title, sourceNumbers);
     unsupported += textNumbersUnsupported(c.businessImpact, sourceNumbers);
     unsupported += textNumbersUnsupported(c.historicalComparison, sourceNumbers);
     unsupported += textNumbersUnsupported(c.counterfactual?.narrative, sourceNumbers);
@@ -156,6 +203,26 @@ export function verifyDecisionCases(
       confidenceRationale = `${confidenceRationale} [Otomatik doğrulama: çıktıdaki ${unsupported} sayısal değer kaynak veri/bilgi paketinde bulunamadı; ilgili kanıtlar tahmini olarak işaretlendi, güven skoru ${cap} ile sınırlandı.]`;
     }
 
+    // Kaynakta olmayan dönem/olay varsayımları: olgu gibi sunulmaz, açıkça
+    // varsayım olarak etiketlenir ve güven sınırlanır (içerik silinmez).
+    const counterfactualTexts = [c.counterfactual?.narrative, c.counterfactual?.projectedImpact, c.counterfactual?.timeHorizon];
+    const { periods, events } = unsupportedAssumptions([...counterfactualTexts, c.businessImpact], sourceText);
+    let assumptions = c.assumptions ?? [];
+    let counterfactual = c.counterfactual;
+    if (periods.length > 0 || events.length > 0) {
+      assumptions = [...assumptions, assumptionNote(periods, events)];
+      const inCounterfactual = unsupportedAssumptions(counterfactualTexts, sourceText);
+      if (
+        (inCounterfactual.periods.length > 0 || inCounterfactual.events.length > 0) &&
+        counterfactual?.narrative &&
+        !counterfactual.narrative.startsWith(ASSUMPTION_PREFIX)
+      ) {
+        counterfactual = { ...counterfactual, narrative: `${ASSUMPTION_PREFIX}${counterfactual.narrative}` };
+      }
+      confidence = Math.min(confidence, 85);
+      confidenceRationale = `${confidenceRationale} [Otomatik doğrulama: karşı senaryo kaynakta bulunmayan varsayım içeriyor; güven skoru 85 ile sınırlandı.]`;
+    }
+
     // Önerilen seçenek uygulanabilir bir seçeneğe işaret etmeli
     const options = c.options ?? [];
     const feasible = options.filter((o) => o.feasible);
@@ -165,7 +232,7 @@ export function verifyDecisionCases(
     }
 
     unsupportedCounts.push(unsupported);
-    return { ...c, evidence, confidence, confidenceRationale, recommendedOptionRank };
+    return { ...c, evidence, assumptions, counterfactual, confidence, confidenceRationale, recommendedOptionRank };
   });
 
   return { cases: verified, unsupportedCounts };

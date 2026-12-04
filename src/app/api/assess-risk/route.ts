@@ -12,6 +12,7 @@ import { insertDataset, insertRiskSignals } from "@/lib/db/repos/data";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { localizedError } from "@/lib/api-i18n";
 import { markUnverifiedAssessment } from "@/lib/ai/provenance";
+import { verifyRiskAssessments } from "@/lib/ai/verify-risk";
 
 export const maxDuration = 600;
 
@@ -74,7 +75,9 @@ export async function POST(req: NextRequest) {
       data,
     });
     // WP8: model çıktısı KPI/kayıt kanıtına bağlı değildir → "AI taslağı", güven sınırlı.
-    const assessments = raw.map((a) => markUnverifiedAssessment(a, provider.id));
+    // Girdide geçmeyen sayılar (model hesabı yüzde/fark/kat) kullanıcıya ve kalıcı sinyale gitmez.
+    const { assessments: checked } = verifyRiskAssessments(raw, data);
+    const assessments = checked.map((a) => markUnverifiedAssessment(a, provider.id));
     // Oturum varsa: ham veri (soy) + sinyaller kurum adına kalıcılaşır.
     if (session && assessments.length > 0) {
       const datasetId = await insertDataset({

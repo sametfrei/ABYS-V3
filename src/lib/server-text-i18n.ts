@@ -256,6 +256,16 @@ const RULES: Rule[] = [
   [/^(İyileşti|Kötüleşti|Değişmedi): /g, (_m, r) => `${r === "İyileşti" ? "Improved" : r === "Kötüleşti" ? "Worsened" : "Unchanged"}: `],
   [/^Çıkarılan ders: /g, () => "Lesson learned: "],
   [/^Kurumsal belgelerde (\d+) ilgili bölüm bulundu\.$/g, (_m, n) => `${n} relevant ${n === "1" ? "section was" : "sections were"} found in organization documents.`],
+  [/\[Varsayım — kaynakta yok\] /g, () => "[Assumption — not in the source] "],
+  [/^Varsayım \(kaynakta yok, doğrulanmadı\): karşı senaryo (.+) dayanıyor; bu bilgiler girdi verisinde yer almıyor\.$/g, (_m, what: string) =>
+    `Assumption (not in the source, unverified): the counterfactual relies on ${what
+      .replace(/ dönemine/g, " period(s)")
+      .replace(/ olayına/g, " event(s)")
+      .replace(/ ve /g, " and ")}; this information is not in the input data.`],
+  [/\[Otomatik doğrulama: karşı senaryo kaynakta bulunmayan varsayım içeriyor; güven skoru (\d+) ile sınırlandı\.\]/g, (_m, cap) =>
+    `[Automatic check: the counterfactual contains an assumption not found in the source; confidence capped at ${cap}.]`],
+  [/\[Otomatik doğrulama: kaynak veride bulunmayan sayı içeren (\d+) cümle çıkarıldı\.\]/g, (_m, n) =>
+    `[Automatic check: ${n} sentence(s) containing numbers not found in the source data were removed.]`],
   [/^Soruda adı geçen “(.+)” belgesi, erişiminiz olan kurum belgelerinde bulunamadı\.$/g, (_m, name) =>
     `The document “${name}” named in the question was not found among the organization documents you can access.`],
   [/^Kanıtta bulunmayan sayı içeren (\d+) ifade gösterilmedi\.$/g, (_m, n) =>
