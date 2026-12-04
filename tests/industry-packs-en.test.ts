@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { INDUSTRY_PACKS, packFormulaEnglish } from "../src/lib/industry/packs";
+import { INDUSTRY_PACKS, packDefinitionEnglish } from "../src/lib/industry/packs";
 import { PACKS_EN } from "../src/lib/industry/packs-en";
 import { BUSINESS_CONCEPTS, BUSINESS_MODEL_RULES, detectBusinessConcepts, inferBusinessModelHints } from "../src/lib/industry/concepts";
 
@@ -79,14 +79,64 @@ describe("sektör paketleri — İngilizce içerik tamlığı", () => {
     expect(retail.evidenceEn.join(" ")).not.toMatch(TURKISH);
   });
 
-  it("saklı paket formülü EN'e çevrilir; kullanıcının düzenlediği formül çevrilmez", () => {
-    expect(packFormulaEnglish("fire birim / toplam üretim")).toBe("scrapped units / total production");
-    // Aynı TR formül iki pakette aynı EN karşılığa sahip.
-    expect(packFormulaEnglish("satılan malın maliyeti / ortalama stok değeri")).toBe(
-      "cost of goods sold / average inventory value"
-    );
-    expect(packFormulaEnglish("fire birim / toplam üretim (düzeltilmiş)")).toBeNull();
-    expect(packFormulaEnglish(null)).toBeNull();
+  describe("KPI kayıtları: yalnızca değiştirilmemiş paket kaynaklı tanımlar çevrilir", () => {
+    const pack = (id: string) => INDUSTRY_PACKS.find((p) => p.id === id)!;
+
+    it("dokuz paketin her KPI'sı için paketten oluşturulan tanımın adı ve formülü İngilizce döner", () => {
+      for (const p of INDUSTRY_PACKS) {
+        for (const kpi of p.kpis) {
+          const en = packDefinitionEnglish({
+            source: "industry-pack",
+            sourceRef: `${p.id}@${p.version}`,
+            name: kpi.name,
+            formulaText: kpi.formula,
+          });
+          expect(en, `${p.id}:${kpi.id}`).toEqual({ nameEn: kpi.nameEn, formulaTextEn: kpi.formulaEn });
+        }
+      }
+    });
+
+    it("örnek: gıda birim üretim maliyeti", () => {
+      const food = pack("food_bakery");
+      expect(
+        packDefinitionEnglish({
+          source: "industry-pack",
+          sourceRef: `food_bakery@${food.version}`,
+          name: "Birim üretim maliyeti (gıda)",
+          formulaText: "toplam üretim maliyeti / üretilen birim",
+        })
+      ).toEqual({ nameEn: "Unit production cost (food)", formulaTextEn: "total production cost / units produced" });
+    });
+
+    it("kullanıcının oluşturduğu tanım (manual) paket adıyla aynı olsa bile çevrilmez", () => {
+      expect(
+        packDefinitionEnglish({
+          source: "manual",
+          sourceRef: null,
+          name: "Birim üretim maliyeti (gıda)",
+          formulaText: "toplam üretim maliyeti / üretilen birim",
+        })
+      ).toEqual({});
+    });
+
+    it("adı değiştirilmiş paket tanımı çevrilmez; formülü değiştirilmişse yalnızca ad çevrilir", () => {
+      const ref = `food_bakery@${pack("food_bakery").version}`;
+      expect(
+        packDefinitionEnglish({ source: "industry-pack", sourceRef: ref, name: "Bizim birim maliyetimiz", formulaText: "toplam üretim maliyeti / üretilen birim" })
+      ).toEqual({});
+      expect(
+        packDefinitionEnglish({ source: "industry-pack", sourceRef: ref, name: "Birim üretim maliyeti (gıda)", formulaText: "toplam maliyet / net birim" })
+      ).toEqual({ nameEn: "Unit production cost (food)" });
+    });
+
+    it("kaynak referansı başka pakete işaret ediyorsa veya yoksa çevrilmez", () => {
+      expect(
+        packDefinitionEnglish({ source: "industry-pack", sourceRef: "retail@1", name: "Birim üretim maliyeti (gıda)", formulaText: null })
+      ).toEqual({});
+      expect(
+        packDefinitionEnglish({ source: "industry-pack", sourceRef: null, name: "Birim üretim maliyeti (gıda)", formulaText: null })
+      ).toEqual({});
+    });
   });
 
   it("arayüz EN formül, kavram ve ipucu alanlarını kullanır", () => {
@@ -94,7 +144,9 @@ describe("sektör paketleri — İngilizce içerik tamlığı", () => {
     expect(discovery).toContain("k.kpi.formulaEn");
     expect(discovery).toContain("concept.labelEn");
     expect(discovery).toContain("hint.evidenceEn");
-    expect(read("src/app/dashboard/kpi/page.tsx")).toContain("item.formulaTextEn");
-    expect(read("src/app/api/kpi-definitions/route.ts")).toContain("packFormulaEnglish");
+    const kpiPage = read("src/app/dashboard/kpi/page.tsx");
+    expect(kpiPage).toContain("item.formulaTextEn");
+    expect(kpiPage).toContain('locale === "en" && item.nameEn');
+    expect(read("src/app/api/kpi-definitions/route.ts")).toContain("packDefinitionEnglish(definition)");
   });
 });

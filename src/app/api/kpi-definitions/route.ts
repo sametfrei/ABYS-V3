@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { packFormulaEnglish } from "@/lib/industry/packs";
+import { packDefinitionEnglish } from "@/lib/industry/packs";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
@@ -32,12 +32,10 @@ export async function GET() {
   }
 
   const definitions = await listDefinitions(session.orgId);
-  // Paket formülü değiştirilmemişse EN arayüz için resmî İngilizcesi eklenir.
+  // Yalnızca değiştirilmemiş paket kaynaklı tanımlara EN ad/formül eklenir;
+  // kullanıcının oluşturduğu veya düzenlediği tanımlara dokunulmaz.
   return NextResponse.json({
-    definitions: definitions.map((definition) => {
-      const formulaTextEn = packFormulaEnglish(definition.formulaText);
-      return formulaTextEn ? { ...definition, formulaTextEn } : definition;
-    }),
+    definitions: definitions.map((definition) => ({ ...definition, ...packDefinitionEnglish(definition) })),
   });
 }
 

@@ -53,7 +53,8 @@ interface Definition {
   source: string;
   governanceState: string;
   formulaText: string | null;
-  /** Saklı formül paket formülüyle aynıysa resmî İngilizcesi (sunucudan). */
+  /** Yalnızca değiştirilmemiş paket kaynaklı tanımlarda (sunucudan). */
+  nameEn?: string;
   formulaTextEn?: string;
   unit: string | null;
   target: number | null;
@@ -447,7 +448,16 @@ export default function KpiDataPage() {
           {definitions.map((item) => (
             <div key={item.id} data-governance-state={item.governanceState} className="flex flex-wrap items-center justify-between gap-3 border-t border-abys-cream-border pt-3 text-sm">
               <div className="min-w-0">
-                <strong>{item.name}</strong>
+                {/* Kayıtlı ad tanımın kimliğidir (eşleme/seri etiketi); yalnızca paket
+                    kaynaklı ve değiştirilmemiş tanımlarda EN gösterim adı eklenir. */}
+                {locale === "en" && item.nameEn ? (
+                  <>
+                    <strong data-testid="kpi-definition-name">{item.nameEn}</strong>{" "}
+                    <span className="text-xs text-abys-muted">({item.name})</span>
+                  </>
+                ) : (
+                  <strong data-testid="kpi-definition-name">{item.name}</strong>
+                )}
                 <div className="text-xs text-abys-muted">
                   {item.source} · {stateLabel(locale, item.governanceState)} · {t(locale, "kpi.govFormula")}: {(locale === "en" && item.formulaTextEn) || item.formulaText || "—"} · {t(locale, "kpi.govUnit")}: {item.unit ?? "—"} · {t(locale, "kpi.govTarget")}: {item.target ?? "—"} · {t(locale, "kpi.govWarn")}: {item.warnThreshold ?? "—"} · {t(locale, "kpi.govCritical")}: {item.criticalThreshold ?? "—"}
                 </div>

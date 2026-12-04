@@ -440,28 +440,30 @@ export const INDUSTRY_PACKS: IndustryPack[] = [MANUFACTURING, RETAIL, BANKING, T
   withEnglishContent
 );
 
-let packFormulaEnCache: Map<string, string | null> | null = null;
-
 /**
- * Saklı TR formül metni bir sektör paketi formülüyle birebir aynıysa onun
- * İngilizcesini döndürür. Kullanıcı formülü düzenlediyse eşleşme olmaz ve
- * null döner (kullanıcı içeriği çevrilmez). Aynı TR metin paketlerde farklı
- * EN karşılıklara sahipse belirsizdir, null döner.
+ * Paket kaynaklı bir KPI tanımının İngilizce adı ve formülü. Yalnızca şu
+ * koşulların hepsi sağlanırsa döner:
+ * - tanım sektör paketinden oluşturulmuş (`source === "industry-pack"`),
+ * - `sourceRef` ("<packId>@<sürüm>") mevcut bir paketi gösteriyor,
+ * - saklı ad o paketteki bir KPI'nın TR adıyla birebir aynı.
+ * Formül ayrıca saklı metin paket formülüyle birebir aynıysa çevrilir.
+ * Kullanıcının oluşturduğu (`manual`) ya da adını/formülünü değiştirdiği
+ * tanımlar asla çevrilmez; kullanıcı düzenlemesi kaynağı `manual` yapar.
  */
-export function packFormulaEnglish(formulaText: string | null | undefined): string | null {
-  if (!formulaText) return null;
-  if (!packFormulaEnCache) {
-    packFormulaEnCache = new Map();
-    for (const pack of INDUSTRY_PACKS) {
-      for (const kpi of pack.kpis) {
-        if (!kpi.formulaEn) continue;
-        const key = kpi.formula.trim();
-        const prev = packFormulaEnCache.get(key);
-        packFormulaEnCache.set(key, prev === undefined || prev === kpi.formulaEn ? kpi.formulaEn : null);
-      }
-    }
-  }
-  return packFormulaEnCache.get(formulaText.trim()) ?? null;
+export function packDefinitionEnglish(definition: {
+  source: string;
+  sourceRef: string | null;
+  name: string;
+  formulaText: string | null;
+}): { nameEn?: string; formulaTextEn?: string } {
+  if (definition.source !== "industry-pack" || !definition.sourceRef) return {};
+  const packId = definition.sourceRef.split("@")[0];
+  const kpi = getPack(packId)?.kpis.find((item) => item.name === definition.name);
+  if (!kpi) return {};
+  return {
+    ...(kpi.nameEn ? { nameEn: kpi.nameEn } : {}),
+    ...(kpi.formulaEn && definition.formulaText?.trim() === kpi.formula.trim() ? { formulaTextEn: kpi.formulaEn } : {}),
+  };
 }
 
 export function getPack(id: string): IndustryPack | undefined {
