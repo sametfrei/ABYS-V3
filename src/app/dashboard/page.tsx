@@ -19,8 +19,9 @@ export default function DashboardHome() {
   return (
     <div className="px-4 sm:px-6 lg:px-10 py-6 sm:py-10">
       <SectorFocusCard />
-      <ExternalHighlightsCard />
+      {/* 30 Seconds to Clarity: kurumun kendi öncelikleri dış bağlamdan önce gelir. */}
       <CommandCenter />
+      <ExternalHighlightsCard />
       {session.sectorId === "retail" && <StoreNetworkOverview />}
     </div>
   );

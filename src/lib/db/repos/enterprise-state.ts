@@ -465,13 +465,22 @@ export async function getEnterpriseState(
     });
   }
   if (rows.length === 0) {
+    // KPI gözlemi varsa "veri yok" denmez: eksik olan kanonik varlık kaydıdır
+    // (müşteri/sipariş/stok); ikiz bu durumda yalnızca KPI'lardan beslenir.
+    const kpiOnly = kpis.length > 0;
     risks.push({
       code: historical ? "NO_HISTORICAL_DATA" : "NO_BUSINESS_DATA",
       severity: "info",
-      title: historical ? "Bu zaman noktasında kayıtlı kurumsal durum yok" : "Kanıtlanmış kurumsal durum verisi yok",
+      title: historical
+        ? "Bu zaman noktasında kayıtlı kurumsal durum yok"
+        : kpiOnly
+          ? "Kanonik varlık kaydı yok; durum yalnızca KPI gözlemlerinden"
+          : "Kanıtlanmış kurumsal durum verisi yok",
       evidence: historical
         ? "Seçilen zamandan önce yakalanmış kaynak kayıt geçmişi bulunmuyor."
-        : "Bağlı kaynaklardan kanonik varlık kaydı gelmedi.",
+        : kpiOnly
+          ? `${kpis.length} KPI gözlemi var; bağlı kaynaklardan kanonik varlık kaydı (müşteri, sipariş, stok vb.) gelmedi, bu yüzden varlık sayıları ve bağımlılıklar boş.`
+          : "Bağlı kaynaklardan kanonik varlık kaydı gelmedi.",
     });
   }
 

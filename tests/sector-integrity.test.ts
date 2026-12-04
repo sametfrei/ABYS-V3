@@ -34,6 +34,12 @@ describe("P0.6 — TAIS çekirdekte değil, sektör bağlamı sızmaz", () => {
     expect(page).toMatch(/session\.sectorId === "retail" && <StoreNetworkOverview \/>/);
   });
 
+  it("yönetici ana ekranında kurumun öncelikleri (Komuta Merkezi) dış gelişmelerden önce gelir", () => {
+    const page = readFileSync(path.join(SRC, "app/dashboard/page.tsx"), "utf8");
+    expect(page.indexOf("<CommandCenter")).toBeGreaterThan(-1);
+    expect(page.indexOf("<CommandCenter")).toBeLessThan(page.indexOf("<ExternalHighlightsCard"));
+  });
+
   it("havacılık senaryo şablonları yalnızca aviation sektöründe sunulur", () => {
     for (const sector of SECTORS) {
       const ids = getTemplates(sector.id).map((t) => t.id);

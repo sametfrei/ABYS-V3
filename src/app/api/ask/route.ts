@@ -182,6 +182,23 @@ export async function POST(req: NextRequest) {
     console.warn("[ask] Sektör bağlamı yüklenemedi; yalnızca kurum kayıtları kullanılacak.");
   }
 
+  // Kurumun KPI verisi var ama soru hiçbiriyle eşleşmediyse: sayı üretilmez,
+  // eşleşme olmadığı açıkça söylenir ve kayıtlı KPI etiketleri kanıt olarak
+  // listelenir (sektör bağlamı mesajı "hiç şirket kaydı yok" gibi okunmasın).
+  if (!answer && statements.length === 0) {
+    const known = await db.query<{ label: string }>(
+      `SELECT label FROM kpi_values WHERE org_id = $1
+        GROUP BY label ORDER BY max(created_at) DESC, label LIMIT 6`,
+      [org]
+    );
+    if (known.rows.length > 0) {
+      const labels = known.rows.map((row) => row.label).join(", ");
+      answer = `Sorunuzla eşleşen kayıtlı KPI verisi bulunamadı; bu konuda sayısal sonuç üretilmedi. Kayıtlı KPI'lar: ${labels}.`;
+      statements.push({ label: "fact", text: `Kayıtlı KPI etiketleri: ${labels}`, source: "kpi_values" });
+      sources.push({ kind: "kpi_catalog", ref: "kpi_values", title: "Kayıtlı KPI etiketleri" });
+    }
+  }
+
   // Kurumsal kayıt yoksa sektör bağlamı genel sektör sorularını cevaplamak için
   // kullanılabilir; işletmeye özgü performans iddiası için yine şirket verisi gerekir.
   if (!answer && statements.length === 0 && sectorContext.length > 0) {
