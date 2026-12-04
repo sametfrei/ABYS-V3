@@ -9,11 +9,13 @@ import {
   describeSources,
   scopeOfDataset,
 } from "@/lib/db/repos/kpi-series-scope";
+import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 import { loadSectorContext, type SectorContextSummary } from "./ask-sector-context";
 import type {
   BriefingLocale,
   ExecutiveBriefingEvidence,
   ExecutiveBriefingParams,
+  KpiUnitHint,
   OrganizationBriefingFacts,
   SectorBriefingRefs,
 } from "./executive-briefing";
@@ -31,6 +33,7 @@ export interface ExecutiveBriefingContext {
 }
 
 type CasePayload = {
+  origin?: { kind?: string; label?: string };
   businessImpact?: string;
   counterfactual?: { projectedImpact?: string; timeHorizon?: string };
   options?: { title: string; rank: number; feasible: boolean }[];
@@ -45,7 +48,13 @@ const short = (text: string | null | undefined, max = MAX_RECORD_TEXT) => {
 
 async function loadOrganizationEvidence(orgId: string): Promise<{
   facts: Omit<OrganizationBriefingFacts, "topCase" | "signals" | "topRisk" | "overdueActions" | "freshness"> & {
-    topCase: (Omit<NonNullable<OrganizationBriefingFacts["topCase"]>, "ref"> & { id: string }) | null;
+    topCase:
+      | (Omit<NonNullable<OrganizationBriefingFacts["topCase"]>, "ref"> & {
+          id: string;
+          kpiLabel: string | null;
+          rawBusinessImpact: string | null;
+        })
+      | null;
     signals: Omit<NonNullable<OrganizationBriefingFacts["signals"]>, "ref"> | null;
     topRisk: Omit<NonNullable<OrganizationBriefingFacts["topRisk"]>, "ref"> | null;
     overdueActions: Omit<NonNullable<OrganizationBriefingFacts["overdueActions"]>, "ref"> & { owner: string } | null;
@@ -107,6 +116,8 @@ async function loadOrganizationEvidence(orgId: string): Promise<{
       topCase: top
         ? {
             id: top.id,
+            kpiLabel: typeof payload.origin?.label === "string" ? payload.origin.label : null,
+            rawBusinessImpact: payload.businessImpact ?? null,
             title: short(top.title, 160),
             severity: top.severity,
             confidence: Math.round(Number(top.confidence)),
@@ -168,6 +179,35 @@ async function loadKpiSourceScopeEvidence(
   };
 }
 
+/**
+ * KPI birim ipuçları: kanıttaki KPI değerleri (kayıtlı vaka metnindeki değer ve
+ * baz çizgi, tanımdaki hedef/eşikler) tanımlı birimiyle eşlenir. Birimi olmayan
+ * veya tanımı bulunmayan KPI için ipucu üretilmez (birim uydurulmaz).
+ */
+async function kpiUnitHints(orgId: string, labels: readonly (string | null)[], texts: readonly (string | null)[]): Promise<Map<string, KpiUnitHint>> {
+  const wanted = new Set(labels.filter((label): label is string => Boolean(label)));
+  const hints = new Map<string, KpiUnitHint>();
+  if (wanted.size === 0) return hints;
+  for (const definition of await listDefinitions(orgId)) {
+    if (!wanted.has(definition.name) || !definition.unit?.trim()) continue;
+    const values = [definition.target, definition.warnThreshold, definition.criticalThreshold].filter(
+      (value): value is number => typeof value === "number" && Number.isFinite(value)
+    );
+    const escaped = definition.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(`${escaped} değeri (-?\\d+(?:\\.\\d+)?); baz çizgi (-?\\d+(?:\\.\\d+)?)`, "u");
+    for (const text of texts) {
+      const match = text ? pattern.exec(text) : null;
+      if (match) values.push(Number(match[1]), Number(match[2]));
+    }
+    hints.set(definition.name, { label: definition.name, unit: definition.unit.trim(), values });
+  }
+  return hints;
+}
+
+function unitText(hints: readonly KpiUnitHint[]): string {
+  return hints.length > 0 ? ` KPI birimi (tanım): ${hints.map((hint) => `${hint.label} = ${hint.unit}`).join("; ")}.` : "";
+}
+
 export async function buildExecutiveBriefingContext(params: {
   orgId: string;
   fallbackSectorId?: string | null;
@@ -184,6 +224,13 @@ export async function buildExecutiveBriefingContext(params: {
     }),
   ]);
   const kpiScope = await loadKpiSourceScopeEvidence(params.orgId, topRiskDatasetId);
+  const units = await kpiUnitHints(
+    params.orgId,
+    [raw.topCase?.kpiLabel ?? null, raw.topRisk?.kpiLabel ?? null],
+    [raw.topCase?.rawBusinessImpact ?? null]
+  );
+  const caseUnits = raw.topCase?.kpiLabel && units.get(raw.topCase.kpiLabel) ? [units.get(raw.topCase.kpiLabel)!] : [];
+  const riskUnits = raw.topRisk && units.get(raw.topRisk.kpiLabel) ? [units.get(raw.topRisk.kpiLabel)!] : [];
 
   const evidence: ExecutiveBriefingEvidence[] = [];
   const push = (item: Omit<ExecutiveBriefingEvidence, "ref">): string => {
@@ -211,7 +258,9 @@ export async function buildExecutiveBriefingContext(params: {
         c.businessImpact ? `Kayıtlı iş etkisi analizi: ${c.businessImpact}` : "",
         c.projectedImpact ? `Kayıtlı karşı senaryo: ${c.projectedImpact}` : "",
         c.recommendedAction ? `Kayıtlı önerilen seçenek: ${c.recommendedAction}` : "",
+        unitText(caseUnits).trim(),
       ].filter(Boolean).join("\n"),
+      ...(caseUnits.length ? { kpiUnits: caseUnits } : {}),
     });
     organization.topCase = {
       ref,
@@ -229,7 +278,9 @@ export async function buildExecutiveBriefingContext(params: {
       source: "Risk motoru (kodda hesaplanmış) · en yüksek KPI riski",
       text:
         `KPI: ${raw.topRisk.kpiLabel}; risk skoru ${raw.topRisk.score}/100; kritiklik: ${raw.topRisk.severity}. Skor ABYS risk motorunca kayıtlı sinyallerden hesaplanmıştır.` +
-        (kpiScope.topRiskSource ? ` Kaynak veri kümesi: ${kpiScope.topRiskSource}.` : ""),
+        (kpiScope.topRiskSource ? ` Kaynak veri kümesi: ${kpiScope.topRiskSource}.` : "") +
+        unitText(riskUnits),
+      ...(riskUnits.length ? { kpiUnits: riskUnits } : {}),
     });
     organization.topRisk = { ref, ...raw.topRisk };
   }

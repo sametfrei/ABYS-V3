@@ -28,6 +28,54 @@ const MAX_STATEMENT_CHARS = 320;
 
 export interface ExecutiveBriefingEvidence extends GroundedEvidenceItem {
   kind: NonNullable<GroundedEvidenceItem["kind"]>;
+  /**
+   * Kanıttaki KPI değerlerinin tanımlı birimi (ör. İade oranı → %). Sunucu,
+   * ifadede bu KPI'nin bilinen değerleri birimsiz yazılmışsa birimi ekler.
+   */
+  kpiUnits?: KpiUnitHint[];
+}
+
+export interface KpiUnitHint {
+  label: string;
+  unit: string;
+  /** Bu KPI'ye ait, kanıtta geçen değerler (gözlem, baz çizgi, hedef, eşikler). */
+  values: number[];
+}
+
+const UNIT_SKIP_BEFORE = /(skor|skoru|score|puan|güven|confidence|%|\/)\s*$/iu;
+
+/**
+ * KPI biriminin deterministik onarımı: aynı cümlede KPI adından SONRA gelen,
+ * o KPI'nin bilinen değerlerinden biri birimsiz
+ * yazılmışsa birim eklenir (TR "%4,8", EN "4.8%"; diğer birimler "2,5 gün").
+ * Skor/güven gibi başka ölçüler ve zaten birimli değerler değiştirilmez.
+ */
+export function applyKpiUnits(text: string, hints: readonly KpiUnitHint[], locale: BriefingLocale): string {
+  let out = text;
+  for (const hint of hints) {
+    if (!hint.unit.trim()) continue;
+    const label = hint.label.toLocaleLowerCase("tr-TR");
+    const known = new Set(hint.values.map((value) => Number(value.toFixed(6))));
+    const sentences = out.split(/(?<=[.!?])\s+/u);
+    out = sentences
+      .map((sentence) => {
+        const at = sentence.toLocaleLowerCase("tr-TR").indexOf(label);
+        if (at < 0) return sentence;
+        const head = sentence.slice(0, at);
+        return head + sentence.slice(at).replace(/(?<![\d.,])(\d+(?:[.,]\d+)?)(?![\d.,]*\d)(\s*%|\s*\p{L}+)?/gu, (match, num: string, after: string | undefined, offset: number, whole: string) => {
+          const value = Number(num.replace(",", "."));
+          if (!known.has(Number(value.toFixed(6)))) return match;
+          if (UNIT_SKIP_BEFORE.test(whole.slice(0, offset))) return match;
+          const unitWord = hint.unit.toLocaleLowerCase("tr-TR");
+          const next = (after ?? "").trim().toLocaleLowerCase("tr-TR");
+          if (next === "%" || next === unitWord || next === "yüzde" || next === "percent" || next.startsWith("kat")) return match;
+          const withUnit = hint.unit === "%" ? (locale === "en" ? `${num}%` : `%${num}`) : `${num} ${hint.unit}`;
+          return `${withUnit}${after ?? ""}`;
+        });
+      })
+      .join(" ");
+  }
+  return out;
 }
 
 /** Kodda (motor/kayıt) üretilmiş şirket olguları; modele kanıt metni olarak gider. */
@@ -195,7 +243,8 @@ const LABEL_RANK: Record<"fact" | "inference" | "hypothesis", number> = { fact: 
  */
 function enforceStatement(
   statement: BriefingDraftStatement,
-  evidenceByRef: ReadonlyMap<string, ExecutiveBriefingEvidence>
+  evidenceByRef: ReadonlyMap<string, ExecutiveBriefingEvidence>,
+  locale: BriefingLocale
 ): BriefingStatement | null {
   const cited = statement.sourceRefs.map((ref) => evidenceByRef.get(ref));
   if (cited.length === 0 || cited.some((item) => !item)) return null;
@@ -217,7 +266,7 @@ function enforceStatement(
   return {
     slot: statement.slot,
     label,
-    text: statement.text.trim(),
+    text: applyKpiUnits(statement.text.trim(), items.flatMap((item) => item.kpiUnits ?? []), locale),
     sourceRefs: [...statement.sourceRefs],
     basis: organization.length > 0 ? "organization" : "sector",
   };
@@ -538,7 +587,7 @@ export function finalizeExecutiveBriefing(
   const bySlot = new Map<BriefingSlot, BriefingStatement>();
   let dropped = 0;
   for (const statement of draft.statements) {
-    const enforced = enforceStatement(statement, evidenceByRef);
+    const enforced = enforceStatement(statement, evidenceByRef, params.locale);
     if (!enforced || bySlot.has(enforced.slot)) {
       dropped += 1;
       continue;
@@ -556,7 +605,7 @@ export function finalizeExecutiveBriefing(
   } else if (!bySlot.has("status")) {
     // Şirket verisi var ama model durum ifadesi üretmedi/atıldı: kayıttan şablon kullanılır.
     const fallback = composeExecutiveBriefingDraft(params).statements.find((item) => item.slot === "status");
-    const enforced = fallback ? enforceStatement(fallback, evidenceByRef) : null;
+    const enforced = fallback ? enforceStatement(fallback, evidenceByRef, params.locale) : null;
     if (enforced) bySlot.set("status", enforced);
   }
   const hasSectorContext = Boolean(params.facts.sector.focus || params.facts.sector.profile || params.facts.sector.fallbackSector);
