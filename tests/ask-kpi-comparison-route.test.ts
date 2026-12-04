@@ -138,6 +138,7 @@ describe("Ask KPI karşılaştırması — gerçek rota", () => {
     const derived = body.statements.filter((s) => s.derived);
     expect(derived.map((s) => s.text)).toEqual([
       "Hesaplanan (sunucu, deterministik): Satış hedef gerçekleşme oranı %80 (80000 / 100000); hedef karşılanmadı.",
+      "Hesaplanan (sunucu, deterministik): Satış hedefe kalan fark 20000 TL (100000 - 80000); hedef karşılanmadı.",
       "Hesaplanan (sunucu, deterministik): Satış önceki döneme göre mutlak değişim +10000 TL, yüzde değişim +%14.29; iyileşme.",
     ]);
     expect(body.statements.find((s) => s.source === "kpi-tanım:Satış")?.text).toContain("hedefi (KPI tanımı): 100000 TL");

@@ -42,7 +42,7 @@ export function extractNumbers(text: string): Set<string> {
 }
 
 /** "1.200", "1,4", "1.234,5" gibi TR biçimlerini olası kanonik değerlere çevirir. */
-function canonicalForms(token: string): string[] {
+export function canonicalForms(token: string): string[] {
   const t = token.replace(/[.,]+$/, "");
   if (!t) return [];
   const forms = new Set<string>();

@@ -150,7 +150,7 @@ export default function AskPage() {
             )}
             {/* Kayıt tabanlı metinler Türkçe üretilir; EN arayüzde deterministik
                 kalıp çevirisi uygulanır, kalıba uymayan metin olduğu gibi kalır. */}
-            {res.synthesis === "records" && res.note && (
+            {res.evidenceAvailable && res.note && (
               <p className="text-[10px] text-abys-muted mb-2">{localizeServerText(res.note, locale)}</p>
             )}
             <p className="text-abys-navy font-medium mb-1" data-testid="ask-answer">

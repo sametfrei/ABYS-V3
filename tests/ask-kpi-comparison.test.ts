@@ -57,19 +57,22 @@ describe("1. kontrol örneği: 80.000 güncel, 100.000 hedef, 70.000 önceki dö
     expect(facts.map((s) => s.source)).toEqual(["kpi-tanım:Satış", "kpi:Satış@org"]);
     expect(derived.map((s) => s.text)).toEqual([
       "Hesaplanan (sunucu, deterministik): Satış hedef gerçekleşme oranı %80 (80000 / 100000); hedef karşılanmadı.",
+      "Hesaplanan (sunucu, deterministik): Satış hedefe kalan fark 20000 TL (100000 - 80000); hedef karşılanmadı.",
       "Hesaplanan (sunucu, deterministik): Satış önceki döneme göre mutlak değişim +10000 TL, yüzde değişim +%14.29; iyileşme.",
     ]);
     expect(derived[0].source).toBe("hesap:Satış ← kpi:Satış@org + kpi-tanım:Satış");
-    expect(derived[1].source).toBe("hesap:Satış ← kpi:Satış@org");
+    expect(derived[1].source).toBe("hesap:Satış ← kpi:Satış@org + kpi-tanım:Satış");
+    expect(derived[2].source).toBe("hesap:Satış ← kpi:Satış@org");
   });
 
   it("TR arayüzde ondalık virgülle, EN arayüzde doğal İngilizceyle gösterilir", () => {
-    const [, change] = comparisonStatements(c).filter((s) => s.derived);
+    const [, , change] = comparisonStatements(c).filter((s) => s.derived);
     expect(localizeServerText(change.text, "tr")).toContain("+%14,29");
     expect(comparisonStatements(c).map((s) => localizeServerText(s.text, "en"))).toEqual([
       "Target for Satış (KPI definition): 100000 TL; the definition specifies no separate target period.",
       "Satış previous period (2026-10, data date 2026-10-31): 70000 TL; current period 2026-11 (data date 2026-11-30).",
       "Calculated (server, deterministic): Satış target attainment 80% (80000 / 100000); target not met.",
+      "Calculated (server, deterministic): Satış remaining gap to target 20000 TL (100000 - 80000); target not met.",
       "Calculated (server, deterministic): Satış absolute change vs previous period +10000 TL, percentage change +14.29%; improved.",
     ]);
   });

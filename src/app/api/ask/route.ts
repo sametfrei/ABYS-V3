@@ -6,8 +6,9 @@ import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { retrieveChunks } from "@/lib/db/repos/documents";
-import { localizedError } from "@/lib/api-i18n";
+import { retrieveChunks, retrieveNamedDocumentChunks } from "@/lib/db/repos/documents";
+import { localizedError, requestLocale } from "@/lib/api-i18n";
+import { enforceGroundedNumbers } from "@/lib/ai/grounded-answer";
 import { getLoggedProvider } from "@/lib/ai/instrumented";
 import { buildAskSectorEvidence } from "@/lib/ai/ask-sector-context";
 import { buildAskKpiEvidence } from "@/lib/ai/ask-kpi-evidence";
@@ -34,6 +35,25 @@ interface Statement {
   source: string;
   /** Sunucunun deterministik hesabı; kaynak verisinden ayrı işaretlenir. */
   derived?: true;
+  /** Soruda adı geçen belge (veya bulunamadığı): model kanıt sınırında önce bunları görür. */
+  priority?: true;
+  /** Gösterilen kaynak adı makine ref'inden farklıysa izlenebilirlik için asıl ref. */
+  sourceRef?: string;
+}
+
+/**
+ * Konnektör kaynaklı KPI ref'lerini ("kpi:X@connector:<hash>") kullanıcıya
+ * okunabilir kaynak adıyla gösterir; asıl ref `sources[]` ve `sourceRef` içinde kalır.
+ */
+function sourceHumanizer(sources: readonly { ref: string; title: string }[]) {
+  const titles = new Map(
+    sources.filter((source) => source.ref.includes("@connector:")).map((source) => [`kpi:${source.ref}`, source.title])
+  );
+  return (source: string): string => {
+    let out = source;
+    for (const [ref, title] of titles) out = out.split(ref).join(title);
+    return out;
+  };
 }
 
 export async function POST(req: NextRequest) {
@@ -162,14 +182,29 @@ export async function POST(req: NextRequest) {
 
   // --- Belge erişimi (RAG): yukarıdakiler cevap vermediyse ya da soru
   //     prosedür/politika sorduysa. Yalnızca izinli belgelerden, atıflı.
-  const chunks = await retrieveChunks({ orgId: org, role: session.role, query: question, limit: 3 });
+  //     Soruda adı açıkça geçen belgeler (aynı kurum + rol yetkisi) önce ve
+  //     sıralamadan bağımsız alınır; bulunamayan adlandırma açıkça söylenir.
+  const named = await retrieveNamedDocumentChunks({ orgId: org, role: session.role, question });
+  const general = await retrieveChunks({ orgId: org, role: session.role, query: question, limit: 3 });
+  const namedKeys = new Set(named.chunks.map((ch) => `${ch.documentId}#${ch.chunkIndex}`));
+  const chunks = [...named.chunks, ...general.filter((ch) => !namedKeys.has(`${ch.documentId}#${ch.chunkIndex}`))];
   for (const ch of chunks) {
+    const key = `${ch.documentId}#${ch.chunkIndex}`;
     statements.push({
       label: "fact",
       text: ch.text.length > 400 ? ch.text.slice(0, 400) + "…" : ch.text,
       source: `${ch.documentTitle} · parça ${ch.chunkIndex + 1}`,
+      ...(namedKeys.has(key) ? { priority: true as const } : {}),
     });
-    sources.push({ kind: "document", ref: `${ch.documentId}#${ch.chunkIndex}`, title: ch.documentTitle });
+    sources.push({ kind: "document", ref: key, title: ch.documentTitle });
+  }
+  for (const mention of named.missing) {
+    statements.push({
+      label: "fact",
+      text: `Soruda adı geçen “${mention}” belgesi, erişiminiz olan kurum belgelerinde bulunamadı.`,
+      source: "belge-arama",
+      priority: true,
+    });
   }
   if (!answer && chunks.length > 0) {
     answer = `Kurumsal belgelerde ${chunks.length} ilgili bölüm bulundu.`;
@@ -222,7 +257,8 @@ export async function POST(req: NextRequest) {
         // Sektör bağlamı için en fazla 6 yer ayrılır; en az 14 tenant kanıtı
         // korunur. Toplam sınır grounded-answer sözleşmesindeki 20 kanıttır.
         const contextSlots = Math.min(6, sectorContext.length);
-        const organizationEvidence = statements
+        const ordered = [...statements.filter((s) => s.priority), ...statements.filter((s) => !s.priority)];
+        const organizationEvidence = ordered
           .slice(0, Math.max(0, 20 - contextSlots))
           .map((statement, index) => ({
             ref: "E" + (index + 1),
@@ -236,17 +272,28 @@ export async function POST(req: NextRequest) {
         }));
         const evidence = [...organizationEvidence, ...sectorEvidence];
         const evidenceByRef = new Map(evidence.map((item) => [item.ref, item]));
-        const grounded = await provider.answerGroundedQuestion({ question, evidence });
+        const grounded = enforceGroundedNumbers(
+          await provider.answerGroundedQuestion({ question, evidence, locale: requestLocale(req) }),
+          evidence,
+          question
+        );
+        if (grounded.droppedForNumbers > 0) {
+          synthesisNote = `Kanıtta bulunmayan sayı içeren ${grounded.droppedForNumbers} ifade gösterilmedi.`;
+        }
         const synthesizedStatements: Statement[] = grounded.statements.map((statement) => ({
           label: statement.label,
           text: statement.text,
-          source: statement.sourceRefs.map((ref) => evidenceByRef.get(ref)?.source).filter(Boolean).join(" · "),
+          source: [...new Set(statement.sourceRefs.map((ref) => evidenceByRef.get(ref)?.source).filter(Boolean))].join(" · "),
         }));
         if (synthesizedStatements.length > 0) {
           answer = grounded.answer;
-          answerSources = grounded.answerSourceRefs
-            .map((ref) => evidenceByRef.get(ref)?.source)
-            .filter((source): source is string => Boolean(source));
+          answerSources = [
+            ...new Set(
+              grounded.answerSourceRefs
+                .map((ref) => evidenceByRef.get(ref)?.source)
+                .filter((source): source is string => Boolean(source))
+            ),
+          ];
           statements.splice(0, statements.length, ...synthesizedStatements);
           const citedRefs = new Set([
             ...grounded.answerSourceRefs,
@@ -294,14 +341,22 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  const humanize = sourceHumanizer(sources);
+  const shownStatements = statements.map(({ priority, ...statement }) => {
+    void priority;
+    const shown = humanize(statement.source);
+    return shown === statement.source ? statement : { ...statement, source: shown, sourceRef: statement.source };
+  });
+  const shownAnswerSources = answerSources ? [...new Set(answerSources.map(humanize))] : undefined;
+
   return NextResponse.json({
     answer,
     evidenceAvailable: true,
-    statements,
+    statements: shownStatements,
     sources,
     synthesis,
     ...(synthesisProvider ? { synthesisProvider } : {}),
-    ...(answerSources?.length ? { answerSources } : {}),
+    ...(shownAnswerSources?.length ? { answerSources: shownAnswerSources } : {}),
     ...(kpiComparisons.length ? { kpiComparisons } : {}),
     ...(synthesisNote ? { note: synthesisNote } : {}),
     viewer: { role: session.role },

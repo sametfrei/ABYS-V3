@@ -54,6 +54,8 @@ const KPI_NOT_COMPUTED_EN: Record<string, string> = {
   "ölçüm dönemi belirlenemedi; dönemsel değişim hesaplanmadı": "the measurement period could not be determined; period-over-period change was not calculated",
   "karşılaştırılabilir önceki dönem yok; dönemsel değişim hesaplanmadı": "no comparable previous period; period-over-period change was not calculated",
   "birden fazla kaynaktan oluşan seride dönemsel karşılaştırma hesaplanmadı": "no period-over-period comparison was calculated for a series built from multiple sources",
+  "karşılaştırılacak ikinci kaynak değeri yok; kaynaklar arası fark hesaplanmadı": "no second source value to compare; the difference between sources was not calculated",
+  "kaynak değerleri farklı veri tarihlerine ait; kaynaklar arası fark hesaplanmadı": "the source values have different data dates; the difference between sources was not calculated",
 };
 
 const LEVEL_EN: Record<string, string> = {
@@ -230,6 +232,13 @@ const RULES: Rule[] = [
       (pct ? `, percentage change ${sign}${enNum(pct)}%` : "") +
       (assessment === "; iyileşme" ? "; improved" : assessment === "; kötüleşme" ? "; worsened" : assessment ? "; no change" : "") +
       "."],
+  [/^Hesaplanan \(sunucu, deterministik\): (.+) hedefe kalan fark (.+?) \(([^)]+)\); hedef karşılanmadı\.$/g,
+    (_m, label, gap, calc) => `Calculated (server, deterministic): ${label} remaining gap to target ${enKpiValue(gap)} (${enNum(calc)}); target not met.`],
+  [/^Hesaplanan \(sunucu, deterministik\): (.+) hedefin (.+?) üzerinde \(([^)]+)\); hedef karşılandı\.$/g,
+    (_m, label, gap, calc) => `Calculated (server, deterministic): ${label} is ${enKpiValue(gap)} above target (${enNum(calc)}); target met.`],
+  [/^Hesaplanan \(sunucu, deterministik\): (.+) kaynaklar arası fark (.+?) \(en yüksek (.+): ([-\d.,]+); en düşük (.+): ([-\d.,]+); veri tarihi (\d{4}-\d{2}-\d{2})\); kaynaklar birleştirilmedi\.$/g,
+    (_m, label, spread, hi, hv, lo, lv, d) =>
+      `Calculated (server, deterministic): ${label} difference between sources ${enKpiValue(spread)} (highest ${hi}: ${enNum(hv)}; lowest ${lo}: ${enNum(lv)}; data date ${d}); sources were not merged.`],
   [/^Hesaplanan \(sunucu, deterministik\): (.+?): (.+)\.$/g, (m, label, note) =>
     KPI_NOT_COMPUTED_EN[note] ? `Calculated (server, deterministic): ${label}: ${KPI_NOT_COMPUTED_EN[note]}.` : m],
   // --- Tahmin varsayımları (api/forecast/route.ts) ---
@@ -247,6 +256,10 @@ const RULES: Rule[] = [
   [/^(İyileşti|Kötüleşti|Değişmedi): /g, (_m, r) => `${r === "İyileşti" ? "Improved" : r === "Kötüleşti" ? "Worsened" : "Unchanged"}: `],
   [/^Çıkarılan ders: /g, () => "Lesson learned: "],
   [/^Kurumsal belgelerde (\d+) ilgili bölüm bulundu\.$/g, (_m, n) => `${n} relevant ${n === "1" ? "section was" : "sections were"} found in organization documents.`],
+  [/^Soruda adı geçen “(.+)” belgesi, erişiminiz olan kurum belgelerinde bulunamadı\.$/g, (_m, name) =>
+    `The document “${name}” named in the question was not found among the organization documents you can access.`],
+  [/^Kanıtta bulunmayan sayı içeren (\d+) ifade gösterilmedi\.$/g, (_m, n) =>
+    `${n} statement(s) containing numbers not found in the evidence were not shown.`],
   [/^"(.+)" (\d+) ayrı veri kaynağından geliyor ve birleştirme sözleşmesi yok; bu değerler tek bir kurumsal değer olarak birleştirilmedi\. Kaynakları ayrı değerlendirin veya birleştirme sözleşmesi tanımlayın\.$/g,
     (_m, label, n) =>
       `"${label}" comes from ${n} separate data sources with no merge contract; these values were not combined into a single organization value. Assess the sources separately or define a merge contract.`],

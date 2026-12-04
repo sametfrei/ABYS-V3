@@ -376,6 +376,21 @@ export function comparisonStatements(c: KpiComparison): AskKpiStatement[] {
       source: `${derivedSource} + ${c.definitionRef}`,
     });
   }
+  // Yüksek iyi KPI'da hedefe kalan/aşan fark da sunucuda hesaplanır: model
+  // "kalan fark" gibi türetilmiş sayıyı kendisi üretmesin.
+  if (c.direction === "higher_is_better" && c.targetGap !== null && c.target !== null && c.targetGap !== 0) {
+    const gap = Math.abs(c.targetGap);
+    const amount = c.unit === "%" ? `${gap} yüzde puan` : withUnit(gap, c.unit);
+    out.push({
+      label: "fact",
+      derived: true,
+      text:
+        c.targetGap < 0
+          ? `${DERIVED_PREFIX}${c.label} hedefe kalan fark ${amount} (${c.target} - ${c.current.value}); hedef karşılanmadı.`
+          : `${DERIVED_PREFIX}${c.label} hedefin ${amount} üzerinde (${c.current.value} - ${c.target}); hedef karşılandı.`,
+      source: `${derivedSource} + ${c.definitionRef}`,
+    });
+  }
   if (c.absoluteChange !== null) {
     const pctSign = c.percentChange !== null && c.percentChange > 0 ? "+" : c.percentChange !== null && c.percentChange < 0 ? "-" : "";
     const pct = c.percentChange !== null ? `, yüzde değişim ${pctSign}%${Math.abs(c.percentChange)}` : "";
@@ -408,6 +423,40 @@ export function comparisonStatements(c: KpiComparison): AskKpiStatement[] {
     if (note) out.push({ label: "fact", derived: true, text: `${DERIVED_PREFIX}${c.label}: ${note}.`, source: derivedSource });
   }
   return out;
+}
+
+interface SourcePoint {
+  name: string;
+  value: number;
+  date: string;
+}
+
+/**
+ * Birleştirme sözleşmesi olmayan çok kaynaklı KPI: kaynaklar arası fark
+ * sunucuda hesaplanır (değerler yine birleştirilmez). Farklı veri
+ * tarihlerindeki değerler karşılaştırılmaz; bu durumda neden hesaplanmadığı söylenir.
+ */
+export function sourceSpreadStatement(label: string, unit: string | null, points: readonly SourcePoint[]): AskKpiStatement {
+  const source = `hesap:${label} ← kaynaklar arası`;
+  if (points.length < 2) {
+    return { label: "fact", derived: true, text: `${DERIVED_PREFIX}${label}: karşılaştırılacak ikinci kaynak değeri yok; kaynaklar arası fark hesaplanmadı.`, source };
+  }
+  if (new Set(points.map((point) => point.date)).size > 1) {
+    return { label: "fact", derived: true, text: `${DERIVED_PREFIX}${label}: kaynak değerleri farklı veri tarihlerine ait; kaynaklar arası fark hesaplanmadı.`, source };
+  }
+  const sorted = [...points].sort((a, b) => b.value - a.value);
+  const high = sorted[0];
+  const low = sorted[sorted.length - 1];
+  const spread = Number((high.value - low.value).toFixed(10));
+  const amount = unit === "%" ? `${spread} yüzde puan` : withUnit(spread, unit);
+  return {
+    label: "fact",
+    derived: true,
+    text:
+      `${DERIVED_PREFIX}${label} kaynaklar arası fark ${amount} ` +
+      `(en yüksek ${high.name}: ${high.value}; en düşük ${low.name}: ${low.value}; veri tarihi ${high.date}); kaynaklar birleştirilmedi.`,
+    source,
+  };
 }
 
 const ORG_SOURCE_LABEL = "Kurum (elle giriş / dosya)";
@@ -445,6 +494,7 @@ export async function buildAskKpiEvidence(orgId: string, question: string): Prom
     const scope = classifyLabelScope(label, allSources.get(label) ?? [], contracts.get(label) ?? null);
     if (scope.resolution === "ambiguous") {
       const parts: string[] = [];
+      const points: SourcePoint[] = [];
       for (const source of scope.sources) {
         const series = await getKpiSeries(orgId, label, 120, { scope: source.scope });
         const point = latest(series.values, series.timestamps);
@@ -457,7 +507,9 @@ export async function buildAskKpiEvidence(orgId: string, question: string): Prom
         });
         sources.push({ kind: "kpi_series", ref: `${label}@${source.scope}`, title: `${label} · ${name}` });
         parts.push(`${name}: ${point.value}`);
+        points.push({ name, value: point.value, date: point.at.slice(0, 10) });
       }
+      statements.push(sourceSpreadStatement(label, definitions.get(label)?.unit ?? null, points));
       statements.push({
         label: "inference",
         text:

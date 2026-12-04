@@ -112,6 +112,8 @@ export interface GroundedEvidenceItem {
 export interface GroundedQuestionParams {
   question: string;
   evidence: GroundedEvidenceItem[];
+  /** Kullanıcının arayüz dili (abys_lang); yanıt bu dilde yazılır. Varsayılan tr. */
+  locale?: "tr" | "en";
 }
 
 export type GroundedStatementLabel = "fact" | "inference" | "recommendation";
