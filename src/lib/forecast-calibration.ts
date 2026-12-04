@@ -13,7 +13,12 @@ export interface ForecastSnapshotLike {
   p90: number;
 }
 
-export type ForecastSnapshotStatus = "pending" | "evaluated";
+/**
+ * scope_mismatch: gerçekleşen değer anlık görüntünün kaynak kapsamıyla
+ * eşleşmiyor (başka kaynak, değişen birleştirme sözleşmesi veya kaynağı
+ * doğrulanamayan eski kayıt). Kalibrasyona katılmaz.
+ */
+export type ForecastSnapshotStatus = "pending" | "evaluated" | "scope_mismatch";
 
 export interface ForecastSnapshotEvaluation {
   status: ForecastSnapshotStatus;
@@ -40,6 +45,8 @@ export interface ForecastCalibrationSummary {
   total: number;
   evaluated: number;
   pending: number;
+  /** Kaynak kapsamı uyuşmadığı için değerlendirilmeyen anlık görüntüler. */
+  scopeMismatch: number;
   hits: number;
   misses: number;
   hitRate: number | null;
@@ -48,6 +55,12 @@ export interface ForecastCalibrationSummary {
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+/** Kaynak kapsamı uyuşmayan anlık görüntü: gerçekleşen değerle karşılaştırılmaz. */
+export function scopeMismatchEvaluation(snapshot: ForecastSnapshotLike): ForecastSnapshotEvaluation {
+  const rangeWidth = round2(Math.abs(snapshot.p90 - snapshot.p10));
+  return { status: "scope_mismatch", actual: null, insideRange: null, absError: null, rangeWidth };
 }
 
 /** İlk sonraki gözlemle karşılaştırır; gözlem yoksa pending döner. */
@@ -82,7 +95,8 @@ export function summarizeForecastCalibration(
   return {
     total: evaluations.length,
     evaluated: evaluated.length,
-    pending: evaluations.length - evaluated.length,
+    pending: evaluations.filter((item) => item.status === "pending").length,
+    scopeMismatch: evaluations.filter((item) => item.status === "scope_mismatch").length,
     hits,
     misses,
     hitRate: evaluated.length === 0 ? null : hits / evaluated.length,

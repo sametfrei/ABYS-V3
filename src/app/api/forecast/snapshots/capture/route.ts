@@ -7,6 +7,7 @@ import { getKpiSeries, listKpiLabels } from "@/lib/db/repos/forecast";
 import {
   hasSnapshotSince,
   insertForecastSnapshot,
+  snapshotSourceFromSeries,
 } from "@/lib/db/repos/forecast-snapshots";
 import { MIN_FORECAST_POINTS, forecastSeries } from "@/lib/forecasting";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
@@ -72,6 +73,7 @@ export async function POST() {
       p90: first.p90,
       lastObservedAt,
       createdBy: session.displayName,
+      source: snapshotSourceFromSeries(session.orgId, series),
     });
     results.push({ label: label.label, status: "captured", snapshotId });
   }

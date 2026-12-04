@@ -83,6 +83,8 @@ export interface KpiSeries {
   mergeContract: Pick<KpiSeriesMergeContract, "id" | "method" | "configIds"> | null;
   /** Birleştirme sözleşmesinde değer üretilemeyen dönem/nokta sayısı. */
   mergeExcludedPeriods: number;
+  /** Seriye satırı katılan kaynak kapsamları ("org" | "connector:<id>"). */
+  rowScopes: string[];
 }
 
 /** Aynı veri kümesinde toplulaştırılmış seri varsa kayıt başına satırları dışlar. */
@@ -397,6 +399,7 @@ async function buildSeries(
       ? { id: selection.contract.id, method: selection.contract.method, configIds: selection.contract.configIds }
       : null,
     mergeExcludedPeriods: mergeExcluded,
+    rowScopes: [...selection.rowScopes].sort(),
   };
 }
 

@@ -64,9 +64,16 @@ export async function GET(req: NextRequest) {
   // Aralık kalibrasyonu: bu etiketin geçmiş ölçülmüş tahminleri varsa,
   // P10–P90 gerçekleşen kapsamaya göre ölçeklenir. Ham model çıktısı
   // `forecast.points`, kalibre edilmiş aralıklar `adjustedPoints` içindedir.
-  // Anlık görüntüler etiketin varsayılan serisine aittir; açıkça seçilmiş başka
-  // bir kaynağın aralığı bu geçmişle kalibre edilmez.
-  const snapshots = scope ? [] : await listForecastSnapshots({ orgId: session.orgId, label, limit: 50 });
+  // Yalnızca aynı kaynak kapsamında alınmış anlık görüntüler kullanılır;
+  // kapsamı kayıtlı olmayan eski görüntüler yalnızca varsayılan seride ve
+  // kaynak eşleşmesi kanıtlıysa (değerlendirilmişse) katılır. Uyuşmazlıklar
+  // (`scope_mismatch`) kalibrasyona hiç katılmaz.
+  const snapshots = series.scope
+    ? (await listForecastSnapshots({ orgId: session.orgId, label, limit: 50 })).filter(
+        (item) =>
+          item.sourceScope.seriesScope === series.scope || (item.sourceScope.seriesScope === null && !scope)
+      )
+    : [];
   const intervalAdjustment = computeIntervalAdjustment(snapshots.map((item) => item.evaluation));
   const adjustedPoints =
     forecast && intervalAdjustment.status === "applied"

@@ -570,7 +570,7 @@ export default function ForecastPage() {
               )}
             </div>
 
-            {data.forecast && <ForecastSnapshotPanel label={data.label} />}
+            {data.forecast && <ForecastSnapshotPanel label={data.label} scope={selectedScope} />}
 
             {data.forecast && (
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
@@ -633,10 +633,16 @@ interface SnapshotRow {
   createdAt: string;
   createdBy: string;
   evaluation: {
-    status: "pending" | "evaluated";
+    status: "pending" | "evaluated" | "scope_mismatch";
     actual: number | null;
     insideRange: boolean | null;
     absError: number | null;
+  };
+  sourceScope?: {
+    seriesScope: string | null;
+    check: string;
+    actualSource: { scope: string; sourceLabel: string } | null;
+    detail: string | null;
   };
 }
 
@@ -644,13 +650,14 @@ interface SnapshotSummary {
   total: number;
   evaluated: number;
   pending: number;
+  scopeMismatch?: number;
   hits: number;
   misses: number;
   hitRate: number | null;
   meanAbsError: number | null;
 }
 
-function ForecastSnapshotPanel({ label }: { label: string }) {
+function ForecastSnapshotPanel({ label, scope }: { label: string; scope: string | null }) {
   const locale = useLocale();
   const [snapshots, setSnapshots] = useState<SnapshotRow[]>([]);
   const [summary, setSummary] = useState<SnapshotSummary | null>(null);
@@ -723,7 +730,7 @@ function ForecastSnapshotPanel({ label }: { label: string }) {
       const res = await fetch("/api/forecast/snapshots", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label }),
+        body: JSON.stringify(scope ? { label, scope } : { label }),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -775,6 +782,11 @@ function ForecastSnapshotPanel({ label }: { label: string }) {
             <p className="text-[11px] text-abys-muted">
               {formatMessage(locale, "forecast.pendingCount", { count: summary.pending })}
             </p>
+            {(summary.scopeMismatch ?? 0) > 0 && (
+              <p className="text-[11px] text-abys-critical" data-testid="snapshot-scope-mismatch-count">
+                {formatMessage(locale, "forecast.scopeMismatchCount", { count: summary.scopeMismatch ?? 0 })}
+              </p>
+            )}
           </div>
           <div className="rounded-lg border border-abys-cream-border bg-white/60 px-3 py-2">
             <p className="text-abys-muted">{t(locale, "forecast.rangeHit")}</p>
@@ -826,8 +838,28 @@ function ForecastSnapshotPanel({ label }: { label: string }) {
                       value: fmt(snap.evaluation.absError),
                     })}`}
                 </span>
+              ) : snap.evaluation.status === "scope_mismatch" ? (
+                <span className="text-abys-critical" title={snap.sourceScope?.detail ?? undefined}>
+                  {snap.sourceScope?.actualSource
+                    ? formatMessage(locale, "forecast.scopeMismatchOtherSource", {
+                        source: snap.sourceScope.actualSource.sourceLabel,
+                      })
+                    : snap.sourceScope?.check === "merge_contract_changed"
+                      ? t(locale, "forecast.scopeMismatchContract")
+                      : t(locale, "forecast.scopeMismatchLegacy")}
+                </span>
               ) : (
                 <span>{t(locale, "forecast.evaluationPending")}</span>
+              )}
+              {snap.sourceScope?.seriesScope && snap.sourceScope.seriesScope !== "org" && (
+                <span>
+                  {formatMessage(locale, "forecast.snapshotScope", {
+                    scope:
+                      snap.sourceScope.seriesScope === "merged"
+                        ? t(locale, "forecast.sourceMerged")
+                        : snap.sourceScope.seriesScope.slice(0, 18),
+                  })}
+                </span>
               )}
             </li>
           ))}

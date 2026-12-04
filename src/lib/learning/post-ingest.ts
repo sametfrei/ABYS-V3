@@ -1,7 +1,7 @@
 import { getDb, migrate } from "@/lib/db/client";
 import { withOrgLock } from "@/lib/db/org-lock";
 import { getKpiSeries, listKpiLabels } from "@/lib/db/repos/forecast";
-import { insertForecastSnapshot } from "@/lib/db/repos/forecast-snapshots";
+import { insertForecastSnapshot, snapshotSourceFromSeries } from "@/lib/db/repos/forecast-snapshots";
 import { KpiOutcomeError, recordVerifiedKpiOutcome } from "@/lib/db/repos/kpi-outcomes";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { MIN_FORECAST_POINTS, forecastSeries } from "@/lib/forecasting";
@@ -83,6 +83,7 @@ async function captureSnapshots(orgId: string, actor: string, summary: PostInges
         p90: first.p90,
         lastObservedAt,
         createdBy: actor,
+        source: snapshotSourceFromSeries(orgId, series),
       });
       captured += 1;
     } catch (err) {

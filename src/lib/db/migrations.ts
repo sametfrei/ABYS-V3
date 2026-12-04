@@ -1814,4 +1814,21 @@ export const MIGRATIONS: Migration[] = [
         ON kpi_series_merge_contracts(org_id, label);
     `,
   },
+  {
+    id: 59,
+    name: "tahmin anlik goruntusu kaynak kapsami: gerceklesen deger yalnizca ayni kaynak kapsamindan",
+    sql: `
+      -- Yalnızca ekleme: eski satırlar NULL kalır (kaynağı bilinmiyor) ve silinmez.
+      -- series_scope: tahmin serisinin kapsamı ("org" | "connector:<id>" | "merged")
+      -- scope_resolution: single | explicit | merged
+      -- source_scopes: seriye satırı katılan kapsamlar (JSON dizi)
+      -- dataset_id: seri tek bir konnektör veri kümesine dayanıyorsa o veri kümesi
+      -- merge_contract: birleşik seride anlık görüntü anındaki sözleşme {id, method, configIds}
+      ALTER TABLE forecast_snapshots ADD COLUMN series_scope TEXT;
+      ALTER TABLE forecast_snapshots ADD COLUMN scope_resolution TEXT;
+      ALTER TABLE forecast_snapshots ADD COLUMN source_scopes JSONB;
+      ALTER TABLE forecast_snapshots ADD COLUMN dataset_id TEXT;
+      ALTER TABLE forecast_snapshots ADD COLUMN merge_contract JSONB;
+    `,
+  },
 ];

@@ -6,7 +6,12 @@ import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getKpiSeries } from "@/lib/db/repos/forecast";
-import { insertForecastSnapshot, listForecastSnapshots, summarizeSnapshots } from "@/lib/db/repos/forecast-snapshots";
+import {
+  insertForecastSnapshot,
+  listForecastSnapshots,
+  snapshotSourceFromSeries,
+  summarizeSnapshots,
+} from "@/lib/db/repos/forecast-snapshots";
 import { MAX_FORECAST_HORIZON, MIN_FORECAST_POINTS, forecastSeries } from "@/lib/forecasting";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { parseListLimit } from "@/lib/data/route-schemas";
@@ -15,6 +20,11 @@ import { localizedError } from "@/lib/api-i18n";
 const postSchema = z.object({
   label: z.string().trim().min(1).max(200),
   horizon: z.number().int().min(1).max(MAX_FORECAST_HORIZON).optional(),
+  /** Kaynak kapsamı: org | merged | connector:<datasetId>. Verilmezse varsayılan seri. */
+  scope: z
+    .string()
+    .regex(/^(org|merged|connector:[0-9a-f]{32})$/)
+    .optional(),
 });
 
 /**
@@ -59,10 +69,12 @@ export async function POST(req: NextRequest) {
   }
   const parsed = await parseBody(req, postSchema);
   if (!parsed.ok) return parsed.response;
-  const { label } = parsed.data;
+  const { label, scope } = parsed.data;
   const horizon = parsed.data.horizon ?? 3;
 
-  const series = await getKpiSeries(session.orgId, label);
+  // Belirsiz (çok kaynaklı, sözleşmesiz) etikette varsayılan seri boştur;
+  // anlık görüntü yalnızca açık bir kaynak kapsamıyla alınabilir.
+  const series = await getKpiSeries(session.orgId, label, 120, scope ? { scope } : {});
   if (series.numericPoints < MIN_FORECAST_POINTS) {
     return NextResponse.json(
       { error: `Tahmin için en az ${MIN_FORECAST_POINTS} sayısal gözlem gerekir.` },
@@ -78,6 +90,7 @@ export async function POST(req: NextRequest) {
   if (!first || !lastObservedAt) {
     return localizedError(req, "api.forecast.noTimestamp", 422);
   }
+  const source = snapshotSourceFromSeries(session.orgId, series);
   const id = await insertForecastSnapshot({
     orgId: session.orgId,
     label,
@@ -90,14 +103,22 @@ export async function POST(req: NextRequest) {
     p90: first.p90,
     lastObservedAt,
     createdBy: session.displayName,
+    source,
   });
   await recordAuditEvent({
     orgId: session.orgId,
     actor: session.displayName,
     type: "forecast_snapshot_created",
-    summary: `Tahmin anlık görüntüsü: ${label} (${forecast.model})`,
+    summary: `Tahmin anlık görüntüsü: ${label} (${forecast.model}; kapsam ${source.seriesScope})`,
     detail: id,
   });
 
-  return NextResponse.json({ id, model: forecast.model, p10: first.p10, p50: first.value, p90: first.p90 });
+  return NextResponse.json({
+    id,
+    model: forecast.model,
+    p10: first.p10,
+    p50: first.value,
+    p90: first.p90,
+    seriesScope: source.seriesScope,
+  });
 }

@@ -24,6 +24,10 @@ export const SNAPSHOT_CSV_HEADER = [
   "inside_range",
   "abs_error",
   "range_width",
+  "series_scope",
+  "source_dataset_id",
+  "source_check",
+  "actual_source",
 ] as const;
 
 function text(value: string | number | null | undefined): string {
@@ -52,6 +56,10 @@ export function snapshotToRow(record: ForecastSnapshotRecord): string[] {
     evaluated ? (evaluation.insideRange ? "true" : "false") : "",
     evaluated ? text(evaluation.absError) : "",
     evaluated ? text(evaluation.rangeWidth) : "",
+    text(record.sourceScope.seriesScope),
+    text(record.sourceScope.datasetId),
+    record.sourceScope.check,
+    record.sourceScope.actualSource?.sourceLabel ?? "",
   ];
 }
 

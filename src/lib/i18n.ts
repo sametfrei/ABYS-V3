@@ -641,6 +641,11 @@ export type ShellKey =
   | "forecast.outsideRange"
   | "forecast.absError"
   | "forecast.evaluationPending"
+  | "forecast.scopeMismatchCount"
+  | "forecast.scopeMismatchOtherSource"
+  | "forecast.scopeMismatchContract"
+  | "forecast.scopeMismatchLegacy"
+  | "forecast.snapshotScope"
   | "forecast.noSnapshots"
   | "forecast.retentionPolicy"
   | "forecast.noArchiveCandidates"
@@ -3669,6 +3674,23 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "forecast.outsideRange": { tr: "aralık dışında", en: "outside range" },
   "forecast.absError": { tr: "|hata| {value}", en: "|error| {value}" },
   "forecast.evaluationPending": { tr: "ölçüm bekliyor", en: "pending measurement" },
+  "forecast.scopeMismatchCount": {
+    tr: "{count} kaynak kapsamı uyuşmazlığı (kalibrasyona katılmadı)",
+    en: "{count} source scope mismatch(es) (excluded from calibration)",
+  },
+  "forecast.scopeMismatchOtherSource": {
+    tr: "kapsam uyuşmazlığı: gerçekleşen değer başka kaynaktan ({source})",
+    en: "scope mismatch: actual came from another source ({source})",
+  },
+  "forecast.scopeMismatchContract": {
+    tr: "kapsam uyuşmazlığı: birleştirme sözleşmesi değişti",
+    en: "scope mismatch: merge contract changed",
+  },
+  "forecast.scopeMismatchLegacy": {
+    tr: "kapsam doğrulanamadı: eski kayıt, birden fazla kaynak",
+    en: "scope unverified: legacy snapshot, multiple sources",
+  },
+  "forecast.snapshotScope": { tr: "kaynak: {scope}", en: "source: {scope}" },
   "forecast.noSnapshots": {
     tr: "Henüz kaydedilmiş tahmin yok.",
     en: "No saved forecasts yet.",
