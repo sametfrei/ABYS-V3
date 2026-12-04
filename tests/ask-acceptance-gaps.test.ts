@@ -91,6 +91,19 @@ describe("Sunucuda hesaplanmayan sayılar gösterilmez", () => {
     expect(unsupportedNumbers("2 kaynak, 3 gün", supported)).toEqual([]);
   });
 
+  it("ölçü/çarpan birimli küçük sayılar istisna değildir: '5 katı', '%3', '2 puan', '4 TL'", () => {
+    const supported = new Set([80000, 4.8, 1]);
+    expect(unsupportedNumbers("İade oranı hedefin 5 katı", supported)).toEqual(["5"]);
+    expect(unsupportedNumbers("hedefin 5 katına çıktı", supported)).toEqual(["5"]);
+    expect(unsupportedNumbers("%3 artış", supported)).toEqual(["3"]);
+    expect(unsupportedNumbers("3% increase, 2x higher", supported)).toEqual(["3", "2"]);
+    expect(unsupportedNumbers("2 puan düştü; 4 TL fark", supported)).toEqual(["2", "4"]);
+    // Kanıtta geçen küçük değer birimli yazılsa da desteklidir.
+    expect(unsupportedNumbers("hedef %1", supported)).toEqual([]);
+    // Adet/sıra anlamındaki küçük sayılar serbest kalır.
+    expect(unsupportedNumbers("2 kaynak, 3 gün kesinti, 1. öncelik", supported)).toEqual([]);
+  });
+
   it("hiç desteklenen ifade kalmazsa hata (rota kayıt cevabına döner)", () => {
     expect(() =>
       enforceGroundedNumbers(answer("Ortalama 75.000 TL.", [["Ortalama 75.000 TL.", ["E1"]]]), evidence, "x")
@@ -180,5 +193,11 @@ describe("Soruda adı geçen belgeler", () => {
     expect(documentMentions("Raporda ne var?")).toEqual([]);
     expect(documentMentions("Why are sales not growing?")).toEqual([]);
     expect(documentMentions("What does the operations report say?").map((m) => m.text)).toEqual(["operations report"]);
+  });
+
+  it("açık belge türü (rapor, tutanak, not, özet, taslak) ile kavram olarak da kullanılan isim (plan) ayrılır", () => {
+    expect(documentMentions("Satış planı nasıl?").map((m) => [m.text, m.explicit])).toEqual([["satış planı", false]]);
+    expect(documentMentions("Pazarlama planı taslağı ne diyor?").map((m) => [m.text, m.explicit])).toEqual([["pazarlama planı taslağı", true]]);
+    expect(documentMentions("Bütçe toplantı tutanağı").map((m) => m.explicit)).toEqual([true]);
   });
 });

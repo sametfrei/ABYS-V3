@@ -1,5 +1,5 @@
 import { fenceUntrusted } from "./untrusted";
-import { canonicalForms } from "./verify-cases";
+import { canonicalForms, isMeasuredNumber } from "./verify-cases";
 import type {
   GroundedAnswerStatement,
   GroundedEvidenceItem,
@@ -195,7 +195,8 @@ export function validateGroundedQuestionAnswer(
  * her sayı kanıt kayıtlarında veya kullanıcının sorusunda geçmelidir. Model
  * kendi hesapladığı fark/oran gibi sayıları yazarsa o ifade (veya özet cümle)
  * kullanıcıya gösterilmez. Hiç desteklenen ifade kalmazsa hata fırlatılır ve
- * rota kanıtlı kayıt cevabına döner. 10'a kadar tamsayılar (adet/sıra) serbesttir.
+ * rota kanıtlı kayıt cevabına döner. 10'a kadar tamsayılar yalnızca adet/sıra olarak
+ * (ölçü/çarpan birimi olmadan) serbesttir.
  */
 const NUMBER_IN_TEXT = /\d+(?:[.,]\d+)*/g;
 
@@ -212,11 +213,14 @@ export function numericForms(text: string): Set<number> {
 
 export function unsupportedNumbers(text: string, supported: ReadonlySet<number>): string[] {
   const missing: string[] = [];
-  for (const token of text.match(NUMBER_IN_TEXT) ?? []) {
+  for (const match of text.matchAll(NUMBER_IN_TEXT)) {
+    const token = match[0];
     const forms = canonicalForms(token).map(Number).filter(Number.isFinite);
     if (forms.length === 0) continue;
     if (forms.some((value) => supported.has(value))) continue;
-    if (/^\d+$/.test(token) && Number(token) <= 10) continue;
+    // Küçük tam sayılar yalnızca adet/sıra anlamında serbesttir ("2 kaynak");
+    // ölçü/çarpan birimiyle yazılmışsa ("5 katı", "%3", "2 puan") denetlenir.
+    if (/^\d+$/.test(token) && Number(token) <= 10 && !isMeasuredNumber(text, match.index ?? 0, token)) continue;
     missing.push(token);
   }
   return missing;

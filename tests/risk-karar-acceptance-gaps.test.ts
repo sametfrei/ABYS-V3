@@ -231,6 +231,21 @@ describe("S9 — karar analizi: kaynakta olmayan varsayım ve sayı", () => {
     expect(cases[0].confidence).toBe(80);
   });
 
+  it("birimli küçük tam sayı ('hedefin 5 katı', '%7') desteksiz sayılır; kaynaktaki küçük değer desteklidir", () => {
+    const multiple = { ...base, title: "İade oranı hedefin 5 katına çıktı", businessImpact: "Kayıp %7 arttı.", counterfactual: { narrative: "", projectedImpact: "", timeHorizon: "" } } as AiDecisionCase;
+    expect(verifyDecisionCases([multiple], sources).unsupportedCounts[0]).toBe(2);
+    const fromSource = { ...base, title: "İade oranı %4,8; hedef %1", counterfactual: { narrative: "", projectedImpact: "", timeHorizon: "" } } as AiDecisionCase;
+    expect(verifyDecisionCases([fromSource], sources).unsupportedCounts[0]).toBe(0);
+  });
+
+  it("risk açıklamasında desteksiz '5 katı' cümlesi çıkarılır", () => {
+    const { removedSentences } = verifyRiskAssessments(
+      [{ categoryId: "cx", categoryLabel: "Müşteri", severity: "critical", explanation: "İade oranı hedefin yaklaşık 5 katı. Kasım'da sıçradı.", recommendedAction: "İncele." }],
+      DATA
+    );
+    expect(removedSentences).toEqual([1]);
+  });
+
   it("başlık ve küçük ondalık türetilmiş sayılar da denetlenir (ör. 'hedefin 3,7 katı')", () => {
     const derived = { ...base, title: "İade oranı hedefin 3,7 katına çıktı", counterfactual: { narrative: "", projectedImpact: "", timeHorizon: "" } } as AiDecisionCase;
     const { unsupportedCounts, cases } = verifyDecisionCases([derived], sources);

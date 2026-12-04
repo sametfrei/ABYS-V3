@@ -156,6 +156,7 @@ beforeAll(async () => {
   await doc(ORG, "Ekim 2026 satış özeti", "SENTETİK. Ekim satış hedefi satış planına göre 95.000 TL idi; satış 70.000 TL.");
   await doc(ORG, "Tedarikçi toplantı notu Kasım 2026", "SENTETİK. Satış ekibi ve tedarikçi X: Aralık satış teslimatlarında kapasite sınırı olabilir.");
   await doc(ORG, "Pazarlama planı 2027 taslağı", "SENTETİK. 2027 kampanya bütçesi henüz onaylanmadı; plan taslak aşamasında.");
+  await doc(ORG, "Operasyon raporu Ekim 2026", "SENTETİK. Ekim ayında operasyonlar olağan seyretti.");
   await doc(ORG, "Gizli denetim raporu", "SENTETİK. Yalnızca veri yöneticisinin erişebildiği denetim bulguları.", ["data_admin"]);
   await doc(OTHER, "Bütçe toplantı tutanağı", "SENTETİK. Başka kurumun bütçe toplantısı.");
 });
@@ -240,6 +241,20 @@ describe("S6 — soruda adı geçen belgeler", () => {
     expect(texts).toContain("Soruda adı geçen “gizli denetim raporu” belgesi, erişiminiz olan kurum belgelerinde bulunamadı.");
     expect(JSON.stringify(body)).not.toContain("Başka kurumun bütçe toplantısı");
     expect(JSON.stringify(body)).not.toContain("denetim bulguları");
+  });
+
+  it("aynı türden birden çok belge varsa sorudaki dönemle en iyi eşleşen başlık seçilir", async () => {
+    process.env.AI_POLICY = "DEMO_DETERMINISTIC";
+    const body = (await (await ask(req("Kasım operasyon raporu sevkiyat hakkında ne diyor?"))).json()) as AskBody;
+    const docTitles = body.sources.filter((s) => s.kind === "document").map((s) => s.title);
+    expect(docTitles).toContain("Operasyon raporu Kasım 2026");
+    expect(docTitles).not.toContain("Operasyon raporu Ekim 2026");
+  });
+
+  it("'plan' gibi kavram olarak da kullanılan isimlerde belge yoksa 'bulunamadı' denmez", async () => {
+    process.env.AI_POLICY = "DEMO_DETERMINISTIC";
+    const body = (await (await ask(req("Satış planı hedefe göre nasıl?"))).json()) as AskBody;
+    expect(body.statements.some((s) => s.source === "belge-arama")).toBe(false);
   });
 
   it("belge adı geçmeyen soruda rastgele belge eklenmez", async () => {

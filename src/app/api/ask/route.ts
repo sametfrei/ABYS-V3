@@ -187,7 +187,11 @@ export async function POST(req: NextRequest) {
   const named = await retrieveNamedDocumentChunks({ orgId: org, role: session.role, question });
   const general = await retrieveChunks({ orgId: org, role: session.role, query: question, limit: 3 });
   const namedKeys = new Set(named.chunks.map((ch) => `${ch.documentId}#${ch.chunkIndex}`));
-  const chunks = [...named.chunks, ...general.filter((ch) => !namedKeys.has(`${ch.documentId}#${ch.chunkIndex}`))];
+  const rejected = new Set(named.rejected);
+  const chunks = [
+    ...named.chunks,
+    ...general.filter((ch) => !namedKeys.has(`${ch.documentId}#${ch.chunkIndex}`) && !rejected.has(ch.documentId)),
+  ];
   for (const ch of chunks) {
     const key = `${ch.documentId}#${ch.chunkIndex}`;
     statements.push({
