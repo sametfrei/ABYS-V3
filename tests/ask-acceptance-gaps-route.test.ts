@@ -49,7 +49,7 @@ const { POST: ask } = await import("../src/app/api/ask/route");
 
 const ORG = "org-ask-gaps";
 const OTHER = "org-ask-gaps-other";
-const ENV_KEYS = ["AI_POLICY", "EVREN_API_KEY", "EVREN_BASE_URL", "EVREN_MODEL", "EVREN_REASONING_EFFORT"] as const;
+const ENV_KEYS = ["AI_POLICY", "EVREN_API_KEY", "EVREN_BASE_URL", "EVREN_MODEL", "EVREN_REASONING_EFFORT", "EVREN_MAX_TOKENS", "ABYS_ASK_MAX_TOKENS"] as const;
 const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 const originalFetch = global.fetch;
 
@@ -318,5 +318,105 @@ describe("S1/S4 — deterministik hesap ve kaynak gösterimi", () => {
     expect(body.answerSources).toEqual(["kpi:Satış@org"]);
     expect(body.statements[1].source).toBe("kpi:Satış@org");
     expect(JSON.stringify(body)).not.toContain("E99");
+  });
+});
+
+describe("R2 canlı bulgusu (2026-12-05) — düşünme bütçesi tükenmesi", () => {
+  const question =
+    "Kasım 2026 itibarıyla satış hedefe göre nasıl; Ekim 2026 satış özeti, tedarikçi toplantı notu ve pazarlama planı taslağı bu tabloyu nasıl etkiliyor?";
+  const docs = ["Ekim 2026 satış özeti · parça 1", "Tedarikçi toplantı notu Kasım 2026 · parça 1", "Pazarlama planı 2027 taslağı · parça 1"];
+
+  /** Canlı R2 yanıtının biçimi: yalnızca düşünme akışı, nihai içerik yok, finish_reason=length. */
+  function mockReasoningExhaustion() {
+    const seen = { bodies: [] as Record<string, unknown>[] };
+    process.env.AI_POLICY = "EVREN_ONLY";
+    process.env.EVREN_API_KEY = "test-evren-key";
+    process.env.EVREN_BASE_URL = "https://evren.example/v1";
+    delete process.env.EVREN_MODEL;
+    process.env.EVREN_REASONING_EFFORT = "low";
+    global.fetch = vi.fn(async (input: unknown, init?: RequestInit) => {
+      if (!String(input).startsWith("https://evren.example/v1/")) throw new Error(`beklenmeyen ağ çağrısı: ${String(input)}`);
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      seen.bodies.push(body);
+      const frames = [
+        { model: body.model, choices: [{ delta: { reasoning_content: "Kanıtları tek tek inceliyorum... ".repeat(40) }, finish_reason: null }] },
+        {
+          model: body.model,
+          choices: [{ delta: {}, finish_reason: "length" }],
+          usage: { prompt_tokens: 4563, completion_tokens: 4096, total_tokens: 8659, completion_tokens_details: { reasoning_tokens: 4096 } },
+        },
+      ];
+      const text = frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join("") + "data: [DONE]\n\n";
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(text));
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } }
+      );
+    }) as unknown as typeof fetch;
+    return seen;
+  }
+
+  it("üç belge modele gider; varsayılan model DeepSeek, bütçe sağlayıcı alt sınırının altında değil", async () => {
+    const seen = mockReasoningExhaustion();
+    await ask(req(question));
+    expect(seen.bodies).toHaveLength(1);
+    const sent = seen.bodies[0] as { model: string; max_tokens: number; reasoning_effort: string; messages: { content: string }[] };
+    expect(sent.model).toBe("deepseek-v4.1-flash");
+    expect(sent.reasoning_effort).toBe("low");
+    expect(sent.max_tokens).toBeGreaterThanOrEqual(4096);
+    for (const doc of docs) expect(sent.messages[1].content).toContain(doc);
+    // Yalnızca kanıtta bulunan türlerin kuralları gider; sıkı JSON şeması korunur.
+    expect(sent.messages[1].content).not.toContain("kind=industry_pack");
+    expect(sent.messages[1].content).not.toContain("kind=sector_reference");
+    expect(sent.messages[1].content).toContain("ÇIKTI SÖZLEŞMESİ");
+    expect(sent).toHaveProperty("response_format");
+  });
+
+  it("düşünme bütçesi tükenince boş yanıt LLM sentezi sayılmaz; kayıt tabanlı cevap ve belgeler korunur, tekrar deneme yok", async () => {
+    const seen = mockReasoningExhaustion();
+    const response = await ask(req(question));
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as AskBody;
+    expect(seen.bodies).toHaveLength(1);
+    expect(body.synthesis).toBe("records");
+    expect(body.note).toContain("kayıt tabanlı");
+    expect(body.answer.trim().length).toBeGreaterThan(0);
+    const docSources = body.statements.map((s) => s.source);
+    expect(docSources).toEqual(expect.arrayContaining(docs));
+  });
+
+  it("Qwen yalnızca açıkça seçilirse kullanılır; DeepSeek hatasında sessizce Qwen'e geçilmez", async () => {
+    const seen = mockReasoningExhaustion();
+    await ask(req(question));
+    expect(seen.bodies.map((b) => b.model)).toEqual(["deepseek-v4.1-flash"]);
+
+    const explicit = mockReasoningExhaustion();
+    process.env.EVREN_MODEL = "qwen3.8-flash-next";
+    await ask(req(question));
+    expect(explicit.bodies.map((b) => b.model)).toEqual(["qwen3.8-flash-next"]);
+  });
+
+  it("ABYS_ASK_MAX_TOKENS yalnızca açıkça verilirse Ask bütçesini yükseltir; EVREN_MAX_TOKENS tavanı geçerli", async () => {
+    let seen = mockReasoningExhaustion();
+    process.env.EVREN_MAX_TOKENS = "8192";
+    delete process.env.ABYS_ASK_MAX_TOKENS;
+    await ask(req(question));
+    expect(seen.bodies[0].max_tokens).toBe(4096);
+
+    seen = mockReasoningExhaustion();
+    process.env.ABYS_ASK_MAX_TOKENS = "8192";
+    await ask(req(question));
+    expect(seen.bodies[0].max_tokens).toBe(8192);
+
+    seen = mockReasoningExhaustion();
+    process.env.EVREN_MAX_TOKENS = "4096";
+    await ask(req(question));
+    expect(seen.bodies[0].max_tokens).toBe(4096);
+    delete process.env.ABYS_ASK_MAX_TOKENS;
+    delete process.env.EVREN_MAX_TOKENS;
   });
 });
