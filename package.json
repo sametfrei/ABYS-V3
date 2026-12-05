@@ -30,7 +30,7 @@
     "demo:tais:reset": "tsx scripts/demo-tais-reset.ts",
     "desktop:stage": "node scripts/build-desktop.mjs",
     "desktop:run": "electron .",
-    "desktop:package": "npm run desktop:stage && electron-builder --win nsis --x64",
+    "desktop:package": "npm run desktop:stage && electron-builder --win nsis --x64 --publish never",
     "release:check": "bash scripts/release-check.sh",
     "demo:role": "tsx scripts/ensure-demo-role.ts",
     "mkk:check": "tsx scripts/mkk-api-check.ts"

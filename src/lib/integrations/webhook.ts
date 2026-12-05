@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { getDb, migrate } from "@/lib/db/client";
 
 /**
@@ -72,24 +72,100 @@ function safeEqualHex(expected: string, received: string): boolean {
 const V2_TIMESTAMP = /^\d{1,16}$/;
 const V2_IDEMPOTENCY_KEY = /^[A-Za-z0-9_:-]{1,200}$/;
 
-/** Kurumun webhook sırrını döner; yoksa üretir. */
+const WEBHOOK_SECRET_ENVELOPE = "enc:v1:";
+const WEBHOOK_SECRET_KEY_ENV = "ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY";
+
+export class WebhookSecretStorageError extends Error {
+  readonly code = "WEBHOOK_SECRET_STORAGE_UNAVAILABLE";
+
+  constructor(message = "Webhook secret encryption key is missing or invalid.") {
+    super(message);
+    this.name = "WebhookSecretStorageError";
+  }
+}
+
+/** Anahtar tam 32 baytlık hex olmalı (64 hexadecimal karakter). */
+function webhookSecretEncryptionKey(env: Record<string, string | undefined> = process.env): Buffer {
+  const value = env[WEBHOOK_SECRET_KEY_ENV]?.trim() ?? "";
+  if (!/^[a-f0-9]{64}$/i.test(value)) throw new WebhookSecretStorageError();
+  return Buffer.from(value, "hex");
+}
+
+function encryptWebhookSecret(secret: string, key: Buffer): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const ciphertext = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return WEBHOOK_SECRET_ENVELOPE + Buffer.concat([iv, tag, ciphertext]).toString("base64url");
+}
+
+function decryptWebhookSecret(envelope: string, key: Buffer): string {
+  if (!envelope.startsWith(WEBHOOK_SECRET_ENVELOPE)) {
+    throw new WebhookSecretStorageError("Stored webhook secret format is invalid.");
+  }
+  try {
+    const packed = Buffer.from(envelope.slice(WEBHOOK_SECRET_ENVELOPE.length), "base64url");
+    if (packed.length < 29) throw new Error("short envelope");
+    const decipher = createDecipheriv("aes-256-gcm", key, packed.subarray(0, 12));
+    decipher.setAuthTag(packed.subarray(12, 28));
+    return Buffer.concat([decipher.update(packed.subarray(28)), decipher.final()]).toString("utf8");
+  } catch {
+    throw new WebhookSecretStorageError("Stored webhook secret cannot be decrypted; verify the master encryption key.");
+  }
+}
+
+async function readOrUpgradeStoredSecret(
+  stored: string,
+  key: Buffer,
+  tx: { query: <T = unknown>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }> },
+  orgId: string
+): Promise<string> {
+  if (stored.startsWith(WEBHOOK_SECRET_ENVELOPE)) return decryptWebhookSecret(stored, key);
+  await tx.query(
+    "UPDATE webhook_secrets SET secret = $2 WHERE org_id = $1 AND secret = $3",
+    [orgId, encryptWebhookSecret(stored, key), stored]
+  );
+  return stored;
+}
+
+/**
+ * Kurumun webhook sırrını döner; yoksa şifreli olarak üretir.
+ * Migration 8'den kalma düz metin sır, ilk kullanımda compare-and-set ile şifrelenir.
+ */
 export async function ensureSecret(orgId: string): Promise<string> {
+  const key = webhookSecretEncryptionKey();
   await migrate();
-  const db = getDb();
-  const r = await db.query<{ secret: string }>("SELECT secret FROM webhook_secrets WHERE org_id = $1", [orgId]);
-  if (r.rows[0]) return r.rows[0].secret;
-  const secret = randomBytes(32).toString("hex");
-  await db.query("INSERT INTO webhook_secrets (org_id, secret) VALUES ($1, $2)", [orgId, secret]);
-  return secret;
+  return getDb().transaction(async (tx) => {
+    const existing = await tx.query<{ secret: string }>(
+      "SELECT secret FROM webhook_secrets WHERE org_id = $1 FOR UPDATE",
+      [orgId]
+    );
+    if (existing.rows[0]) return readOrUpgradeStoredSecret(existing.rows[0].secret, key, tx, orgId);
+
+    const secret = randomBytes(32).toString("hex");
+    const inserted = await tx.query<{ secret: string }>(
+      "INSERT INTO webhook_secrets (org_id, secret) VALUES ($1, $2) ON CONFLICT (org_id) DO NOTHING RETURNING secret",
+      [orgId, encryptWebhookSecret(secret, key)]
+    );
+    if (inserted.rows[0]) return secret;
+
+    const raced = await tx.query<{ secret: string }>(
+      "SELECT secret FROM webhook_secrets WHERE org_id = $1 FOR UPDATE",
+      [orgId]
+    );
+    if (!raced.rows[0]) throw new WebhookSecretStorageError("Webhook secret could not be initialized.");
+    return readOrUpgradeStoredSecret(raced.rows[0].secret, key, tx, orgId);
+  });
 }
 
 export async function rotateSecret(orgId: string): Promise<string> {
+  const key = webhookSecretEncryptionKey();
   await migrate();
   const secret = randomBytes(32).toString("hex");
   await getDb().query(
-    `INSERT INTO webhook_secrets (org_id, secret, rotated_at) VALUES ($1, $2, now())
-     ON CONFLICT (org_id) DO UPDATE SET secret = $2, rotated_at = now()`,
-    [orgId, secret]
+    "INSERT INTO webhook_secrets (org_id, secret, rotated_at) VALUES ($1, $2, now()) " +
+      "ON CONFLICT (org_id) DO UPDATE SET secret = $2, rotated_at = now()",
+    [orgId, encryptWebhookSecret(secret, key)]
   );
   return secret;
 }
@@ -142,13 +218,6 @@ export async function verifyWebhook(params: {
     };
   }
 
-  const secretRow = await db.query<{ secret: string }>("SELECT secret FROM webhook_secrets WHERE org_id = $1", [
-    params.orgId,
-  ]);
-  if (!secretRow.rows[0]) {
-    return { ok: false, reason: "org_bulunamadi", message: "Bu kurum için webhook yapılandırılmamış." };
-  }
-
   const parsed = parseSignatureHeader(params.signature);
   if (parsed.version === null) {
     return { ok: false, reason: "imza_surumu_desteklenmiyor", message: "Desteklenmeyen imza sürümü (v2= veya v1 hex)." };
@@ -165,11 +234,22 @@ export async function verifyWebhook(params: {
       };
     }
   }
-  const secret = secretRow.rows[0].secret;
+  const key = webhookSecretEncryptionKey();
+  const stored = await db.transaction(async (tx) => {
+    const row = await tx.query<{ secret: string }>(
+      "SELECT secret FROM webhook_secrets WHERE org_id = $1 FOR UPDATE",
+      [params.orgId]
+    );
+    if (!row.rows[0]) return null;
+    return readOrUpgradeStoredSecret(row.rows[0].secret, key, tx, params.orgId);
+  });
+  if (!stored) {
+    return { ok: false, reason: "org_bulunamadi", message: "Bu kurum için webhook yapılandırılmamış." };
+  }
   const expected =
     parsed.version === 2
-      ? signPayloadV2(secret, params.timestamp, params.idempotencyKey, params.rawBody)
-      : signPayload(secret, params.timestamp, params.rawBody);
+      ? signPayloadV2(stored, params.timestamp, params.idempotencyKey, params.rawBody)
+      : signPayload(stored, params.timestamp, params.rawBody);
   if (!safeEqualHex(expected, parsed.value)) {
     return { ok: false, reason: "imza_gecersiz", message: "İmza doğrulanamadı." };
   }

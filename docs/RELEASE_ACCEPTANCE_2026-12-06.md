@@ -12,12 +12,12 @@
 
 | Kapı | Sonuç | Kapsam |
 |---|---:|---|
-| Vitest tam süit | 3.174 geçti, 16 atlandı, 0 başarısız | 243 test dosyası geçti, 2 atlandı; 245 test dosyası / 3.190 test; 223,59 sn; metadata/error-boundary i18n testleri dahil |
+| Vitest tam süit | 3.180 geçti, 16 atlandı, 0 başarısız | 244 test dosyası geçti, 2 atlandı; 246 test dosyası / 3.196 test; 279,72 sn; root metadata/error-boundary i18n ve webhook AES-256-GCM storage/config testleri dahil |
 | TypeScript | Başarılı | `npx tsc --noEmit`, exit 0 |
 | ESLint | Başarılı | `npm run lint`, tüm repo, exit 0 |
 | Production dependency audit | 0 bulgu | `npm audit --omit=dev`, exit 0 |
 | Diff kontrolü | Temiz | `git diff --check`, exit 0 |
-| Next production build | Başarılı | Next.js 16.4.6 Turbopack; son kaynak kopyası; TypeScript dahil; 134/134 rota üretildi; build ID `khWihBK6AlHaNzYXpvbll` |
+| Next production build | Başarılı | Next.js 16.4.6 Turbopack; son kaynak kopyası; TypeScript dahil; 134/134 rota üretildi; build ID `9nGkkstJxpBKPEWzu1jqF` |
 | Dashboard Chrome smoke | 77/77 geçti | Gerçek Chrome, geçici PGlite DB, sentetik CEO; 22 dashboard rotası, TR/EN, rol ayrımı, aksiyon filtresi, 6 mobil ekran, menü |
 | Dış bağlam Chrome smoke | 19/19 geçti | Sentetik data_admin içe alımı, 403 inceleme sınırı, CEO kabul ve karar vakasına bağlama, lisans/atıf soyu |
 | SOAP form Chrome smoke | 39/39 geçti | Form doğrulaması, TR/EN, gizli sırın gösterilmemesi, yazma reddi, mobil görünüm; gerçek SOAP vendor çağrısı yapılmadı |
@@ -46,7 +46,7 @@ Bunlar yalnızca yerel kod değişikliği ve test çalıştırmasıyla kapatıla
 5. **Dış istihbarat:** her kaynağın lisans, saklama, atıf ve ticari kullanım şartlarının hukuk/iş sahibi tarafından onayı; canlı adaptör biçim doğrulaması.
 6. **Güvenlik ve operasyon:** SSO/tenant, penetrasyon testi, secrets manager, domain/TLS, monitoring/alerting, yedekleme ve incident/restore runbook'u, kapasite testi.
 7. **İşlem onayı:** dört-göz (hazırlayan ≠ onaylayan) kuralı ve gerçek dış sisteme yazma senaryoları için insan kararı ve vendor kabulü.
-8. **Windows masaüstü:** `.github/workflows/desktop-windows.yml` henüz GitHub runner'da çalıştırılmadı; gerçek Windows x64 NSIS installer ve Windows kurulum testi yapılmadı. Kod imzalama sertifikası yapılandırılmadı. Üretim audit'i 0 açık; tam geliştirme ağacında Electron Builder/app-builder-lib zincirinden 11 Moderate bulgu var. npm düzeltmesi `electron-builder@25.1.0`'a major downgrade önerdiğinden 26.x paketleme uyumluluğu Windows runner'da doğrulanmadan uygulanmadı.
+8. **Windows masaüstü:** GitHub Windows runner, MSSQL/Turbopack ayrıştırma düzeltmesinden sonra Next.js build'ini ve 134/134 rotayı geçti; NSIS `.exe` üretti. İlk denemede Electron Builder otomatik GitHub publish için `GH_TOKEN` istedi ve Actions artifact adımını atladı. `desktop:package` şimdi `--publish never` kullanıyor; yeni commit'te Windows runner'ın SHA-256 ve Actions artifact upload sonucu doğrulanacak. Gerçek Windows kurulum kabulü ve kod imzalama sertifikası hâlâ açık. Üretim bağımlılık audit'i 0 açık; tam geliştirme ağacında Electron Builder/app-builder-lib zincirinden 11 Moderate bulgu var. npm düzeltmesi `electron-builder@25.1.0`'a major downgrade önerdiğinden 26.x paketleme zinciri körlemesine düşürülmedi.
 9. **Ticari SaaS:** tenant provisioning, plan/entitlement, lisans, faturalama, kullanım kotası ve destek yaşam döngüsü ürün kararıyla tamamlanmalı.
 
 ## Kapanış ölçütü
@@ -66,3 +66,17 @@ ABYS V1 ancak güncel kaynak release edilmiş, gerçek hedef ortamda deploy edil
 | SOAP form Chrome kabulü | 39/39 geçti | TR/EN form doğrulaması, sır değerinin arayüzde/gövde içinde görünmemesi, yazma işlemlerinin reddi, mobil görünüm; gerçek SOAP vendor çağrısı yapılmadı |
 | Kök metadata TR/EN | 6/6 hedefli test + runtime PASS | `abys_lang=en` ile `<html lang="en">` ve İngilizce meta description; `tr` ile Türkçe HTML/meta; her ikisinde `noindex,nofollow` korundu |
 | Sektör paketi kapsamı | 12 paket / 10 uzmanlaşmış sektör | Dört temel + beş sektör + üç genişletilmiş paket; ürün kataloğundaki 10 uzmanlaşmış sektörün hepsinin eşleşmesi mevcut testlerle doğrulandı. `other` sessizce bir pakete atanmıyor; manuel sınıflandırma/inceleme istiyor. Ham alanlar, aynı kayıt/toplulaştırma sözleşmesini karşılamadan hesaplanabilir KPI sayılmıyor. `tests/industry-discovery.test.ts` ve `tests/sector-packs.test.ts` tam süitte geçti |
+
+| Migration 18 hierarchy (disposable PGlite) | 10/10 geçti | `ABYS_MIGRATION_18_APPROVED=true` yalnızca `tests/organizations.test.ts` sürecine verildi; test kendi random temp DB'sini oluşturdu; canlı DB/migration 18 değişmedi |
+| PostgreSQL health backend (ephemeral PG 17.12) | 5/5 geçti, 1 PGlite-only test atlandı | Yeni `/private/tmp` local Postgres cluster; `ABYS_ALLOW_TEST_POSTGRES=1` ve loopback URI yalnızca test sürecine; smoke token 409, DB health, schema/migration state; cluster test sonunda silindi |
+
+Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole ortamda çalıştırıldı (10 Migration 18 + 1 Postgres-specific); tek kalan atlanan grup 5 gerçek EVREN sağlayıcı testidir. Canlı EVREN kimliği/kota olmadan bu testler çalıştırılmadı.
+
+## Windows masaüstü ve webhook sır güvenliği
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Windows SQL Server build isolation | Windows runner Next.js/TypeScript build'ini ve 134/134 rota üretimini geçti; NSIS `.exe` üretildi | İlk tekrar, Electron Builder'ın CI algılayıp `GH_TOKEN` ile otomatik publish denemesi nedeniyle artifact adımından önce hata verdi. `desktop:package` artık `--publish never` kullanıyor; GitHub Actions artifact upload kendi adımı olarak kalıyor ve yeniden doğrulanacak |
+| Webhook secret storage | 28/28 PGlite + 28/28 PostgreSQL 17.12 | AES-256-GCM envelope, Migration 8 legacy plaintext lazy-upgrade, yanlış/eksik master key fail-closed, key rotasyonu, v1/v2, replay/idempotency, secret view/rotation audit; her iki test koşusunda da ephemeral DB kullanıldı ve silindi |
+
+| Sonraki kabul kapıları | Açık | GitHub Windows artifact doğrulaması, tam CI, yönetilen PostgreSQL/staging kurulumu, Migration 18 için operatör onayı, EVREN canlı R2 (8192 token bütçesiyle ayrı onay gerekir), gerçek ERP/vendor kimlik bilgileri ve bağlantı kabulü, kod imzalama sertifikası, dört-göz kuralının ürün politikası için ayrı insan kararı |

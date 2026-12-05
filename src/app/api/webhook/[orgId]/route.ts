@@ -10,6 +10,7 @@ import {
   reclaimStaleDelivery,
   releaseDelivery,
   verifyWebhook,
+  WebhookSecretStorageError,
   webhookMaxBytes,
 } from "@/lib/integrations/webhook";
 import { insertDataset } from "@/lib/db/repos/data";
@@ -49,7 +50,18 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ orgId: str
   const timestamp = req.headers.get("x-abys-timestamp");
   const idempotencyKey = req.headers.get("x-abys-idempotency-key");
 
-  const verdict = await verifyWebhook({ orgId, signature, timestamp, idempotencyKey, rawBody });
+  let verdict: Awaited<ReturnType<typeof verifyWebhook>>;
+  try {
+    verdict = await verifyWebhook({ orgId, signature, timestamp, idempotencyKey, rawBody });
+  } catch (error) {
+    if (error instanceof WebhookSecretStorageError) {
+      return NextResponse.json(
+        { error: "Webhook secret encryption is not configured; ask the operator to configure ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY.", code: error.code },
+        { status: 503 }
+      );
+    }
+    throw error;
+  }
 
   if (!verdict.ok) {
     // P0.9: reddedilen denemeler teslimat tablosuna YAZILMAZ (anahtar zehirleme ve

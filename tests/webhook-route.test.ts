@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 // İzole PGlite: ana veritabanına asla dokunulmaz.
 process.env.ABYS_DB_DIR = path.join(os.tmpdir(), `abys-webhook-route-test-${process.pid}-${randomUUID()}`);
 process.env.ABYS_WEBHOOK_MAX_BYTES = "2048";
+process.env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY = randomBytes(32).toString("hex");
 
 const { getDb, migrate } = await import("../src/lib/db/client");
 const { ensureSecret, signPayload } = await import("../src/lib/integrations/webhook");
@@ -39,6 +40,16 @@ describe("P0.9 — webhook alımı", () => {
     await migrate();
     await getDb().query("INSERT INTO organizations (id, name, sector_id) VALUES ($1, $2, $3)", [orgId, "Webhook Org", "other"]);
     secret = await ensureSecret(orgId);
+  });
+
+  it("şifreleme anahtarı yoksa webhook 503 döner ve teslimat kaydı oluşturmaz", async () => {
+    const before = await deliveries();
+    const key = process.env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY;
+    delete process.env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY;
+    const response = await call(JSON.stringify({ payload: "Ciro: 5" }), { key: "k-no-encryption-key" });
+    expect(response.status).toBe(503);
+    expect(await deliveries()).toBe(before);
+    process.env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY = key;
   });
 
   it("imzası geçersiz istek idempotency anahtarını tüketmez; meşru teslimat sonra işlenir", async () => {

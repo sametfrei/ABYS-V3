@@ -38,7 +38,7 @@ canlıya alma ayrı onay ister.
 
 **Dağıtım öncesi kontrol listesi:** `docs/DEPLOYMENT.md` (sürüm parmak izi, DB backend, Docker Compose, geri alma);
 ortam: `ABYS_TRUSTED_ORIGINS` (alan adı arkasında ZORUNLU), `ABYS_TRUST_PROXY`, `ABYS_BOOTSTRAP_TOKEN` (ilk kurulum),
-`BITRIX24_WEBHOOK_ORG_ID` (webhook kullanılacaksa), `ABYS_FX_PROVIDER` (kur), AI sağlayıcı değişkenleri; yedek/restore
+`BITRIX24_WEBHOOK_ORG_ID` (Bitrix24 gelen webhook'u kullanılacaksa), `ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY` (ABYS imzalı webhook kullanılacaksa; 32 bayt hex, secret manager'da yedekli), `ABYS_FX_PROVIDER` (kur), AI sağlayıcı değişkenleri; yedek/restore
 planı; Migration 18 kararı; kabul testi (`docs/DEPLOYMENT.md` §5, CSRF negatif kontrolü dahil).
 
 ## 4. Canlı web sitesi ve ERP12

@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 process.env.ABYS_DB_DIR = path.join(os.tmpdir(), `abys-webhook-stale-${process.pid}-${randomUUID()}`);
 process.env.ABYS_WEBHOOK_CLAIM_TTL_SECONDS = "60";
+process.env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY = randomBytes(32).toString("hex");
 
 const { getDb, migrate } = await import("../src/lib/db/client");
 const { ensureSecret, signPayload, webhookClaimTtlSeconds } = await import("../src/lib/integrations/webhook");

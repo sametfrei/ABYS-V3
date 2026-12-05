@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  * (ABYS_DB_BACKEND=postgres, ABYS_DATABASE_URL, ABYS_ALLOW_TEST_POSTGRES=1).
  */
 process.env.ABYS_DB_DIR = path.join(os.tmpdir(), `abys-webhook-v2-${process.pid}-${randomUUID()}`);
+process.env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY = randomBytes(32).toString("hex");
 
 type Route = typeof import("../src/app/api/webhook/[orgId]/route");
 type Hooks = typeof import("../src/lib/integrations/webhook");
@@ -88,6 +89,45 @@ afterAll(async () => {
 });
 
 describe("imza sürümleri", () => {
+  it("0. webhook sırrı DB'de AES-256-GCM envelope olarak saklanır ve anahtar yoksa fail-closed", async () => {
+    const row = await client.getDb().query<{ secret: string }>(
+      "SELECT secret FROM webhook_secrets WHERE org_id = $1",
+      [ORG_A]
+    );
+    expect(row.rows[0].secret.startsWith("enc:v1:")).toBe(true);
+    expect(row.rows[0].secret).not.toBe(secrets[ORG_A]);
+    expect(await hooks.ensureSecret(ORG_A)).toBe(secrets[ORG_A]);
+
+    const encryptionKey = process.env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY!;
+    delete process.env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY;
+    await expect(hooks.ensureSecret(ORG_A)).rejects.toBeInstanceOf(hooks.WebhookSecretStorageError);
+    process.env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY = randomBytes(32).toString("hex");
+    await expect(hooks.ensureSecret(ORG_A)).rejects.toBeInstanceOf(hooks.WebhookSecretStorageError);
+    process.env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY = encryptionKey;
+  });
+
+  it("legacy migration-8 plaintext secrets are encrypted on first access", async () => {
+    const legacyOrg = `wh-legacy-${randomBytes(6).toString("hex")}`;
+    const legacySecret = randomBytes(32).toString("hex");
+    await client.getDb().query(
+      "INSERT INTO organizations (id, name, sector_id) VALUES ($1, $1, 'other')",
+      [legacyOrg]
+    );
+    await client.getDb().query(
+      "INSERT INTO webhook_secrets (org_id, secret) VALUES ($1, $2)",
+      [legacyOrg, legacySecret]
+    );
+
+    expect(await hooks.ensureSecret(legacyOrg)).toBe(legacySecret);
+    const stored = await client.getDb().query<{ secret: string }>(
+      "SELECT secret FROM webhook_secrets WHERE org_id = $1",
+      [legacyOrg]
+    );
+    expect(stored.rows[0].secret.startsWith("enc:v1:")).toBe(true);
+    expect(stored.rows[0].secret).not.toBe(legacySecret);
+    expect(await hooks.ensureSecret(legacyOrg)).toBe(legacySecret);
+  });
+
   it("1. geçerli v1 isteği işlenir ve sürümü kalıcı metriğe yazılır", async () => {
     const res = await send(ORG_A, body("Ciro", 1), { key: "v1-ok", sig: "v1" });
     expect(res.status).toBe(200);
@@ -210,8 +250,16 @@ describe("v1 tekrar koruması: eşzamanlılık, kalıcılık, izolasyon", () => 
   });
 
   it("9. tenant izolasyonu: bir kurumdaki imza kaydı diğer kurumda tekrar sayılmaz", async () => {
-    // Aynı sır + aynı gövde + aynı zaman damgası → iki kurumda birebir aynı v1 imzası.
-    await client.getDb().query("UPDATE webhook_secrets SET secret = $2 WHERE org_id = $1", [ORG_B, secrets[ORG_A]]);
+    // Aynı şifreli envelope iki tenant'a kopyalanırsa aynı plaintext çözülür;
+    // bu, tenant tekrar kayıtlarının birbirine karışmadığını sınar.
+    const encryptedA = await client.getDb().query<{ secret: string }>(
+      "SELECT secret FROM webhook_secrets WHERE org_id = $1",
+      [ORG_A]
+    );
+    await client.getDb().query("UPDATE webhook_secrets SET secret = $2 WHERE org_id = $1", [
+      ORG_B,
+      encryptedA.rows[0].secret,
+    ]);
     secrets[ORG_B] = secrets[ORG_A];
     const ts = String(Date.now());
     const b = body("Kiracı", 9);
@@ -222,9 +270,7 @@ describe("v1 tekrar koruması: eşzamanlılık, kalıcılık, izolasyon", () => 
     expect(resB.datasetId).toBeTruthy();
     expect(await datasets(ORG_B)).toBe(beforeB + 1);
     // B'nin sırrı A'nınkinden farklıyken A'nın imzası B'de geçersizdir.
-    await hooks.rotateSecret(ORG_B);
-    const rotated = await client.getDb().query<{ secret: string }>("SELECT secret FROM webhook_secrets WHERE org_id = $1", [ORG_B]);
-    secrets[ORG_B] = rotated.rows[0].secret;
+    secrets[ORG_B] = await hooks.rotateSecret(ORG_B);
     const header = hooks.signPayload(secrets[ORG_A], ts, b);
     expect((await send(ORG_B, b, { key: "t-b2", ts, header })).status).toBe(401);
   });

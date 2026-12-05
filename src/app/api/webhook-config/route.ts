@@ -4,7 +4,7 @@ import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { ensureSecret, rotateSecret, webhookSignatureUsage } from "@/lib/integrations/webhook";
+import { ensureSecret, rotateSecret, webhookSignatureUsage, WebhookSecretStorageError } from "@/lib/integrations/webhook";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedErrorFromCookies } from "@/lib/api-i18n";
 
@@ -21,7 +21,15 @@ export async function GET() {
     return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
   }
 
-  const secret = await ensureSecret(session.orgId);
+  let secret: string;
+  try {
+    secret = await ensureSecret(session.orgId);
+  } catch (error) {
+    if (error instanceof WebhookSecretStorageError) {
+      return NextResponse.json({ error: "Webhook secret encryption is not configured.", code: error.code }, { status: 503 });
+    }
+    throw error;
+  }
   await migrate();
   const stats = await getDb().query<{ n: number; accepted: number }>(
     `SELECT count(*)::int AS n, count(*) FILTER (WHERE accepted)::int AS accepted
@@ -30,6 +38,12 @@ export async function GET() {
   );
 
   const signatureUsage = await webhookSignatureUsage(session.orgId, 30);
+  await recordAuditEvent({
+    orgId: session.orgId,
+    actor: session.displayName,
+    type: "webhook_secret_viewed",
+    summary: "Webhook yapılandırma sırrı görüntülendi",
+  });
 
   return NextResponse.json({
     url: `/api/webhook/${session.orgId}`,
@@ -61,7 +75,15 @@ export async function POST() {
   if (!hasPermission(session.role, "ingest_data")) {
     return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
   }
-  const secret = await rotateSecret(session.orgId);
+  let secret: string;
+  try {
+    secret = await rotateSecret(session.orgId);
+  } catch (error) {
+    if (error instanceof WebhookSecretStorageError) {
+      return NextResponse.json({ error: "Webhook secret encryption is not configured.", code: error.code }, { status: 503 });
+    }
+    throw error;
+  }
   await recordAuditEvent({
     orgId: session.orgId,
     actor: session.displayName,
