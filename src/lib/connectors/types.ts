@@ -188,7 +188,50 @@ export interface FileConnectorConfig {
   maxRows?: number;
 }
 
-export type ConnectorConfig = RestConnectorConfig | SqlConnectorConfig | FileConnectorConfig;
+/**
+ * Genel SOAP RPC okuma konnektörü (WSDL içe aktarma YOK). Tek bir okuma
+ * operasyonu, sabit parametrelerle POST edilir; yanıt zarfından `recordsPath`
+ * ile seçilen öğeler yalnızca açık `fieldMap` üzerinden kanonik kayda dönüşür.
+ * Sayfalama yoktur: tek istek, `maxRecords` üst sınırı.
+ */
+export interface SoapConnectorConfig {
+  kind: "soap";
+  /** HTTPS uç noktası; tam `host:port` `ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS` içinde olmalı. */
+  endpointUrl: string;
+  soapVersion: "1.1" | "1.2";
+  /** SOAP 1.1 `SOAPAction` başlığı / SOAP 1.2 `action` parametresi. */
+  soapAction?: string;
+  /** Okuma operasyonunun yerel adı (Get/List/Read/Query/Search/Find/Fetch/Retrieve/Select/Export ile başlar). */
+  operation: string;
+  operationNamespace: string;
+  /** Operasyon öğesine metin olarak eklenen sabit parametreler (XML kaçışlı). */
+  parameters?: Record<string, string>;
+  /** Yanıt öğesinin yerel adı; varsayılan `${operation}Response`. */
+  responseElement?: string;
+  authType: "none" | "basic" | "bearer_token" | "api_key";
+  /** Sır değeri değil, ortam değişkeni adı. */
+  secretEnvVar?: string;
+  apiKeyHeader?: string;
+  entity: CanonicalEntity;
+  /** Yanıt öğesinin altındaki yerel ad yolu (ör. `Customers.Customer`). */
+  recordsPath: string;
+  idField: string;
+  updatedAtField?: string;
+  fieldMap: FieldMapping;
+  kpiFieldMap?: Record<string, string>;
+  /** Bu dilimde SOAP için desteklenmez; doluysa doğrulama reddeder. */
+  computedKpiMap?: Record<string, string>;
+  kpiObservedAtField?: string;
+  /** Bu dilimde SOAP için desteklenmez; doluysa doğrulama reddeder. */
+  eventTypeField?: string;
+  eventSubjectField?: string;
+  eventTimeField?: string;
+  /** Artımlı senkron: checkpoint değeri bu ada sahip parametre öğesiyle gönderilir. */
+  updatedSinceParam?: string;
+  maxRecords?: number;
+}
+
+export type ConnectorConfig = RestConnectorConfig | SqlConnectorConfig | FileConnectorConfig | SoapConnectorConfig;
 
 export interface SyncContext {
   orgId: string;
@@ -198,6 +241,8 @@ export interface SyncContext {
   fetchImpl: typeof fetch;
   /** Yalnızca OAuth2 token endpoint'i için POST yapan, redirect izlemeyen istemci. */
   fetchTokenImpl?: typeof fetch;
+  /** Yalnızca SOAP okuma operasyonları için POST yapan, redirect izlemeyen istemci. */
+  fetchSoapImpl?: typeof fetch;
   resolveHost: (hostname: string) => Promise<string[]>;
   resolveSecret: (envVarName: string) => string | undefined;
   now: () => Date;

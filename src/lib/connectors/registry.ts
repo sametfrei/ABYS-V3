@@ -2,6 +2,7 @@ import type { ConnectorAdapter, ConnectorDefinition } from "./types";
 import { restAdapter } from "./rest-adapter";
 import { mysqlAdapter, sqlAdapter, sqlServerAdapter } from "./sql-adapter";
 import { fileAdapter } from "./file-adapter";
+import { soapAdapter } from "./soap-adapter";
 
 /**
  * Konnektör kayıt defteri.
@@ -13,7 +14,8 @@ import { fileAdapter } from "./file-adapter";
  * - planned: adaptör henüz yok; yalnızca yol haritası kaydı.
  *
  * Vendor uçları çoğunlukla REST/OData sunar; bu nedenle aynı genel REST
- * adaptörü kullanılır. SOAP/JDBC gerektiren senaryolar ayrı adaptör işidir.
+ * adaptörü kullanılır. Genel SOAP RPC okuma adaptörü (`soap-generic`) ayrıdır;
+ * WSDL içe aktarma yoktur. JDBC/ODBC yerine salt-okunur SQL adaptörleri kullanılır.
  */
 
 const VENDOR_ENTITIES = [
@@ -56,6 +58,18 @@ const BASE_DEFINITIONS: ConnectorDefinition[] = [
     authType: "none",
     entities: [...VENDOR_ENTITIES, "account", "event"],
     note: "Yüklenen dosya alan eşlemesi, sözleşme doğrulaması, karantina, idempotent yazım ve KPI/zekâ hattından geçer. Zamanlanamaz; her yükleme bir senkron çalıştırmasıdır.",
+  },
+  {
+    id: "soap-generic",
+    label: "Genel SOAP (okuma operasyonu)",
+    category: "generic",
+    status: "ready",
+    authType: "basic",
+    entities: [...VENDOR_ENTITIES, "account", "event"],
+    note:
+      "SOAP 1.1/1.2 tek okuma operasyonu; WSDL içe aktarma ve sayfalama yoktur. Uç nokta HTTPS olmalı ve " +
+      "ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS içinde tam host:port olarak izinlenmelidir; yanıt DTD/varlık/CDATA içermeyen katı XML olmalıdır. " +
+      "Yerel sahte sunucu testleriyle doğrulandı; canlı SOAP servisinde doğrulanmadı.",
   },
   {
     id: "postgresql",
@@ -197,6 +211,13 @@ const DEFINITIONS_EN: Record<string, { labelEn?: string; noteEn: string }> = {
     labelEn: "File import (CSV / Excel / JSON)",
     noteEn: "Uploaded files go through field mapping, contract validation, quarantine, idempotent writes and the KPI/intelligence pipeline. Cannot be scheduled; each upload is one sync run.",
   },
+  "soap-generic": {
+    labelEn: "Generic SOAP (read operation)",
+    noteEn:
+      "Single SOAP 1.1/1.2 read operation; no WSDL import and no pagination. The endpoint must be HTTPS and allowed as an exact host:port in " +
+      "ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS; responses must be strict XML without DTD/entities/CDATA. Verified with local mock " +
+      "server tests; not verified against a live SOAP service.",
+  },
   postgresql: { labelEn: "PostgreSQL (read-only SQL)", noteEn: "Runs a SQL query using the connection URL from an environment variable; applies a read-only transaction and a row limit." },
   sqlserver: { labelEn: "Microsoft SQL Server (read-only SQL)", noteEn: "Query, mapping and scheduled sync with a SQL Server user that has SELECT-only privileges." },
   mysql: { labelEn: "MySQL / MariaDB (read-only SQL)", noteEn: "Read-only transaction, parameterized checkpoint and canonical data sync." },
@@ -221,6 +242,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = BASE_DEFINITIONS.map
 const ADAPTERS: Record<string, ConnectorAdapter> = {
   "rest-generic": restAdapter,
   "file-import": fileAdapter,
+  "soap-generic": soapAdapter,
   postgresql: sqlAdapter,
   sqlserver: sqlServerAdapter,
   mysql: mysqlAdapter,

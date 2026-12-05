@@ -80,6 +80,29 @@ const sqlConfigSchema = z.object({
   maxRows: z.number().int().positive().max(5000).optional(),
 });
 
+const soapConfigSchema = z.object({
+  kind: z.literal("soap"),
+  endpointUrl: z.string().trim().min(1).max(2000),
+  soapVersion: z.enum(["1.1", "1.2"]),
+  soapAction: z.string().max(500).optional(),
+  operation: z.string().trim().min(1).max(128),
+  operationNamespace: z.string().trim().min(1).max(500),
+  parameters: z.record(z.string().max(128), z.string().max(500)).optional(),
+  responseElement: z.string().trim().max(128).optional(),
+  authType: z.enum(["none", "basic", "bearer_token", "api_key"]),
+  secretEnvVar: z.string().trim().max(200).optional(),
+  apiKeyHeader: z.string().trim().max(64).optional(),
+  entity: z.enum(CANONICAL_ENTITY_NAMES),
+  recordsPath: z.string().trim().min(1).max(300),
+  idField: z.string().trim().min(1).max(300),
+  updatedAtField: z.string().trim().max(300).optional(),
+  fieldMap: z.record(z.string().max(100), z.string().max(300)),
+  kpiFieldMap: z.record(z.string().max(100), z.string().trim().min(1).max(100)).optional(),
+  kpiObservedAtField: z.string().trim().max(100).optional(),
+  updatedSinceParam: z.string().trim().max(128).optional(),
+  maxRecords: z.number().int().positive().max(20_000).optional(),
+});
+
 const fileConfigSchema = z.object({
   kind: z.literal("file"),
   entity: z.enum(CANONICAL_ENTITY_NAMES),
@@ -98,7 +121,7 @@ const fileConfigSchema = z.object({
 const postSchema = z.object({
   connectorId: z.string().trim().min(1).max(100),
   name: z.string().trim().min(1).max(200),
-  config: z.union([restConfigSchema, sqlConfigSchema, fileConfigSchema]),
+  config: z.union([restConfigSchema, sqlConfigSchema, fileConfigSchema, soapConfigSchema]),
   scheduleIntervalMinutes: z.number().int().min(5).max(525_600).nullable().optional(),
 });
 

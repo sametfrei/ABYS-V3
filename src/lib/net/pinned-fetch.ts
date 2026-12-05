@@ -177,3 +177,38 @@ export async function fetchPinnedTokenRequest(
     headers: response.headers,
   });
 }
+
+/**
+ * SOAP okuma operasyonları için dar kapsamlı POST istemcisi. SOAP protokolü
+ * okuma çağrısını da POST ile taşır; bu istemci yalnızca SOAP adaptörü
+ * tarafından kullanılır. `fetchPinned` ile aynı SSRF/özel ağ denetimi, DNS
+ * sabitleme, 15 sn zaman aşımı ve 2MB yanıt sınırı uygulanır. Yalnızca HTTPS;
+ * yönlendirme İZLENMEZ, böylece kimlik bilgisi başka bir köke taşınamaz.
+ */
+export async function fetchPinnedSoapRequest(
+  input: string | URL,
+  init: RequestInit = {},
+  resolveHost?: ResolveHost
+): Promise<Response> {
+  if ((init.method ?? "POST").toUpperCase() !== "POST") {
+    throw new Error("SOAP istemcisi yalnızca POST kullanabilir.");
+  }
+  if (typeof init.body !== "string") {
+    throw new Error("SOAP istemcisi yalnızca metin zarf gövdesi gönderebilir.");
+  }
+  const pinned = await resolvePinnedAddress(String(input), resolveHost);
+  if (pinned.url.protocol !== "https:") {
+    throw new Error("SOAP uç noktası HTTPS olmalı.");
+  }
+  const response = await requestPinned(pinned.url, pinned.address, pinned.family, {
+    ...init,
+    method: "POST",
+  });
+  if (REDIRECT_STATUSES.has(response.status)) {
+    throw new Error("SOAP uç noktası yönlendirme döndürdü; güvenlik nedeniyle izlenmedi.");
+  }
+  return new Response(new Uint8Array(response.body), {
+    status: response.status,
+    headers: response.headers,
+  });
+}

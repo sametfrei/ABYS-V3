@@ -1,5 +1,5 @@
 import { lookup } from "dns/promises";
-import { fetchPinned, fetchPinnedTokenRequest } from "@/lib/net/pinned-fetch";
+import { fetchPinned, fetchPinnedSoapRequest, fetchPinnedTokenRequest } from "@/lib/net/pinned-fetch";
 import type { ConnectorConfigRow } from "@/lib/db/repos/connectors";
 import type { SyncContext } from "./types";
 import { createPolicySecretResolver } from "./secret-policy";
@@ -23,6 +23,8 @@ export function createConnectorSyncContext(
       fetchPinned(input instanceof Request ? input.url : input, init),
     fetchTokenImpl: (input, init) =>
       fetchPinnedTokenRequest(input instanceof Request ? input.url : input, init, resolveHost),
+    fetchSoapImpl: (input, init) =>
+      fetchPinnedSoapRequest(input instanceof Request ? input.url : input, init, resolveHost),
     resolveHost,
     resolveSecret: createPolicySecretResolver(configRow.orgId),
     now: () => new Date(),

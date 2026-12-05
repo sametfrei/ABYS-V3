@@ -1,4 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -42,6 +44,7 @@ const pkg = JSON.parse(read("package.json")) as {
     win: { artifactName: string };
     nsis: Record<string, unknown>;
   };
+  overrides?: Record<string, string>;
 };
 
 const ownedDeliveryFiles = [
@@ -246,4 +249,60 @@ describe("ilk açılış sağlık kabulü (taze kurulum kilitlenmesi yok)", () =
     expect(ps).toMatch(/503/);
     expect(ps).toMatch(/"db"\\s\*:\\s\*"missing"/);
   });
+});
+
+describe("Electron paketleme arşiv bağımlılığı", () => {
+  it("güvenlik yamalı tar sürümünün Electron Builder create/extract API sözleşmesini korur", async () => {
+    const lock = JSON.parse(read("package-lock.json")) as { packages: Record<string, { version?: string }> };
+    expect(pkg.overrides?.tar).toBe("8.1.3");
+    expect(lock.packages["node_modules/tar"]?.version).toBe("8.1.3");
+
+    const tar = require("tar") as {
+      create: (options: Record<string, unknown>, files: string[]) => Promise<void>;
+    };
+    const electronBuilder = require("app-builder-lib/out/util/electronGet.js") as {
+      extractArchive: (file: string, dir: string) => Promise<void>;
+    };
+    const root = await mkdtemp(path.join(os.tmpdir(), "abys-electron-tar-"));
+    try {
+      const source = path.join(root, "source");
+      const fixture = path.join(source, "fixture");
+      const archive = path.join(root, "fixture.tar.gz");
+      const destination = path.join(root, "destination");
+      await mkdir(fixture, { recursive: true });
+      await writeFile(path.join(fixture, "manifest.txt"), "ABYS desktop package fixture\n");
+      await tar.create({ file: archive, gzip: true, cwd: source, portable: true }, ["fixture"]);
+      await electronBuilder.extractArchive(archive, destination);
+      await expect(readFile(path.join(destination, "manifest.txt"), "utf8")).resolves.toBe(
+        "ABYS desktop package fixture\n"
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("masaüstü staging yalnızca Windows x64'te çalışır", () => {
+  const script = read("scripts/build-desktop.mjs");
+  it("platform koruması her build ve dosya işleminden önce gelir", () => {
+    const guard = script.indexOf('process.platform !== "win32" || process.arch !== "x64"');
+    expect(guard).toBeGreaterThan(-1);
+    for (const sideEffect of ["await run(", "await rm(", "await cp(", "copyFile(process.execPath"]) {
+      expect(script.indexOf(sideEffect)).toBeGreaterThan(guard);
+    }
+  });
+  it.skipIf(process.platform === "win32" && process.arch === "x64")(
+    "Windows x64 dışında hiçbir şey üretmeden exit 1 ile durur",
+    async () => {
+      const { spawnSync } = await import("node:child_process");
+      const result = spawnSync(process.execPath, [path.join(root, "scripts/build-desktop.mjs")], {
+        cwd: root,
+        encoding: "utf8",
+        timeout: 20_000,
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("yalnızca Windows x64");
+      expect(result.stdout).not.toContain("Desktop runtime staged");
+    }
+  );
 });

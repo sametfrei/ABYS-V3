@@ -297,6 +297,8 @@ export default function DiscoveryPage() {
   const [policyEntity, setPolicyEntity] = useState("customer");
   const [policyDrafts, setPolicyDrafts] = useState<Record<string, string>>({});
   const [policyBusy, setPolicyBusy] = useState(false);
+  // Güven sırası sonucu bölümün içinde gösterilir; sayfa başındaki genel mesaj alanı bu bölümden görünmez.
+  const [policyFeedback, setPolicyFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const entitySources = sources.filter((source) => source.config.entity === policyEntity);
 
   async function loadDiscovery() {
@@ -326,7 +328,7 @@ export default function DiscoveryPage() {
       try {
         const res = await fetch("/api/discovery", { cache: "no-store" });
         const body = await res.json();
-        if (!res.ok) throw new Error(body.error ?? `Keşif analizi yüklenemedi (HTTP ${res.status}).`);
+        if (!res.ok) throw new Error(body.error ?? formatMessage(readLocale(), "discovery.loadFailedHttp", { status: res.status }));
         if (!cancelled) {
           const discovery = body as Discovery;
           setData(discovery);
@@ -400,12 +402,11 @@ export default function DiscoveryPage() {
 
   async function saveSurvivorshipPolicy() {
     if (entitySources.length === 0) {
-      setError(`${policyEntity} türünde kaynak konnektör yok.`);
+      setPolicyFeedback({ kind: "error", text: t(readLocale(), "discovery.policyNoSources") });
       return;
     }
     setPolicyBusy(true);
-    setError("");
-    setMessage("");
+    setPolicyFeedback(null);
     try {
       const priorities = entitySources.map((source, index) => {
         const raw = policyDrafts[source.id] ?? String(index + 1);
@@ -424,9 +425,9 @@ export default function DiscoveryPage() {
         body: JSON.stringify({ entity: policyEntity, priorities }),
       });
       const body = (await res.json()) as { error?: string; policies?: SurvivorshipPolicy[] };
-      if (!res.ok) throw new Error(body.error ?? `Politika kaydedilemedi (HTTP ${res.status}).`);
+      if (!res.ok) throw new Error(body.error ?? t(readLocale(), "discovery.policySaveFailed", { status: res.status }));
       setPolicies(body.policies ?? []);
-      setMessage(`${policyEntity} için kaynak güven sırası kaydedildi.`);
+      setPolicyFeedback({ kind: "ok", text: t(readLocale(), "discovery.policySaved", { entity: policyEntity }) });
       const [goldenRes, twinRes] = await Promise.all([
         fetch("/api/canonical-entities?limit=5", { cache: "no-store" }),
         fetch("/api/digital-twin", { cache: "no-store" }),
@@ -436,7 +437,7 @@ export default function DiscoveryPage() {
       }
       if (twinRes.ok) setDigitalTwin((await twinRes.json()) as DigitalTwinState);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Politika kaydedilemedi.");
+      setPolicyFeedback({ kind: "error", text: err instanceof Error ? err.message : t(readLocale(), "discovery.policySaveFailed", { status: "-" }) });
     } finally {
       setPolicyBusy(false);
     }
@@ -461,7 +462,7 @@ export default function DiscoveryPage() {
         }),
       });
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `Onaylama başarısız (HTTP ${res.status}).`);
+      if (!res.ok) throw new Error(body.error ?? formatMessage(readLocale(), "discovery.confirmFailedHttp", { status: res.status }));
       setMessage(
         body.idempotent
           ? t(readLocale(), "discovery.profileCurrent")
@@ -496,7 +497,7 @@ export default function DiscoveryPage() {
         body: JSON.stringify({ acknowledgeEvidence: true }),
       });
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `Taslak oluşturulamadı (HTTP ${res.status}).`);
+      if (!res.ok) throw new Error(body.error ?? formatMessage(readLocale(), "discovery.draftFailedHttp", { status: res.status }));
       setMessage(
         body.idempotent
           ? t(readLocale(), "discovery.draftCurrent")
@@ -1079,7 +1080,7 @@ export default function DiscoveryPage() {
                   </div>
                   <select
                     value={policyEntity}
-                    onChange={(event) => setPolicyEntity(event.target.value)}
+                    onChange={(event) => { setPolicyEntity(event.target.value); setPolicyFeedback(null); }}
                     className="rounded-lg border border-abys-cream-border bg-white/70 px-2 py-1 text-xs text-abys-ink"
                     aria-label={t(locale, "discovery.policyEntityAria")}
                   >
@@ -1139,6 +1140,14 @@ export default function DiscoveryPage() {
                     >
                       {policyBusy ? t(locale, "discovery.policySaving") : t(locale, "discovery.policySave")}
                     </button>
+                    {policyFeedback && (
+                      <p
+                        role={policyFeedback.kind === "error" ? "alert" : "status"}
+                        className={policyFeedback.kind === "error" ? "text-xs text-abys-critical" : "text-xs text-abys-healthy"}
+                      >
+                        {policyFeedback.text}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

@@ -1,0 +1,68 @@
+# ABYS V1 — 2026-12-06 Kabul ve Release Durumu
+
+## Kapsam ve kaynak kimliği
+
+- Kontrol edilen depo: `/Users/sametozcan/ABYS-V3`
+- Dal: `feat/ask-sector-context`
+- Test edilen HEAD: `aa5d50e165b8cd43e74ed85b1ab989fa8b7ad6a5`
+- Bu kabul turundaki değişiklikler çalışma ağacında bulunuyor; commit, push, merge veya deploy yapılmadı.
+- Bu kayıt, yerel/izole doğrulamaları belgeler; üretim release onayı değildir.
+
+## 2026-12-06 doğrulama sonuçları
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Vitest tam süit | 3.174 geçti, 16 atlandı, 0 başarısız | 243 test dosyası geçti, 2 atlandı; 245 test dosyası / 3.190 test; 223,59 sn; metadata/error-boundary i18n testleri dahil |
+| TypeScript | Başarılı | `npx tsc --noEmit`, exit 0 |
+| ESLint | Başarılı | `npm run lint`, tüm repo, exit 0 |
+| Production dependency audit | 0 bulgu | `npm audit --omit=dev`, exit 0 |
+| Diff kontrolü | Temiz | `git diff --check`, exit 0 |
+| Next production build | Başarılı | Next.js 16.4.6 Turbopack; son kaynak kopyası; TypeScript dahil; 134/134 rota üretildi; build ID `khWihBK6AlHaNzYXpvbll` |
+| Dashboard Chrome smoke | 77/77 geçti | Gerçek Chrome, geçici PGlite DB, sentetik CEO; 22 dashboard rotası, TR/EN, rol ayrımı, aksiyon filtresi, 6 mobil ekran, menü |
+| Dış bağlam Chrome smoke | 19/19 geçti | Sentetik data_admin içe alımı, 403 inceleme sınırı, CEO kabul ve karar vakasına bağlama, lisans/atıf soyu |
+| SOAP form Chrome smoke | 39/39 geçti | Form doğrulaması, TR/EN, gizli sırın gösterilmemesi, yazma reddi, mobil görünüm; gerçek SOAP vendor çağrısı yapılmadı |
+
+### Atlanan testlerin nedeni
+
+- Migration 18 organizasyon hiyerarşisi testleri açık insan onayı gerektiriyor. Onay bayrağı açılmadı ve migration uygulanmadı.
+- 5 EVREN canlı testi gerçek sağlayıcı çağrısı ve kota kullanımı gerektiriyor. Canlı çağrı/kredi harcaması yapılmadı.
+- 1 PostgreSQL-özel sağlık testi, PGlite tabanlı standart süitte koşulmadı; PGlite karşılığı geçti. Yönetilen PostgreSQL staging kabulü ayrıca gereklidir.
+
+## Çalışan yerel uygulamanın durumu
+
+- `http://127.0.0.1:3100/api/health`: HTTP 200, DB up, schemaReady true.
+- Ancak health yanıtı çalışan build commit'ini `e636bce` olarak bildirdi; güncel test edilen kaynak HEAD'i `aa5d50e165b8cd43e74ed85b1ab989fa8b7ad6a5`.
+- Dolayısıyla 3100 güncel kaynak ağacını çalıştırmıyor. Kullanıcı verisini korumak için 3100/3101/3102/3103/3200 servisleri yeniden başlatılmadı veya değiştirilmedi.
+- İzole production build ve Chrome testleri geçici `/private/tmp` kopyaları ile geçici PGlite veritabanlarında yapıldı. Gerçek ERP/CRM uç noktalarına veya canlı dış kaynak URL'lerine bağlanılmadı.
+
+## Üretim release için açık kapılar
+
+Bunlar yalnızca yerel kod değişikliği ve test çalıştırmasıyla kapatılamaz:
+
+1. **Kaynak release:** güncel değişiklikleri gözden geçirme, istenmeyen Claude/Ruflo çalışma artifaktlarını hariç tutma, kontrollü commit/push/merge ve CI doğrulaması.
+2. **Üretim veritabanı:** yönetilen PostgreSQL staging erişimi; TLS, migration, rollback, backup/restore kabulü. Migration 18 için açık insan kararı.
+3. **Gerçek entegrasyon:** müşteri ERP/CRM vendor endpoint ve least-privilege kimlik bilgileriyle okuma/mapping/senkron/tenant izolasyonu kabulü.
+4. **EVREN:** üretim API anahtarı, güncel maliyet/kota, veri bölgesi ve müşteri verisi aktarım politikasının onayı; canlı sağlayıcı smoke'u.
+5. **Dış istihbarat:** her kaynağın lisans, saklama, atıf ve ticari kullanım şartlarının hukuk/iş sahibi tarafından onayı; canlı adaptör biçim doğrulaması.
+6. **Güvenlik ve operasyon:** SSO/tenant, penetrasyon testi, secrets manager, domain/TLS, monitoring/alerting, yedekleme ve incident/restore runbook'u, kapasite testi.
+7. **İşlem onayı:** dört-göz (hazırlayan ≠ onaylayan) kuralı ve gerçek dış sisteme yazma senaryoları için insan kararı ve vendor kabulü.
+8. **Windows masaüstü:** `.github/workflows/desktop-windows.yml` henüz GitHub runner'da çalıştırılmadı; gerçek Windows x64 NSIS installer ve Windows kurulum testi yapılmadı. Kod imzalama sertifikası yapılandırılmadı. Üretim audit'i 0 açık; tam geliştirme ağacında Electron Builder/app-builder-lib zincirinden 11 Moderate bulgu var. npm düzeltmesi `electron-builder@25.1.0`'a major downgrade önerdiğinden 26.x paketleme uyumluluğu Windows runner'da doğrulanmadan uygulanmadı.
+9. **Ticari SaaS:** tenant provisioning, plan/entitlement, lisans, faturalama, kullanım kotası ve destek yaşam döngüsü ürün kararıyla tamamlanmalı.
+
+## Kapanış ölçütü
+
+ABYS V1 ancak güncel kaynak release edilmiş, gerçek hedef ortamda deploy edilmiş, dağıtılan commit parmak izi doğrulanmış, staging/production veritabanı ve rollback kabul edilmiş, en az bir gerçek vendor bağlantısı doğrulanmış, EVREN ve veri lisansları onaylanmış, güvenlik/operasyon ve ticari release sign-off tamamlanmış olduğunda üretime hazır olarak işaretlenebilir.
+
+**2026-12-06 sonucu:** Yerel yazılım kalite kapıları ve seçili Chrome kabul senaryoları başarılıdır. Ürün henüz üretime alınmış değildir; yukarıdaki dış bağımlılıklar ve release kararları açıktır.
+
+## Ek kabul sonuçları
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Rol × tenant Chrome kabulü | 188/188 geçti | Güncel production build; iki ayrı sentetik PGlite kurumu × dokuz rol, ayrı kimliği doğrulanmış oturumlar; CRUD izin matrisi, tenant marker izolasyonu, password hash redaksiyonu, TR→EN→TR login locale, 10 dashboard sayfası; 0 dış ağ isteği ve 0 beklenmeyen HTTP/JS hatası |
+| Bağlı veri → karar → sonuç Chrome kabulü | 12/12 geçti | Yeni sentetik tenant; data_admin üç dosya/ERP konnektörüyle müşteri-fatura-tahsilat verisi içe aktardı; CEO dosya yüklemeden alacak riski analiz etti; karar ve aksiyon oluşturdu; yeni tahsilat senkronunda otomatik sonuç ölçümü 1/1; Komuta Merkezi başlangıç/sonuç oranını ve ölçülmüş sonucu gösterdi |
+| İlk kullanım / Sektörel İstihbarat Chrome kabulü | 14/14 geçti | Sektör odağı olmayan sentetik CEO; ilk kullanım kartı ve sihirbaz, kaynaklı 30 saniye özeti, en fazla 5 sorun, etiketli örnek veri, sentetik CSV ile deterministik NRW hesabı, karar ve vadeli aksiyon, dashboard güncellemesi, 390 px mobil taşma yok |
+| Genel API smoke | 86/86 geçti | Oturum/login, denetim zinciri, veri kalitesi, anonim/yetkili RBAC, CSV dışa aktarımları, 20 kolonlu forecast provenance başlığı, sayfa/API sağlık kontrolleri; eski 16 kolonlu smoke beklentisi gerçek 20 kolonlu API sözleşmesine güncellendi ve tekrar 86/86 geçti |
+| SOAP form Chrome kabulü | 39/39 geçti | TR/EN form doğrulaması, sır değerinin arayüzde/gövde içinde görünmemesi, yazma işlemlerinin reddi, mobil görünüm; gerçek SOAP vendor çağrısı yapılmadı |
+| Kök metadata TR/EN | 6/6 hedefli test + runtime PASS | `abys_lang=en` ile `<html lang="en">` ve İngilizce meta description; `tr` ile Türkçe HTML/meta; her ikisinde `noindex,nofollow` korundu |
+| Sektör paketi kapsamı | 12 paket / 10 uzmanlaşmış sektör | Dört temel + beş sektör + üç genişletilmiş paket; ürün kataloğundaki 10 uzmanlaşmış sektörün hepsinin eşleşmesi mevcut testlerle doğrulandı. `other` sessizce bir pakete atanmıyor; manuel sınıflandırma/inceleme istiyor. Ham alanlar, aynı kayıt/toplulaştırma sözleşmesini karşılamadan hesaplanabilir KPI sayılmıyor. `tests/industry-discovery.test.ts` ve `tests/sector-packs.test.ts` tam süitte geçti |

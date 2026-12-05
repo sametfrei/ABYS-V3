@@ -350,7 +350,8 @@ async function main() {
   const auditHeader = "id,created_at,actor,type,summary,detail,prev_hash,entry_hash";
   const snapshotHeader =
     "snapshot_id,label,model,horizon,series_points,p10,p50,p90,last_observed_at,created_by," +
-    "created_at,evaluation_status,actual,inside_range,abs_error,range_width";
+    "created_at,evaluation_status,actual,inside_range,abs_error,range_width," +
+    "series_scope,source_dataset_id,source_check,actual_source";
 
   for (const [name, path, response, header] of [
     ["karar defteri", "/api/decision-ledger/export", ledgerCsv, ledgerHeader],

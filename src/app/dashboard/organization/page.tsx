@@ -108,7 +108,7 @@ export default function OrganizationPage() {
         if (!orgRes.ok) {
           if (orgRes.status === 401) throw new Error(t(readLocale(), "organization.sessionRequired"));
           if (orgRes.status === 403) throw new Error(t(readLocale(), "organization.forbidden"));
-          throw new Error(`Organizasyon verisi yüklenemedi (HTTP ${orgRes.status}).`);
+          throw new Error(formatMessage(readLocale(), "organization.loadFailedHttp", { status: orgRes.status }));
         }
         const orgData = (await orgRes.json()) as {
           rootOrgId?: string;

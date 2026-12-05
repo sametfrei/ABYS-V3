@@ -2,23 +2,17 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/i18n";
+import { buildAppMetadata } from "@/lib/app-metadata";
 import "./globals.css";
 
 // Yazı tipleri sistem yığınlarından gelir (globals.css'te tanımlı).
 // next/font/google KULLANILMAZ: derleme anında Google'dan font indirmek,
 // çevrimdışı/kısıtlı ağlarda üretim derlemesini kırıyordu ve dış bağımlılıktı.
 
-export const metadata: Metadata = {
-  title: {
-    default: "ABYS — Awareness & Business Yield System",
-    template: "%s · ABYS",
-  },
-  description:
-    "Kurumsal farkındalık ve karar-destek platformu: riskler, kanıt ve önerilen aksiyon — 30 saniyede netlik.",
-  applicationName: "ABYS",
-  // Kurumsal iç uygulama: arama motorlarında indekslenmemeli.
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = parseLocale((await cookies()).get(LOCALE_COOKIE)?.value);
+  return buildAppMetadata(locale);
+}
 
 export default async function RootLayout({
   children,

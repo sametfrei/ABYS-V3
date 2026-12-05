@@ -440,6 +440,34 @@ export type ShellKey =
   | "connectors.oauthScopePlaceholder"
   | "connectors.idFieldPlaceholder"
   | "connectors.recordsPathPlaceholder"
+  | "connectors.sqlConnectionEnvLabel"
+  | "connectors.sqlQueryLabel"
+  | "connectors.sqlCheckpointHelp"
+  | "connectors.sqlSecurityHelp"
+  | "connectors.soapNote"
+  | "connectors.soapEndpointLabel"
+  | "connectors.soapVersionLabel"
+  | "connectors.soapActionLabel"
+  | "connectors.soapActionPlaceholder"
+  | "connectors.soapOperationLabel"
+  | "connectors.soapOperationPlaceholder"
+  | "connectors.soapNamespaceLabel"
+  | "connectors.soapResponseElementLabel"
+  | "connectors.soapResponseElementPlaceholder"
+  | "connectors.soapRecordsPathLabel"
+  | "connectors.soapRecordsPathPlaceholder"
+  | "connectors.soapAuthLabel"
+  | "connectors.soapAuthBasic"
+  | "connectors.soapAuthApiKey"
+  | "connectors.soapSecretEnvLabel"
+  | "connectors.soapApiKeyHeaderLabel"
+  | "connectors.soapUpdatedSinceLabel"
+  | "connectors.soapUpdatedSincePlaceholder"
+  | "connectors.soapMaxRecordsLabel"
+  | "connectors.soapMaxRecordsPlaceholder"
+  | "connectors.soapParametersLabel"
+  | "connectors.soapParametersJsonInvalid"
+  | "connectors.soapMaxRecordsInvalid"
   | "connectors.updatedAtFieldPlaceholder"
   | "connectors.paginationPage"
   | "connectors.paginationNone"
@@ -1476,6 +1504,7 @@ export type ShellKey =
   | "discovery.selectPack"
   | "discovery.profileCurrent"
   | "discovery.confirmFailed"
+  | "discovery.confirmFailedHttp"
   | "discovery.primaryHeading"
   | "discovery.confidence"
   | "discovery.subsectorPrefix"
@@ -1534,6 +1563,7 @@ export type ShellKey =
   | "discovery.draftCurrent"
   | "discovery.draftNeedAck"
   | "discovery.draftFailed"
+  | "discovery.draftFailedHttp"
   | "discovery.availability.available"
   | "discovery.availability.partial"
   | "discovery.availability.unavailable"
@@ -1568,6 +1598,8 @@ export type ShellKey =
   | "discovery.priorityLabel"
   | "discovery.policySaving"
   | "discovery.policySave"
+  | "discovery.policySaved"
+  | "discovery.policySaveFailed"
   | "discovery.twinHeading"
   | "discovery.twinAsOf"
   | "discovery.twinEmpty"
@@ -1601,6 +1633,7 @@ export type ShellKey =
   | "organization.sessionRequired"
   | "organization.forbidden"
   | "organization.loadFailed"
+  | "organization.loadFailedHttp"
   | "organization.loading"
   | "organization.empty"
   | "organization.topDecisions"
@@ -1703,6 +1736,10 @@ export type ShellKey =
   | "options.methodLine"
   | "options.evaluateFailed"
   | "options.optimizeFailed"
+  | "options.evaluateFailedHttp"
+  | "options.optimizeFailedHttp"
+  | "options.newOptionLabel"
+  | "options.newAllocationLabel"
   | "advisors.eyebrow"
   | "advisors.title"
   | "advisors.titleAccent"
@@ -1805,6 +1842,7 @@ export type ShellKey =
   | "memory.docs.empty"
   | "memory.docs.chunkInfo"
   | "memory.docs.docsFailed"
+  | "memory.docs.sessionRequired"
   | "memory.docs.uploadFailed"
   | "memory.docs.addFailed"
   | "memory.docs.added"
@@ -2162,6 +2200,11 @@ export type ShellKey =
   | "ops.refresh"
   | "ops.loading"
   | "ops.loadError"
+  | "ops.httpError"
+  | "notFound.title"
+  | "notFound.body"
+  | "notFound.dashboard"
+  | "notFound.login"
   | "ops.checkedAt"
   | "ops.database"
   | "ops.ai"
@@ -2262,6 +2305,8 @@ export type ShellKey =
   | "ask.label.inference"
   | "ask.label.recommendation"
   | "ask.statementSource"
+  | "ask.synthesisBy"
+  | "ask.answerEvidence"
   | "ask.sourcesHeading"
   | "commandCenter.heading"
   | "commandCenter.modules"
@@ -3285,6 +3330,34 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "connectors.oauthScopePlaceholder": { tr: "Scope (isteğe bağlı)", en: "Scope (optional)" },
   "connectors.idFieldPlaceholder": { tr: "Kimlik alanı (id)", en: "ID field (id)" },
   "connectors.recordsPathPlaceholder": { tr: "Kayıt yolu (data)", en: "Records path (data)" },
+  "connectors.sqlConnectionEnvLabel": { tr: "Bağlantı adresi ortam değişkeni adı", en: "Connection string environment variable name" },
+  "connectors.sqlQueryLabel": { tr: "Salt-okunur SQL sorgusu", en: "Read-only SQL query" },
+  "connectors.sqlCheckpointHelp": { tr: "Artımlı senkron: PostgreSQL $1, SQL Server @p1, MySQL ? parametresi. Sorgu şablonunu buna göre yaz.", en: "Incremental sync: PostgreSQL $1, SQL Server @p1, MySQL ? parameter. Write the query template accordingly." },
+  "connectors.sqlSecurityHelp": { tr: "Bağlantı bilgisi ABYS veritabanına kaydedilmez; yalnızca ortam değişkeni adı saklanır. SQL Server için SELECT-only kullanıcı zorunlu; diğerlerinde de SELECT-only hesap kullanın. En fazla 5.000 satır okunur.", en: "Connection details are not stored in the ABYS database; only the environment variable name is saved. A SELECT-only user is required for SQL Server; use a SELECT-only account for the others too. At most 5,000 rows are read." },
+  "connectors.soapNote": { tr: "Yalnızca HTTPS. Uç noktanın tam host:port değeri ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS içinde izinli olmalı. Operasyon salt-okunur olmalı (Get/List/Query… ile başlar, yazma fiili içermez). WSDL içe aktarma, sayfalama ve WS-Security desteklenmez. Kimlik bilgisi girilmez; yalnızca ortam değişkeni adı saklanır.", en: "HTTPS only. The endpoint's exact host:port must be allowed in ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS. The operation must be read-only (starts with Get/List/Query…, no write verb). WSDL import, pagination and WS-Security are not supported. No credential is entered; only the environment variable name is stored." },
+  "connectors.soapEndpointLabel": { tr: "SOAP uç noktası (HTTPS)", en: "SOAP endpoint (HTTPS)" },
+  "connectors.soapVersionLabel": { tr: "SOAP sürümü", en: "SOAP version" },
+  "connectors.soapActionLabel": { tr: "SOAPAction", en: "SOAPAction" },
+  "connectors.soapActionPlaceholder": { tr: "SOAPAction (isteğe bağlı)", en: "SOAPAction (optional)" },
+  "connectors.soapOperationLabel": { tr: "Okuma operasyonu", en: "Read operation" },
+  "connectors.soapOperationPlaceholder": { tr: "Operasyon (ör. GetCustomers)", en: "Operation (e.g. GetCustomers)" },
+  "connectors.soapNamespaceLabel": { tr: "Operasyon namespace'i", en: "Operation namespace" },
+  "connectors.soapResponseElementLabel": { tr: "Yanıt öğesi", en: "Response element" },
+  "connectors.soapResponseElementPlaceholder": { tr: "Yanıt öğesi (varsayılan: OperasyonResponse)", en: "Response element (default: OperationResponse)" },
+  "connectors.soapRecordsPathLabel": { tr: "Kayıt yolu", en: "Records path" },
+  "connectors.soapRecordsPathPlaceholder": { tr: "Kayıt yolu (ör. Customers.Customer)", en: "Records path (e.g. Customers.Customer)" },
+  "connectors.soapAuthLabel": { tr: "Kimlik doğrulama", en: "Authentication" },
+  "connectors.soapAuthBasic": { tr: "Basic (ortam değişkeni: kullanıcı:parola)", en: "Basic (environment variable: user:password)" },
+  "connectors.soapAuthApiKey": { tr: "API anahtarı (X-* başlığı)", en: "API key (X-* header)" },
+  "connectors.soapSecretEnvLabel": { tr: "Kimlik ortam değişkeni adı", en: "Credential environment variable name" },
+  "connectors.soapApiKeyHeaderLabel": { tr: "API anahtarı başlığı (X-*)", en: "API key header (X-*)" },
+  "connectors.soapUpdatedSinceLabel": { tr: "Artımlı senkron parametresi", en: "Incremental sync parameter" },
+  "connectors.soapUpdatedSincePlaceholder": { tr: "Artımlı parametre (isteğe bağlı, ör. ChangedSince)", en: "Incremental parameter (optional, e.g. ChangedSince)" },
+  "connectors.soapMaxRecordsLabel": { tr: "En fazla kayıt", en: "Maximum records" },
+  "connectors.soapMaxRecordsPlaceholder": { tr: "En fazla kayıt (varsayılan 5000)", en: "Maximum records (default 5000)" },
+  "connectors.soapParametersLabel": { tr: "Sabit operasyon parametreleri (JSON: ad → metin)", en: "Fixed operation parameters (JSON: name → text)" },
+  "connectors.soapParametersJsonInvalid": { tr: "SOAP parametreleri geçerli bir JSON nesnesi olmalı ve tüm değerler metin olmalı.", en: "SOAP parameters must be a valid JSON object with text values only." },
+  "connectors.soapMaxRecordsInvalid": { tr: "En fazla kayıt pozitif bir tam sayı olmalı.", en: "Maximum records must be a positive integer." },
   "connectors.updatedAtFieldPlaceholder": {
     tr: "Güncelleme zamanı alanı",
     en: "Updated-at field",
@@ -4987,6 +5060,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.selectPack": { tr: "Onaylamak için bir sektör paketi seçin.", en: "Select an industry pack to confirm." },
   "discovery.profileCurrent": { tr: "Bu veri kümesi için onaylı profil zaten güncel.", en: "The confirmed profile is already current for this dataset." },
   "discovery.confirmFailed": { tr: "Onaylama başarısız.", en: "Confirmation failed." },
+  "discovery.confirmFailedHttp": { tr: "Onaylama başarısız (HTTP {status}).", en: "Confirmation failed (HTTP {status})." },
   "discovery.primaryHeading": { tr: "BİRİNCİL SINIFLANDIRMA", en: "PRIMARY CLASSIFICATION" },
   // Sektör sınıflandırmasının güveni; karar vakası "Güven"inden farklı kavram, adıyla ayrılır.
   "discovery.confidence": { tr: "Sınıflandırma güveni %{value}", en: "Classification confidence {value}%" },
@@ -5091,6 +5165,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "You must acknowledge the partial evidence to create a draft.",
   },
   "discovery.draftFailed": { tr: "Taslak oluşturulamadı.", en: "Could not create the draft." },
+  "discovery.draftFailedHttp": { tr: "Taslak oluşturulamadı (HTTP {status}).", en: "Could not create the draft (HTTP {status})." },
   "discovery.availability.available": { tr: "Kullanılabilir", en: "Available" },
   "discovery.availability.partial": { tr: "Kısmi", en: "Partial" },
   "discovery.availability.unavailable": { tr: "Veri yok", en: "No data" },
@@ -5125,6 +5200,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.priorityLabel": { tr: "Öncelik", en: "Priority" },
   "discovery.policySaving": { tr: "Kaydediliyor…", en: "Saving…" },
   "discovery.policySave": { tr: "Güven sırasını onayla", en: "Approve trust order" },
+  "discovery.policySaved": { tr: "{entity} için kaynak güven sırası kaydedildi.", en: "Source trust order saved for {entity}." },
+  "discovery.policySaveFailed": { tr: "Politika kaydedilemedi (HTTP {status}).", en: "Trust order could not be saved (HTTP {status})." },
   "discovery.twinHeading": { tr: "DİJİTAL İKİZ · DURUM", en: "DIGITAL TWIN · STATE" },
   "discovery.twinAsOf": { tr: "Geçmiş an", en: "Historical as-of" },
   "discovery.twinEmpty": { tr: "Kurumsal durum projeksiyonu henüz oluşmadı.", en: "The enterprise state projection does not exist yet." },
@@ -5160,6 +5237,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "organization.sessionRequired": { tr: "Bu sayfa için oturum gerekir.", en: "This page requires a session." },
   "organization.forbidden": { tr: "Organizasyon görünümü için yetkiniz yok.", en: "You are not authorized for the organization view." },
   "organization.loadFailed": { tr: "Yükleme başarısız.", en: "Loading failed." },
+  "organization.loadFailedHttp": { tr: "Organizasyon verisi yüklenemedi (HTTP {status}).", en: "Organization data could not be loaded (HTTP {status})." },
   "organization.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "organization.empty": { tr: "Organizasyon kaydı bulunamadı.", en: "No organization records found." },
   "organization.topDecisions": { tr: "BUGÜNÜN ÖNCELİKLİ KARARLARI", en: "TODAY'S PRIORITY DECISIONS" },
@@ -5245,6 +5323,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "options.evaluate": { tr: "Değerlendir", en: "Evaluate" },
   "options.evaluateFailed": { tr: "Değerlendirme başarısız.", en: "Evaluation failed." },
   "options.optimizeFailed": { tr: "Optimizasyon başarısız.", en: "Optimization failed." },
+  "options.evaluateFailedHttp": { tr: "Değerlendirme başarısız (HTTP {status}).", en: "Evaluation failed (HTTP {status})." },
+  "options.newOptionLabel": { tr: "Seçenek {letter}", en: "Option {letter}" },
+  "options.newAllocationLabel": { tr: "Tahsis {n}", en: "Allocation {n}" },
+  "options.optimizeFailedHttp": { tr: "Optimizasyon başarısız (HTTP {status}).", en: "Optimization failed (HTTP {status})." },
   "options.resultHeading": { tr: "SONUÇ — AĞIRLIKLI SIRALAMA", en: "RESULT — WEIGHTED RANKING" },
   "options.colScore": { tr: "Skor", en: "Score" },
   "options.colPareto": { tr: "Pareto", en: "Pareto" },
@@ -5379,6 +5461,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "memory.docs.empty": { tr: "Henüz belge yok. Yukarıdan ekleyin.", en: "No documents yet. Add one above." },
   "memory.docs.chunkInfo": { tr: "{chunks} parça · {kb} KB · {by}", en: "{chunks} chunks · {kb} KB · {by}" },
   "memory.docs.docsFailed": { tr: "Belgeler yüklenemedi.", en: "Documents could not be loaded." },
+  "memory.docs.sessionRequired": { tr: "Belgeler kurumsal oturum gerektirir.", en: "Documents require an organization session." },
   "memory.docs.uploadFailed": { tr: "Dosya yüklenemedi.", en: "File could not be uploaded." },
   "memory.docs.addFailed": { tr: "Belge eklenemedi.", en: "Document could not be added." },
   "memory.docs.added": { tr: "Belge eklendi — {chunks} parçaya bölündü ve Ask ABYS'te aranabilir.", en: "Document added — split into {chunks} chunks and searchable in Ask ABYS." },
@@ -5829,6 +5912,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ops.refresh": { tr: "Yenile", en: "Refresh" },
   "ops.loading": { tr: "Durum yükleniyor…", en: "Loading status…" },
   "ops.loadError": { tr: "Durum alınamadı", en: "Status unavailable" },
+  "ops.httpError": { tr: "Sunucu HTTP {status} döndürdü", en: "Server returned HTTP {status}" },
+  "notFound.title": { tr: "Bu sayfa bulunamadı.", en: "This page could not be found." },
+  "notFound.body": { tr: "Aradığınız ekran taşınmış veya hiç var olmamış olabilir.", en: "The screen you are looking for may have moved or may never have existed." },
+  "notFound.dashboard": { tr: "Yönetim merkezi", en: "Command Center" },
+  "notFound.login": { tr: "Giriş", en: "Sign in" },
   "ops.checkedAt": { tr: "Kontrol", en: "Checked" },
   "ops.database": { tr: "Veritabanı", en: "Database" },
   "ops.ai": { tr: "AI sağlayıcı", en: "AI provider" },
@@ -5929,6 +6017,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ask.label.inference": { tr: "ÇIKARIM", en: "INFERENCE" },
   "ask.label.recommendation": { tr: "ÖNERİ", en: "RECOMMENDATION" },
   "ask.statementSource": { tr: "kaynak: {source}", en: "source: {source}" },
+  "ask.synthesisBy": { tr: "{provider} ile kanıta dayalı sentez", en: "Evidence-grounded synthesis \u00b7 {provider}" },
+  "ask.answerEvidence": { tr: "Cevap dayanakları:", en: "Answer evidence:" },
   "ask.sourcesHeading": { tr: "KAYNAKLAR ({count})", en: "SOURCES ({count})" },
   "commandCenter.heading": { tr: "YÖNETİM KOMUTA MERKEZİ", en: "EXECUTIVE COMMAND CENTER" },
   "commandCenter.modules": { tr: "Komuta merkezi bölümleri", en: "Command center modules" },

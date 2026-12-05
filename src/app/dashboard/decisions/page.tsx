@@ -723,23 +723,25 @@ const RELATION_STATUSES = [
 ] as const;
 type RelationStatus = (typeof RELATION_STATUSES)[number];
 
-const RELATION_META: Record<RelationStatus, { label: string; color: string; soft: string }> = {
-  observed_correlation: { label: "Gözlemlenen korelasyon", color: "var(--abys-muted)", soft: "rgba(107,115,134,0.12)" },
-  inferred: { label: "Çıkarım", color: "var(--abys-warning)", soft: "var(--abys-warning-soft)" },
-  expert_confirmed: { label: "Uzman onaylı", color: "var(--abys-info)", soft: "var(--abys-info-soft)" },
-  data_confirmed: { label: "Veri ile doğrulanmış", color: "var(--abys-healthy)", soft: "var(--abys-healthy-soft)" },
-  disputed: { label: "Tartışmalı", color: "var(--abys-critical)", soft: "var(--abys-critical-soft)" },
+// Görünen etiketler `relationText` / `causalMethodText` ile TR/EN sözlükten gelir
+// (`decisions.relation.*`, `decisions.causalMethod.*`); burada yalnızca renk ve kod listesi tutulur.
+const RELATION_META: Record<RelationStatus, { color: string; soft: string }> = {
+  observed_correlation: { color: "var(--abys-muted)", soft: "rgba(107,115,134,0.12)" },
+  inferred: { color: "var(--abys-warning)", soft: "var(--abys-warning-soft)" },
+  expert_confirmed: { color: "var(--abys-info)", soft: "var(--abys-info-soft)" },
+  data_confirmed: { color: "var(--abys-healthy)", soft: "var(--abys-healthy-soft)" },
+  disputed: { color: "var(--abys-critical)", soft: "var(--abys-critical-soft)" },
 };
 
-const CAUSAL_METHOD_LABELS: Record<string, string> = {
-  randomized_controlled_trial: "Randomize kontrollü deney",
-  quasi_experimental: "Yarı deneysel",
-  difference_in_differences: "Farkların farkı",
-  instrumental_variable: "Araç değişken",
-  regression_adjustment: "Regresyon düzeltmesi",
-  observational: "Gözlemsel",
-  expert_judgment: "Uzman görüşü",
-};
+const CAUSAL_METHODS = [
+  "randomized_controlled_trial",
+  "quasi_experimental",
+  "difference_in_differences",
+  "instrumental_variable",
+  "regression_adjustment",
+  "observational",
+  "expert_judgment",
+] as const;
 
 interface CausalCandidate {
   fromLabel: string;
@@ -1031,7 +1033,7 @@ function CausalPanel({ c, serverMode }: { c: DecisionCase; serverMode: boolean }
               className="text-xs rounded-lg border border-abys-cream-border bg-white/70 px-2.5 py-2"
             >
               <option value="">{t(locale, "decisions.causal.methodUnset")}</option>
-              {Object.keys(CAUSAL_METHOD_LABELS).map((value) => (
+              {CAUSAL_METHODS.map((value) => (
                 <option key={value} value={value}>
                   {causalMethodText(locale, value)}
                 </option>

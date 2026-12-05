@@ -145,7 +145,7 @@ export default function AskPage() {
           <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
             {res.synthesis === "llm" && (
               <p className="text-[10px] font-semibold tracking-wide text-abys-muted mb-2">
-                {locale === "tr" ? (res.synthesisProvider || "LLM") + " ile kanıta dayalı sentez" : "Evidence-grounded synthesis · " + (res.synthesisProvider || "LLM")}
+                {formatMessage(locale, "ask.synthesisBy", { provider: res.synthesisProvider || "LLM" })}
               </p>
             )}
             {/* Kayıt tabanlı metinler Türkçe üretilir; EN arayüzde deterministik
@@ -158,7 +158,7 @@ export default function AskPage() {
             </p>
             {res.answerSources && res.answerSources.length > 0 && (
               <p className="text-[11px] text-abys-muted mb-2">
-                {locale === "tr" ? "Cevap dayanakları: " : "Answer evidence: "}
+                {t(locale, "ask.answerEvidence")}{" "}
                 {res.answerSources.join(" · ")}
               </p>
             )}

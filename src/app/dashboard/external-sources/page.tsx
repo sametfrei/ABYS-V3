@@ -58,6 +58,9 @@ const T = {
     catalogNote: "Ücretsiz erişim ve kullanım hakkı ayrıdır. internal_only kaynaklar yalnızca tanımlı tek iç kuruma açıktır; müşteri/harici tenant, dışa aktarım ve ticari ürün kullanımı yasaktır.",
     apilayer: "APILayer Marketplace: 178/178 API tarandı; ücretsiz-ticari doğrulanmış 0, entegre 0 (ayrıntı: docs/APILAYER_CATALOG.md).",
     notice: "Etki yönü, kanalı ve ilgililik ABYS'nin kural tabanlı çıkarımıdır. Haber başlıkları doğrulanmamıştır; hava bir tahmindir; istatistikler dönemseldir.",
+    candidate: "aday", eventTimeUnknown: "olay zamanı bilinmiyor", perDay: "gün", today: "bugün", perMonth: "ay", evidenceLink: "kanıt",
+    impl: { adapter: "adaptör", fx_module: "kur modülü", none: "entegre değil" },
+    cols: { source: "Kaynak", domain: "Alan", status: "Statü", activation: "Etkinleştirme", access: "Ücretsiz / anahtar", commercial: "Ticari kullanım", verified: "Doğrulama" },
   },
   en: {
     eyebrow: "GLOBAL INDUSTRY INTELLIGENCE", title: "Global industry", accent: "intelligence",
@@ -77,6 +80,9 @@ const T = {
     catalogNote: "Free access and usage rights are separate. internal_only sources are limited to one configured internal organisation; no customer/external tenant, redistribution or commercial product use.",
     apilayer: "APILayer Marketplace: 178/178 APIs reviewed; verified free-commercial 0, integrated 0 (see docs/APILAYER_CATALOG.md).",
     notice: "Impact direction, channel and relevance are ABYS rule-based inferences. Headlines are unverified; weather is a forecast; statistics are periodic.",
+    candidate: "candidate", eventTimeUnknown: "event time unknown", perDay: "day", today: "today", perMonth: "month", evidenceLink: "evidence",
+    impl: { adapter: "adapter", fx_module: "FX module", none: "not integrated" },
+    cols: { source: "Source", domain: "Domain", status: "Status", activation: "Activation", access: "Free / key", commercial: "Commercial use", verified: "Verification" },
   },
 } as const;
 
@@ -221,7 +227,7 @@ export default function ExternalSourcesPage() {
         <p className="font-medium text-abys-ink break-words">{s.what.headline}</p>
         <span className={`rounded-full px-2 py-0.5 text-xs ${s.abysInference.direction === "opportunity" ? "bg-abys-healthy-soft text-abys-healthy" : s.abysInference.direction === "risk" ? "bg-abys-critical-soft text-abys-critical" : "bg-abys-cream text-abys-muted"}`}>{s.abysInference.direction}</span>
       </div>
-      <p className="mt-1 text-xs text-abys-muted">{s.what.evidenceLabel} · %{Math.round(s.confidence * 100)} · {s.reviewStatus === "accepted" ? "✓" : "aday"} · {L.when}: {s.when.eventTimeKnown ? fmt(s.when.eventAt) : `${fmt(s.when.publishedAt)} (olay zamanı bilinmiyor)`} · {s.when.freshness} · <a className="text-abys-accent underline" href={s.source.url} target="_blank" rel="noreferrer noopener">{s.source.name}</a></p>
+      <p className="mt-1 text-xs text-abys-muted">{s.what.evidenceLabel} · %{Math.round(s.confidence * 100)} · {s.reviewStatus === "accepted" ? "✓" : L.candidate} · {L.when}: {s.when.eventTimeKnown ? fmt(s.when.eventAt) : `${fmt(s.when.publishedAt)} (${L.eventTimeUnknown})`} · {s.when.freshness} · <a className="text-abys-accent underline" href={s.source.url} target="_blank" rel="noreferrer noopener">{s.source.name}</a></p>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <div><p className="text-[11px] font-semibold uppercase tracking-wider text-abys-muted">{L.sourceSays}</p><p className="text-xs text-abys-ink break-words">{s.what.sourceStatement}</p></div>
         <div>
@@ -316,7 +322,7 @@ export default function ExternalSourcesPage() {
                       <div><dt className="inline text-abys-muted">{L.lastSuccess}: </dt><dd className="inline">{fmt(p.lastSuccessAt)}</dd></div>
                       <div><dt className="inline text-abys-muted">{L.lastData}: </dt><dd className="inline">{fmt(p.lastObservedAt)}</dd></div>
                       <div><dt className="inline text-abys-muted">{L.counts}: </dt><dd className="inline">{p.observationCounts.candidate}/{p.observationCounts.accepted}/{p.observationCounts.rejected}</dd></div>
-                      <div><dt className="inline text-abys-muted">{L.quota}: </dt><dd className="inline">{p.quota.providerCallsToday}{p.quota.dailyLimit ? `/${p.quota.dailyLimit} gün` : " bugün"} · {p.quota.providerCallsMonth}{p.quota.monthlyLimit ? `/${p.quota.monthlyLimit} ay` : " ay"}</dd></div>
+                      <div><dt className="inline text-abys-muted">{L.quota}: </dt><dd className="inline">{p.quota.providerCallsToday}{p.quota.dailyLimit ? `/${p.quota.dailyLimit} ${L.perDay}` : ` ${L.today}`} · {p.quota.providerCallsMonth}{p.quota.monthlyLimit ? `/${p.quota.monthlyLimit} ${L.perMonth}` : ` ${L.perMonth}`}</dd></div>
                       <div className="sm:col-span-2"><dt className="inline text-abys-muted">{L.cost}: </dt><dd className="inline">{p.access.cost} — {p.access.freeQuota} · {p.updateFrequency}</dd></div>
                       {p.quota.backoffUntil && <div className="sm:col-span-2 text-abys-critical">Backoff: {fmt(p.quota.backoffUntil)}</div>}
                       {p.lastRun?.errorMessage && <div className="sm:col-span-2 text-abys-critical break-words">{p.lastRun.errorCode}: {p.lastRun.errorMessage}</div>}
@@ -398,17 +404,17 @@ export default function ExternalSourcesPage() {
             <p className="mt-1 text-sm text-abys-ink">{L.apilayer}</p>
             <div className="mt-3 overflow-x-auto">
               <table className="min-w-full text-xs">
-                <thead><tr className="text-left text-abys-muted"><th className="p-1">Kaynak</th><th className="p-1">Alan</th><th className="p-1">Statü</th><th className="p-1">Etkinleştirme</th><th className="p-1">Ücretsiz / anahtar</th><th className="p-1">Ticari kullanım</th><th className="p-1">Doğrulama</th></tr></thead>
+                <thead><tr className="text-left text-abys-muted"><th className="p-1">{L.cols.source}</th><th className="p-1">{L.cols.domain}</th><th className="p-1">{L.cols.status}</th><th className="p-1">{L.cols.activation}</th><th className="p-1">{L.cols.access}</th><th className="p-1">{L.cols.commercial}</th><th className="p-1">{L.cols.verified}</th></tr></thead>
                 <tbody>
                   {catalog.map((c) => (
                     <tr key={c.id} className="border-t border-abys-cream-border align-top">
-                      <td className="p-1 font-medium">{c.name}<div className="text-abys-muted">{c.implementation === "adapter" ? "adaptör" : c.implementation === "fx_module" ? "kur modülü" : "entegre değil"}</div></td>
+                      <td className="p-1 font-medium">{c.name}<div className="text-abys-muted">{c.implementation === "adapter" ? L.impl.adapter : c.implementation === "fx_module" ? L.impl.fx_module : L.impl.none}</div></td>
                       <td className="p-1">{c.domain}</td>
                       <td className="p-1"><code>{c.status}</code></td>
                       <td className="p-1">{c.activation}</td>
                       <td className="p-1">{c.access.free} / {c.access.keyRequired}<div className="text-abys-muted">{c.access.freeQuota}</div></td>
                       <td className="p-1">{c.license.commercialUse}<div className="text-abys-muted">{c.license.licenseName}</div></td>
-                      <td className="p-1">{c.verifiedAt}<div>{c.evidence.slice(0, 2).map((u) => <a key={u} href={u} target="_blank" rel="noreferrer noopener" className="mr-1 text-abys-accent underline">kanıt</a>)}</div></td>
+                      <td className="p-1">{c.verifiedAt}<div>{c.evidence.slice(0, 2).map((u) => <a key={u} href={u} target="_blank" rel="noreferrer noopener" className="mr-1 text-abys-accent underline">{L.evidenceLink}</a>)}</div></td>
                     </tr>
                   ))}
                 </tbody>

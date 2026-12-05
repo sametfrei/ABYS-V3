@@ -3,6 +3,18 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Paket yalnızca Windows x64 için üretilir: aşağıda çalışan Node ikilisi
+// `node.exe` olarak kopyalanır ve Next standalone bağımlılıkları platforma
+// özgüdür. Başka platformda staging geçersiz bir kurulum dosyası üretirdi;
+// bu yüzden hiçbir build veya dosya işlemi yapılmadan durdurulur.
+if (process.platform !== "win32" || process.arch !== "x64") {
+  console.error(
+    `Masaüstü staging yalnızca Windows x64 üzerinde çalışır (bulunan: ${process.platform}/${process.arch}). ` +
+      "Kurulum dosyasını Windows x64 runner'da (.github/workflows/desktop-windows.yml) üretin."
+  );
+  process.exit(1);
+}
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runtimeRoot = path.resolve(root, "desktop", "runtime");
 const target = path.resolve(runtimeRoot, "app-server");

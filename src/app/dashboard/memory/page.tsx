@@ -342,7 +342,7 @@ function DocumentsTab() {
       .then(async (r) => {
         if (cancelled) return;
         if (r.status === 401) {
-          setError("Belgeler kurumsal oturum gerektirir.");
+          setError(t(readLocale(), "memory.docs.sessionRequired"));
           setDocs([]);
           return;
         }
@@ -525,10 +525,10 @@ function DocumentsTab() {
             title={t(locale, "memory.docs.roleHint")}
             className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-abys-accent"
           >
-            <option value="">Tüm roller erişebilir</option>
-            <option value="ceo">Yalnızca CEO</option>
-            <option value="sys_admin">Yalnızca sistem yöneticisi</option>
-            <option value="auditor">Yalnızca denetçi</option>
+            <option value="">{t(locale, "memory.docs.roleAny")}</option>
+            <option value="ceo">{t(locale, "memory.docs.roleCeo")}</option>
+            <option value="sys_admin">{t(locale, "memory.docs.roleSysAdmin")}</option>
+            <option value="auditor">{t(locale, "memory.docs.roleAuditor")}</option>
           </select>
         </div>
 

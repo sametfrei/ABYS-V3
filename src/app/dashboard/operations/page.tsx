@@ -22,6 +22,7 @@ function opsCopy(locale: Locale) {
     refresh: k("refresh"),
     loading: k("loading"),
     loadError: k("loadError"),
+    httpError: (status: number) => t(locale, "ops.httpError", { status }),
     checkedAt: k("checkedAt"),
     database: k("database"),
     ai: k("ai"),
@@ -140,7 +141,7 @@ export default function OperationsPage() {
     setError(null);
     try {
       const res = await fetch("/api/operations/status", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(opsCopy(readLocale() as Locale).httpError(res.status));
       setStatus((await res.json()) as OperationsStatus);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -178,7 +179,7 @@ export default function OperationsPage() {
           text: `${c.testFail}: ${
             body.issueCode
               ? t(locale, `ops.issue.${body.issueCode}` as ShellKey, body.issueParams)
-              : (body.issue ?? body.error ?? body.state ?? `HTTP ${res.status}`)
+              : (body.issue ?? body.error ?? body.state ?? c.httpError(res.status))
           }`,
         });
       }

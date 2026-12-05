@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { buildSoapConfigPayload } from "@/lib/connectors/soap-form";
 import {
   classifyConnectorError,
   retryAdvice,
@@ -39,7 +40,9 @@ interface ConnectorConfigRow {
   lastScheduledAt: string | null;
   createdAt: string;
   config: {
-    kind?: "rest" | "sql" | "file";
+    kind?: "rest" | "sql" | "file" | "soap";
+    endpointUrl?: string;
+    operation?: string;
     driver?: "postgres" | "mssql" | "mysql";
     baseUrl?: string;
     path?: string;
@@ -187,6 +190,11 @@ const SCHEDULE_HEALTH_STYLE: Record<string, string> = {
   unscheduled: "bg-abys-cream text-abys-muted",
 };
 
+/** Genel REST adaptörünü kullanan sağlayıcılar; REST formu yalnızca bunlarda açılır. */
+const REST_PROVIDER_IDS = new Set([
+  "rest-generic", "sap", "oracle", "dynamics", "salesforce", "hubspot", "netsuite", "odoo", "infor", "ifs", "sage",
+]);
+
 const ENTITIES = [
   { value: "customer", labelKey: "connectors.entityCustomer" },
   { value: "supplier", labelKey: "connectors.entitySupplier" },
@@ -288,6 +296,20 @@ export default function ConnectorsPage() {
   const [eventTypeField, setEventTypeField] = useState("");
   const [eventSubjectField, setEventSubjectField] = useState("");
   const [eventTimeField, setEventTimeField] = useState("");
+  // SOAP formu: REST alanlarından ayrı tutulur; sır değeri değil yalnızca ortam değişkeni adı girilir.
+  const [soapEndpointUrl, setSoapEndpointUrl] = useState("");
+  const [soapVersion, setSoapVersion] = useState("1.1");
+  const [soapAction, setSoapAction] = useState("");
+  const [soapOperation, setSoapOperation] = useState("");
+  const [soapOperationNamespace, setSoapOperationNamespace] = useState("");
+  const [soapResponseElement, setSoapResponseElement] = useState("");
+  const [soapParametersText, setSoapParametersText] = useState("{}");
+  const [soapAuthType, setSoapAuthType] = useState("basic");
+  const [soapSecretEnvVar, setSoapSecretEnvVar] = useState("");
+  const [soapApiKeyHeader, setSoapApiKeyHeader] = useState("X-Api-Key");
+  const [soapRecordsPath, setSoapRecordsPath] = useState("");
+  const [soapUpdatedSinceParam, setSoapUpdatedSinceParam] = useState("");
+  const [soapMaxRecords, setSoapMaxRecords] = useState("");
   const [busy, setBusy] = useState(false);
   const [schedulerBusy, setSchedulerBusy] = useState(false);
   const [health, setHealth] = useState<SchedulerHealth | null>(null);
@@ -350,7 +372,9 @@ export default function ConnectorsPage() {
 
   const isSqlSelected = ["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "");
   const isFileSelected = selectedId === "file-import";
-  const isRestSelected = !isSqlSelected && !isFileSelected;
+  const isSoapSelected = selectedId === "soap-generic";
+  // REST formu yalnızca genel REST adaptörünü kullanan sağlayıcılarda açılır (açık liste).
+  const isRestSelected = REST_PROVIDER_IDS.has(selectedId ?? "");
 
   async function createConfig() {
     setBusy(true);
@@ -358,6 +382,9 @@ export default function ConnectorsPage() {
     setMessage("");
     try {
       if (!selectedId) throw new Error(t(locale, "connectors.selectConnectorFirst"));
+      if (!isSqlSelected && !isFileSelected && !isSoapSelected && !isRestSelected) {
+        throw new Error(t(locale, "connectors.selectConnectorFirst"));
+      }
       let fieldMap: Record<string, string>;
       try {
         fieldMap = JSON.parse(fieldMapText) as Record<string, string>;
@@ -370,11 +397,38 @@ export default function ConnectorsPage() {
       } catch {
         throw new Error(t(locale, "connectors.kpiFieldMapJsonInvalid"));
       }
-      let computedKpiMap: Record<string, string>;
-      try {
-        computedKpiMap = JSON.parse(computedKpiMapText) as Record<string, string>;
-      } catch {
-        throw new Error(t(locale, "connectors.computedKpiMapJsonInvalid"));
+      let computedKpiMap: Record<string, string> = {};
+      if (!isSoapSelected) {
+        try {
+          computedKpiMap = JSON.parse(computedKpiMapText) as Record<string, string>;
+        } catch {
+          throw new Error(t(locale, "connectors.computedKpiMapJsonInvalid"));
+        }
+      }
+      let soapConfig: ReturnType<typeof buildSoapConfigPayload> | null = null;
+      if (isSoapSelected) {
+        soapConfig = buildSoapConfigPayload({
+          endpointUrl: soapEndpointUrl,
+          soapVersion,
+          soapAction,
+          operation: soapOperation,
+          operationNamespace: soapOperationNamespace,
+          responseElement: soapResponseElement,
+          parametersText: soapParametersText,
+          authType: soapAuthType,
+          secretEnvVar: soapSecretEnvVar,
+          apiKeyHeader: soapApiKeyHeader,
+          entity,
+          recordsPath: soapRecordsPath,
+          idField,
+          updatedAtField,
+          updatedSinceParam: soapUpdatedSinceParam,
+          maxRecords: soapMaxRecords,
+          fieldMap,
+          kpiFieldMap,
+          kpiObservedAtField,
+        });
+        if (!soapConfig.ok) throw new Error(t(locale, soapConfig.errorKey));
       }
       const pagination =
         paginationType === "page"
@@ -393,7 +447,9 @@ export default function ConnectorsPage() {
         body: JSON.stringify({
           connectorId: selectedId,
           name: name.trim() || t(locale, "connectors.defaultConnectorName"),
-          config: isFileSelected
+          config: soapConfig?.ok
+            ? soapConfig.config
+            : isFileSelected
             ? {
                 kind: "file",
                 entity,
@@ -891,6 +947,41 @@ export default function ConnectorsPage() {
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t(locale, "connectors.connectionName")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
               {isRestSelected && <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={t(locale, "connectors.baseUrlPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />}
               {isRestSelected && <input value={apiPath} onChange={(e) => setApiPath(e.target.value)} placeholder={t(locale, "connectors.apiPathPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />}
+              {isSoapSelected && (
+                <>
+                  <p data-testid="soap-form-note" className="sm:col-span-2 rounded-lg border border-abys-cream-border bg-white/60 px-3 py-2 text-[11px] text-abys-muted">
+                    {t(locale, "connectors.soapNote")}
+                  </p>
+                  <input aria-label={t(locale, "connectors.soapEndpointLabel")} value={soapEndpointUrl} onChange={(e) => setSoapEndpointUrl(e.target.value)} placeholder="https://erp.example.com/services/Customer.asmx" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 sm:col-span-2" />
+                  <select aria-label={t(locale, "connectors.soapVersionLabel")} value={soapVersion} onChange={(e) => setSoapVersion(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
+                    <option value="1.1">SOAP 1.1</option>
+                    <option value="1.2">SOAP 1.2</option>
+                  </select>
+                  <input aria-label={t(locale, "connectors.soapActionLabel")} value={soapAction} onChange={(e) => setSoapAction(e.target.value)} placeholder={t(locale, "connectors.soapActionPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  <input aria-label={t(locale, "connectors.soapOperationLabel")} value={soapOperation} onChange={(e) => setSoapOperation(e.target.value)} placeholder={t(locale, "connectors.soapOperationPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  <input aria-label={t(locale, "connectors.soapNamespaceLabel")} value={soapOperationNamespace} onChange={(e) => setSoapOperationNamespace(e.target.value)} placeholder="urn:erp:customers" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  <input aria-label={t(locale, "connectors.soapResponseElementLabel")} value={soapResponseElement} onChange={(e) => setSoapResponseElement(e.target.value)} placeholder={t(locale, "connectors.soapResponseElementPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  <input aria-label={t(locale, "connectors.soapRecordsPathLabel")} value={soapRecordsPath} onChange={(e) => setSoapRecordsPath(e.target.value)} placeholder={t(locale, "connectors.soapRecordsPathPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  <select aria-label={t(locale, "connectors.soapAuthLabel")} value={soapAuthType} onChange={(e) => setSoapAuthType(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
+                    <option value="none">{t(locale, "connectors.authNone")}</option>
+                    <option value="basic">{t(locale, "connectors.soapAuthBasic")}</option>
+                    <option value="bearer_token">{t(locale, "connectors.authBearer")}</option>
+                    <option value="api_key">{t(locale, "connectors.soapAuthApiKey")}</option>
+                  </select>
+                  {soapAuthType !== "none" && (
+                    <input aria-label={t(locale, "connectors.soapSecretEnvLabel")} value={soapSecretEnvVar} onChange={(e) => setSoapSecretEnvVar(e.target.value)} placeholder="ABYS_CONN_ERP_SOAP" autoComplete="off" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  )}
+                  {soapAuthType === "api_key" && (
+                    <input aria-label={t(locale, "connectors.soapApiKeyHeaderLabel")} value={soapApiKeyHeader} onChange={(e) => setSoapApiKeyHeader(e.target.value)} placeholder="X-Api-Key" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  )}
+                  <input aria-label={t(locale, "connectors.soapUpdatedSinceLabel")} value={soapUpdatedSinceParam} onChange={(e) => setSoapUpdatedSinceParam(e.target.value)} placeholder={t(locale, "connectors.soapUpdatedSincePlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  <input aria-label={t(locale, "connectors.soapMaxRecordsLabel")} value={soapMaxRecords} onChange={(e) => setSoapMaxRecords(e.target.value)} inputMode="numeric" placeholder={t(locale, "connectors.soapMaxRecordsPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  <label className="sm:col-span-2 block text-xs text-abys-muted">
+                    {t(locale, "connectors.soapParametersLabel")}
+                    <textarea value={soapParametersText} onChange={(e) => setSoapParametersText(e.target.value)} rows={2} className="mt-1 w-full text-sm font-mono rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  </label>
+                </>
+              )}
               <select value={entity} onChange={(e) => setEntity(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
                 {ENTITIES.map((item) => (
                   <option key={item.value} value={item.value}>
@@ -917,17 +1008,17 @@ export default function ConnectorsPage() {
               <input value={updatedAtField} onChange={(e) => setUpdatedAtField(e.target.value)} placeholder={t(locale, "connectors.updatedAtFieldPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
               {isSqlSelected ? (
                 <>
-                  <input value={sqlConnectionStringEnvVar} onChange={(e) => setSqlConnectionStringEnvVar(e.target.value)} placeholder="ERP_READONLY_DATABASE_URL" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 sm:col-span-2" />
-                  <textarea value={sqlQuery} onChange={(e) => setSqlQuery(e.target.value)} rows={5} placeholder={selectedId === "sqlserver" ? "SELECT id, name, updated_at FROM dbo.source_table WHERE updated_at > @p1" : selectedId === "mysql" ? "SELECT id, name, updated_at FROM source_table WHERE updated_at > ?" : "SELECT id, name, updated_at FROM source_table WHERE updated_at > $1"} className="text-sm font-mono rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 sm:col-span-2" />
+                  <input aria-label={t(locale, "connectors.sqlConnectionEnvLabel")} value={sqlConnectionStringEnvVar} onChange={(e) => setSqlConnectionStringEnvVar(e.target.value)} placeholder="ERP_READONLY_DATABASE_URL" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 sm:col-span-2" />
+                  <textarea aria-label={t(locale, "connectors.sqlQueryLabel")} value={sqlQuery} onChange={(e) => setSqlQuery(e.target.value)} rows={5} placeholder={selectedId === "sqlserver" ? "SELECT id, name, updated_at FROM dbo.source_table WHERE updated_at > @p1" : selectedId === "mysql" ? "SELECT id, name, updated_at FROM source_table WHERE updated_at > ?" : "SELECT id, name, updated_at FROM source_table WHERE updated_at > $1"} className="text-sm font-mono rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 sm:col-span-2" />
                   <label className="sm:col-span-2 flex items-center gap-2 text-xs text-abys-muted">
                     <input type="checkbox" checked={sqlCheckpointParam} onChange={(e) => setSqlCheckpointParam(e.target.checked)} />
-                    Artımlı senkron: PostgreSQL $1, SQL Server @p1, MySQL ? parametresi. Sorgu şablonunu buna göre yaz.
+                    {t(locale, "connectors.sqlCheckpointHelp")}
                   </label>
-                  <p className="sm:col-span-2 text-[11px] text-abys-muted">Bağlantı bilgisi ABYS veritabanına kaydedilmez; yalnızca ortam değişkeni adı saklanır. SQL Server için SELECT-only kullanıcı zorunlu; diğerlerinde de SELECT-only hesap kullanın. En fazla 5.000 satır okunur.</p>
+                  <p className="sm:col-span-2 text-[11px] text-abys-muted">{t(locale, "connectors.sqlSecurityHelp")}</p>
                 </>
               ) : isFileSelected ? (
                 <p className="sm:col-span-2 text-[11px] text-abys-muted">{t(locale, "connectors.fileHelp")}</p>
-              ) : (
+              ) : isSoapSelected ? null : (
                 <input value={recordsPath} onChange={(e) => setRecordsPath(e.target.value)} placeholder={t(locale, "connectors.recordsPathPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
               )}
               {isRestSelected && <select value={paginationType} onChange={(e) => setPaginationType(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
@@ -965,7 +1056,7 @@ export default function ConnectorsPage() {
                   className="mt-1 w-full text-sm font-mono rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2"
                 />
               </label>
-              <label className="block text-xs text-abys-muted">
+              {!isSoapSelected && <label className="block text-xs text-abys-muted">
                 {t(locale, "connectors.computedKpiMapLabel")}
                 <textarea
                   value={computedKpiMapText}
@@ -974,12 +1065,16 @@ export default function ConnectorsPage() {
                   placeholder={t(locale, "connectors.computedKpiPlaceholder")}
                   className="mt-1 w-full text-sm font-mono rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2"
                 />
-              </label>
+              </label>}
               <div className="space-y-2">
                 <input value={kpiObservedAtField} onChange={(e) => setKpiObservedAtField(e.target.value)} placeholder={t(locale, "connectors.kpiObservedAtPlaceholder")} className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
-                <input value={eventTypeField} onChange={(e) => setEventTypeField(e.target.value)} placeholder={t(locale, "connectors.eventTypePlaceholder")} className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
-                <input value={eventSubjectField} onChange={(e) => setEventSubjectField(e.target.value)} placeholder={t(locale, "connectors.eventSubjectPlaceholder")} className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
-                <input value={eventTimeField} onChange={(e) => setEventTimeField(e.target.value)} placeholder={t(locale, "connectors.eventTimePlaceholder")} className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                {!isSoapSelected && (
+                  <>
+                    <input value={eventTypeField} onChange={(e) => setEventTypeField(e.target.value)} placeholder={t(locale, "connectors.eventTypePlaceholder")} className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                    <input value={eventSubjectField} onChange={(e) => setEventSubjectField(e.target.value)} placeholder={t(locale, "connectors.eventSubjectPlaceholder")} className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                    <input value={eventTimeField} onChange={(e) => setEventTimeField(e.target.value)} placeholder={t(locale, "connectors.eventTimePlaceholder")} className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  </>
+                )}
               </div>
             </div>
             <button onClick={createConfig} disabled={busy} className="text-sm rounded-full bg-abys-navy text-white px-5 py-2 hover:opacity-90 disabled:opacity-40">
@@ -1088,7 +1183,7 @@ export default function ConnectorsPage() {
                       <div>
                         <p className="text-sm text-abys-ink">{c.name}</p>
                         <p className="text-[11px] text-abys-muted">
-                          {c.connectorId} · v{c.configVersion} · {c.config.entity} · {c.config.kind === "file" ? t(locale, "connectors.fileKindLabel") : c.config.kind === "sql" ? (c.config.driver || "SQL") : `${c.config.baseUrl || "REST/OData"}${c.config.path || ""}`}
+                          {c.connectorId} · v{c.configVersion} · {c.config.entity} · {c.config.kind === "file" ? t(locale, "connectors.fileKindLabel") : c.config.kind === "sql" ? (c.config.driver || "SQL") : c.config.kind === "soap" ? `SOAP · ${c.config.operation ?? ""} · ${c.config.endpointUrl ?? ""}` : `${c.config.baseUrl || "REST/OData"}${c.config.path || ""}`}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">

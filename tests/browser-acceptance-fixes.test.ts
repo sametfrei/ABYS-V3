@@ -187,3 +187,22 @@ describe("Dijital ikiz sayıları diğer yüzeylerle çelişmez", () => {
     expect(repo).not.toMatch(/\$\{kpis\.length\} KPI gözlemi var/);
   });
 });
+
+describe("Altın kayıt güven sırası geri bildirimi bölümün içinde ve yerelleştirilmiş", () => {
+  // Tarayıcıda: eşit öncelikle "Onayla"ya basınca hata yalnızca sayfa başında çıkıyor,
+  // aşağıdaki bölümde hiçbir şey görünmüyordu; başarı metni EN'de Türkçe kalıyordu.
+  const page = read("app/dashboard/discovery/page.tsx");
+  it("kaydetme sonucu genel mesaj alanına değil bölüm içi geri bildirime yazılır", () => {
+    const save = page.slice(page.indexOf("async function saveSurvivorshipPolicy"), page.indexOf("async function confirmProfile"));
+    expect(save).toContain("setPolicyFeedback");
+    expect(save).not.toMatch(/setError\(|setMessage\(/);
+    expect(page).toMatch(/role=\{policyFeedback\.kind === "error" \? "alert" : "status"\}/);
+  });
+  it("başarı/hata metinleri sözlükten gelir (EN'de Türkçe kalmaz)", () => {
+    expect(page).not.toContain("için kaynak güven sırası kaydedildi");
+    expect(page).not.toContain("Politika kaydedilemedi");
+    expect(t("tr", "discovery.policySaved", { entity: "customer" })).toBe("customer için kaynak güven sırası kaydedildi.");
+    expect(t("en", "discovery.policySaved", { entity: "customer" })).toBe("Source trust order saved for customer.");
+    expect(t("en", "discovery.policySaveFailed", { status: 422 })).toContain("HTTP 422");
+  });
+});

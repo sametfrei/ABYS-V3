@@ -151,7 +151,7 @@ export default function OptionsPage() {
   function addOption() {
     const scores: Record<string, number> = {};
     for (const c of criteria) scores[c.id] = 0;
-    setOptions((list) => [...list, { id: newId("opt"), label: `Seçenek ${String.fromCharCode(65 + list.length)}`, scores }]);
+    setOptions((list) => [...list, { id: newId("opt"), label: formatMessage(readLocale(), "options.newOptionLabel", { letter: String.fromCharCode(65 + list.length) }), scores }]);
   }
 
   function removeOption(id: string) {
@@ -184,7 +184,7 @@ export default function OptionsPage() {
         }),
       });
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `Değerlendirme başarısız (HTTP ${res.status}).`);
+      if (!res.ok) throw new Error(body.error ?? formatMessage(readLocale(), "options.evaluateFailedHttp", { status: res.status }));
       setResult(body);
     } catch (err) {
       setError(
@@ -207,7 +207,7 @@ export default function OptionsPage() {
       ...list,
       {
         id: newId("alloc"),
-        label: `Tahsis ${list.length + 1}`,
+        label: formatMessage(readLocale(), "options.newAllocationLabel", { n: list.length + 1 }),
         minUnits: 0,
         maxUnits: 10,
         valuePerUnit: 10_000,
@@ -231,7 +231,7 @@ export default function OptionsPage() {
         }),
       });
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `Optimizasyon başarısız (HTTP ${res.status}).`);
+      if (!res.ok) throw new Error(body.error ?? formatMessage(readLocale(), "options.optimizeFailedHttp", { status: res.status }));
       setOptimization(body as OptimizationResult);
     } catch (err) {
       setError(
