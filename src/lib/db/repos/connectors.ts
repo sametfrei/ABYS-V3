@@ -285,6 +285,37 @@ export async function listConnectorConfigVersions(
  * istemci başka bir değişikliğin üzerine yazamaz. Yeni sürüm ve mevcut
  * konfigürasyon aynı transaction içinde güncellenir.
  */
+export interface ConnectorKpiMappingEvidenceInput {
+  industryKpiKey: string;
+  definitionName: string;
+  sourceRef: string;
+  packId: string;
+  packVersion: number;
+  requiredFields: string[];
+  sourceFieldMap: Record<string, string>;
+}
+
+function mappingEvidenceSignature(
+  rows: Array<{
+    industry_kpi_key: string;
+    pack_id: string;
+    pack_version: number;
+    required_fields: unknown;
+    source_field_map: Record<string, string>;
+  }>
+): string {
+  return rows
+    .map((row) => JSON.stringify({
+      industryKpiKey: row.industry_kpi_key,
+      packId: row.pack_id,
+      packVersion: row.pack_version,
+      requiredFields: row.required_fields,
+      sourceFieldMap: Object.fromEntries(Object.entries(row.source_field_map ?? {}).sort(([a], [b]) => a.localeCompare(b))),
+    }))
+    .sort()
+    .join("\n");
+}
+
 export async function approveConnectorMapping(params: {
   orgId: string;
   configId: string;
@@ -293,6 +324,9 @@ export async function approveConnectorMapping(params: {
   changeSummary: string;
   sourceRunId?: string | null;
   approvedSuggestions?: MappingSuggestion[];
+  kpiMappings?: ConnectorKpiMappingEvidenceInput[];
+  mappingHash?: string;
+  approvedById?: string;
   actor: string;
   audit: {
     type: string;
@@ -303,7 +337,7 @@ export async function approveConnectorMapping(params: {
     tx: Transaction,
     event: { orgId: string; actor: string; type: string; summary: string; detail: string }
   ) => Promise<string>;
-}): Promise<{ configVersion: number; config: ConnectorConfig } | null> {
+}): Promise<{ configVersion: number; config: ConnectorConfig; mappingVersionId: string; mappedKpiCount: number } | null> {
   await migrate();
   return getDb().transaction(async (tx) => {
     const current = await tx.query<{ config_version: number }>(
@@ -318,7 +352,52 @@ export async function approveConnectorMapping(params: {
       throw new ConnectorMappingConflictError(currentVersion);
     }
 
+    const previousConnectorEvidence = await tx.query<{ definition_id: string }>(
+      "SELECT definition_id FROM kpi_definition_mapping_evidence WHERE org_id = $1 AND connector_config_id = $2 AND connector_config_version = $3",
+      [params.orgId, params.configId, currentVersion]
+    );
+
+    const resolvedMappings: Array<{ definitionId: string; mapping: ConnectorKpiMappingEvidenceInput }> = [];
+    for (const mapping of params.kpiMappings ?? []) {
+      const definition = await tx.query<{ id: string }>(
+        "SELECT id FROM kpi_definitions WHERE org_id = $1 AND source = 'industry-pack' AND source_ref = $2 AND name = $3 FOR UPDATE",
+        [params.orgId, mapping.sourceRef, mapping.definitionName]
+      );
+      if (definition.rows[0]) {
+        resolvedMappings.push({ definitionId: definition.rows[0].id, mapping });
+      }
+    }
+
+    const affectedDefinitionIds = [...new Set([
+      ...previousConnectorEvidence.rows.map((row) => row.definition_id),
+      ...resolvedMappings.map((row) => row.definitionId),
+    ])];
+    const beforeEvidence = new Map<string, Array<{
+      industry_kpi_key: string;
+      pack_id: string;
+      pack_version: number;
+      required_fields: unknown;
+      source_field_map: Record<string, string>;
+    }>>();
+    for (const definitionId of affectedDefinitionIds) {
+      const existing = await tx.query<{
+        industry_kpi_key: string;
+        pack_id: string;
+        pack_version: number;
+        required_fields: unknown;
+        source_field_map: Record<string, string>;
+      }>(
+        "SELECT e.industry_kpi_key, e.pack_id, e.pack_version, e.required_fields, e.source_field_map " +
+        "FROM kpi_definition_mapping_evidence e JOIN connector_configs c " +
+        "ON c.org_id = e.org_id AND c.id = e.connector_config_id AND c.config_version = e.connector_config_version " +
+        "WHERE e.org_id = $1 AND e.definition_id = $2",
+        [params.orgId, definitionId]
+      );
+      beforeEvidence.set(definitionId, existing.rows);
+    }
+
     const nextVersion = currentVersion + 1;
+    const mappingVersionId = randomBytes(8).toString("hex");
     const updated = await tx.query(
       `UPDATE connector_configs
           SET config = $3, config_version = $4, updated_at = now()
@@ -335,7 +414,7 @@ export async function approveConnectorMapping(params: {
           approved_suggestions, created_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
-        randomBytes(8).toString("hex"),
+        mappingVersionId,
         params.orgId,
         params.configId,
         nextVersion,
@@ -346,6 +425,64 @@ export async function approveConnectorMapping(params: {
         params.actor,
       ]
     );
+    for (const item of resolvedMappings) {
+      await tx.query(
+        "INSERT INTO kpi_definition_mapping_evidence " +
+        "(id, org_id, definition_id, connector_config_id, connector_config_version_id, " +
+        "connector_config_version, industry_kpi_key, pack_id, pack_version, required_fields, " +
+        "source_field_map, mapping_hash, source_run_id, approved_by_id) " +
+        "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13,$14)",
+        [
+          randomBytes(8).toString("hex"),
+          params.orgId,
+          item.definitionId,
+          params.configId,
+          mappingVersionId,
+          nextVersion,
+          item.mapping.industryKpiKey,
+          item.mapping.packId,
+          item.mapping.packVersion,
+          JSON.stringify(item.mapping.requiredFields),
+          JSON.stringify(item.mapping.sourceFieldMap),
+          params.mappingHash ?? "",
+          params.sourceRunId ?? null,
+          params.approvedById ?? params.actor,
+        ]
+      );
+    }
+
+    let mappedKpiCount = 0;
+    for (const definitionId of affectedDefinitionIds) {
+      const after = await tx.query<{
+        industry_kpi_key: string;
+        pack_id: string;
+        pack_version: number;
+        required_fields: unknown;
+        source_field_map: Record<string, string>;
+      }>(
+        "SELECT e.industry_kpi_key, e.pack_id, e.pack_version, e.required_fields, e.source_field_map " +
+        "FROM kpi_definition_mapping_evidence e JOIN connector_configs c " +
+        "ON c.org_id = e.org_id AND c.id = e.connector_config_id AND c.config_version = e.connector_config_version " +
+        "WHERE e.org_id = $1 AND e.definition_id = $2",
+        [params.orgId, definitionId]
+      );
+      const oldSignature = mappingEvidenceSignature(beforeEvidence.get(definitionId) ?? []);
+      const newSignature = mappingEvidenceSignature(after.rows);
+      if (newSignature !== oldSignature) {
+        const nextState = after.rows.length > 0 ? "mapped" : "discovered";
+        await tx.query(
+          "UPDATE kpi_definitions SET governance_state = $3, approved_revision = NULL WHERE org_id = $1 AND id = $2",
+          [params.orgId, definitionId, nextState]
+        );
+      } else if (after.rows.length > 0) {
+        await tx.query(
+          "UPDATE kpi_definitions SET governance_state = 'mapped' WHERE org_id = $1 AND id = $2 AND governance_state IN ('discovered','calculable')",
+          [params.orgId, definitionId]
+        );
+      }
+      if (after.rows.length > 0) mappedKpiCount++;
+    }
+
     const writeAudit = params.auditWriter ?? recordAuditEventInTransaction;
     await writeAudit(tx, {
       orgId: params.orgId,
@@ -354,7 +491,7 @@ export async function approveConnectorMapping(params: {
       summary: params.audit.summary,
       detail: params.audit.detail,
     });
-    return { configVersion: nextVersion, config: params.config };
+    return { configVersion: nextVersion, config: params.config, mappingVersionId, mappedKpiCount };
   });
 }
 

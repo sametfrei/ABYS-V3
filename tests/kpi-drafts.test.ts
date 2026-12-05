@@ -151,7 +151,7 @@ describe("profil onayı → onay bekleyen KPI taslakları", () => {
     const drafts = await listPendingKpiDrafts(ORG_A);
     expect(drafts).toHaveLength(pack.kpis.length - 1);
     for (const draft of drafts) {
-      expect(["discovered", "mapped", "calculable"]).toContain(draft.governanceState);
+      expect(draft.governanceState).toBe("discovered");
       expect(draft.provenance).toEqual({
         source: "business_profile",
         packId: "manufacturing",
@@ -232,6 +232,7 @@ describe("paket aktivasyonu → taslaklar", () => {
 
     const drafts = await listPendingKpiDrafts(ORG_C);
     expect(drafts).toHaveLength(pack.kpis.length);
+    expect(drafts.every((draft) => draft.governanceState === "discovered")).toBe(true);
     expect(drafts.every((draft) => draft.provenance?.source === "industry_pack")).toBe(true);
     expect(drafts.every((draft) => draft.provenance?.profileVersion === null)).toBe(true);
     expect(drafts.find((draft) => draft.name === "İade oranı")?.direction).toBe("lower_is_better");

@@ -13,7 +13,8 @@ describe("getTemplates", () => {
   });
 
   it("tanımsız/eşleşmeyen sektör için genel kapasite şablonuna düşer", () => {
-    const templates = getTemplates("health");
+    // Sektöre özgü şablonu olmayan tek sektör genel `other`dır.
+    const templates = getTemplates("other");
     expect(templates).toHaveLength(1);
     expect(templates[0].id).toBe("capacity-gap");
   });

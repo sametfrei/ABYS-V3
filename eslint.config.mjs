@@ -9,6 +9,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // `.data` is ignored by Git and may contain large temporary DB/build artifacts.
+    ".data/**",
     "desktop/runtime/**",
     "dist-desktop/**",
     "out/**",

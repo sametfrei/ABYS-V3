@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import type { CanonicalRecord } from "@/lib/connectors/types";
+import { resolveConfiguredStockContracts } from "./kpi-denominator-config";
+import { listInvalidAggregates } from "./kpi-aggregate-freshness";
 import { aggregateKpi, type AggregatedObservation } from "@/lib/aggregation/engine";
 import { listPackAggregationContracts } from "@/lib/aggregation/kpi-contracts";
 import {
@@ -154,7 +156,15 @@ export async function aggregateConnectorKpis(
     coveredKeys: new Set(),
     warnings: [],
   };
-  const contracts = listPackAggregationContracts(params.pack.id);
+  // Kesit paydalı KPI'lar yalnızca kurumun onayladığı, güncel tanıma bağlı
+  // yapılandırmayla sözleşmeye dönüşür; aksi halde hesaplanmaz.
+  const configured = await resolveConfiguredStockContracts(db, {
+    orgId: params.orgId,
+    pack: params.pack,
+    definitionSnapshots: params.definitionSnapshots,
+    granularity,
+  });
+  const contracts = [...listPackAggregationContracts(params.pack.id), ...configured.contracts];
   if (contracts.length === 0 || params.batch.length === 0) return summary;
   const specs = new Map(params.pack.kpis.map((kpi) => [kpi.id, kpi]));
   const entities = [...new Set(params.batch.map((record) => record.entity))].sort();
@@ -263,6 +273,28 @@ export async function aggregateConnectorKpis(
         summary.retracted += removed.rows.length;
       }
     }
+
+    // Yapılandırması geri çekilen, bayatlayan (KPI tanımı değişti) veya
+    // geçersizleşen kesit paydalı KPI'nın dönemsel değerleri seride kalmaz.
+    for (const status of configured.statuses) {
+      if (status.issue === null || !previouslyEvaluated.has(status.contractKey)) continue;
+      const retired = await db.query<{ id: string }>(
+        `DELETE FROM kpi_aggregate_observations
+          WHERE org_id = $1 AND config_id = $2 AND entity = $3 AND contract_key = $4
+          RETURNING id`,
+        [params.orgId, params.configId, entity, status.contractKey]
+      );
+      for (const row of retired.rows) {
+        const removed = await db.query<{ id: string }>(
+          "DELETE FROM kpi_values WHERE id = $1 AND org_id = $2 RETURNING id",
+          [row.id, params.orgId]
+        );
+        summary.retracted += removed.rows.length;
+      }
+      if (retired.rows.length > 0) {
+        summary.warnings.push(`${entity}/${status.contractKey}: kesit payda yapılandırması geçerli değil (${status.issue}); dönemsel değerler geri çekildi.`);
+      }
+    }
   }
   return summary;
 }
@@ -345,6 +377,7 @@ async function writeObservation(
     duplicatesCollapsed: input.duplicatesCollapsed,
     coverageTruncated: input.coverageTruncated,
     calculation: observation.calculation,
+    stock: observation.stock ?? null,
     contract: {
       timeField: contract.timeField,
       periodEndField: contract.periodEndField ?? null,
@@ -460,8 +493,10 @@ export async function listKpiAggregateObservations(
 ): Promise<KpiAggregateObservationView[]> {
   await migrate();
   const limit = Math.min(500, Math.max(1, Math.round(options.limit ?? 100)));
-  const params: unknown[] = [orgId];
-  let where = "org_id = $1";
+  // Tanımı değişmiş/doğrulanamayan gözlem güncel gibi sunulmaz.
+  const invalid = await listInvalidAggregates(getDb(), orgId);
+  const params: unknown[] = [orgId, JSON.stringify(invalid.observationIds)];
+  let where = "org_id = $1 AND id NOT IN (SELECT jsonb_array_elements_text($2::jsonb))";
   if (options.label) {
     params.push(options.label);
     where += ` AND label = $${params.length}`;

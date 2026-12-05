@@ -82,8 +82,8 @@ export async function persistKpiDraftsInTransaction(
     const inserted = await tx.query<{ id: string }>(
       `INSERT INTO kpi_definitions
          (id, org_id, name, description, unit, formula_text, owner, department,
-          warn_threshold, critical_threshold, update_frequency, source, source_ref)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'on-demand', $11, $12)
+          warn_threshold, critical_threshold, update_frequency, source, source_ref, governance_state)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'on-demand', $11, $12, 'discovered')
        ON CONFLICT DO NOTHING
        RETURNING id`,
       [

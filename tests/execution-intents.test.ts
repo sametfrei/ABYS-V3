@@ -63,6 +63,8 @@ describe("idempotent yürütme hazırlığı", () => {
   let actionA: string;
   let actionA2: string;
   let actionB: string;
+  let actionNoDueDate: string;
+  let actionNoOwner: string;
   let intentId: string;
   const idempotencyKey = "intent-key-0001";
 
@@ -114,6 +116,7 @@ describe("idempotent yürütme hazırlığı", () => {
       caseId: "case-intent-a",
       title: "Plan A",
       owner: "CEO A",
+      dueAt: "2026-12-20T12:00:00.000Z",
       actorId: "intent-ceo-a",
       actorName: "CEO A",
     });
@@ -123,6 +126,7 @@ describe("idempotent yürütme hazırlığı", () => {
       caseId: "case-intent-a",
       title: "Plan A2",
       owner: "CEO A",
+      dueAt: "2026-12-21T12:00:00.000Z",
       actorId: "intent-ceo-a",
       actorName: "CEO A",
     });
@@ -132,8 +136,28 @@ describe("idempotent yürütme hazırlığı", () => {
       caseId: "case-intent-b",
       title: "Plan B",
       owner: "CEO B",
+      dueAt: "2026-12-22T12:00:00.000Z",
       actorId: "intent-ceo-b",
       actorName: "CEO B",
+    });
+    actionNoDueDate = await createAction({
+      orgId: ORG_A,
+      decisionId: "decision-intent-a",
+      caseId: "case-intent-a",
+      title: "Plan without due date",
+      owner: "CEO A",
+      actorId: "intent-ceo-a",
+      actorName: "CEO A",
+    });
+    actionNoOwner = await createAction({
+      orgId: ORG_A,
+      decisionId: "decision-intent-a",
+      caseId: "case-intent-a",
+      title: "Plan without owner",
+      owner: "   ",
+      dueAt: "2026-12-23T12:00:00.000Z",
+      actorId: "intent-ceo-a",
+      actorName: "CEO A",
     });
     sessionA = await createSession("intent-ceo-a", ORG_A);
     sessionB = await createSession("intent-ceo-b", ORG_B);
@@ -214,6 +238,28 @@ describe("idempotent yürütme hazırlığı", () => {
     );
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ reason: "conflict" });
+  });
+
+  it("sorumlusu veya bitiş tarihi olmayan aksiyon için yürütme hazırlığı oluşturulmaz", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, sessionA);
+    for (const [actionId, key] of [
+      [actionNoDueDate, "intent-key-no-due"],
+      [actionNoOwner, "intent-key-no-owner"],
+    ] as const) {
+      const response = await prepareRoute(
+        request("POST", {
+          actionId,
+          idempotencyKey: key,
+          mode: "manual",
+          summary: "Eksik plan",
+        })
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        reason: "execution_plan_incomplete",
+        code: "EXECUTION_INTENT_REJECTED",
+      });
+    }
   });
 
   it("aynı anahtar farklı mod, hedef sistem veya özetle tekrar kullanılamaz", async () => {

@@ -94,6 +94,8 @@ export function startInProcessSchedulerFromEnv(env: Env = process.env): Schedule
     run: async () => {
       const { runDueConnectorSyncs } = await import("./scheduler");
       await runDueConnectorSyncs({ limit: 5, actor: "system:scheduler" });
+      const { runDueSignalSlaReminders } = await import("@/lib/db/repos/data");
+      await runDueSignalSlaReminders({ limit: 100 }).catch(() => undefined);
       // Dış veri (hava/haber/makro): kendi aralığı ve küresel hız sınırıyla; hata konnektör tikini bozmaz.
       const { runDueExternalSyncs } = await import("@/lib/external/sync");
       await runDueExternalSyncs({ limit: 3, actor: "system:scheduler" }).catch(() => undefined);

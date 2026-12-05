@@ -1,3 +1,4 @@
+import { excludeValueIdsSql, listInvalidAggregates } from "./kpi-aggregate-freshness";
 import { createHash } from "node:crypto";
 import { getDb, migrate } from "../client";
 import { computeKpiDefinitionHash } from "@/lib/kpi-definition-provenance";
@@ -480,14 +481,14 @@ export async function loadKpiSeriesScopes(
                 ) AS rn
            FROM kpi_values v
            JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
-          WHERE v.org_id = $1 AND v.value ~ $2
+          WHERE v.org_id = $1 AND v.value ~ $2 AND ${excludeValueIdsSql("v", 4)}
        ) recent
       WHERE rn <= $3
       ORDER BY label ASC, dataset_id ASC, entity ASC NULLS FIRST, external_id ASC NULLS FIRST,
                period ASC NULLS FIRST, definition_id ASC NULLS FIRST,
                definition_hash ASC NULLS FIRST, definition_version ASC NULLS FIRST,
                created_at ASC, id ASC`,
-    [orgId, NUMERIC_VALUE_REGEX, limit]
+    [orgId, NUMERIC_VALUE_REGEX, limit, JSON.stringify((await listInvalidAggregates(getDb(), orgId)).valueIds)]
   );
 
   const buckets = new Map<

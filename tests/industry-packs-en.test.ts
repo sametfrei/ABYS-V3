@@ -19,9 +19,9 @@ function skeleton(formula: string): string {
 }
 
 describe("sektör paketleri — İngilizce içerik tamlığı", () => {
-  it("dokuz paketin tamamı kapsanıyor", () => {
+  it("on iki paketin tamamı kapsanıyor", () => {
     expect(INDUSTRY_PACKS.map((p) => p.id).sort()).toEqual(Object.keys(PACKS_EN).sort());
-    expect(INDUSTRY_PACKS).toHaveLength(9);
+    expect(INDUSTRY_PACKS).toHaveLength(12);
   });
 
   for (const pack of INDUSTRY_PACKS) {

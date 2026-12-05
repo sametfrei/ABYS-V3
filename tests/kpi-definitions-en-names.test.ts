@@ -49,14 +49,22 @@ interface ApiDefinition {
   formulaTextEn?: string;
 }
 
-async function listAs(session: string): Promise<ApiDefinition[]> {
+interface ApiCapabilities { canValidate: boolean; canApprove: boolean; }
+
+async function readAs(session: string): Promise<{ definitions: ApiDefinition[]; capabilities: ApiCapabilities }> {
   nextHeaders.__setTestCookie(SESSION_COOKIE, session);
   const res = await GET();
   expect(res.status).toBe(200);
-  return ((await res.json()) as { definitions: ApiDefinition[] }).definitions;
+  return (await res.json()) as { definitions: ApiDefinition[]; capabilities: ApiCapabilities };
+}
+
+async function listAs(session: string): Promise<ApiDefinition[]> {
+  return (await readAs(session)).definitions;
 }
 
 const sessions = new Map<string, string>();
+let dataAdminSession: string;
+let boardSession: string;
 
 beforeAll(async () => {
   await migrate();
@@ -72,6 +80,18 @@ beforeAll(async () => {
     sessions.set(pack.id, await createSession(`u-${pack.id}`, org));
     await activateIndustryPack(org, pack, { actor: "Test" });
   }
+  const roleDb = getDb();
+  for (const [id, email, role] of [
+    ["u-food-admin", "food-admin@en.test", "data_admin"],
+    ["u-food-board", "food-board@en.test", "board"],
+  ] as const) {
+    await roleDb.query(
+      "INSERT INTO users (id, org_id, email, display_name, role, password_hash) VALUES ($1,$2,$3,$4,$5,$6)",
+      [id, "org-en-food_bakery", email, role, role, pw]
+    );
+  }
+  dataAdminSession = await createSession("u-food-admin", "org-en-food_bakery");
+  boardSession = await createSession("u-food-board", "org-en-food_bakery");
 });
 
 afterAll(() => {
@@ -114,5 +134,19 @@ describe("KPI ekranı — paket kaynaklı tanımların İngilizce adı (dokuz se
     expect(def.source).toBe("manual");
     expect(def.nameEn).toBeUndefined();
     expect(def.formulaTextEn).toBeUndefined();
+  });
+});
+
+
+describe("KPI definition governance UI capabilities", () => {
+  it("returns independent validator and approver capabilities from the signed-in tenant role", async () => {
+    const ceo = await readAs(sessions.get("food_bakery")!);
+    expect(ceo.capabilities).toEqual({ canValidate: true, canApprove: true });
+
+    const dataAdmin = await readAs(dataAdminSession);
+    expect(dataAdmin.capabilities).toEqual({ canValidate: true, canApprove: false });
+
+    const board = await readAs(boardSession);
+    expect(board.capabilities).toEqual({ canValidate: false, canApprove: false });
   });
 });

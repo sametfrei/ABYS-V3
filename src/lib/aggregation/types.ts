@@ -84,6 +84,45 @@ export interface KpiAggregationContract {
   measure: (record: AggregationRecord, ctx: MeasureContext) => MeasureOutcome;
   /** Toplamlar → hesaplayıcı girdileri (ör. ağırlıklı ortalama bileşen). */
   finalize?: (sums: Record<string, number>) => Record<string, number>;
+  /**
+   * Kesit payda (yalnızca kurum yapılandırmasıyla üretilen sözleşmelerde):
+   * pay alanları akış olarak toplanır, `field` kapsam başına dönem sonu
+   * kesiti veya dönem ortalaması olarak okunur ve kapsamlar toplanır.
+   */
+  stock?: {
+    field: string;
+    flowFields: string[];
+    mode: "period_end_snapshot" | "period_average";
+    averaging: "none" | "arithmetic" | "weighted";
+    weightField: string | null;
+    scopeField: string | null;
+    /** Dönem sonu kesitinde kapsamın son gözleminin dönem sonuna en fazla kaç gün uzak olabileceği (kurum tanımı). */
+    snapshotMaxAgeDays: number | null;
+  };
+}
+
+/** Kesit paydalı KPI'nın formül tanımından gelen alan rolleri (değer veya varsayılan değildir). */
+export interface StockDenominatorDescriptor {
+  /** Dönemde toplanan akış alanları (pay). */
+  flowFields: string[];
+  /** Kesit alanı (payda). */
+  stockField: string;
+  /** Kesitin ölçü birimi (ör. "adet"); kurum yapılandırması bununla eşleşmeli. */
+  stockUnit: string;
+  /** Kesitin anlamı (TR / EN). */
+  meaning: string;
+  meaningEn: string;
+  /**
+   * Formülün izin verdiği payda okuma biçimleri. Ör. "ortalama stok değeri"
+   * formülü yalnızca dönem ortalamasına izin verir; kesit seçilirse reddedilir.
+   */
+  allowedDenominatorModes: ("period_end_snapshot" | "period_average")[];
+  /**
+   * true: akış VEYA kesit bileşenlerinden en az biri parasal (ör. net satış /
+   * mağaza sayısı). Her kayıt `currency` alanı taşımalı (yoksa kayıt dışlanır,
+   * para birimi tahmin edilmez) ve dönemde tek para birimi olmalı.
+   */
+  currency: boolean;
 }
 
 /** Güvenilir toplulaştırma tanımı olmayan KPI: yapılandırma gerekir. */
@@ -93,6 +132,8 @@ export interface UnsupportedAggregation {
   kpiId: string;
   status: "requires_configuration";
   reason: string;
+  /** Kurum tanımlı kesit payda yapılandırmasıyla sözleşmeye dönüşebilir. */
+  configurable?: StockDenominatorDescriptor;
 }
 
 export type KpiAggregationEntry = KpiAggregationContract | UnsupportedAggregation;

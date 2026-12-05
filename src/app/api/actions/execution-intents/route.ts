@@ -38,7 +38,7 @@ const patchSchema = z.object({
 });
 
 function intentErrorResponse(err: ExecutionIntentError) {
-  const status = err.reason === "not_found" ? 404 : err.reason === "conflict" ? 409 : 409;
+  const status = err.reason === "not_found" ? 404 : 409;
   return NextResponse.json(
     { error: err.message, code: err.code, reason: err.reason },
     { status }

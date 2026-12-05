@@ -1,5 +1,6 @@
 import type { IndustryPack, KpiSpec } from "./types";
 import { SECTOR_PACKS } from "./packs-sectors";
+import { EXTENDED_SECTOR_PACKS } from "./packs-sectors-extended";
 import { withEnglishContent } from "./packs-en";
 
 /**
@@ -436,7 +437,14 @@ const TECHNOLOGY: IndustryPack = {
  * Yeni sektör paketleri packs-sectors.ts içindedir; mevcut dört paketin
  * KPI tanımları ve sürümleri değiştirilmedi.
  */
-export const INDUSTRY_PACKS: IndustryPack[] = [MANUFACTURING, RETAIL, BANKING, TECHNOLOGY, ...SECTOR_PACKS].map(
+export const INDUSTRY_PACKS: IndustryPack[] = [
+  MANUFACTURING,
+  RETAIL,
+  BANKING,
+  TECHNOLOGY,
+  ...SECTOR_PACKS,
+  ...EXTENDED_SECTOR_PACKS,
+].map(
   withEnglishContent
 );
 

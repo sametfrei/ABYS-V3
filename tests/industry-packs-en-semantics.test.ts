@@ -142,6 +142,44 @@ const GLOSSARY: Record<string, string> = {
   "tamamlanan satın alma sayısı": "number of completed procurements",
   "çözülen talep": "requests resolved",
   "alınan talep": "requests received",
+  // Tarım
+  "hasat edilen ürün": "harvested product",
+  "hasat edilen alan": "harvested area",
+  dekar: "decare",
+  "ekilen alan": "planted area",
+  "sulama suyu": "irrigation water",
+  "m³": "m³",
+  "girdi maliyeti": "input cost",
+  "hasat sonrası kayıp veya bozulan ürün": "post-harvest lost or spoiled product",
+  "üretilen süt": "milk produced",
+  litre: "litres",
+  "sağmal hayvan sayısı": "number of lactating animals",
+  // Müşteri operasyonları
+  "SLA süresi içinde çözülen destek talebi": "tickets resolved within SLA",
+  "çözülen destek talebi": "tickets resolved",
+  "çözülen destek taleplerinin toplam çözüm süresi": "total resolution time of resolved tickets",
+  "ilk temasta çözülen destek talebi": "tickets resolved at first contact",
+  "dönem sonunda açık destek talebi": "tickets open at period end",
+  "dönemde alınan destek talebi": "tickets received in the period",
+  "yanıtlanan çağrıların toplam bekleme süresi": "total wait time of answered calls",
+  saniye: "seconds",
+  "yanıtlanan çağrı": "calls answered",
+  "terk edilen çağrı": "abandoned calls",
+  "gelen çağrı": "offered calls",
+  "CSAT puanları toplamı": "sum of CSAT scores",
+  "anket yanıtı sayısı": "number of survey responses",
+  // Enerji
+  "üretilen enerji": "energy generated",
+  MWh: "MWh",
+  "kurulu güç": "installed capacity",
+  MW: "MW",
+  "dönem saati": "period hours",
+  "kullanılabilir saat": "available hours",
+  "şebekeye giren enerji": "energy entering the network",
+  "faturalanan enerji": "energy billed",
+  "toplam elektrik üretim maliyeti": "total generation cost",
+  "abonelerin toplam kesinti dakikası": "total customer interruption minutes",
+  "hizmet verilen abone sayısı": "customers served",
 };
 
 /** Formülü [terim | ayraç] dizisine böler; ayraçlar boşluktan arındırılır. */
@@ -311,10 +349,53 @@ const BINDINGS: Record<string, Record<string, string>> = {
     "number of completed procurements": "procurements_completed",
   },
   "public_services:request_resolution_rate": { "requests resolved": "requests_resolved", "requests received": "requests_received" },
+  "agriculture:agri_yield_per_area": { "harvested product": "harvested_kg", "harvested area": "harvested_area_decare" },
+  "agriculture:agri_harvested_area_rate": { "harvested area": "harvested_area_decare", "planted area": "planted_area_decare" },
+  "agriculture:agri_water_intensity": { "irrigation water": "irrigation_water_m3", "harvested product": "harvested_kg" },
+  "agriculture:agri_input_cost_per_area": { "input cost": "agri_input_cost", "planted area": "planted_area_decare" },
+  "agriculture:agri_post_harvest_loss_rate": {
+    "post-harvest lost or spoiled product": "post_harvest_loss_kg",
+    "harvested product": "harvested_kg",
+  },
+  "agriculture:agri_milk_yield_per_animal": { "milk produced": "milk_liters", "number of lactating animals": "lactating_animals" },
+  "customer_operations:cx_sla_compliance_rate": {
+    "tickets resolved within SLA": "tickets_resolved_within_sla",
+    "tickets resolved": "tickets_resolved",
+  },
+  "customer_operations:cx_avg_resolution_time": {
+    "total resolution time of resolved tickets": "total_ticket_resolution_hours",
+    "tickets resolved": "tickets_resolved",
+  },
+  "customer_operations:cx_first_contact_resolution": {
+    "tickets resolved at first contact": "tickets_resolved_first_contact",
+    "tickets resolved": "tickets_resolved",
+  },
+  "customer_operations:cx_backlog_ratio": {
+    "tickets open at period end": "tickets_open_end",
+    "tickets received in the period": "tickets_received",
+  },
+  "customer_operations:cx_avg_speed_of_answer": {
+    "total wait time of answered calls": "total_answer_wait_seconds",
+    "calls answered": "calls_answered",
+  },
+  "customer_operations:cx_call_abandonment_rate": { "abandoned calls": "calls_abandoned", "offered calls": "calls_offered" },
+  "customer_operations:cx_csat_average": { "sum of CSAT scores": "csat_score_sum", "number of survey responses": "csat_responses" },
+  "energy:power_capacity_factor": {
+    "energy generated": "generated_mwh",
+    "installed capacity": "installed_capacity_mw",
+    "period hours": "period_hours",
+  },
+  "energy:power_availability_rate": { "available hours": "available_hours", "period hours": "period_hours" },
+  "energy:power_network_loss_rate": { "energy entering the network": "energy_input_mwh", "energy billed": "energy_billed_mwh" },
+  "energy:power_generation_cost_per_mwh": { "total generation cost": "generation_cost", "energy generated": "generated_mwh" },
+  "energy:power_interruption_minutes_per_customer": {
+    "total customer interruption minutes": "customer_interruption_minutes",
+    "customers served": "customers_served",
+  },
 };
 
 /** Birim açıklaması olan parantezler değer değildir: "(kg)", "(min)", "(hours)", "(kWh)". */
-const UNIT_PARENS = /\s*\((?:kg|kWh|min|hours)\)/g;
+const UNIT_PARENS = /\s*\((?:kg|kWh|min|hours|decare|m³|MWh|MW|litres|seconds)\)/g;
 
 /** Yalnızca sayı, + − × / ve parantez içeren ifadeyi değerlendirir (eval yok). */
 function evaluate(expression: string): number {

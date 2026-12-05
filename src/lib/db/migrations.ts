@@ -1831,4 +1831,49 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE forecast_snapshots ADD COLUMN merge_contract JSONB;
     `,
   },
+
+  {
+    id: 60,
+    name: "KPI kaynak alan eşleme kanıtı ve keşfedildi-eşlendi yönetişim geçişi",
+    sql: `
+      -- Package-sourced KPI drafts start as discovered. Older, unmapped
+      -- calculable defaults are conservatively reclassified; manual KPIs stay unchanged.
+      UPDATE kpi_definitions
+         SET governance_state = 'discovered'
+       WHERE source = 'industry-pack' AND governance_state = 'calculable';
+
+      ALTER TABLE connector_config_versions
+        ADD CONSTRAINT connector_config_versions_evidence_identity
+        UNIQUE (id, org_id, config_id, version);
+
+      CREATE TABLE kpi_definition_mapping_evidence (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL REFERENCES organizations(id),
+        definition_id TEXT NOT NULL REFERENCES kpi_definitions(id),
+        connector_config_id TEXT NOT NULL REFERENCES connector_configs(id),
+        connector_config_version_id TEXT NOT NULL,
+        connector_config_version INTEGER NOT NULL CHECK (connector_config_version >= 1),
+        industry_kpi_key TEXT NOT NULL,
+        pack_id TEXT NOT NULL,
+        pack_version INTEGER NOT NULL CHECK (pack_version >= 1),
+        required_fields JSONB NOT NULL,
+        source_field_map JSONB NOT NULL,
+        mapping_hash TEXT NOT NULL CHECK (mapping_hash ~ '^[0-9a-f]{64}$'),
+        source_run_id TEXT,
+        approved_by_id TEXT NOT NULL REFERENCES users(id),
+        approved_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        UNIQUE (org_id, definition_id, connector_config_version_id),
+        FOREIGN KEY (connector_config_version_id, org_id, connector_config_id, connector_config_version)
+          REFERENCES connector_config_versions(id, org_id, config_id, version)
+      );
+      CREATE INDEX kpi_definition_mapping_evidence_definition
+        ON kpi_definition_mapping_evidence(org_id, definition_id, approved_at DESC);
+      CREATE INDEX kpi_definition_mapping_evidence_connector
+        ON kpi_definition_mapping_evidence(org_id, connector_config_id, connector_config_version);
+      CREATE TRIGGER kpi_definition_mapping_evidence_append_only
+        BEFORE UPDATE OR DELETE ON kpi_definition_mapping_evidence
+        FOR EACH ROW EXECUTE FUNCTION prevent_kpi_definition_history_mutation();
+    `,
+  },
+
 ];

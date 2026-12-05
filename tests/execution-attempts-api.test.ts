@@ -119,6 +119,7 @@ describe("yürütme denemesi salt-okunur API", () => {
       caseId: "attempt-api-case-a",
       title: "Attempt API action A",
       owner: ACTOR_NAME,
+      dueAt: "2026-12-20T12:00:00.000Z",
       actorId: ACTOR_ID,
       actorName: ACTOR_NAME,
     });
@@ -128,6 +129,7 @@ describe("yürütme denemesi salt-okunur API", () => {
       caseId: "attempt-api-case-b",
       title: "Attempt API action B",
       owner: "Attempt API CEO B",
+      dueAt: "2026-12-21T12:00:00.000Z",
       actorId: "attempt-api-ceo-b",
       actorName: "Attempt API CEO B",
     });

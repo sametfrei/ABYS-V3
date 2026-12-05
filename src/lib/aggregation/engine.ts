@@ -61,6 +61,8 @@ export interface AggregatedObservation {
   sourceRecordIds: string[];
   sourceRecordsHash: string;
   groups: AggregatedGroup[];
+  /** Yalnızca kesit paydalı sözleşmelerde: kesitin okunuş kökeni. */
+  stock?: StockProvenance;
   calculation: {
     functionName: string;
     denominatorZero: boolean;
@@ -247,6 +249,8 @@ interface MeasuredRecord {
   values: Record<string, number>;
   group: Record<string, string>;
   currency: string | null;
+  /** Kesit paydalı sözleşmelerde kesitin tekilleştirildiği kapsam ("*" = kurum geneli). */
+  scope: string;
 }
 
 interface PeriodWork {
@@ -266,6 +270,114 @@ function sumMeasures(items: MeasuredRecord[]): Record<string, number> {
     for (const [field, value] of Object.entries(item.values)) totals[field] = (totals[field] ?? 0) + value;
   }
   return totals;
+}
+
+type StockSpec = NonNullable<KpiAggregationContract["stock"]>;
+
+const DAY_MS = 86_400_000;
+
+/** Kesit paydanın nasıl okunduğunun kökeni (gözlem detayına yazılır). */
+export interface StockProvenance {
+  mode: StockSpec["mode"];
+  averaging: StockSpec["averaging"];
+  weightField: string | null;
+  scopeField: string | null;
+  snapshotMaxAgeDays: number | null;
+  scopes: number;
+  /** Kesit değeri taşıyan tekil (kapsam, zaman) gözlemleri. */
+  stockObservations: number;
+  /** Dönem sonu kesitinde en eski kapsam kesitinin dönem sonuna uzaklığı (gün). */
+  maxSnapshotAgeDays: number | null;
+  staleScopes: string[];
+  conflictingScopes: string[];
+  /** Ortalama yalnızca mevcut gözlemlerden alınır; tam dönem örneklemesi garanti edilmez. */
+  coverageNote: "observed_points_only" | null;
+}
+
+/**
+ * Kesit payda.
+ * - Aynı kapsam + aynı gözlem zamanında: tüm değerleri (akış + kesit + ağırlık)
+ *   birebir aynı satırlar kopyadır, bir kez sayılır. Kesit/ağırlık aynı, akış
+ *   farklıysa bunlar ayrı akış kayıtlarıdır: akış hepsinden toplanır, kesit bir
+ *   kez okunur. Kesit veya ağırlık değeri farklıysa çelişkidir (değer yok).
+ * - Dönem sonu kesiti: kapsamın dönemdeki son kesit gözlemi, dönem sonuna
+ *   (saat dilimine göre hesaplanmış `period.end`) uzaklığı kurumun açık
+ *   `snapshotMaxAgeDays` sınırını aşarsa bayattır (değer yok).
+ * - Dönem ortalaması: kapsamın mevcut kesit gözlemlerinin aritmetik veya açık
+ *   ağırlık alanıyla ağırlıklı ortalaması; tam dönem örneklemesi iddia edilmez.
+ * Kapsamlar toplanır.
+ */
+function resolveStock(stock: StockSpec, items: MeasuredRecord[], periodEnd: string) {
+  const byKey = new Map<string, MeasuredRecord[]>();
+  for (const item of items) {
+    const key = `${item.scope}\u001f${item.time}`;
+    byKey.set(key, [...(byKey.get(key) ?? []), item]);
+  }
+  const stockFields = [stock.field, ...(stock.weightField ? [stock.weightField] : [])];
+  const fullSignature = (item: MeasuredRecord) => JSON.stringify(Object.entries(item.values).sort(([a], [b]) => a.localeCompare(b)));
+  const stockSignature = (item: MeasuredRecord) => JSON.stringify(stockFields.map((field) => item.values[field]));
+  const kept: MeasuredRecord[] = [];
+  const points: { scope: string; time: string; value: number; weight: number }[] = [];
+  const conflictingScopes = new Set<string>();
+  let collapsed = 0;
+  for (const group of byKey.values()) {
+    const distinct = new Map<string, MeasuredRecord>();
+    for (const item of group) {
+      const signature = fullSignature(item);
+      if (distinct.has(signature)) collapsed += 1;
+      else distinct.set(signature, item);
+    }
+    const rows = [...distinct.values()];
+    if (new Set(rows.map(stockSignature)).size > 1) {
+      conflictingScopes.add(group[0].scope);
+      continue;
+    }
+    kept.push(...rows);
+    points.push({
+      scope: rows[0].scope,
+      time: rows[0].time,
+      value: rows[0].values[stock.field],
+      weight: stock.weightField ? rows[0].values[stock.weightField] : 1,
+    });
+  }
+
+  const inputs: Record<string, number> = {};
+  for (const field of stock.flowFields) inputs[field] = kept.reduce((total, item) => total + item.values[field], 0);
+  const byScope = new Map<string, typeof points>();
+  for (const point of points) byScope.set(point.scope, [...(byScope.get(point.scope) ?? []), point]);
+  let stockTotal = 0;
+  let maxAge: number | null = null;
+  const staleScopes: string[] = [];
+  const endMs = Date.parse(periodEnd);
+  for (const [scope, scoped] of byScope) {
+    if (stock.mode === "period_end_snapshot") {
+      const latest = scoped.reduce((acc, point) => (Date.parse(point.time) > Date.parse(acc.time) ? point : acc), scoped[0]);
+      const ageDays = (endMs - Date.parse(latest.time)) / DAY_MS;
+      maxAge = maxAge === null ? ageDays : Math.max(maxAge, ageDays);
+      if (stock.snapshotMaxAgeDays === null || !Number.isFinite(ageDays) || ageDays > stock.snapshotMaxAgeDays) staleScopes.push(scope);
+      stockTotal += latest.value;
+    } else if (stock.averaging === "weighted" && stock.weightField) {
+      const weight = scoped.reduce((total, point) => total + point.weight, 0);
+      stockTotal += scoped.reduce((total, point) => total + point.value * point.weight, 0) / weight;
+    } else {
+      stockTotal += scoped.reduce((total, point) => total + point.value, 0) / scoped.length;
+    }
+  }
+  inputs[stock.field] = stockTotal;
+  const provenance: StockProvenance = {
+    mode: stock.mode,
+    averaging: stock.averaging,
+    weightField: stock.weightField,
+    scopeField: stock.scopeField,
+    snapshotMaxAgeDays: stock.snapshotMaxAgeDays,
+    scopes: byScope.size,
+    stockObservations: points.length,
+    maxSnapshotAgeDays: maxAge === null ? null : Math.round(maxAge * 100) / 100,
+    staleScopes: staleScopes.sort().slice(0, 50),
+    conflictingScopes: [...conflictingScopes].sort().slice(0, 50),
+    coverageNote: stock.mode === "period_average" ? "observed_points_only" : null,
+  };
+  return { kept, collapsed, conflict: conflictingScopes.size > 0, stale: staleScopes.length > 0, inputs, provenance };
 }
 
 function compute(
@@ -354,10 +466,20 @@ export function aggregateKpi(
       bump(work.excluded, "negative_value");
       continue;
     }
+    let scope = "*";
+    if (contract.stock?.scopeField) {
+      const scoped = ctx.text(record, contract.stock.scopeField);
+      if (!scoped) {
+        // Kapsamı belirsiz kesit hangi birime ait olduğu bilinmediğinden sayılmaz.
+        bump(work.excluded, "missing_field");
+        continue;
+      }
+      scope = scoped;
+    }
     const currency = contract.currencyField ? ctx.text(record, contract.currencyField)?.toUpperCase() ?? null : null;
     const group: Record<string, string> = {};
     for (const dimension of contract.groupBy) group[dimension] = ctx.text(record, dimension) ?? "∅";
-    work.measured.push({ record, time, values: outcome.values, group, currency });
+    work.measured.push({ record, time, values: outcome.values, group, currency, scope });
   }
 
   // Aynı iş anahtarına sahip farklı kayıtlar (ör. aynı uçuşun iki kez farklı
@@ -392,11 +514,26 @@ export function aggregateKpi(
       used = used.filter((item) => item.time === latest);
     }
 
+    let stockConflict = false;
+    let stockStale = false;
+    let stockInputs: Record<string, number> | null = null;
+    let stockProvenance: StockProvenance | null = null;
+    if (contract.stock && used.length > 0) {
+      const resolved = resolveStock(contract.stock, used, work.period.end);
+      used = resolved.kept;
+      superseded += resolved.collapsed;
+      stockConflict = resolved.conflict;
+      stockStale = !resolved.conflict && resolved.stale;
+      stockInputs = resolved.inputs;
+      stockProvenance = resolved.provenance;
+    }
+    const stockBlocked = stockConflict || stockStale;
+
     const reasons: string[] = [];
     const recordsExcluded = Object.values(work.excluded).reduce((a, b) => a + (b ?? 0), 0);
     // Dönemde yalnızca popülasyon dışı kayıt varsa (ör. hiç teslimat yok)
     // ölçülecek bir şey yoktur; boş gözlem üretilmez.
-    if (used.length === 0 && recordsExcluded === 0) continue;
+    if (used.length === 0 && recordsExcluded === 0 && !stockBlocked) continue;
     const currencies = new Set(used.map((item) => item.currency));
     let currency: string | null = null;
     let currencyConflict = false;
@@ -405,16 +542,20 @@ export function aggregateKpi(
       else currency = [...currencies][0] ?? null;
     }
 
-    const { sums, inputs, calculation } = compute(contract, spec, used);
-    let value = currencyConflict ? null : calculation.value;
+    const { sums, inputs, calculation } = stockInputs
+      ? { sums: stockInputs, inputs: stockInputs, calculation: calculateKpiSpec(spec, stockInputs) }
+      : compute(contract, spec, used);
+    let value = currencyConflict || stockBlocked ? null : calculation.value;
     if (used.length === 0) value = null;
 
     let status: AggregateStatus;
     if (value === null) {
       status = "not_calculable";
-      if (used.length === 0) reasons.push("no_valid_records");
+      if (used.length === 0 && !stockBlocked) reasons.push("no_valid_records");
       if (currencyConflict) reasons.push("incompatible_currency");
-      if (!currencyConflict && used.length > 0) {
+      if (stockConflict) reasons.push("conflicting_snapshot");
+      if (stockStale) reasons.push("stale_snapshot");
+      if (!currencyConflict && !stockBlocked && used.length > 0) {
         if (calculation.missingFields.length > 0) reasons.push("missing_inputs");
         else if (calculation.rejectedReason) reasons.push(calculation.rejectedReason);
         else if (calculation.denominatorZero) reasons.push("zero_denominator");
@@ -471,6 +612,7 @@ export function aggregateKpi(
       sourceRecordIds: sourceIds.slice(0, MAX_SOURCE_IDS),
       sourceRecordsHash: createHash("sha256").update(sourceIds.join("\u001f")).digest("hex"),
       groups,
+      ...(stockProvenance ? { stock: stockProvenance } : {}),
       calculation: {
         functionName: spec.functionName,
         denominatorZero: calculation.denominatorZero,

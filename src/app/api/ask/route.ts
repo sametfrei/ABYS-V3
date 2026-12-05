@@ -325,7 +325,19 @@ export async function POST(req: NextRequest) {
         err instanceof AiGateError
           ? `${err.message} Kayıt tabanlı cevap gösteriliyor.`
           : "LLM sentezi kullanılamadı; kayıt tabanlı cevap gösteriliyor.";
-      console.warn("[ask] LLM sentezi kullanılamadı; kanıtlı kayıt/sektör bağlamı korunuyor.");
+      // Sanitize teşhis: yalnızca hata türü ve taşıma sayaçları; prompt/içerik loglanmaz.
+      const failure = err as { name?: unknown; kind?: unknown; diagnostic?: Record<string, unknown> } | null;
+      const diag = failure && typeof failure === "object" ? failure.diagnostic : undefined;
+      console.warn(
+        `[ask] LLM sentezi kullanılamadı; kanıtlı kayıt/sektör bağlamı korunuyor. ${JSON.stringify({
+          errorName: failure && typeof failure === "object" && typeof failure.name === "string" ? failure.name : typeof err,
+          kind: failure && typeof failure === "object" && typeof failure.kind === "string" ? failure.kind : null,
+          elapsedMs: diag?.elapsedMs ?? null,
+          bytes: diag?.bytes ?? null,
+          lastEventKind: diag?.lastEventKind ?? null,
+          causeCode: diag?.causeCode ?? null,
+        })}`
+      );
     }
   }
 

@@ -48,3 +48,11 @@ evals/overnight-*.log
 .tais-demo.pid
 pnpm-lock.yaml
 pnpm-workspace.yaml
+
+# Ruflo local secrets and runtime data
+.env
+.env.local
+.env.*.local
+.claude-flow/data/
+.claude-flow/logs/
+.claude-flow/sessions/

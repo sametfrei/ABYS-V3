@@ -159,6 +159,7 @@ export async function POST(req: NextRequest) {
           sourceFingerprint: confirmed.profile.sourceFingerprint,
           activatedKpis: confirmed.activation.createdCount,
           preservedKpis: confirmed.activation.preservedCount,
+          sectorChange: confirmed.sectorChange,
         }),
       });
     }
@@ -168,6 +169,7 @@ export async function POST(req: NextRequest) {
         profile: confirmed.profile,
         activation: confirmed.activation,
         idempotent: confirmed.idempotent,
+        sectorChange: confirmed.sectorChange,
       },
       { status: confirmed.idempotent ? 200 : 201 }
     );

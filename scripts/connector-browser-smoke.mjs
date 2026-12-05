@@ -140,6 +140,13 @@ try {
     name: "name",
     email: "email",
     phone: "phone",
+    net_sales: "sales.total",
+    active_stores: "stores.active",
+  }, null, 2));
+  const computedKpiEditor = page.locator('textarea[id^="connector-computed-kpi-map-"]');
+  await computedKpiEditor.waitFor();
+  await computedKpiEditor.fill(JSON.stringify({
+    "retail:sales_per_store": "Mağaza başına satış",
   }, null, 2));
   await connectorCard.getByRole("button", { name: "Yeni sürümü onayla" }).click();
   await page.getByRole("status").filter({ hasText: /Eşleme v2 olarak onaylandı/ }).waitFor();
@@ -150,7 +157,34 @@ try {
   assert.match(cardText, /v2/, "connector card should display configuration v2");
   await updatedCard.getByRole("button", { name: "Eşleme onayı" }).click();
   await page.getByText("Onaylı eşleme v2").waitFor();
-  console.log("✓ onaylı v2 sürümü yeniden okunabildi");
+  const persistedComputedMap = updatedCard.locator('textarea[id^="connector-computed-kpi-map-"]');
+  await persistedComputedMap.waitFor();
+  assert.match(await persistedComputedMap.inputValue(), /retail:sales_per_store/);
+  assert.match(await persistedComputedMap.inputValue(), /Mağaza başına satış/);
+  console.log("✓ onaylı v2 ve hesaplanan KPI eşlemesi yeniden okunabildi");
+
+  const packageKpiGovernance = await page.evaluate(async () => {
+    const response = await fetch("/api/kpi-definitions", { cache: "no-store" });
+    const body = await response.json();
+    const definition = (body.definitions ?? []).find((item) =>
+      item.source === "industry-pack" && item.name === "Mağaza başına satış"
+    );
+    return {
+      status: response.status,
+      state: definition?.governanceState ?? null,
+      capabilities: body.capabilities,
+    };
+  });
+  assert.equal(packageKpiGovernance.status, 200, "KPI registry should load after mapping approval");
+  assert.equal(packageKpiGovernance.state, "mapped", "a complete approved connector mapping should advance the package KPI to mapped");
+  console.log("✓ onaylı konnektör alan kanıtı sektör KPI'sını discovered durumundan mapped durumuna taşıdı");
+
+  await page.goto(BASE + "/dashboard/kpi", { waitUntil: "domcontentloaded" });
+  const mappedRetailKpiRow = page.locator("div.border-t").filter({ hasText: "Mağaza başına satış" }).first();
+  await mappedRetailKpiRow.waitFor();
+  assert.match(await mappedRetailKpiRow.innerText(), /eşlendi/);
+  await mappedRetailKpiRow.getByRole("button", { name: "Yapısal doğrula" }).waitFor();
+  console.log("✓ KPI ekranında eşlendi durumu ve data_admin doğrulama aksiyonu gösterildi");
 
   await page.goto(`${BASE}/dashboard/discovery`, { waitUntil: "domcontentloaded" });
   await page.getByText("ALTIN KAYIT GÜVEN SIRASI", { exact: true }).waitFor();
@@ -195,7 +229,8 @@ try {
   await page.waitForFunction((name) => {
     const row = [...document.querySelectorAll("div.border-t")].find((element) => element.textContent?.includes(name));
     // Durum etiketi yerelleştirilir; makine okunur durum data özniteliğindedir.
-    return !!row && row.getAttribute("data-governance-state") === "validated" && !!row.querySelector("button");
+    // data_admin validates but cannot approve; approval controls remain hidden until CEO login.
+    return !!row && row.getAttribute("data-governance-state") === "validated" && !row.querySelector("button");
   }, kpiName);
   console.log("✓ data_admin KPI tanımını yapısal olarak doğruladı");
 
@@ -259,6 +294,23 @@ try {
   assert.equal(triageAndReport.reportAbsentAfterDelete, true, "soft-deleted report should disappear from active list");
   console.log("✓ sinyal triyajı, war-room notu ve tenant raporu kaydet/listele/soft-delete uçtan uca geçti");
 
+  await page.goto(BASE + "/dashboard/alerts", { waitUntil: "domcontentloaded" });
+  const alertCard = page.locator("div.rounded-xl.border").filter({ hasText: "ABYS_BROWSER_SIGNAL_SLA" }).first();
+  await alertCard.waitFor();
+  await alertCard.locator("button").first().click();
+  await alertCard.locator("select").first().waitFor();
+  await alertCard.locator("select").first().selectOption({ label: "Smoke Analyst" });
+  await alertCard.locator('input[type="date"]').first().fill("2026-12-04");
+  await alertCard.getByRole("button", { name: "Atamayı kaydet" }).click();
+  await page.getByText("SLA süresi geçti", { exact: false }).waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const savedAlertCard = page.locator("div.rounded-xl.border").filter({ hasText: "ABYS_BROWSER_SIGNAL_SLA" }).first();
+  await savedAlertCard.locator("button").first().click();
+  await savedAlertCard.waitFor();
+  assert.match(await savedAlertCard.innerText(), /Smoke Analyst/);
+  assert.match(await savedAlertCard.innerText(), /SLA süresi geçti/);
+  console.log("✓ sinyal sorumlusu ve geçmiş SLA tarihi tarayıcıdan kaydedilip görünür oldu");
+
   const dataAdminApproval = await page.evaluate(async (id) => {
     const response = await fetch(`/api/kpi-definitions/${id}/approve`, { method: "POST" });
     return response.status;
@@ -276,6 +328,20 @@ try {
     page.waitForURL("**/dashboard", { timeout: 30_000 }),
     page.locator('button[type="submit"]').click(),
   ]);
+  await page.goto(BASE + "/dashboard/actions", { waitUntil: "domcontentloaded" });
+  const actionCard = page.locator("div.rounded-xl.border").filter({ hasText: "ABYS_BROWSER_ACTION_PLAN" }).first();
+  await actionCard.waitFor();
+  await actionCard.locator("input").first().fill("Smoke Owner");
+  await actionCard.locator('input[type="date"]').first().fill("2026-12-28");
+  await actionCard.getByRole("button", { name: "Sorumlu ve tarihi kaydet" }).click();
+  await page.waitForFunction(() => document.body.innerText.includes("Smoke Owner"), undefined, { timeout: 30_000 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const savedActionCard = page.locator("div.rounded-xl.border").filter({ hasText: "ABYS_BROWSER_ACTION_PLAN" }).first();
+  await savedActionCard.waitFor();
+  assert.match(await savedActionCard.innerText(), /Smoke Owner/);
+  assert.match(await savedActionCard.innerText(), /28\.12\.2026|12\/28\/2026|28\/12\/2026/);
+  console.log("✓ aksiyon kartı sorumlusu ve bitiş tarihi tarayıcıdan kaydedilip yeniden okundu");
+
   const externalReview = await page.evaluate(async ({ observationId, caseId }) => {
     const review = await fetch(`/api/external-context/${observationId}/review`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "accepted", note: "Synthetic license and scope reviewed." }),

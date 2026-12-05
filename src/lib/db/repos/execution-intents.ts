@@ -22,6 +22,7 @@ export class ExecutionIntentError extends Error {
       | "not_found"
       | "conflict"
       | "invalid_action_state"
+      | "execution_plan_incomplete"
       | "invalid_status"
   ) {
     super(message);
@@ -127,8 +128,10 @@ export async function prepareExecutionIntent(params: {
       decision_id: string;
       status: string;
       decision_state: string;
+      owner: string | null;
+      due_at: string | Date | null;
     }>(
-      `SELECT a.id, a.decision_id, a.status, d.state AS decision_state
+      `SELECT a.id, a.decision_id, a.status, a.owner, a.due_at, d.state AS decision_state
          FROM actions a
          JOIN decision_records d ON d.id = a.decision_id AND d.org_id = a.org_id
         WHERE a.id = $1 AND a.org_id = $2
@@ -149,6 +152,12 @@ export async function prepareExecutionIntent(params: {
       throw new ExecutionIntentError(
         "Karar onaylanmadan yürütme hazırlığı oluşturulamaz.",
         "invalid_action_state"
+      );
+    }
+    if (!row.owner?.trim() || !row.due_at) {
+      throw new ExecutionIntentError(
+        "Yürütme hazırlığı için aksiyona sorumlu ve bitiş tarihi atanmalıdır.",
+        "execution_plan_incomplete"
       );
     }
 

@@ -3,6 +3,7 @@ export type SectorId =
   | "customerops"
   | "agri"
   | "manufacturing"
+  | "food"
   | "retail"
   | "logistics"
   | "finance"
@@ -87,8 +88,8 @@ export const SECTORS: Sector[] = [
   },
   {
     id: "agri",
-    label: "Tarım & Gıda",
-    description: "Çiftçilik, kooperatif, gıda işleme",
+    label: "Tarım & Hayvancılık",
+    description: "Bitkisel üretim, seracılık, hayvancılık, kooperatif",
     icon: "🌾",
     riskCategories: [
       { id: "yield", label: "Verim Riski", sources: ["Uydu görüntüleri", "Saha raporları", "Geçmiş hasat verisi"], outputExample: "Bu bölgede verim riski artıyor." },
@@ -110,6 +111,19 @@ export const SECTORS: Sector[] = [
       { id: "quality", label: "Kalite Riski", sources: ["Hata oranları", "Hurda oranları"], outputExample: "Kalite riski oluşuyor." },
     ],
     dataSources: ["ERP", "MES", "SCADA/PLC", "Bakım Yönetim Sistemi", "Kalite Sistemi"],
+  },
+  {
+    id: "food",
+    label: "Gıda & Unlu Mamuller",
+    description: "Fırın, unlu mamuller, pastane ve paketli gıda üretimi",
+    icon: "🥖",
+    riskCategories: [
+      { id: "waste", label: "Fire ve Satılmayan Ürün Riski", sources: ["Hammadde fire oranı", "Satılmayan ürün oranı", "Raf ömrü"], outputExample: "Gün sonu satılmayan ürün oranı artıyor." },
+      { id: "production-yield", label: "Üretim Verimi Riski", sources: ["Parti verimi", "Üretim verimi", "Fırın kapasite kullanımı"], outputExample: "Parti verimi hedefin altında kalıyor." },
+      { id: "cost", label: "Maliyet Riski", sources: ["Birim üretim maliyeti", "Un ve hammadde fiyatları", "Enerji yoğunluğu"], outputExample: "Un ve enerji maliyetleri birim maliyeti baskılıyor." },
+      { id: "food-safety", label: "Gıda Güvenliği ve Kalite Riski", sources: ["Ürün hata oranı", "HACCP kayıtları", "Müşteri şikayetleri"], outputExample: "Kalite sapmaları gıda güvenliği riskini artırıyor." },
+    ],
+    dataSources: ["ERP / Üretim Planlama", "POS / Satış Noktası", "Stok ve Hammadde Takibi", "Muhasebe"],
   },
   {
     id: "retail",

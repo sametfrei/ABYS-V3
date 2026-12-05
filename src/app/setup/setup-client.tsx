@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { SECTORS, type SectorId } from "@/lib/sectors";
-import type { Locale } from "@/lib/i18n";
+import { t, type Locale } from "@/lib/i18n";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 
 type Availability = "checking" | "available" | "closed";
@@ -178,7 +178,7 @@ export default function SetupClient({ locale }: SetupClientProps) {
                 >
                   {SECTORS.map((sector) => (
                     <option key={sector.id} value={sector.id}>
-                      {isTr ? sector.label : sector.label}
+                      {isTr ? sector.label : t("en", `settings.sector.${sector.id}`)}
                     </option>
                   ))}
                 </select>

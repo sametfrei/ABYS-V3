@@ -330,7 +330,12 @@ describe("NACE → paket eşlemesi", () => {
     ["47", ["retail"], "code"],
     ["64", ["banking"], "code"],
     ["62", ["technology"], "code"],
-    ["A", [], "none"],
+    ["A", ["agriculture"], "code"],
+    ["01", ["agriculture"], "code"],
+    ["35", ["energy"], "code"],
+    ["D", ["energy"], "code"],
+    ["82.20", ["customer_operations"], "code"],
+    ["B", [], "none"],
     ["", [], "none"],
   ];
   for (const [code, packIds, level] of cases) {
@@ -395,6 +400,9 @@ describe("Geriye uyum", () => {
       "banking",
       "technology",
       ...NEW_PACK_IDS,
+      "agriculture",
+      "customer_operations",
+      "energy",
     ]);
     for (const pack of catalog) {
       expect(pack.labelEn, pack.id).toBeTruthy();

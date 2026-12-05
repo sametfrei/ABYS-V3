@@ -121,6 +121,70 @@ interface ChatCompletionChunk {
   usage?: ChatUsage;
 }
 
+export type ProviderStreamErrorKind = "socket_closed" | "body_timeout" | "timeout" | "incomplete" | "unknown";
+
+/**
+ * Taşıma/akış hatası. Mesaj kullanıcıya dönük Türkçe metni korur; `diagnostic`
+ * yalnızca sanitize edilmiş sayaç/kod/zamanlama içerir (prompt, içerik, adres
+ * veya sır yok). Asıl undici hatası `cause` olarak saklanır.
+ */
+export class ProviderStreamError extends Error {
+  readonly kind: ProviderStreamErrorKind;
+  readonly diagnostic: Record<string, unknown>;
+  constructor(message: string, kind: ProviderStreamErrorKind, diagnostic: Record<string, unknown>, cause?: unknown) {
+    super(message, { cause });
+    this.name = "ProviderStreamError";
+    this.kind = kind;
+    this.diagnostic = diagnostic;
+  }
+}
+
+function pickCode(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const code = (value as { code?: unknown }).code;
+  return typeof code === "string" || typeof code === "number" ? String(code) : null;
+}
+
+/** undici `TypeError: terminated` gibi sarmalayıcıların asıl nedenini sanitize ederek çıkarır. */
+export function describeTransportError(err: unknown): Record<string, unknown> {
+  const e = err as { name?: unknown; message?: unknown; cause?: unknown } | null;
+  const cause = (e && typeof e === "object" ? e.cause : undefined) as
+    | { name?: unknown; message?: unknown; socket?: { bytesRead?: unknown; bytesWritten?: unknown } }
+    | undefined;
+  const socket = cause && typeof cause === "object" ? cause.socket : undefined;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return {
+    errorName: e && typeof e === "object" && typeof e.name === "string" ? e.name : typeof err,
+    errorMessage: (e && typeof e === "object" && typeof e.message === "string" ? e.message : String(err)).slice(0, 200),
+    errorCode: pickCode(err),
+    causeName: cause && typeof cause === "object" && typeof cause.name === "string" ? cause.name : null,
+    causeCode: pickCode(cause),
+    causeMessage: cause && typeof cause === "object" && typeof cause.message === "string" ? cause.message.slice(0, 200) : null,
+    socketBytesRead: socket && typeof socket === "object" ? num(socket.bytesRead) : null,
+    socketBytesWritten: socket && typeof socket === "object" ? num(socket.bytesWritten) : null,
+  };
+}
+
+const DIAGNOSTIC_RESPONSE_HEADERS = [
+  "server",
+  "via",
+  "x-request-id",
+  "request-id",
+  "cf-ray",
+  "content-type",
+  "transfer-encoding",
+  "connection",
+  "keep-alive",
+] as const;
+
+function isTimeoutError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return (
+    (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) ||
+    /timeout|aborted/i.test(message)
+  );
+}
+
 function tokenBudget(profile: ChatProfileLike, requested?: number): number {
   const configured = profile.maxTokens();
   const safeConfigured = Number.isFinite(configured) && configured > 0 ? configured : profile.minTokens;
@@ -194,6 +258,8 @@ async function complete(profile: ChatCompletionsProfile, {
     { role: "user", content: appendSchemaInstruction(prompt, schema) },
   ];
 
+  const startedAt = Date.now();
+  const elapsed = () => Date.now() - startedAt;
   let response: Response;
   try {
     response = await fetch(`${profile.baseUrl()}/chat/completions`, {
@@ -227,10 +293,31 @@ async function complete(profile: ChatCompletionsProfile, {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (message.toLowerCase().includes("timeout")) {
-      throw new Error(`${profile.label} yanıtı zaman aşımına uğradı. İsteği daha küçük bir analiz dilimine bölerek tekrar deneyin.`);
+    const timedOut = message.toLowerCase().includes("timeout");
+    const diagnostic = {
+      provider: profile.id,
+      model,
+      phase: "request",
+      kind: timedOut ? "timeout" : "unknown",
+      elapsedMs: elapsed(),
+      ...describeTransportError(err),
+    };
+    console.warn(`[${profile.id}-stream-failure] ${JSON.stringify(diagnostic)}`);
+    if (timedOut) {
+      throw new ProviderStreamError(
+        `${profile.label} yanıtı zaman aşımına uğradı. İsteği daha küçük bir analiz dilimine bölerek tekrar deneyin.`,
+        "timeout",
+        diagnostic,
+        err
+      );
     }
-    throw new Error(`${profile.label} LLM API'ye ulaşılamadı: ${message}`);
+    throw new ProviderStreamError(`${profile.label} LLM API'ye ulaşılamadı: ${message}`, "unknown", diagnostic, err);
+  }
+  const headersMs = elapsed();
+  const responseHeaders: Record<string, string> = {};
+  for (const name of DIAGNOSTIC_RESPONSE_HEADERS) {
+    const value = response.headers?.get?.(name);
+    if (value) responseHeaders[name] = value.slice(0, 120);
   }
 
   if (!response.ok) {
@@ -273,6 +360,11 @@ async function complete(profile: ChatCompletionsProfile, {
   let usage: ChatUsage | undefined;
   let malformedEvents = 0;
   let respondedModel: string | null = null;
+  let bytes = 0;
+  let chunks = 0;
+  let lastEventMs: number | null = null;
+  let lastEventKind: "content" | "reasoning" | "usage" | "finish" | "done" | null = null;
+  let sawDone = false;
 
   const consumeFrame = (frame: string) => {
     const data = frame
@@ -281,7 +373,13 @@ async function complete(profile: ChatCompletionsProfile, {
       .map((line) => line.slice(5).trim())
       .join("\n");
 
-    if (!data || data === "[DONE]") return;
+    if (!data) return;
+    if (data === "[DONE]") {
+      sawDone = true;
+      lastEventMs = elapsed();
+      lastEventKind = "done";
+      return;
+    }
 
     let chunk: ChatCompletionChunk;
     try {
@@ -299,23 +397,70 @@ async function complete(profile: ChatCompletionsProfile, {
 
     if (typeof chunk.model === "string" && chunk.model) respondedModel = chunk.model;
     const choice = chunk.choices?.[0];
-    content += choice?.delta?.content ?? choice?.message?.content ?? "";
-    reasoningChars += (
+    const contentDelta = choice?.delta?.content ?? choice?.message?.content ?? "";
+    const reasoningDelta =
       choice?.delta?.reasoning ??
       choice?.delta?.reasoning_content ??
       choice?.message?.reasoning ??
       choice?.message?.reasoning_content ??
-      ""
-    ).length;
+      "";
+    content += contentDelta;
+    reasoningChars += reasoningDelta.length;
 
     if (choice?.finish_reason) finishReason = choice.finish_reason;
     if (chunk.usage) usage = chunk.usage;
+    lastEventMs = elapsed();
+    if (choice?.finish_reason) lastEventKind = "finish";
+    else if (contentDelta) lastEventKind = "content";
+    else if (reasoningDelta) lastEventKind = "reasoning";
+    else if (chunk.usage) lastEventKind = "usage";
+  };
+
+  const streamState = () => ({
+    provider: profile.id,
+    model,
+    elapsedMs: elapsed(),
+    headersMs,
+    status: response.status,
+    bytes,
+    chunks,
+    sseEvents,
+    malformedEvents,
+    lastEventMs,
+    lastEventKind,
+    sawDone,
+    finishReason,
+    usagePresent: Boolean(usage),
+    contentChars: content.length,
+    reasoningChars,
+    maxTokens: max_tokens,
+    reasoningEffort,
+    responseHeaders,
+  });
+
+  // Token/kredi kullanımı (yalnızca sağlayıcının bildirdiği değerler) istek başına tam bir kez
+  // raporlanır; model_runs kaydı ve Operasyon ekranı bunu kullanır. Hata yolunda model yalnızca
+  // usage içindeki routed_model'den alınır (fallbackModel=null).
+  let usageReported = false;
+  const reportUsageOnce = (fallbackModel: string | null) => {
+    if (usageReported) return;
+    usageReported = true;
+    reportAiUsage({
+      promptTokens: usage?.prompt_tokens ?? null,
+      completionTokens: usage?.completion_tokens ?? null,
+      reasoningTokens: usage?.completion_tokens_details?.reasoning_tokens ?? null,
+      creditsCharged: parseCredit(usage?.evren?.credits_charged_cr),
+      creditsRemaining: parseCredit(usage?.evren?.credits_remaining_cr),
+      respondedModel: usage?.evren?.routed_model ?? fallbackModel,
+    });
   };
 
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      chunks++;
+      bytes += value?.byteLength ?? 0;
       buffer += decoder.decode(value, { stream: true });
       const frames = buffer.split(/\r?\n\r?\n/);
       buffer = frames.pop() ?? "";
@@ -324,36 +469,57 @@ async function complete(profile: ChatCompletionsProfile, {
     buffer += decoder.decode();
     if (buffer.trim()) consumeFrame(buffer);
   } catch (err) {
+    // Kopmadan önce gelen usage event'i kaybolmasın (yoksa alanlar null raporlanır).
+    reportUsageOnce(null);
+    // Socket'i açık bırakma; iptal hatası asıl nedeni ezmesin (best-effort).
+    try {
+      await reader.cancel(err).catch(() => undefined);
+    } catch {
+      // İptal başarısızsa asıl hata korunur.
+    }
     if (err instanceof Error && err.message.startsWith(profile.label)) throw err;
     const message = err instanceof Error ? err.message : String(err);
-    if (
-      (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) ||
-      /timeout|aborted/i.test(message)
-    ) {
-      throw new Error(
-        `${profile.label} yanıt akışı zaman aşımına uğradı. İsteği daha küçük bir analiz dilimine bölerek tekrar deneyin.`
+    const transport = describeTransportError(err);
+    let kind: ProviderStreamErrorKind = "unknown";
+    if (isTimeoutError(err)) kind = "timeout";
+    else if (transport.causeCode === "UND_ERR_SOCKET") kind = "socket_closed";
+    else if (transport.causeCode === "UND_ERR_BODY_TIMEOUT") kind = "body_timeout";
+    const diagnostic = { ...streamState(), phase: "body", kind, ...transport };
+    console.warn(`[${profile.id}-stream-failure] ${JSON.stringify(diagnostic)}`);
+    if (kind === "timeout") {
+      throw new ProviderStreamError(
+        `${profile.label} yanıt akışı zaman aşımına uğradı. İsteği daha küçük bir analiz dilimine bölerek tekrar deneyin.`,
+        kind,
+        diagnostic,
+        err
       );
     }
-    throw new Error(`${profile.label} yanıt akışı okunamadı: ${message}`);
+    throw new ProviderStreamError(`${profile.label} yanıt akışı okunamadı: ${message}`, kind, diagnostic, err);
   } finally {
     reader.releaseLock();
   }
 
-  // Token/kredi kullanımı (yalnızca sağlayıcının bildirdiği değerler) toplanır;
-  // model_runs kaydı ve Operasyon ekranı bunu kullanır.
-  reportAiUsage({
-    promptTokens: usage?.prompt_tokens ?? null,
-    completionTokens: usage?.completion_tokens ?? null,
-    reasoningTokens: usage?.completion_tokens_details?.reasoning_tokens ?? null,
-    creditsCharged: parseCredit(usage?.evren?.credits_charged_cr),
-    creditsRemaining: parseCredit(usage?.evren?.credits_remaining_cr),
-    respondedModel: usage?.evren?.routed_model ?? respondedModel,
-  });
+  reportUsageOnce(respondedModel);
+
+  if (!sawDone && !finishReason) {
+    // Akış [DONE] veya finish_reason olmadan "temiz" kapandı: kısmi içerik başarı sayılmaz.
+    const diagnostic = { ...streamState(), phase: "body", kind: "incomplete" };
+    console.warn(`[${profile.id}-stream-failure] ${JSON.stringify(diagnostic)}`);
+    throw new ProviderStreamError(
+      `${profile.label} yanıt akışı tamamlanmadan kapandı ([DONE] veya finish_reason gelmedi).`,
+      "incomplete",
+      diagnostic
+    );
+  }
 
   console.info(
     `[${profile.id}-stream-diagnostic] ${JSON.stringify({
       provider: profile.id,
       model,
+      elapsedMs: elapsed(),
+      bytes,
+      sawDone,
+      usageMissing: !usage,
       sseEvents,
       contentChars: content.length,
       reasoningChars,
@@ -658,10 +824,10 @@ async function analyzeDecisionCases(profile: ChatCompletionsProfile, params: Ana
 
 /**
  * Ask sentezinin çağrı bütçesi (düşünme + nihai yanıt ortak havuzu). Varsayılan
- * 4096 (değişmedi). ABYS_ASK_MAX_TOKENS ile 4096–16384 arasında açıkça
- * yükseltilebilir; profilin üst sınırı (ör. EVREN_MAX_TOKENS) yine geçerlidir.
+ * 8192 (EVREN varsayılanıyla uyumlu). ABYS_ASK_MAX_TOKENS ile 8192–16384
+ * arasında yükseltilebilir; profilin üst sınırı (ör. EVREN_MAX_TOKENS) yine geçerlidir.
  */
-export const ASK_DEFAULT_MAX_TOKENS = 4096;
+export const ASK_DEFAULT_MAX_TOKENS = 8192;
 const ASK_MAX_TOKENS_CEILING = 16384;
 
 export function askMaxTokens(env: Record<string, string | undefined> = process.env): number {

@@ -38,6 +38,12 @@ const { migrate, getDb } = await import("../src/lib/db/client");
 const { createSession, hashPassword, SESSION_COOKIE } = await import("../src/lib/auth/core");
 const { INDUSTRY_PACKS, getPack } = await import("../src/lib/industry/packs");
 const discoveryRoute = await import("../src/app/api/discovery/route");
+const { getSession } = await import("../src/lib/auth/core");
+const { getSector } = await import("../src/lib/sectors");
+const { SECTOR_CALCULATORS } = await import("../src/lib/calculators");
+const { buildKnowledgeBlock } = await import("../src/lib/domain-knowledge");
+const { sectorIdForPack } = await import("../src/lib/industry/legacy-sector");
+const decisionCasesRoute = await import("../src/app/api/decision-cases/route");
 
 const EXPECTED_PACKS = [
   "manufacturing",
@@ -49,6 +55,9 @@ const EXPECTED_PACKS = [
   "healthcare",
   "aviation",
   "public_services",
+  "agriculture",
+  "customer_operations",
+  "energy",
 ];
 
 interface DiscoveryBody {
@@ -128,8 +137,8 @@ afterAll(async () => {
   await getDb().close();
 });
 
-describe("dokuz sektör paketi: keşif, alt sektör ve KPI paketi yükleme (API)", () => {
-  it("katalog dokuz paketi, alt sektörleri ve KPI sayılarıyla sunar", async () => {
+describe("on iki sektör paketi: keşif, alt sektör ve KPI paketi yükleme (API)", () => {
+  it("katalog on iki paketi, alt sektörleri ve KPI sayılarıyla sunar", async () => {
     expect(INDUSTRY_PACKS.map((pack) => pack.id).sort()).toEqual([...EXPECTED_PACKS].sort());
     await seedOrg("org-smoke-catalog");
     const body = await discover("org-smoke-catalog");
@@ -156,6 +165,10 @@ describe("dokuz sektör paketi: keşif, alt sektör ve KPI paketi yükleme (API)
 
       const first = await confirm(org, packId, pack.subsectors[0].id);
       expect(first.status).toBe(201);
+      // Profil onayı organizasyon/oturum sektörünü belirler; karşılığı yoksa 'other' korunur.
+      const orgSector = await getDb().query<{ sector_id: string }>("SELECT sector_id FROM organizations WHERE id = $1", [org]);
+      expect(orgSector.rows[0].sector_id).toBe(sectorIdForPack(packId) ?? "other");
+      expect((await getSession(await createSession(`u-${org}`, org)))?.sectorId).toBe(sectorIdForPack(packId) ?? "other");
       const defs = await definitionsOf(org);
       expect(defs.map((row) => row.name).sort()).toEqual(pack.kpis.map((kpi) => kpi.name).sort());
       expect(new Set(defs.map((row) => row.source_ref))).toEqual(new Set([`${packId}@${pack.version}`]));
@@ -223,5 +236,129 @@ describe("dokuz sektör paketi: keşif, alt sektör ve KPI paketi yükleme (API)
     expect(await definitionsOf("org-smoke-analyst")).toHaveLength(0);
     const other = await discover("org-smoke-catalog");
     expect(other.confirmedProfile).toBeNull();
+  });
+});
+
+describe("onaylı paket organizasyon sektörünü belirler (risk/karar/hesaplayıcı ekranları kopuk kalmaz)", () => {
+  async function sectorOf(orgId: string) {
+    return (await getDb().query<{ sector_id: string }>("SELECT sector_id FROM organizations WHERE id = $1", [orgId])).rows[0]
+      ?.sector_id;
+  }
+
+  it("her paket geçerli bir sektöre eşlenir ya da (teknoloji, kamu) sektörü değiştirmez", () => {
+    for (const pack of INDUSTRY_PACKS) {
+      const sector = sectorIdForPack(pack.id);
+      if (pack.id === "technology" || pack.id === "public_services") expect(sector).toBeNull();
+      else expect(getSector(sector)).toBeDefined();
+    }
+    expect(sectorIdForPack("food_bakery")).toBe("food");
+    expect(sectorIdForPack("bilinmeyen")).toBeNull();
+    expect(sectorIdForPack("__proto__")).toBeNull();
+  });
+
+  it("unlu mamuller: onay organizasyonu 'food' yapar; oturum, risk kategorileri, hesaplayıcı ve bilgi paketi fırına özgüdür", async () => {
+    const org = "org-smoke-bakery-sector";
+    await seedOrg(org);
+    await seedPackData(org, "food_bakery");
+    const res = await confirm(org, "food_bakery", "bakery");
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { sectorChange: unknown }).sectorChange).toEqual({ from: "other", to: "food" });
+    expect(await sectorOf(org)).toBe("food");
+
+    const session = await getSession(await createSession(`u-${org}`, org));
+    expect(session?.sectorId).toBe("food");
+    const sector = getSector(session?.sectorId)!;
+    expect(sector.riskCategories.map((rc) => rc.id)).toEqual(["waste", "production-yield", "cost", "food-safety"]);
+    expect(sector.riskCategories.flatMap((rc) => rc.sources)).toEqual(
+      expect.arrayContaining(["Satılmayan ürün oranı", "Hammadde fire oranı", "Parti verimi"])
+    );
+    expect(SECTOR_CALCULATORS.food.map((calc) => calc.id)).toEqual(["unsold-waste", "batch-yield"]);
+    const knowledge = buildKnowledgeBlock("food");
+    expect(knowledge).toContain("HACCP");
+    expect(knowledge).not.toContain("sözleşme bedelinin"); // genel "Diğer" paketine düşmez
+
+    const audit = await getDb().query<{ detail: string }>(
+      "SELECT detail FROM audit_events WHERE org_id = $1 AND type = 'business_profile_confirmed'",
+      [org]
+    );
+    expect(audit.rows.some((row) => row.detail.includes('"to":"food"'))).toBe(true);
+
+    // Hizalama sonrası profil eskimiş görünmez; aynı profilin tekrar onayı idempotenttir.
+    expect(((await discover(org)) as unknown as { profileIsStale: boolean }).profileIsStale).toBe(false);
+    const again = await confirm(org, "food_bakery", "bakery");
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { sectorChange: unknown }).sectorChange).toBeNull();
+  });
+
+  it("hizalamadan önce onaylanmış fırın profili: tekrar onay sektörü hizalar ve yeni profil sürümü yazar", async () => {
+    const org = "org-smoke-legacy-bakery";
+    await seedOrg(org);
+    await seedPackData(org, "food_bakery");
+    expect((await confirm(org, "food_bakery", "bakery")).status).toBe(201);
+    // Eski davranışı canlandır: profil onaylı ama sektör hâlâ 'other'.
+    await getDb().query("UPDATE organizations SET sector_id = 'other' WHERE id = $1", [org]);
+    const res = await confirm(org, "food_bakery", "bakery");
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { sectorChange: unknown; profile: { version: number } };
+    expect(body.sectorChange).toEqual({ from: "other", to: "food" });
+    expect(body.profile.version).toBe(2);
+    expect(await sectorOf(org)).toBe("food");
+  });
+
+  it("sektör hizalandıktan sonra önceki sektörde açılan karar vakaları kurum listesinde kalır; başka kurum görünmez", async () => {
+    const org = "org-smoke-cases-sector";
+    await seedOrg(org);
+    await seedOrg("org-smoke-cases-other");
+    const db = getDb();
+    const insertCase = (id: string, orgId: string, sectorId: string) =>
+      db.query(
+        `INSERT INTO decision_cases (id, org_id, sector_id, category_id, severity, status, title, confidence, payload)
+         VALUES ($1, $2, $3, 'operational', 'medium', 'open', $1, 60, '{}'::jsonb)`,
+        [id, orgId, sectorId]
+      );
+    await insertCase("case-before-align", org, "other");
+    await insertCase("case-foreign-org", "org-smoke-cases-other", "other");
+    await seedPackData(org, "food_bakery");
+    expect((await confirm(org, "food_bakery", "bakery")).status).toBe(201);
+    await insertCase("case-after-align", org, "food");
+
+    await as(org);
+    const res = await decisionCasesRoute.GET(new NextRequest("http://localhost/api/decision-cases"));
+    expect(res.status).toBe(200);
+    const cases = ((await res.json()) as { cases: { id: string; sectorId: string }[] }).cases;
+    expect(cases.map((c) => [c.id, c.sectorId]).sort()).toEqual([
+      ["case-after-align", "food"],
+      ["case-before-align", "other"],
+    ]);
+  });
+
+  it("karşılığı olmayan paket mevcut sektörü korur; yetkisiz rol sektörü değiştiremez", async () => {
+    const org = "org-smoke-tech-sector";
+    await seedOrg(org);
+    await getDb().query("UPDATE organizations SET sector_id = 'customerops' WHERE id = $1", [org]);
+    await seedPackData(org, "technology");
+    const res = await confirm(org, "technology", null);
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { sectorChange: unknown }).sectorChange).toBeNull();
+    expect(await sectorOf(org)).toBe("customerops");
+
+    const analyst = "org-smoke-analyst-sector";
+    await seedOrg(analyst, "analyst");
+    await seedPackData(analyst, "food_bakery");
+    expect((await confirm(analyst, "food_bakery", "bakery")).status).toBe(403);
+    expect(await sectorOf(analyst)).toBe("other");
+  });
+
+  it("hesaplayıcı: satılmayan ürün oranı ve fire maliyeti, parti verimi doğru hesaplanır", () => {
+    const [waste, yieldCalc] = SECTOR_CALCULATORS.food;
+    // Kurum hedefi olmadan iyi/kötü eşiği uydurulmaz: ton nötr.
+    expect(waste.compute({ uretilen: 1000, satilan: 900, birimMaliyet: 5 })).toEqual([
+      { label: "Satılmayan Ürün", value: "100 adet", tone: "neutral" },
+      { label: "Satılmayan Ürün Oranı", value: "%10.0", tone: "neutral" },
+      { label: "Günlük Fire Maliyeti", value: "₺500", tone: "neutral" },
+    ]);
+    expect(yieldCalc.compute({ beklenenAdet: 200, gerceklesenAdet: 196 })).toEqual([
+      { label: "Parti Verimi", value: "%98.0", tone: "neutral" },
+    ]);
   });
 });

@@ -383,3 +383,87 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 - Added docs/LLM_PRODUCT_AND_TRAINING_ROADMAP.md and updated MODEL_TRAINING_PLAN.md. This is inference-time product engineering, not fine-tuning; no custom ABYS weights/adapter exist yet. EVREN fine-tuning support, rights and post-2026-12-01 price remain unverified.
 - Validation: full Vitest suite (excluding separately gated tests/evren-real.tmp.test.ts) — 160 files passed, 2 skipped; 1,711 tests passed, 15 skipped, 0 failed. Full npm run lint, npx tsc --noEmit and git diff --check passed.
 - Focused API/provider/telemetry tests use mocked HTTP. No live EVREN request or credit spend was made. No production DB, migration, deployment or live customer data was touched. Local production build was not run because the shared Next.js build directory is used by running local servers.
+
+## 2026-12-05 — Kesit paydalı KPI kurum konfigürasyonu + toplulaştırma okuma koruması
+
+- 3 kesit paydalı KPI (`agri_milk_yield_per_animal`, `cx_backlog_ratio`, `power_interruption_minutes_per_customer`) tek genel şemayla (`src/lib/aggregation/stock-denominator.ts`) yalnızca kurum onaylı konfigürasyonla hesaplanır. Dönem sonu kesitinde `snapshotMaxAgeDays` (1–31) zorunlu; bayat kesit `stale_snapshot`. Kesit aynı, akış farklı satırlar ayrı akış sayılır. Kesit çelişkisinde `conflicting_snapshot`. Dönem ortalaması yalnızca mevcut gözlemlerden alınır.
+- Saklama migration'sız: hash zincirli `audit_events` (`kpi_denominator_config`). Onay ve geri çekme aynı transaction'da kurumun o KPI için tüm toplulaştırma çıktılarını anında geri çeker. API `GET/POST /api/kpi-aggregates/denominator-config` (`approve_kpi_definition`). KPI ekranında TR/EN form.
+- Okuma koruması (`kpi-aggregate-freshness.ts`): tanım parmak izi güncel tanımla eşleşmeyen veya doğrulanamayan toplulaştırma değerleri; KPI noktaları, etiketler/seriler, özetler, senaryo bağlama, ham gözlemler, `/api/kpi-aggregates`, dijital ikiz ve sinyallerde gizlenir. Manuel değerler etkilenmez.
+- Okuma koruması fail-closed: yalnızca kayıtlı tanım kimliği + boş olmayan parmak izi güncel tanımla birebir eşleşirse değer gösterilir; tanım/parmak izi kaydı olmayan toplulaştırma `legacy_unverified` olarak gizlenir. Tahmin anlık görüntüsü gerçekleşen değer sorguları (`forecast-snapshots.ts`) da kapsandı.
+- Doğrulama: hedefli (`forecast-snapshots`, `stock-denominator`, `kpi-denominator-config`, `i18n`) 95/95. Tam Vitest exit 0: 229 dosya geçti, 2 atlandı; 3028 test geçti, 16 atlandı, 0 başarısız. Önceki turdaki tek hata deterministikti: kullanılmayan `kpiDenominator.averaging.none` anahtarının değeri tek karakter (`—`) olduğu için `length > 1` kontrolü düşüyordu; anahtar kaldırıldı. tsc 0, ESLint (değişen dosyalar) 0, diff-check 0. İzole kopyada production build 0; geçici DB + 3197 portunda Playwright TR/EN smoke 22/22.
+- Migration, commit, main DB, EVREN veya 3100–3103 portları kullanılmadı.
+- Stok devri (imalat + perakende, `SMM / ortalama stok değeri`) aynı genel şemayla etkinleşti. Descriptor `allowedDenominatorModes` yalnız `period_average`; kesit seçimi `mode_mismatch`. Parasal: `currency` alanı zorunlu, dönemde tek para birimi. Gerçek sayım (koddan üretildi): 72 sabit sözleşme, 11 `requires_configuration` = 5 yapılandırılabilir + 6 şemasız.
+- Stok devri dilimi doğrulaması: hedefli 9 dosya 320/320; tam Vitest exit 0 (229 dosya geçti / 2 atlandı; 3036 test geçti / 16 atlandı, 0 başarısız); tsc 0, ESLint 0, diff-check 0. UI'da yalnız izinli mod seçenekleri değişti; ayrı tarayıcı testi bu alt dilimde çalıştırılmadı.
+- Mağaza başı satış (`net_sales / active_stores`) aynı şemaya eklendi: kesit veya ortalama, parasal pay (`currency` zorunlu, tek para birimi). Para birimi tamamen yoksa veya karışıksa sayı üretilmediği saf ve PGlite testleriyle doğrulandı. Gerçek sayım (koddan): 72 sabit sözleşme, 11 `requires_configuration` = 6 yapılandırılabilir + 5 şemasız. Hedefli 8 dosya 305/305; tsc 0, ESLint 0, diff-check 0. Son tam Vitest (bu küçük değişiklikten önce): exit 0, 3036 geçti / 16 atlandı.
+- Bankacılık NIM (`(interest_income − interest_expense) / earning_assets`) ve ROE (`net_profit / equity`): paket formülü ve hesaplayıcı yıllıklaştırmasız akış/ortalama bakiye olduğu için aynı şemayla etkinleşti (yalnız dönem ortalaması, parasal). Zararlı dönem kaydı genel negatif değer kuralıyla dışlanır (ROE `partial`). Gerçek sayım (koddan): 72 sabit sözleşme, 11 `requires_configuration` = 8 yapılandırılabilir + 3 şemasız (NRR, churn, CAC geri ödeme).
+- NIM/ROE dilimi doğrulaması: hedefli 8 dosya 309/309; tsc 0, ESLint 0, diff-check 0. Tam Vitest bu dilimde tekrar çalıştırılmadı (son tam tur: 229 dosya, 3036 test geçti).
+
+
+## 2026-12-05 — Bankacılık ROE yapılandırma kapsamı düzeltmesi
+
+- Önceki NIM/ROE diliminde ROE yanlışlıkla yapılandırılabilir bırakılmıştı. Negatif net_profit kayıtları genel toplulaştırma motorunda dışlandığından, zarar döneminde kısmi pozitif ROE gösterme riski vardı.
+- ROE descriptor kaldırıldı ve açıkça not_configurable durumuna alındı. NIM yapılandırılabilir kaldı.
+- Güncel envanter: 72 sabit sözleşme, 11 requires_configuration = 7 yapılandırılabilir + 4 şemasız (NRR, churn, CAC payback ve ROE).
+- Doğrulama: Vitest hedefli 2 dosya 82/82 geçti; TypeScript exit 0; ESLint (değişen kaynak/test dosyaları) exit 0; git diff --check exit 0. Tam test paketi bu dar düzeltmede yeniden çalıştırılmadı.
+
+
+## 2026-12-05 — Yürütme hazırlığı ön koşulları
+
+- Aksiyon yürütme niyeti hazırlanmadan önce aksiyon sorumlusu (boş olmayan) ve bitiş tarihi zorunlu.
+- Eksik sahiplik/tarih durumunda API 409 execution_plan_incomplete döndürür; insan onaylı niyet kaydı ve audit olayı yazılmaz. Dış sistem çağrısı yapılmaz.
+- Aksiyon ekranı bu hatayı TR/EN açıklamayla gösterir.
+- Eski aksiyonlar için kartta sorumlu ve bitiş tarihi düzenleme alanı eklendi; boş/kısmi plan kaydı reddedilir. Plan değişikliği action_plan_updated olarak audit zincirine yazılır; başka tenant aksiyonu 404 alır.
+- Doğrulama: PGlite/Vitest 4 dosya 30/30 geçti (action governance + execution intents + execution attempts API + execution gateway); TypeScript exit 0; değişen dosyalar ESLint exit 0; git diff --check exit 0. Tam suite bu dar dilimde yeniden çalıştırılmadı.
+
+
+## 2026-12-05 — Sinyal sorumlusu, SLA ve zamanlanmış War Room hatırlatması
+
+- Var olan signals.payload JSONB alanındaki abysTriage bölümüyle schema/migration eklemeden aktif tenant kullanıcısına atama ve açık SLA tarihi eklendi.
+- Atanan kişi ve SLA tarihi birlikte güncellenir veya birlikte kaldırılır; kullanıcı aktif ve aynı org_id altında olmalıdır. Değişiklikler signal_triage_plan_updated audit olayıyla kaydedilir.
+- /api/signals/assignees yalnız triage_signals yetkisi olan rollere aktif kurum kullanıcılarını verir. Risk Merkezi kartında sorumlu, tarih ve süresi geçmiş SLA görünür.
+- Mevcut in-process/external scheduler due SLA planlarını atomik olarak sahiplenir; War Room'a tek seferlik system:scheduler notu ekler, remindedAt işaretini payload'a yazar ve signal_sla_reminder_emitted audit olayı üretir. Aynı cron tekrarında çoğaltma yoktur; scheduler yapılandırılmazsa otomatik hatırlatma çalışmaz. E-posta/push yoktur.
+- Doğrulama: signal-triage-api + inprocess-scheduler 2 dosya 7/7; connectors scheduler 1 dosya 40/40 (toplam 47/47). TypeScript exit 0; değişen dosyalar ESLint exit 0; git diff --check exit 0; geçici kaynak kopyasında PGlite ile Next.js production build exit 0. Gerçek e-posta/push entegrasyonu yok; SLA hatırlatması War Room notu olarak yazılır.
+
+
+## 2026-12-05 — KPI yönetişim aksiyonlarının rol bazlı UI kapısı
+
+- GET /api/kpi-definitions artık tenant oturum rolünden canValidate ve canApprove yeteneklerini döndürür.
+- KPI ekranı doğrulama/onay düğmelerini bu yeteneklere göre gizler. CEO/C-level doğrulayabilir ve onaylayabilir; data_admin doğrulayabilir, onaylayamaz; board ikisini de yapamaz. Sunucu endpoint izin kontrolleri değişmeden kalır.
+- Doğrulama: KPI İngilizce API/role testi + repository governance testi 2 dosya 17/17 geçti; TypeScript exit 0; değişen dosyalar ESLint exit 0; git diff --check exit 0.
+- Açık kalan: discovered -> mapped otomatik geçişi. Kalıcı kaynak-alan mapping evidence tablosu/modeli olmadan sahte state ilerlemesi yapılmadı.
+
+
+## 2026-12-05 — Konnektör eşlemesinde hesaplanan KPI haritası
+
+- Sürümlü eşleme GET yanıtı mevcut computedKpiMap'i döndürür; POST yeni computedKpiMap'i aynı insan onaylı config sürümüne dahil eder.
+- Eşleme hash'i fieldMap + kpiFieldMap + computedKpiMap değerlerinin tamamını kapsar; değişiklikler append-only config version ve audit olayına bağlıdır.
+- Konnektör ekranında hesaplanan KPI JSON eşlemesi düzenlenebilir; paket KPI anahtarı (pack:kpi_id) ve gösterim etiketi girilir. API onayı bilinmeyen KPI anahtarını ve requiredFields içinden biri fieldMap içinde eksik olan KPI'yı reddeder.
+- PGlite connector API/sync/mapping regresyonu 1 dosya 40/40 geçti; TypeScript exit 0; değişen dosyalar ESLint exit 0; git diff --check exit 0. Geçici PGlite kaynak kopyasında Next.js 16 production build exit 0; /dashboard/connectors rotası ve tüm diğer dashboard rotaları üretildi.
+
+
+## 2026-12-05 — Birleşik regresyon paketi (ROE, aksiyon planı, sinyal SLA, KPI rolü, connector KPI mapping sonrası)
+
+- Tam Vitest: 229 dosya geçti, 2 dosya atlandı (231 toplam); 3.051 test geçti, 16 test atlandı (3.067 toplam); exit 0; süre 215.80 sn.
+- 16 atlama migration 18'in açık onay kapısına bağlı mevcut test politikasından kaynaklanıyor; onay otomatik verilmedi.
+- Bu tam koşu ROE kapsam düzeltmesi, aksiyon plan düzenleme/yürütme hazırlığı, sinyal SLA ataması/tek-seferlik zamanlayıcı hatırlatması, KPI rol bazlı görünürlüğü ve computedKpiMap eşleme/onay doğrulamasını içerir.
+- Next.js 16 geçici PGlite production build exit 0; TypeScript, ESLint ve git diff --check exit 0. Commit/push/deploy yapılmadı.
+
+
+## 2026-12-05 — KPI discovered -> mapped kalıcı kaynak eşleme kanıtı
+
+- Migration 60: paket kaynaklı, eşleme kanıtı bulunmayan eski calculable KPI taslakları discovered durumuna alınır; manual tanımlar etkilenmez.
+- Append-only kpi_definition_mapping_evidence tablosu, org + KPI definition + connector config version kimliği, paket KPI anahtarı/sürümü, requiredFields, gerçek kaynak alan yolları, config mapping hash'i ve onaylayan kullanıcıyı saklar. Kaynak değerleri veya sırlar kaydedilmez.
+- Konnektör mapping POST, hesaplanan KPI paket anahtarını çözer; bütün requiredFields alanlarının kanonik alan eşlemesinde dolu olmasını zorunlu tutar. Konfigürasyon sürümü, mapping evidence, KPI governance state ve audit aynı transaction'da yazılır.
+- İlk geçerli eşleme discovered -> mapped geçişi yapar. mapped tanımlar yapısal doğrulamaya girebilir. Kaynak alan eşlemesi değişirse veya son geçerli eşleme kaldırılırsa state mapped/discovered olur ve approved_revision temizlenir; eski kanıt satırları append-only kalır. Başka geçerli konnektör eşlemesi varsa KPI mapped kalır.
+- Doğrulama: connectors + kpi-drafts + governance + KPI API/role 4 dosya 64/64 geçti; TypeScript 0; ESLint 0; diff-check 0. Migration 18 açık onay kapısı yine korunuyor.
+
+
+## 2026-12-05 — Final acceptance, Ask token budget and release verification
+
+- Ask grounded-answer budget default is now 8192 tokens to match the EVREN profile default; the provider ceiling remains authoritative (`EVREN_MAX_TOKENS`) and the supported configured range remains bounded at 16384. Reasoning effort remains `low`; no automatic second paid request or provider fallback was added.
+- The local `~/.config/evren/env` had `EVREN_MAX_TOKENS=4096`; it was changed to `8192` while preserving the existing DeepSeek model, low reasoning setting and secret values. The EVREN preview script reads this file on startup. The currently occupied 3101 listener is an older standalone pilot process, so it was not restarted or overwritten; the updated EVREN preview configuration takes effect on its next start.
+- Health API regression expectation now tracks schema version 60 and the explicit migration-18 gate; no migration was applied to a production database.
+- Final full Vitest after all code changes: 229 files passed, 2 skipped (231 total); 3051 tests passed, 16 skipped (3067 total); exit 0; duration 232.51 seconds. The migration-18 approval gate remains closed unless explicitly approved.
+- Ask/EVREN focused tests after the token-budget change: 2 files, 24/24 passed. TypeScript, full ESLint, staged/working diff checks all exit 0.
+- Isolated Next.js 16 production build after the token-budget change: exit 0. Connector/browser Playwright smoke on the isolated PGlite copy: exit 0; connector mapping, KPI approval, action owner/due date persistence, signal triage/SLA, report persistence, RBAC and dashboard navigation passed.
+- No live EVREN request or credit spend was made. No production database, migration-18 approval, deployment, or live customer data was touched.

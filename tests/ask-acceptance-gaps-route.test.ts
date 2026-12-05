@@ -367,7 +367,7 @@ describe("R2 canlı bulgusu (2026-12-05) — düşünme bütçesi tükenmesi", (
     const sent = seen.bodies[0] as { model: string; max_tokens: number; reasoning_effort: string; messages: { content: string }[] };
     expect(sent.model).toBe("deepseek-v4.1-flash");
     expect(sent.reasoning_effort).toBe("low");
-    expect(sent.max_tokens).toBeGreaterThanOrEqual(4096);
+    expect(sent.max_tokens).toBe(8192);
     for (const doc of docs) expect(sent.messages[1].content).toContain(doc);
     // Yalnızca kanıtta bulunan türlerin kuralları gider; sıkı JSON şeması korunur.
     expect(sent.messages[1].content).not.toContain("kind=industry_pack");
@@ -400,12 +400,12 @@ describe("R2 canlı bulgusu (2026-12-05) — düşünme bütçesi tükenmesi", (
     expect(explicit.bodies.map((b) => b.model)).toEqual(["qwen3.8-flash-next"]);
   });
 
-  it("ABYS_ASK_MAX_TOKENS yalnızca açıkça verilirse Ask bütçesini yükseltir; EVREN_MAX_TOKENS tavanı geçerli", async () => {
+  it("varsayılan 8192 bütçeyi kullanır; EVREN_MAX_TOKENS tavanı her zaman geçerlidir", async () => {
     let seen = mockReasoningExhaustion();
     process.env.EVREN_MAX_TOKENS = "8192";
     delete process.env.ABYS_ASK_MAX_TOKENS;
     await ask(req(question));
-    expect(seen.bodies[0].max_tokens).toBe(4096);
+    expect(seen.bodies[0].max_tokens).toBe(8192);
 
     seen = mockReasoningExhaustion();
     process.env.ABYS_ASK_MAX_TOKENS = "8192";

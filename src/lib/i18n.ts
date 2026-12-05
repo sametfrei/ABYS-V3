@@ -316,8 +316,14 @@ export type ShellKey =
   | "actions.decisionClosed"
   | "actions.prepLoadFailed"
   | "actions.prepCreateFailed"
+  | "actions.prepNeedsOwnerDue"
   | "actions.prepApproveFailed"
   | "actions.prepDescription"
+  | "actions.editPlan"
+  | "actions.closePlan"
+  | "actions.savePlan"
+  | "actions.planSaveFailed"
+  | "actions.planNeedsBoth"
   | "actions.modeManual"
   | "actions.modeSystem"
   | "actions.targetSystemPlaceholder"
@@ -442,6 +448,7 @@ export type ShellKey =
   | "connectors.fieldMapLabel"
   | "connectors.kpiFieldMapLabel"
   | "connectors.computedKpiMapLabel"
+  | "connectors.computedKpiMapHelp"
   | "connectors.computedKpiPlaceholder"
   | "connectors.kpiObservedAtPlaceholder"
   | "connectors.eventTypePlaceholder"
@@ -848,6 +855,7 @@ export type ShellKey =
   | "settings.sector.customerops"
   | "settings.sector.agri"
   | "settings.sector.manufacturing"
+  | "settings.sector.food"
   | "settings.sector.retail"
   | "settings.sector.logistics"
   | "settings.sector.finance"
@@ -982,6 +990,19 @@ export type ShellKey =
   | "alerts.caseDraftResult"
   | "alerts.caseDraftFailed"
   | "alerts.caseDraftFailedHttp"
+  | "alerts.assignmentHeading"
+  | "alerts.assignedTo"
+  | "alerts.assignee"
+  | "alerts.chooseAssignee"
+  | "alerts.slaDeadline"
+  | "alerts.slaDue"
+  | "alerts.slaOverdue"
+  | "alerts.assignmentSave"
+  | "alerts.assignmentSaving"
+  | "alerts.assignmentClear"
+  | "alerts.assignmentSaved"
+  | "alerts.assignmentCleared"
+  | "alerts.assignmentFailed"
   | "alerts.openDecisions"
   | "alerts.warRoom"
   | "alerts.noNotes"
@@ -1713,6 +1734,10 @@ export type ShellKey =
   | "analysis.title"
   | "analysis.titleAccent"
   | "analysis.subtitle"
+  | "analysis.calc.fieldRequired"
+  | "analysis.calc.fieldPositive"
+  | "analysis.calc.fieldNonNegative"
+  | "analysis.calc.noResult"
   | "analysis.loading"
   | "analysis.unknownError"
   | "analysis.analyzing"
@@ -1833,6 +1858,62 @@ export type ShellKey =
   | "scenarios.twinCurrencyExisting"
   | "scenarios.sensitivityHeading"
   | "scenarios.useMeasured"
+  | "scenarios.bindingMismatch"
+  | "kpiDenominator.issue.missing"
+  | "kpiDenominator.issue.invalid_schema"
+  | "kpiDenominator.issue.not_configurable"
+  | "kpiDenominator.issue.unknown_kpi"
+  | "kpiDenominator.issue.profile_mismatch"
+  | "kpiDenominator.issue.org_mismatch"
+  | "kpiDenominator.issue.definition_missing"
+  | "kpiDenominator.issue.definition_stale"
+  | "kpiDenominator.issue.unit_mismatch"
+  | "kpiDenominator.issue.period_mismatch"
+  | "kpiDenominator.issue.averaging_mismatch"
+  | "kpiDenominator.issue.weight_field_required"
+  | "kpiDenominator.issue.weight_field_forbidden"
+  | "kpiDenominator.issue.field_conflict"
+  | "kpiDenominator.invalidBody"
+  | "kpiDenominator.issue.mode_mismatch"
+  | "kpiDenominator.currencyNote"
+  | "kpiDenominator.issue.snapshot_max_age_required"
+  | "kpiDenominator.issue.snapshot_max_age_forbidden"
+  | "kpiDenominator.maxAgeLabel"
+  | "kpiDenominator.maxAge"
+  | "kpiDenominator.days"
+  | "kpiDenominator.granularity"
+  | "kpiDenominator.granularity.month"
+  | "kpiDenominator.granularity.day"
+  | "kpiDenominator.approvedAt"
+  | "kpiDenominator.rationale"
+  | "kpiDenominator.averageNote"
+  | "kpiAgg.reason.stale_snapshot"
+  | "kpiDenominator.heading"
+  | "kpiDenominator.help"
+  | "kpiDenominator.active"
+  | "kpiDenominator.fields"
+  | "kpiDenominator.modeLabel"
+  | "kpiDenominator.mode.period_end_snapshot"
+  | "kpiDenominator.mode.period_average"
+  | "kpiDenominator.averagingLabel"
+  | "kpiDenominator.averaging.arithmetic"
+  | "kpiDenominator.averaging.weighted"
+  | "kpiDenominator.weightLabel"
+  | "kpiDenominator.scopeLabel"
+  | "kpiDenominator.scope"
+  | "kpiDenominator.unitLabel"
+  | "kpiDenominator.rationaleLabel"
+  | "kpiDenominator.approve"
+  | "kpiDenominator.revoke"
+  | "kpiDenominator.formIncomplete"
+  | "kpiAgg.reason.conflicting_snapshot"
+  | "kpiDenominator.invalidAction"
+  | "scenarios.bindingAmbiguous"
+  | "scenarios.requiresData"
+  | "scenarios.insufficientData"
+  | "scenarios.invalidData"
+  | "scenarios.reason.zero_denominator"
+  | "scenarios.reason.inconsistent"
   | "scenarios.measuredBinding"
   | "scenarios.inputOrigins"
   | "scenarios.provenanceHeading"
@@ -2981,6 +3062,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Yürütme hazırlığı oluşturulamadı.",
     en: "Execution preparation could not be created.",
   },
+  "actions.prepNeedsOwnerDue": {
+    tr: "Önce aksiyona bir sorumlu ve bitiş tarihi atayın.",
+    en: "Assign an action owner and due date before preparing execution.",
+  },
   "actions.prepApproveFailed": {
     tr: "Yürütme hazırlığı onaylanamadı.",
     en: "Execution preparation could not be approved.",
@@ -2989,6 +3074,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Bu adım dış sistemde işlem yapmaz. Yalnızca insan onaylı, idempotent niyet kaydı oluşturur.",
     en: "This step does not act on external systems. It only creates a human-approved, idempotent intent record.",
   },
+  "actions.editPlan": { tr: "Planı düzenle", en: "Edit plan" },
+  "actions.closePlan": { tr: "Planı kapat", en: "Close plan" },
+  "actions.savePlan": { tr: "Sorumlu ve tarihi kaydet", en: "Save owner and due date" },
+  "actions.planSaveFailed": { tr: "Aksiyon planı kaydedilemedi.", en: "Action plan could not be saved." },
+  "actions.planNeedsBoth": { tr: "Sorumlu ve bitiş tarihi birlikte gerekli.", en: "Both an owner and due date are required." },
   "actions.modeManual": { tr: "Manuel", en: "Manual" },
   "actions.modeSystem": { tr: "Sistem", en: "System" },
   "actions.targetSystemPlaceholder": {
@@ -3214,6 +3304,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "connectors.computedKpiMapLabel": {
     tr: "Hesaplanan KPI (kpiId veya packId:kpiId → etiket, JSON)",
     en: "Computed KPI (kpiId or packId:kpiId → label, JSON)",
+  },
+  "connectors.computedKpiMapHelp": {
+    tr: "Hesaplanacak paket KPI anahtarını (paket:kpi_id) gerçek görünen etiketle eşleyin. Gerekli kaynak alanların tamamı alan eşlemesinde bulunmalıdır.",
+    en: "Map a package KPI key (pack:kpi_id) to its display label. Every required source field must exist in the field mapping.",
   },
   "connectors.computedKpiPlaceholder": {
     tr: '{ "manufacturing:first_pass_yield": "İlk Geçiş Verimi" }',
@@ -4045,8 +4139,9 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "settings.saved": { tr: "Kaydedildi.", en: "Saved." },
   "settings.sector.aviation": { tr: "Havacılık", en: "Aviation" },
   "settings.sector.customerops": { tr: "Müşteri Operasyonları", en: "Customer Operations" },
-  "settings.sector.agri": { tr: "Tarım & Gıda", en: "Agriculture & Food" },
+  "settings.sector.agri": { tr: "Tarım & Hayvancılık", en: "Agriculture & Livestock" },
   "settings.sector.manufacturing": { tr: "Üretim & Sanayi", en: "Manufacturing & Industry" },
+  "settings.sector.food": { tr: "Gıda & Unlu Mamuller", en: "Food & Bakery" },
   "settings.sector.retail": { tr: "Perakende & Ticaret", en: "Retail & Commerce" },
   "settings.sector.logistics": { tr: "Lojistik & Ulaşım", en: "Logistics & Transport" },
   "settings.sector.finance": { tr: "Finans & Bankacılık", en: "Finance & Banking" },
@@ -4297,6 +4392,19 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Karar taslakları oluşturulamadı (HTTP {status}).",
     en: "Decision drafts could not be created (HTTP {status}).",
   },
+  "alerts.assignmentHeading": { tr: "SORUMLU VE SLA", en: "OWNER & SLA" },
+  "alerts.assignedTo": { tr: "Sorumlu", en: "Owner" },
+  "alerts.assignee": { tr: "Atanacak kullanıcı", en: "Assigned user" },
+  "alerts.chooseAssignee": { tr: "Kurum kullanıcısı seçin", en: "Choose an organization user" },
+  "alerts.slaDeadline": { tr: "SLA son tarihi", en: "SLA deadline" },
+  "alerts.slaDue": { tr: "Son tarih: {date}", en: "Due: {date}" },
+  "alerts.slaOverdue": { tr: "SLA süresi geçti", en: "SLA overdue" },
+  "alerts.assignmentSave": { tr: "Atamayı kaydet", en: "Save assignment" },
+  "alerts.assignmentSaving": { tr: "Kaydediliyor…", en: "Saving…" },
+  "alerts.assignmentClear": { tr: "Atamayı kaldır", en: "Clear assignment" },
+  "alerts.assignmentSaved": { tr: "Sorumlu ve SLA kaydedildi.", en: "Owner and SLA saved." },
+  "alerts.assignmentCleared": { tr: "Atama kaldırıldı.", en: "Assignment cleared." },
+  "alerts.assignmentFailed": { tr: "Sorumlu ve SLA kaydedilemedi.", en: "Owner and SLA could not be saved." },
   "alerts.openDecisions": { tr: "Kararlar ekranını aç", en: "Open decisions" },
   "alerts.dbSignalNote": {
     tr: "Bu sinyal kayıtlı KPI gözlemlerinden deterministik olarak üretildi; durum yönetimi bu ekranda kalıcı değildir.",
@@ -5190,6 +5298,16 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "analysis.eyebrow": { tr: "ANALYSIS", en: "ANALYSIS" },
   "analysis.title": { tr: "Senaryonuzu", en: "Let us analyze" },
   "analysis.titleAccent": { tr: "analiz edelim.", en: "your scenario." },
+  "analysis.calc.fieldRequired": {
+    tr: "Gerekli alan: kurum verisini veya kendi değerinizi girin; varsayılan kullanılmaz.",
+    en: "Required field: enter organisation data or your own value; no default is used.",
+  },
+  "analysis.calc.fieldPositive": { tr: "0'dan büyük bir sayı girin.", en: "Enter a number greater than 0." },
+  "analysis.calc.fieldNonNegative": { tr: "Negatif olmayan bir sayı girin.", en: "Enter a number that is not negative." },
+  "analysis.calc.noResult": {
+    tr: "Girilen değerler tutarsız (ör. parça bütünü aşıyor); sonuç üretilmedi.",
+    en: "The values entered are inconsistent (e.g. a part exceeds the whole); no result was produced.",
+  },
   "analysis.subtitle": { tr: "AI destekli senaryo analizi yapın ya da manuel hesaplayıcıları kullanın.", en: "Run an AI-assisted scenario analysis or use the manual calculators." },
   "analysis.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "analysis.unknownError": { tr: "Bilinmeyen hata.", en: "Unknown error." },
@@ -5331,6 +5449,119 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "scenarios.twinCurrencyNew": { tr: "Yeni para birimi: {list}", en: "New currency: {list}" },
   "scenarios.twinCurrencyExisting": { tr: "Mevcut para birimleri", en: "Existing currencies" },
   "scenarios.sensitivityHeading": { tr: "DUYARLILIK", en: "SENSITIVITY" },
+  "scenarios.invalidData": {
+    tr: "Yetersiz veri: {fields}. Sonuç, simülasyon veya kayıt üretilmedi.",
+    en: "Insufficient data: {fields}. No result, simulation or record was produced.",
+  },
+  "scenarios.reason.zero_denominator": { tr: "0'dan büyük olmalı", en: "must be greater than 0" },
+  "scenarios.reason.inconsistent": { tr: "değerler birbiriyle tutarlı değil", en: "values are inconsistent with each other" },
+  "scenarios.insufficientData": {
+    tr: "Yetersiz veri: {fields} için ölçülen KPI veya kendi değerinizi girin. Sonuç uydurulmadı.",
+    en: "Insufficient data: enter a measured KPI or your own value for {fields}. No result was invented.",
+  },
+  "scenarios.requiresData": {
+    tr: "Kurum verisi gerekli: ölçülen KPI'yı kullanın veya kendi değerinizi girin. Varsayılan değer kullanılmaz.",
+    en: "Organisation data required: use the measured KPI or enter your own value. No default is used.",
+  },
+  "kpiDenominator.issue.missing": {
+    tr: "Kurum yapılandırması yok; KPI hesaplanmaz.",
+    en: "No organisation configuration; the KPI is not calculated.",
+  },
+  "kpiDenominator.issue.invalid_schema": {
+    tr: "Yapılandırma şemaya uymuyor.",
+    en: "The configuration does not match the schema.",
+  },
+  "kpiDenominator.issue.not_configurable": {
+    tr: "Bu KPI kesit payda yapılandırması almaz.",
+    en: "This KPI does not take a stock denominator configuration.",
+  },
+  "kpiDenominator.issue.unknown_kpi": {
+    tr: "Bu KPI kesit payda yapılandırması almaz.",
+    en: "This KPI does not take a stock denominator configuration.",
+  },
+  "kpiDenominator.issue.profile_mismatch": {
+    tr: "KPI, kurumun onaylı sektör paketine ait değil.",
+    en: "The KPI does not belong to the organisation's confirmed sector pack.",
+  },
+  "kpiDenominator.issue.org_mismatch": {
+    tr: "Yapılandırma başka bir kuruma ait.",
+    en: "The configuration belongs to another organisation.",
+  },
+  "kpiDenominator.issue.definition_missing": {
+    tr: "KPI tanımı yok veya formülsüz; önce tanım oluşturulmalı.",
+    en: "The KPI definition is missing or has no formula; create the definition first.",
+  },
+  "kpiDenominator.issue.definition_stale": {
+    tr: "KPI tanımı değişti; yapılandırma yeniden onaylanmalı.",
+    en: "The KPI definition changed; the configuration must be approved again.",
+  },
+  "kpiDenominator.issue.unit_mismatch": {
+    tr: "Kesit birimi KPI formülündeki birimle uyuşmuyor.",
+    en: "The stock unit does not match the unit in the KPI formula.",
+  },
+  "kpiDenominator.issue.period_mismatch": {
+    tr: "Yapılandırma dönemi toplulaştırma dönemiyle uyuşmuyor.",
+    en: "The configuration period does not match the aggregation period.",
+  },
+  "kpiDenominator.issue.averaging_mismatch": {
+    tr: "Dönem sonu kesitinde ortalama seçilmez; dönem ortalamasında ortalama türü zorunlu.",
+    en: "A period-end snapshot takes no averaging; a period average requires an averaging type.",
+  },
+  "kpiDenominator.issue.weight_field_required": {
+    tr: "Ağırlıklı ortalama için ağırlık alanı zorunlu.",
+    en: "A weighted average requires a weight field.",
+  },
+  "kpiDenominator.issue.weight_field_forbidden": {
+    tr: "Ağırlık alanı yalnızca ağırlıklı ortalamada kullanılır.",
+    en: "A weight field is only used with a weighted average.",
+  },
+  "kpiDenominator.issue.field_conflict": {
+    tr: "Ağırlık/kapsam alanı KPI alanlarından farklı olmalı.",
+    en: "The weight/scope field must differ from the KPI fields.",
+  },
+  "kpiDenominator.heading": { tr: "KESİT PAYDALI KPI YAPILANDIRMASI", en: "STOCK-DENOMINATOR KPI CONFIGURATION" },
+  "kpiDenominator.help": { tr: "Bu KPI'larda payda bir kesittir (ör. hayvan, abone, açık talep sayısı); kayıtları toplamak çift sayar. Kesitin nasıl okunacağını kurumunuz belirler. Yapılandırma yoksa KPI hesaplanmaz; varsayılan kullanılmaz.", en: "These KPIs have a stock denominator (e.g. animals, customers, open tickets); summing records double counts. Your organisation decides how the stock is read. Without a configuration the KPI is not calculated; no default is used." },
+  "kpiDenominator.active": { tr: "Etkin", en: "Active" },
+  "kpiDenominator.fields": { tr: "Pay (akış): {flow} · Payda (kesit): {stock} — {meaning}, formül birimi: {unit}", en: "Numerator (flow): {flow} · Denominator (stock): {stock} — {meaning}, formula unit: {unit}" },
+  "kpiDenominator.modeLabel": { tr: "Payda okuma biçimi", en: "Denominator reading" },
+  "kpiDenominator.mode.period_end_snapshot": { tr: "Dönem sonu kesiti", en: "Period-end snapshot" },
+  "kpiDenominator.mode.period_average": { tr: "Dönem ortalaması", en: "Period average" },
+  "kpiDenominator.averagingLabel": { tr: "Ortalama türü", en: "Averaging type" },
+  "kpiDenominator.averaging.arithmetic": { tr: "Aritmetik ortalama", en: "Arithmetic mean" },
+  "kpiDenominator.averaging.weighted": { tr: "Ağırlıklı ortalama", en: "Weighted mean" },
+  "kpiDenominator.weightLabel": { tr: "Ağırlık alanı (ör. kapsanan gün)", en: "Weight field (e.g. covered days)" },
+  "kpiDenominator.scopeLabel": { tr: "Kapsam alanı (isteğe bağlı, ör. birim)", en: "Scope field (optional, e.g. unit)" },
+  "kpiDenominator.scope": { tr: "Kapsam", en: "Scope" },
+  "kpiDenominator.unitLabel": { tr: "Kesit birimi", en: "Stock unit" },
+  "kpiDenominator.rationaleLabel": { tr: "Gerekçe (kurum tanımı)", en: "Rationale (organisation definition)" },
+  "kpiDenominator.approve": { tr: "Onayla", en: "Approve" },
+  "kpiDenominator.revoke": { tr: "Geri çek", en: "Revoke" },
+  "kpiDenominator.formIncomplete": { tr: "Okuma biçimi, birim ve gerekçe zorunlu; dönem sonu kesitinde 1–31 gün tolerans, ortalamada tür, ağırlıklı ortalamada ağırlık alanı gerekir.", en: "Reading, unit and rationale are required; a period-end snapshot needs a 1–31 day tolerance, an average needs a type and a weighted average needs a weight field." },
+  "kpiAgg.reason.conflicting_snapshot": { tr: "Aynı kapsam ve zamanda çelişen kesit değerleri", en: "Conflicting stock values for the same scope and time" },
+  "kpiDenominator.issue.snapshot_max_age_required": { tr: "Dönem sonu kesitinde kesit tazelik toleransı (gün) zorunlu.", en: "A period-end snapshot requires a snapshot age tolerance (days)." },
+  "kpiDenominator.issue.snapshot_max_age_forbidden": { tr: "Kesit tazelik toleransı yalnızca dönem sonu kesitinde kullanılır.", en: "A snapshot age tolerance is only used with a period-end snapshot." },
+  "kpiDenominator.maxAgeLabel": { tr: "Kesit tazelik toleransı (gün, 1–31)", en: "Snapshot age tolerance (days, 1–31)" },
+  "kpiDenominator.maxAge": { tr: "Tolerans", en: "Tolerance" },
+  "kpiDenominator.days": { tr: "gün", en: "days" },
+  "kpiDenominator.granularity": { tr: "Dönem", en: "Period" },
+  "kpiDenominator.granularity.month": { tr: "ay", en: "month" },
+  "kpiDenominator.granularity.day": { tr: "gün", en: "day" },
+  "kpiDenominator.approvedAt": { tr: "Onay", en: "Approved" },
+  "kpiDenominator.rationale": { tr: "Gerekçe", en: "Rationale" },
+  "kpiDenominator.averageNote": { tr: "Dönem ortalaması yalnızca dönemde kaynaktan gelen kesit gözlemlerinin (aritmetik veya seçilen alanla ağırlıklı) ortalamasıdır; eksik günler doldurulmaz ve tam dönem örneklemesi garanti edilmez. Dönem sonu kesitinde, kapsamın son gözlemi dönem sonuna seçtiğiniz toleranstan uzaksa dönem hesaplanmaz.", en: "A period average is only the (arithmetic or chosen-field weighted) average of the stock observations the source delivered in the period; missing days are not filled and full-period sampling is not guaranteed. For a period-end snapshot, if a scope's last observation is further from period end than your tolerance, the period is not calculated." },
+  "kpiAgg.reason.stale_snapshot": { tr: "Kesit dönem sonuna göre bayat (tolerans aşıldı)", en: "Snapshot too old relative to period end (tolerance exceeded)" },
+  "kpiDenominator.issue.mode_mismatch": { tr: "Bu KPI'nın formülü bu payda okuma biçimine izin vermiyor.", en: "This KPI's formula does not allow this denominator reading." },
+  "kpiDenominator.currencyNote": { tr: "Parasal KPI (pay ve/veya payda parasal): her kayıt currency alanı taşımalı; para birimi tahmin edilmez, dönemde tek para birimi zorunlu.", en: "Monetary KPI (numerator and/or denominator is monetary): every record must carry a currency field; currency is never inferred and a single currency per period is required." },
+  "kpiDenominator.invalidBody": { tr: "Geçersiz istek gövdesi.", en: "Invalid request body." },
+  "kpiDenominator.invalidAction": { tr: "Geçersiz işlem.", en: "Invalid action." },
+  "scenarios.bindingMismatch": {
+    tr: "Ölçümler aynı raporlama dönemine veya aynı kayıt kapsamına ait değil; birlikte otomatik kullanılmadı.",
+    en: "The measurements do not belong to the same reporting period or record scope; they were not used together automatically.",
+  },
+  "scenarios.bindingAmbiguous": {
+    tr: "Bazı KPI'lar birden fazla veri kaynağında veya kapsamda bulundu; hangisinin kullanılacağı belirsiz olduğu için otomatik bağlanmadı.",
+    en: "Some KPIs exist in more than one data source or scope; they were not linked automatically because the right one is ambiguous.",
+  },
   "scenarios.useMeasured": {
     tr: "Ölçülen KPI değerlerini kullan (yalnızca birebir eşleşenler)",
     en: "Use measured KPI values (exact matches only)",

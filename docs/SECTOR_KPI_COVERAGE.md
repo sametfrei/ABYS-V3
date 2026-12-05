@@ -1,8 +1,8 @@
 # Sektör KPI kapsam matrisi
 
-Kaynak: `src/lib/industry/packs.ts` (mevcut dört paket) ve `src/lib/industry/packs-sectors.ts` (yeni beş paket).
+Kaynak: `src/lib/industry/packs.ts` (mevcut dört paket), `src/lib/industry/packs-sectors.ts` (beş paket) ve `src/lib/industry/packs-sectors-extended.ts` (tarım, müşteri operasyonları, enerji). Toplam 12 paket, 83 KPI.
 Bu tablo paket tanımlarından üretilmiştir; değişiklikte yeniden üretilmelidir. Doğrulama: `tests/sector-packs.test.ts`,
-`tests/industry-discovery.test.ts`, `tests/kpi-calculators.test.ts`.
+`tests/industry-discovery.test.ts`, `tests/kpi-calculators.test.ts`, `tests/sector-extended-packs.test.ts`.
 
 ## Hesaplama ve yönetişim kuralları
 
@@ -36,6 +36,9 @@ Bu tablo paket tanımlarından üretilmiştir; değişiklikte yeniden üretilmel
 | Sağlık hizmetleri / Healthcare services (`healthcare`) | v1 | `Q`, `86`, `87` | Hastane (yataklı) / Hospital (inpatient); Poliklinik ve ayakta tedavi / Outpatient clinic; Laboratuvar ve görüntüleme / Laboratory and imaging | 4 / 4 |
 | Havacılık / Aviation (`aviation`) | v1 | `51`, `52.23` | Yolcu havayolu / Passenger airline; Kargo havayolu / Cargo airline; Yer hizmetleri / Ground handling | 7 / 1 |
 | Kamu hizmetleri / Public services (`public_services`) | v1 | `O`, `84`, `yerel-yonetim`, `afet-acil`, `84.11`, `84.13` | Yerel yönetim (belediye) / Local government; Kamu hizmet merkezi / Public service centre; Kamu satın alma / Public procurement | 5 / 0 |
+| Tarım ve hayvancılık / Agriculture and livestock (`agriculture`) | v1 | `A`, `01`, `02`, `03` | Tarla bitkileri / Field crops; Seracılık ve bahçe bitkileri / Greenhouse and horticulture; Hayvancılık ve süt üretimi / Livestock and dairy | 5 / 1 |
+| Müşteri operasyonları ve iletişim merkezi / Customer operations and contact centre (`customer_operations`) | v1 | `82.20`, `musteri-hizmetleri` | Çağrı / iletişim merkezi / Contact centre; Destek masası (ticket) / Help desk (tickets); Saha servisi / Field service | 6 / 1 |
+| Enerji üretimi ve dağıtımı / Energy generation and distribution (`energy`) | v1 | `D`, `35` | Elektrik üretimi (santral) / Power generation (plant); Yenilenebilir enerji (GES/RES) / Renewables (solar/wind); Elektrik dağıtımı ve şebeke / Distribution and grid | 5 / 0 |
 
 ### Gıda üretimi ve fırın/unlu mamuller / Food production and bakery — `food_bakery@1`
 
@@ -110,6 +113,45 @@ Belediye ve kamu hizmet birimleri; başvuru/talep çözümü, SLA, bütçe gerç
 | Hizmet talebi çözüm oranı / Service request resolution rate (`request_resolution_rate`) | çözülen talep / alınan talep × 100 | % | `requests_resolved`, `requests_received` | ↑ yüksek iyi | core | — |
 
 
+### Tarım ve hayvancılık / Agriculture and livestock — `agriculture@1`
+
+Bitkisel üretim, seracılık ve hayvancılık; alan verimi, su kullanımı, girdi maliyeti, hasat sonrası kayıp.
+
+| KPI (TR / EN) | Formül | Birim | Gerekli alanlar (aynı kayıt) | Yön | Öncelik | Tanım kaynağı |
+|---|---|---|---|---|---|---|
+| Birim alan verimi (kg/dekar) / Yield per area (kg/decare) (`agri_yield_per_area`) | hasat edilen ürün (kg) / hasat edilen alan (dekar) | kg/decare | `harvested_kg`, `harvested_area_decare` | ↑ yüksek iyi | core | — |
+| Hasat edilen alan oranı / Harvested area rate (`agri_harvested_area_rate`) | hasat edilen alan (dekar) / ekilen alan (dekar) × 100 | % | `harvested_area_decare`, `planted_area_decare` | ↑ yüksek iyi | core | — |
+| Sulama suyu yoğunluğu (m³/ton) / Irrigation water intensity (m³/tonne) (`agri_water_intensity`) | sulama suyu (m³) / hasat edilen ürün (kg) × 1000 | m3/tonne | `irrigation_water_m3`, `harvested_kg` | ↓ düşük iyi | core | — |
+| Dekar başına girdi maliyeti / Input cost per decare (`agri_input_cost_per_area`) | girdi maliyeti / ekilen alan (dekar) | currency/decare | `agri_input_cost`, `planted_area_decare` | ↓ düşük iyi | core | — |
+| Hasat sonrası kayıp ve bozulma oranı / Post-harvest loss and spoilage rate (`agri_post_harvest_loss_rate`) | hasat sonrası kayıp veya bozulan ürün (kg) / hasat edilen ürün (kg) × 100 | % | `post_harvest_loss_kg`, `harvested_kg` | ↓ düşük iyi | core | — |
+| Sağmal hayvan başı süt verimi / Milk yield per lactating animal (`agri_milk_yield_per_animal`) | üretilen süt (litre) / sağmal hayvan sayısı | liters/animal | `milk_liters`, `lactating_animals` | ↑ yüksek iyi | extended | — |
+
+### Müşteri operasyonları ve iletişim merkezi / Customer operations and contact centre — `customer_operations@1`
+
+Çağrı merkezi, destek masası ve saha servisi; SLA uyumu, çözüm süresi, ilk temasta çözüm, birikim ve çağrı terki.
+
+| KPI (TR / EN) | Formül | Birim | Gerekli alanlar (aynı kayıt) | Yön | Öncelik | Tanım kaynağı |
+|---|---|---|---|---|---|---|
+| SLA içinde çözülen talep oranı / Tickets resolved within SLA (`cx_sla_compliance_rate`) | SLA süresi içinde çözülen destek talebi / çözülen destek talebi × 100 | % | `tickets_resolved_within_sla`, `tickets_resolved` | ↑ yüksek iyi | core | — |
+| Ortalama talep çözüm süresi / Average ticket resolution time (`cx_avg_resolution_time`) | çözülen destek taleplerinin toplam çözüm süresi (saat) / çözülen destek talebi | hours | `total_ticket_resolution_hours`, `tickets_resolved` | ↓ düşük iyi | core | — |
+| İlk temasta çözüm oranı / First contact resolution rate (`cx_first_contact_resolution`) | ilk temasta çözülen destek talebi / çözülen destek talebi × 100 | % | `tickets_resolved_first_contact`, `tickets_resolved` | ↑ yüksek iyi | core | — |
+| Talep birikimi (yığılma) oranı / Ticket backlog ratio (`cx_backlog_ratio`) | dönem sonunda açık destek talebi / dönemde alınan destek talebi × 100 | % | `tickets_open_end`, `tickets_received` | ↓ düşük iyi | core | — |
+| Ortalama çağrı yanıtlama süresi / Average speed of answer (`cx_avg_speed_of_answer`) | yanıtlanan çağrıların toplam bekleme süresi (saniye) / yanıtlanan çağrı | seconds | `total_answer_wait_seconds`, `calls_answered` | ↓ düşük iyi | core | — |
+| Çağrı terk oranı / Call abandonment rate (`cx_call_abandonment_rate`) | terk edilen çağrı / gelen çağrı × 100 | % | `calls_abandoned`, `calls_offered` | ↓ düşük iyi | core | — |
+| Müşteri memnuniyeti (CSAT) ortalaması / Customer satisfaction (CSAT) average (`cx_csat_average`) | CSAT puanları toplamı / anket yanıtı sayısı | score | `csat_score_sum`, `csat_responses` | ↑ yüksek iyi | extended | — |
+
+### Enerji üretimi ve dağıtımı / Energy generation and distribution — `energy@1`
+
+Elektrik üretimi (konvansiyonel/yenilenebilir) ve dağıtımı; kapasite faktörü, kullanılabilirlik, şebeke kaybı, üretim maliyeti, kesinti.
+
+| KPI (TR / EN) | Formül | Birim | Gerekli alanlar (aynı kayıt) | Yön | Öncelik | Tanım kaynağı |
+|---|---|---|---|---|---|---|
+| Kapasite faktörü / Capacity factor (`power_capacity_factor`) | üretilen enerji (MWh) / (kurulu güç (MW) × dönem saati) × 100 | % | `generated_mwh`, `installed_capacity_mw`, `period_hours` | ↑ yüksek iyi | core | — |
+| Tesis kullanılabilirlik oranı / Plant availability rate (`power_availability_rate`) | kullanılabilir saat / dönem saati × 100 | % | `available_hours`, `period_hours` | ↑ yüksek iyi | core | — |
+| Şebeke kayıp oranı / Network loss rate (`power_network_loss_rate`) | (şebekeye giren enerji − faturalanan enerji) / şebekeye giren enerji × 100 | % | `energy_input_mwh`, `energy_billed_mwh` | ↓ düşük iyi | core | — |
+| MWh başına üretim maliyeti / Generation cost per MWh (`power_generation_cost_per_mwh`) | toplam elektrik üretim maliyeti / üretilen enerji (MWh) | currency/MWh | `generation_cost`, `generated_mwh` | ↓ düşük iyi | core | — |
+| Abone başına ortalama kesinti süresi / Average interruption minutes per customer (`power_interruption_minutes_per_customer`) | abonelerin toplam kesinti dakikası / hizmet verilen abone sayısı | minutes | `customer_interruption_minutes`, `customers_served` | ↓ düşük iyi | core | — |
+
 ## Ürün entegrasyonu
 
 | Akış | Durum | Not |
@@ -126,7 +168,7 @@ Belediye ve kamu hizmet birimleri; başvuru/talep çözümü, SLA, bütçe gerç
 
 Akış: konnektör → kanonik sözleşme doğrulaması → `connector_records` → `aggregateConnectorKpis` (`src/lib/db/repos/kpi-aggregation.ts`) → saf motor (`src/lib/aggregation/engine.ts`) → `kpi_values` (yalnızca **tam** dönemler) + `kpi_aggregate_observations` (her dönem: tam / kısmi / hesaplanamadı, gerekçe ve köken).
 
-- **Sözleşmeler:** `src/lib/aggregation/kpi-contracts.ts`. 9 paketin 65 KPI'sı: 57 toplulaştırma sözleşmesi, 8 `requires_configuration` (formül dönem içi bakiye ortalaması, yıllıklaştırma veya kohort tanımı gerektirir; sayı uydurulmaz).
+- **Sözleşmeler:** `src/lib/aggregation/kpi-contracts.ts`. 12 paketin 83 KPI'sı: 72 sabit toplulaştırma sözleşmesi, 11 `requires_configuration`. Bunlardan 7'si kurum konfigürasyonuyla etkinleşir (kesit/ortalama payda), 4'ünün yapılandırma şeması yoktur. Sayı uydurulmaz.
 - **Yöntemler:** Σ pay / Σ payda (oranların ortalaması alınmaz), Σ değer / sayım, ağırlıklı bileşik (OEE), dönem sonu kesiti (bakiye oranları).
 - **Dönem:** varsayılan ay, `Europe/Istanbul`. Başlangıç dahil, bitiş hariç (UTC). Saatsiz tarih yerel takvim günü sayılır.
 - **Veri kalitesi:** eksik alan, geçersiz/negatif sayı, bilinmeyen birim, tutarsız değer, iki döneme yayılan özet kaydı ve belirsiz iş anahtarı kopyası kaydı dışlar; gözlem `partial` olur ve seriye yazılmaz. Sıfır payda, geçerli kayıt yokluğu ve karışık para birimi `not_calculable` üretir. Açık dönem `partial` sayılır.
@@ -147,10 +189,54 @@ Akış: konnektör → kanonik sözleşme doğrulaması → `connector_records` 
 | Sağlık (anonim) | `care_unit_period` (kişisel alan reddedilir) | 8/8 |
 | Havacılık | `flight_leg`, `aircraft_turnaround` | 8/8 |
 | Kamu | `service_request`, `procurement_process`, `budget_line` | 5/5 |
-| İmalat | KPI alanlarını taşıyan herhangi bir varlık (gözlem zamanı) | 6/7 (stok devri yapılandırma ister) |
-| Perakende | aynı | 6/8 |
-| Bankacılık | aynı (bakiye oranları dönem sonu kesiti) | 4/6 |
-| Teknoloji | aynı | 3/7 |
+| İmalat | KPI alanlarını taşıyan herhangi bir varlık (gözlem zamanı) | 7/8 + 1 kurum konfigürasyonu gerekli (stok devri: ortalama stok değeri) |
+| Perakende | aynı | 6/8 + 2 kurum konfigürasyonu gerekli (stok devri: ortalama stok; mağaza başı satış: aktif mağaza kesiti/ortalaması) |
+| Bankacılık | aynı (bakiye oranları dönem sonu kesiti) | 4/6 + 1 kurum konfigürasyonu gerekli (NIM: ortalama faiz getirili varlık; dönem oranı, yıllıklaştırılmaz) + 1 şemasız (ROE: negatif net_profit için imzalı akış desteği gerekli) |
+| Teknoloji | aynı | 3/6 |
+| Tarım | aynı (akış/akış KPI'lar) | 5/6 + 1 kurum konfigürasyonu gerekli (sağmal hayvan başı süt: hayvan sayısı kesiti) |
+| Müşteri operasyonları | aynı (akış/akış KPI'lar) | 6/7 + 1 kurum konfigürasyonu gerekli (birikim oranı: dönem sonu açık talep kesiti) |
+| Enerji | aynı; kapasite faktörü saat ağırlıklı kurulu güçle | 4/5 + 1 kurum konfigürasyonu gerekli (abone başı kesinti: abone sayısı kesiti) |
+
+## `requires_configuration` KPI'lar (11) — durum (7 yapılandırılabilir, 4 şemasız)
+
+Hiçbirinde varsayılan, benchmark veya tahmini payda kullanılmaz; konfigürasyon yoksa dönemsel değer üretilmez (`kpi_values` yazılmaz).
+
+**Kurum konfigürasyonu gerekli — kesit/ortalama payda (yapılandırılabilir, 7):**
+
+| KPI | Pay (akış) | Payda (kesit) | Formül birimi | İzinli okuma |
+|---|---|---|---|---|
+| `agriculture:agri_milk_yield_per_animal` | `milk_liters` | `lactating_animals` (sağmal hayvan sayısı) | adet | kesit, ortalama |
+| `customer_operations:cx_backlog_ratio` | `tickets_received` | `tickets_open_end` (açık destek talebi) | adet | kesit, ortalama |
+| `energy:power_interruption_minutes_per_customer` | `customer_interruption_minutes` | `customers_served` (hizmet verilen abone) | adet | kesit, ortalama |
+| `manufacturing:inventory_turnover` | `cogs` | `inventory_value` (ortalama stok değeri) | currency | yalnız ortalama (formül “ortalama stok”) |
+| `retail:inventory_turnover` | `cogs` | `inventory_value` (ortalama stok değeri) | currency | yalnız ortalama |
+| `retail:sales_per_store` | `net_sales` (parasal) | `active_stores` (aktif mağaza; mağaza başına kayıtta kapsam `store_id`, toplam sayımda kapsamsız) | adet | kesit, ortalama |
+| `banking:net_interest_margin` | `interest_income` − `interest_expense` | `earning_assets` (ortalama faiz getiren varlık) | currency | yalnız ortalama |
+
+- NIM hesaplayıcısı dönem net faiz akışını ortalama faiz getiren varlıklara bölüp yüzde verir; yıllıklaştırma, gün sayısı veya getiri konvansiyonu uygulanmaz. Aylık dönemde sonuç aylık orandır. ROE yapılandırılamaz: net_profit zarar dönemlerinde negatif olabilir; genel motor negatif ölçümleri dışladığından kısmi pozitif ROE üretmek yanıltıcı olur. İmzalı akış desteği eklenene kadar ROE kapalı kalır.
+
+- Formülün izin vermediği okuma biçimi `mode_mismatch` ile reddedilir; form yalnız izinli seçenekleri gösterir. Parasal KPI'larda (pay ve/veya payda parasal) her kayıt `currency` alanı taşımalıdır. Alanı olmayan kayıt dışlanır, para birimi tahmin edilmez; dönemde birden fazla para birimi varsa `incompatible_currency` olur.
+
+- Tek genel şema (`src/lib/aggregation/stock-denominator.ts`, `schemaVersion: 1`): `denominatorMode` = `period_end_snapshot` | `period_average`; `averaging` = `none` (kesit) | `arithmetic` | `weighted` (ağırlık alanı zorunlu, > 0 olmayan ağırlıklı kayıt dışlanır); `snapshotMaxAgeDays` dönem sonu kesitinde zorunlu tam gün (1–31; günlük dönemde en fazla 1), dönem ortalamasında `null`, varsayılanı yok; isteğe bağlı `scopeField` (kapsam başına tekilleştirme, boş kapsam kaydı dışlanır); `stockUnit` formül birimiyle aynı; `granularity` toplulaştırma dönemiyle aynı; `rationale` zorunlu. KPI'ya özgü hesap kodu yoktur.
+- Konfigürasyon KPI tanımının kimliği + parmak izine (`formulaHash`) bağlıdır. Tanım değişince `definition_stale` olur, dönemsel değerler geri çekilir, yeniden onay gerekir. Diğer red nedenleri: `mode_mismatch`, `snapshot_max_age_required`, `snapshot_max_age_forbidden`, `missing`, `invalid_schema`, `org_mismatch`, `definition_missing`, `unit_mismatch`, `period_mismatch`, `averaging_mismatch`, `weight_field_required`, `weight_field_forbidden`, `field_conflict`, `profile_mismatch`.
+- Saklama migration'sız: onay/geri çekme kurumun hash zincirli `audit_events` kaydına `kpi_denominator_config` tipiyle yazılır. Geçerli olan, KPI başına en son olaydır. Geçmiş silinmez. Onay `approve_kpi_definition` yetkisi ister. `org_id` oturumdan gelir. API: `GET/POST /api/kpi-aggregates/denominator-config`. Ekran: KPI sayfasında “Kesit paydalı KPI yapılandırması” formu (TR/EN, önceden doldurulmuş seçim yok).
+- Hesap: akış kayıtları toplanır. Kesit kapsam başına okunur, ardından kapsamlar toplanır.
+  - *Dönem sonu kesiti:* kapsamın dönemdeki son kesit gözlemi kullanılır. Bu gözlemin dönem sonuna (`period.end`, saat dilimine ve DST'ye göre hesaplanmış dönem sınırı) uzaklığı `snapshotMaxAgeDays` sınırını aşarsa dönem `stale_snapshot` ile hesaplanmaz. Tek bir kapsam bayatsa bile dönem hesaplanmaz; eksik kesit toplamı gösterilmez. Ayın 15'indeki kayıt ay sonu kesiti sayılmaz.
+  - *Dönem ortalaması:* yalnızca dönemde kaynaktan gelen kesit gözlemlerinin aritmetik ortalaması ya da açık ağırlık alanıyla ağırlıklı ortalamasıdır. Eksik günler doldurulmaz, tam dönem örneklemesi garanti edilmez. Köken `coverageNote: observed_points_only` ve gözlem sayısını taşır. Tam kapsama iddia edilmez.
+  - *Tekilleştirme:* aynı kapsam + aynı gözlem zamanında tüm değerleri (akış + kesit + ağırlık) aynı satırlar kopyadır, bir kez sayılır. Kesit/ağırlık aynı ama akış farklıysa satırlar ayrı akış kayıtlarıdır: akış hepsinden toplanır, kesit bir kez okunur. Kesit veya ağırlık değeri farklıysa dönem `conflicting_snapshot` ile hesaplanmaz.
+  - *Köken:* `kpi_aggregate_observations.detail.stock` mod, ortalama türü, tolerans, en eski kesit yaşı, bayat/çelişen kapsamlar ve gözlem sayısını içerir. `detail.contract.qualityConditions` ve `definitionParams` toleransı gösterir.
+- Anında geri çekme: onay (değiştirme dahil) ve geri çekme, denetim kaydıyla aynı transaction'da o kurum + `contractKey` için tüm `config_id`'lerdeki `kpi_aggregate_observations` satırlarını ve bunlara `kpi_value_id` ile bağlı `aggregate:%` değerlerini siler. Yeni senkron beklenmez. Manuel veya kayıt başına değerlere dokunulmaz; başka kurum etkilenmez.
+- Okuma koruması (tüm toplulaştırmalar, `src/lib/db/repos/kpi-aggregate-freshness.ts`): gözlemin yazıldığı tanım kimliği/parmak izi (`detail.definition`) kurumun güncel tanımıyla birebir eşleşmezse (`stale`) ya da gözlemde tanım/parmak izi kaydı yoksa (`legacy_unverified`, fail-closed; güncel tanım olmasa da), gözlem ve bağlı değer okuma yollarında gizlenir. Kapsanan okuyucular: tahmin anlık görüntüsü gerçekleşen değeri, `/api/kpi-values` (noktalar), etiket listesi ve seriler (forecast), özetler, `listLatestNumericKpis` (senaryo bağlama), ham gözlemler (veri kalitesi), `/api/kpi-aggregates`, dijital ikiz son değerleri, KPI sinyalleri ve birleşik seri havuzu. Karar/sonuç ölçümü kendi `definition_hash` karşılaştırmasını korur. Sayım veya etiket okuyucuları (brifing sayacı, Ask etiket ipucu) değer göstermez.
+- Yönetişim ayrımı: `kpi_definitions.governanceState = calculable`, tanımın formülü ve alanlarıyla hesaplanabilir olduğu anlamına gelir; tanım onayı (`approved`) ayrı bir yönetişim adımıdır. Kesit payda konfigürasyonu bu ikisinden de ayrı, yetkili bir eylemdir. Tanımın `approved` olmasını şart koşmaz, ama tanımın kimliğine ve `formulaHash` değerine birebir bağlıdır. Tanımın formülü, birimi, kaynağı/kaynak referansı veya hedef/uyarı/kritik eşiği değişirse parmak izi değişir ve konfigürasyon `definition_stale` olur; ad değişikliğinde tanım eşleşmesi kaybolur (`definition_missing`).
+
+**Yapılandırma şeması henüz yok (bu şemayla etkinleşmez, 4):**
+
+| KPI | Neden |
+|---|---|
+| `technology:net_revenue_retention` | Dönem başı MRR kohort tanımı gerekir. |
+| `technology:churn_rate` | Dönem başı müşteri kesiti tanımı gerekir. |
+| `technology:cac_payback` | ARPU ve brüt marj ortalamalarının ağırlıklandırma tanımı gerekir. |
+| `banking:return_on_equity` | net_profit negatif olabilir; imzalı akış desteği olmadan kısmi pozitif ROE zarar dönemlerini yanlış gösterir. |
 
 ## Bilinen sınırlar
 
@@ -158,3 +244,5 @@ Akış: konnektör → kanonik sözleşme doğrulaması → `connector_records` 
 - Depo operasyonu, yer hizmeti olayı ve ayrı kalite denetimi varlık olarak modellenmedi (parti alanlarına katlandı).
 - Eski (migration 59 öncesi) anlık görüntülerde kaynak kapsamı yoktur. Bunlar silinmez. Etiket gerçekleşen değere kadar tek kaynaktan geldiyse doğrulanmış sayılır; aksi hâlde `legacy_unverified` olarak kalibrasyon dışında kalır.
 - Migration 57 (`kpi_aggregate_observations`) ve 58 (`kpi_series_merge_contracts`) yalnızca eklemelidir.
+- Paydası kesit veya ortalama bakiye olan 7 KPI (sağmal hayvan başı süt, talep birikimi, abone başı kesinti, imalat/perakende stok devri, mağaza başı satış ve NIM) kurum konfigürasyonu onaylanmadan ham kayıttan toplanmaz (yukarıdaki `requires_configuration` bölümü). NRR, churn ve CAC geri ödeme kohort/ağırlık tanımı gerektirdiği için; ROE ise negatif net_profit dönemlerini güvenli hesaplamak için imzalı akış desteği gerektiğinden şemasızdır.
+- Dönemsel toplulaştırma `kpi_values.period` sütununu boş yazar (seri dönem başına bölünmesin). Senaryo bağlaması için dönem, satırın bağlı `kpi_aggregate_observations.period_key` değerinden (aynı kurum, `complete`) okunur; tahmin edilmez. Birden fazla ölçülmüş KPI senaryoda yalnızca aynı dönem, aynı `entity` ve aynı `external_id` kapsamındaysa birlikte bağlanır; aynı alias birden fazla seride bulunursa bağlama yapılmaz (`src/lib/scenario-bindings.ts`).

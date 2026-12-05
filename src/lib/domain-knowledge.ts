@@ -154,43 +154,28 @@ const PACKS: Partial<Record<SectorId, KnowledgePack>> = {
     ],
   },
   customerops: {
+    // Sayısal eşik/maliyet yok: SLA hedefi, eskalasyon sınırı ve maliyetler kurumdan gelir.
     thresholds: [
-      "SLA hedefi tipik %80/45sn (çağrıların %80'i 45 saniyede yanıt); anlık %50 altı eskalasyon gerektirir.",
-      "İptal talebi oranı normalin 2 katını aşarsa churn alarmı kabul edilir.",
-      "AHT'de %15 üzeri artış sistemik neden (uygulama/altyapı) işaretidir, temsilci performansı değil.",
+      "Sayısal eşik, hedef ve maliyet katsayısı tanımlı değildir; kurumun kendi KPI tanımı veya ölçülmüş verisiyle girilmelidir.",
+      "SLA hedefi ve eskalasyon sınırı kurumun müşteri sözleşmesinden veya KPI tanımından alınır; ABYS varsayılan hedef kullanmaz.",
+      "Ortalama görüşme süresindeki ani artış önce sistem/altyapı ve süreç değişiklikleriyle kontrol edilir; tek başına temsilci performansı sayılmaz.",
     ],
-    costFactors: [
-      {
-        label: "Kaybedilen müşteri başına tipik yıllık gelir kaybı",
-        value: 2500,
-        unit: "TL/müşteri",
-        basis: "Örnek varsayılan — şirket verisiyle güncellenmeli",
-      },
-      {
-        label: "Terk edilen (kuyrukta vazgeçilen) çağrı fırsat maliyeti",
-        value: 180,
-        unit: "TL/çağrı",
-        basis: "Sektör tipik/tahmini değer — kayıp işlem ve yeniden çağrı operasyon maliyeti ortalaması",
-        reference: { stepLabel: "terk çağrı", steps: [12, 84] },
-      },
-      {
-        label: "Ek (takviye) temsilci vardiya maliyeti",
-        value: 350,
-        unit: "TL/saat",
-        basis: "Sektör tipik/tahmini değer — fazla mesai/geçici takviye ücreti ortalaması",
-        reference: { stepLabel: "saat takviye", steps: [1, 2] },
-      },
-      {
-        label: "SLA hedefi altı yanıt dakikası başına itibar/ceza maliyeti",
-        value: 400,
-        unit: "TL/dk aşım",
-        basis: "Sektör tipik/tahmini değer — kurumsal SLA sözleşmelerindeki ceza/itibar kaybı ortalaması",
-        reference: { stepLabel: "dk SLA aşımı", steps: [4] },
-      },
-    ],
+    costFactors: [],
     norms: [
-      "Kesim günü pikleri öngörülebilirdir; vardiya planı pik saatine göre 1 saat önceden takviye edilmelidir.",
-      "Yetkinlik darboğazında (teknik kuyruk) genel takviye işe yaramaz; çapraz eğitimli temsilci gerekir.",
+      "Kesim günü gibi öngörülebilir pikler için vardiya planı kurumun geçmiş çağrı hacmi verisine göre önceden ayarlanır.",
+      "Yetkinlik darboğazında (teknik kuyruk) genel takviye sorunu çözmez; çapraz eğitimli temsilci gerekir.",
+    ],
+  },
+  food: {
+    // Sayısal eşik yok: kurum verisi olmadan genel fırın normu uydurulmaz.
+    thresholds: [
+      "Satılmayan ürün oranındaki artış, ertesi günün üretim planı düşürülmeden önce satış noktası (POS) verisiyle doğrulanmalıdır.",
+      "Hammadde fire oranındaki ani artış önce reçete/tartım ve fırın sıcaklık kayıtlarıyla kontrol edilir; tek başına tedarikçi sorunu sayılmaz.",
+    ],
+    costFactors: [],
+    norms: [
+      "Raf ömrü kısa ürünlerde (ekmek, simit, pasta) üretim gün içi satış hızına göre partilere bölünür; tek seferde gün boyu üretim fireyi artırır.",
+      "Gıda güvenliği sapmasında (HACCP kritik kontrol noktası) ürün güvenliği kararı maliyet optimizasyonundan önce verilir.",
     ],
   },
   retail: {
@@ -229,51 +214,23 @@ const PACKS: Partial<Record<SectorId, KnowledgePack>> = {
     ],
   },
   energy: {
+    // Sayısal eşik/maliyet yok: yük sınırları, tarifeler ve piyasa primleri kurumdan gelir.
     thresholds: [
-      "Trafo %95 üzeri yükte soğutma arızası varsa termal alarm riski yüksektir; geçmişte benzer durum kesintiyle sonuçlanmıştır.",
+      "Sayısal eşik, hedef ve maliyet katsayısı tanımlı değildir; kurumun kendi KPI tanımı veya ölçülmüş verisiyle girilmelidir.",
+      "Trafo ve hat yük sınırları ekipman üreticisi ve kurum işletme talimatından alınır; ABYS genel bir yük eşiği varsaymaz.",
       "Kritik yük (hastane, veri merkezi) barındıran bölgede planlı kesinti son çaredir.",
     ],
-    costFactors: [
-      {
-        label: "Spot piyasadan pik saat ek tedarik primi",
-        value: 34,
-        unit: "% baz fiyat",
-        basis: "Güncel piyasa verisi girilmeli — örnek değer",
-      },
-    ],
+    costFactors: [],
     norms: ["Yük aktarımı manevrası ekip sahaya varmadan başlatılamaz; ekip yol süresi karar zamanlamasının parçasıdır."],
   },
   agri: {
+    // Sayısal eşik/maliyet yok: nem sınırı, kayıp oranı ve maliyetler kurum verisinden gelir.
     thresholds: [
-      "Yağış öncesi hasat penceresi: kalan alan / günlük biçerdöver kapasitesi hesabı yağıştan 1 gün önce tamamlanacak şekilde planlanır.",
-      "Nemli hasatta (%14 üzeri) kurutma maliyeti +%40, fire +%3 civarındadır.",
-      "Yağış sonrası hasatta tarla kaybı geçmişte %8-12 aralığında gerçekleşmiştir.",
+      "Sayısal eşik, hedef ve maliyet katsayısı tanımlı değildir; kurumun kendi KPI tanımı veya ölçülmüş verisiyle girilmelidir.",
+      "Hasat penceresi kalan alan ve kurumun ölçtüğü günlük hasat kapasitesiyle, hava tahmini dikkate alınarak planlanır.",
+      "Nemli hasatta kurutma maliyeti ve fire artar; büyüklüğü kurumun kendi kurutma ve kayıp kayıtlarından alınmalıdır.",
     ],
-    costFactors: [
-      {
-        label: "Yağış sonrası hasat edilemeyen parsel kaybı",
-        value: 9500,
-        unit: "TL/ha",
-        basis:
-          "Sektör tipik/tahmini değer — kaybedilen ürün bedeli ortalaması, bölgeye/ürüne göre güncellenmeli",
-        reference: { stepLabel: "ha kaybedilen parsel", steps: [35, 70, 240] },
-      },
-      {
-        label: "Nemli hasat kurutma ek maliyeti",
-        value: 400,
-        unit: "TL/ton",
-        basis:
-          "Sektör tipik/tahmini değer — enerji ve işçilik ek yükü ortalaması (nemli hasatta +%40 kurutma maliyeti eşiğine karşılık gelir)",
-        reference: { stepLabel: "ton nemli ürün", steps: [90] },
-      },
-      {
-        label: "Gece vardiyası ek işçilik/aydınlatma maliyeti",
-        value: 300,
-        unit: "TL/saat",
-        basis: "Sektör tipik/tahmini değer — gece vardiyası zammı ve jeneratör/aydınlatma ek maliyeti ortalaması",
-        reference: { stepLabel: "saat gece vardiyası", steps: [8] },
-      },
-    ],
+    costFactors: [],
     norms: ["Gece vardiyası yalnızca aydınlatmalı makinelerle planlanabilir."],
   },
   other: {

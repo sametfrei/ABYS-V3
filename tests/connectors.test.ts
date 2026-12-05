@@ -39,6 +39,8 @@ const nextHeaders = (await import("next/headers")) as unknown as {
   __setTestCookie: (name: string, value: string | undefined) => void;
 };
 const { migrate, getDb } = await import("../src/lib/db/client");
+const { resolveKpiSpec } = await import("../src/lib/industry/packs");
+const { validateDefinition } = await import("../src/lib/db/repos/kpi-registry");
 const {
   ConnectorSyncBusyError,
   approveConnectorMapping,
@@ -834,10 +836,12 @@ describe("Konnektör API'si", () => {
       currentVersion: number;
       versions: { version: number; changeSummary: string }[];
       currentFieldMap: Record<string, string>;
+      currentComputedKpiMap: Record<string, string>;
     };
     expect(initial.status).toBe(200);
     expect(initialBody.currentVersion).toBe(1);
     expect(initialBody.currentFieldMap).toEqual({ name: "name" });
+    expect(initialBody.currentComputedKpiMap).toEqual({});
     expect(initialBody.versions).toHaveLength(1);
 
     const fakeFetch = (async () =>
@@ -873,6 +877,22 @@ describe("Konnektör API'si", () => {
       email: "contact.email",
     });
 
+    const retailSalesSpec = resolveKpiSpec("retail:sales_per_store");
+    expect(retailSalesSpec).toBeTruthy();
+    await getDb().query(
+      "INSERT INTO kpi_definitions " +
+      "(id, org_id, name, unit, formula_text, target, warn_threshold, critical_threshold, source, source_ref, governance_state) " +
+      "VALUES ($1,$2,$3,$4,$5,30,20,10,'industry-pack',$6,'discovered')",
+      [
+        "kpi-map-retail-sales",
+        ORG_A,
+        retailSalesSpec!.spec.name,
+        retailSalesSpec!.spec.unit,
+        retailSalesSpec!.spec.formula,
+        retailSalesSpec!.packId + "@" + retailSalesSpec!.packVersion,
+      ]
+    );
+
     const approve = (expectedVersion: number) =>
       connectorMappingRoute.POST(
         new NextRequest(`http://localhost/api/connectors/${mappingConfigId}/mapping`, {
@@ -880,7 +900,8 @@ describe("Konnektör API'si", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             expectedVersion,
-            fieldMap: { name: "name", email: "contact.email" },
+            fieldMap: { name: "name", email: "contact.email", net_sales: "sales.total", active_stores: "stores.active" },
+            computedKpiMap: { "retail:sales_per_store": "Mağaza başına satış" },
             sourceRunId: reviewedBody.latestRun?.id,
             note: "E-posta eşlemesi veri yöneticisi tarafından onaylandı.",
           }),
@@ -893,24 +914,94 @@ describe("Konnektör API'si", () => {
       configVersion: number;
       approvedSuggestionCount: number;
       fieldMap: Record<string, string>;
+      computedKpiMap: Record<string, string>;
+      mappedKpiCount: number;
     };
-    expect(approved.status).toBe(200);
+    expect(approved.status, JSON.stringify(approvedBody)).toBe(200);
     expect(approvedBody.configVersion).toBe(2);
     expect(approvedBody.approvedSuggestionCount).toBeGreaterThanOrEqual(1);
-    expect(approvedBody.fieldMap).toEqual({ name: "name", email: "contact.email" });
+    expect(approvedBody.fieldMap).toEqual({ name: "name", email: "contact.email", net_sales: "sales.total", active_stores: "stores.active" });
+    expect(approvedBody.computedKpiMap).toEqual({ "retail:sales_per_store": "Mağaza başına satış" });
+    expect(approvedBody.mappedKpiCount).toBe(1);
+
+    const mappedDefinition = await getDb().query<{ governance_state: string }>(
+      "SELECT governance_state FROM kpi_definitions WHERE org_id = $1 AND id = $2",
+      [ORG_A, "kpi-map-retail-sales"]
+    );
+    expect(mappedDefinition.rows[0]?.governance_state).toBe("mapped");
+    const mappingEvidence = await getDb().query<{
+      industry_kpi_key: string;
+      connector_config_version: number;
+      required_fields: string[];
+      source_field_map: Record<string, string>;
+      mapping_hash: string;
+    }>(
+      "SELECT industry_kpi_key, connector_config_version, required_fields, source_field_map, mapping_hash FROM kpi_definition_mapping_evidence WHERE org_id = $1 AND definition_id = $2",
+      [ORG_A, "kpi-map-retail-sales"]
+    );
+    expect(mappingEvidence.rows).toHaveLength(1);
+    expect(mappingEvidence.rows[0]).toMatchObject({
+      industry_kpi_key: "retail:sales_per_store",
+      connector_config_version: 2,
+      required_fields: ["net_sales", "active_stores"],
+      source_field_map: { net_sales: "sales.total", active_stores: "stores.active" },
+      mapping_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+
+    expect(await validateDefinition({
+      orgId: ORG_A,
+      id: "kpi-map-retail-sales",
+      userId: "cn-admin-a",
+      displayName: "cn-admin-a",
+      role: "data_admin",
+    })).toBe(true);
+    const validatedDefinition = await getDb().query<{ governance_state: string }>(
+      "SELECT governance_state FROM kpi_definitions WHERE org_id = $1 AND id = $2",
+      [ORG_A, "kpi-map-retail-sales"]
+    );
+    expect(validatedDefinition.rows[0]?.governance_state).toBe("validated");
+
+    const incompleteComputedKpi = await connectorMappingRoute.POST(
+      new NextRequest("http://localhost/api/connectors/" + mappingConfigId + "/mapping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedVersion: 2,
+          fieldMap: { name: "name", email: "contact.email" },
+          computedKpiMap: { "retail:sales_per_store": "Mağaza başına satış" },
+        }),
+      }),
+      { params: Promise.resolve({ id: mappingConfigId }) }
+    );
+    expect(incompleteComputedKpi.status).toBe(400);
+
+    const unknownComputedKpi = await connectorMappingRoute.POST(
+      new NextRequest("http://localhost/api/connectors/" + mappingConfigId + "/mapping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedVersion: 2,
+          fieldMap: { name: "name", email: "contact.email", net_sales: "sales.total", active_stores: "stores.active" },
+          computedKpiMap: { "retail:not_a_real_kpi": "Unknown KPI" },
+        }),
+      }),
+      { params: Promise.resolve({ id: mappingConfigId }) }
+    );
+    expect(unknownComputedKpi.status).toBe(400);
 
     const stale = await approve(1);
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ code: "CONNECTOR_MAPPING_CONFLICT", currentVersion: 2 });
 
-    const history = await getDb().query<{ version: number; config: { fieldMap: Record<string, string> } }>(
+    const history = await getDb().query<{ version: number; config: { fieldMap: Record<string, string>; computedKpiMap?: Record<string, string> } }>(
       `SELECT version, config FROM connector_config_versions
         WHERE org_id = $1 AND config_id = $2 ORDER BY version`,
       [ORG_A, mappingConfigId]
     );
     expect(history.rows.map((row) => Number(row.version))).toEqual([1, 2]);
     expect(history.rows[0].config.fieldMap).toEqual({ name: "name" });
-    expect(history.rows[1].config.fieldMap).toEqual({ name: "name", email: "contact.email" });
+    expect(history.rows[1].config.fieldMap).toEqual({ name: "name", email: "contact.email", net_sales: "sales.total", active_stores: "stores.active" });
+    expect(history.rows[1].config.computedKpiMap).toEqual({ "retail:sales_per_store": "Mağaza başına satış" });
 
     const audit = await getDb().query<{ actor: string; detail: string }>(
       `SELECT actor, detail FROM audit_events
@@ -925,6 +1016,40 @@ describe("Konnektör API'si", () => {
       approvedBy: "cn-admin-a",
       mappingHash: expect.stringMatching(/^[a-f0-9]{64}$/),
     });
+
+    const removed = await connectorMappingRoute.POST(
+      new NextRequest("http://localhost/api/connectors/" + mappingConfigId + "/mapping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedVersion: 2,
+          fieldMap: { name: "name", email: "contact.email", net_sales: "sales.total", active_stores: "stores.active" },
+          computedKpiMap: {},
+          note: "Hesaplanan KPI kaynak eşlemesi kaldırıldı.",
+        }),
+      }),
+      { params: Promise.resolve({ id: mappingConfigId }) }
+    );
+    expect(removed.status, await removed.clone().text()).toBe(200);
+    const discoveredDefinition = await getDb().query<{ governance_state: string; approved_revision: number | null }>(
+      "SELECT governance_state, approved_revision FROM kpi_definitions WHERE org_id = $1 AND id = $2",
+      [ORG_A, "kpi-map-retail-sales"]
+    );
+    expect(discoveredDefinition.rows[0]).toMatchObject({
+      governance_state: "discovered",
+      approved_revision: null,
+    });
+    const immutableEvidence = await getDb().query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM kpi_definition_mapping_evidence WHERE org_id = $1 AND definition_id = $2",
+      [ORG_A, "kpi-map-retail-sales"]
+    );
+    expect(immutableEvidence.rows[0]?.count).toBe(1);
+    await expect(
+      getDb().query(
+        "UPDATE kpi_definition_mapping_evidence SET source_run_id = 'tampered' WHERE org_id = $1 AND definition_id = $2",
+        [ORG_A, "kpi-map-retail-sales"]
+      )
+    ).rejects.toThrow(/append-only/i);
 
     await expect(
       getDb().query(
@@ -1106,6 +1231,20 @@ describe("Konnektör API'si", () => {
     );
     expect(invalid.status).toBe(401);
 
+    const slaSignalId = "scheduler-sla-reminder-" + randomUUID();
+    await getDb().query(
+      "INSERT INTO signals (id,org_id,sector_id,category_id,severity,title,status,payload) VALUES ($1,$2,'other','kpi','warning','Scheduler SLA','open',$3::jsonb)",
+      [slaSignalId, ORG_A, JSON.stringify({
+        abysTriage: {
+          assigneeId: "scheduler-assignee",
+          assigneeName: "Scheduler Assignee",
+          dueAt: "2026-04-01T00:00:00.000Z",
+          updatedAt: "2026-03-31T00:00:00.000Z",
+          updatedById: "scheduler-test",
+        },
+      })]
+    );
+
     process.env.ABYS_SCHEDULER_TOKEN = "scheduler-test-token";
     try {
       const valid = await schedulerRoute.POST(
@@ -1115,7 +1254,13 @@ describe("Konnektör API'si", () => {
         })
       );
       expect(valid.status).toBe(200);
-      expect(await valid.json()).toMatchObject({ scope: "all" });
+      expect(await valid.json()).toMatchObject({ scope: "all", signalSla: { scanned: 1, sent: 1 } });
+      const reminder = await getDb().query<{ note: string }>(
+        "SELECT note FROM signal_notes WHERE org_id = $1 AND signal_id = $2 AND author_id = 'system:scheduler'",
+        [ORG_A, slaSignalId]
+      );
+      expect(reminder.rows).toHaveLength(1);
+      expect(reminder.rows[0]?.note).toContain("SLA süresi doldu");
     } finally {
       delete process.env.ABYS_SCHEDULER_TOKEN;
     }

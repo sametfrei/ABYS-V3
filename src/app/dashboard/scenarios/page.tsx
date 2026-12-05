@@ -2,6 +2,14 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import {
+  scenarioRunName,
+  scenarioSensitivityEffect,
+  scenarioSimulationNote,
+  scenarioTexts,
+  scenarioUnit,
+  type ScenarioTextSource,
+} from "@/lib/scenario-i18n";
 import { useSession } from "@/lib/use-session";
 import {
   DEFAULT_LOCALE,
@@ -41,6 +49,8 @@ interface Variable {
   min: number;
   max: number;
   step: number;
+  /** Varsayılan kullanılmaz: ölçülen KPI veya kullanıcı değeri gerekir. */
+  requiresData?: boolean;
 }
 interface MeasuredBinding {
   value: number;
@@ -57,6 +67,12 @@ interface Template {
   formulaText: string;
   limitations: string[];
   bindings?: Record<string, MeasuredBinding | null>;
+  /** Eşleşen ölçümler dönem/kapsam uyumsuz veya belirsiz olduğu için bağlanmadı. */
+  bindingPeriodMismatch?: unknown;
+  bindingScopeMismatch?: unknown;
+  bindingAmbiguous?: unknown[];
+  /** İngilizce görünüm metinleri (hesap aynı; yalnızca dil). */
+  en?: ScenarioTextSource["en"];
 }
 interface Simulation {
   samples: number;
@@ -129,6 +145,8 @@ export default function ScenariosPage() {
   const [twinComparison, setTwinComparison] = useState<TwinComparison | null>(null);
   const [twinBusy, setTwinBusy] = useState(false);
 
+  const texts = selected ? scenarioTexts(selected, locale) : null;
+
   useEffect(() => {
     if (!sectorId) return;
     const effectLocale = readLocale();
@@ -167,12 +185,11 @@ export default function ScenariosPage() {
     setUseMeasured(enabled);
     setInputs(
       Object.fromEntries(
-        t.variables.map((variable) => {
+        t.variables.flatMap((variable) => {
           const binding = enabled ? t.bindings?.[variable.id] : null;
-          const value = binding
-            ? Math.max(variable.min, Math.min(variable.max, binding.value))
-            : variable.value;
-          return [variable.id, value];
+          if (binding) return [[variable.id, Math.max(variable.min, Math.min(variable.max, binding.value))]];
+          // Veri gerektiren değişken şablon varsayılanıyla doldurulmaz.
+          return variable.requiresData ? [] : [[variable.id, variable.value]];
         })
       )
     );
@@ -182,10 +199,10 @@ export default function ScenariosPage() {
   function pick(t: Template) {
     setSelected(t);
     setUseMeasured(false);
-    setInputs(Object.fromEntries(t.variables.map((v) => [v.id, v.value])));
+    setInputs(Object.fromEntries(t.variables.filter((v) => !v.requiresData).map((v) => [v.id, v.value])));
     setResult(null);
     setTwinComparison(null);
-    setName(t.label);
+    setName(scenarioTexts(t, locale).label);
   }
 
   async function run(save: boolean) {
@@ -207,6 +224,22 @@ export default function ScenariosPage() {
       });
       const j = await r.json();
       if (!r.ok) {
+        if (r.status === 422 && j.code === "insufficient_data" && Array.isArray(j.invalid) && j.invalid.length > 0) {
+          const fields = (j.invalid as { id: string; label: string; reason: "zero_denominator" | "inconsistent" }[])
+            .map((m) => `${texts?.variableLabel(m.id, m.label) ?? m.label} (${t(locale, `scenarios.reason.${m.reason}`)})`)
+            .join(", ");
+          setResult(null);
+          setError(formatMessage(locale, "scenarios.invalidData", { fields }));
+          return;
+        }
+        if (r.status === 422 && j.code === "insufficient_data" && Array.isArray(j.missing)) {
+          const fields = (j.missing as { id: string; label: string }[])
+            .map((m) => texts?.variableLabel(m.id, m.label) ?? m.label)
+            .join(", ");
+          setResult(null);
+          setError(formatMessage(locale, "scenarios.insufficientData", { fields }));
+          return;
+        }
         setError(j.error ?? t(locale, "scenarios.runFailed"));
         return;
       }
@@ -300,7 +333,7 @@ export default function ScenariosPage() {
                     : "border-abys-ink/15 text-abys-ink hover:bg-white/60"
                 }`}
               >
-                {tpl.label}
+                {scenarioTexts(tpl, locale).label}
               </button>
             ))}
           </div>
@@ -308,7 +341,18 @@ export default function ScenariosPage() {
 
         {selected && (
           <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-4">
-            <p className="text-sm text-abys-muted">{selected.description}</p>
+            <p className="text-sm text-abys-muted">{texts?.description}</p>
+
+            {Boolean(selected.bindingPeriodMismatch || selected.bindingScopeMismatch) && (
+              <p className="text-xs text-abys-muted" data-testid="binding-mismatch">
+                {t(locale, "scenarios.bindingMismatch")}
+              </p>
+            )}
+            {(selected.bindingAmbiguous?.length ?? 0) > 0 && (
+              <p className="text-xs text-abys-muted" data-testid="binding-ambiguous">
+                {t(locale, "scenarios.bindingAmbiguous")}
+              </p>
+            )}
 
             {selected.variables.some((v) => selected.bindings?.[v.id]) && (
               <label className="flex items-center gap-2 text-xs text-abys-muted">
@@ -326,20 +370,47 @@ export default function ScenariosPage() {
               return (
                 <div key={v.id}>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-sm text-abys-ink">{v.label}</label>
+                    <label className="text-sm text-abys-ink">{texts?.variableLabel(v.id, v.label)}</label>
                     <span className="font-mono text-sm text-abys-navy">
-                      {inputs[v.id] ?? v.value} {v.unit}
+                      {v.requiresData ? inputs[v.id] ?? "—" : inputs[v.id] ?? v.value} {scenarioUnit(v.unit, locale)}
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    min={v.min}
-                    max={v.max}
-                    step={v.step}
-                    value={inputs[v.id] ?? v.value}
-                    onChange={(e) => setInputs((s) => ({ ...s, [v.id]: Number(e.target.value) }))}
-                    className="w-full accent-abys-accent"
-                  />
+                  {v.requiresData ? (
+                    <>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={v.min}
+                        max={v.max}
+                        step={v.step}
+                        value={inputs[v.id] ?? ""}
+                        aria-label={texts?.variableLabel(v.id, v.label)}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setInputs((s) => {
+                            const next = { ...s };
+                            if (raw.trim() === "" || !Number.isFinite(Number(raw))) delete next[v.id];
+                            else next[v.id] = Number(raw);
+                            return next;
+                          });
+                        }}
+                        className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-abys-accent"
+                      />
+                      {inputs[v.id] === undefined && (
+                        <p className="text-[10px] text-abys-warning mt-0.5">{t(locale, "scenarios.requiresData")}</p>
+                      )}
+                    </>
+                  ) : (
+                    <input
+                      type="range"
+                      min={v.min}
+                      max={v.max}
+                      step={v.step}
+                      value={inputs[v.id] ?? v.value}
+                      onChange={(e) => setInputs((s) => ({ ...s, [v.id]: Number(e.target.value) }))}
+                      className="w-full accent-abys-accent"
+                    />
+                  )}
                   {binding && (
                     <p className="text-[10px] text-abys-muted mt-0.5">
                       {formatMessage(locale, "scenarios.measuredBinding", {
@@ -368,7 +439,7 @@ export default function ScenariosPage() {
             </div>
 
             <p className="text-[11px] text-abys-muted pt-1">
-              {formatMessage(locale, "scenarios.formula", { formula: selected.formulaText })}
+              {formatMessage(locale, "scenarios.formula", { formula: texts?.formulaText ?? selected.formulaText })}
             </p>
           </div>
         )}
@@ -384,15 +455,18 @@ export default function ScenariosPage() {
                     key={r.name}
                     className={`rounded-xl border p-4 ${isBase ? "border-abys-accent/40 bg-white/70" : "border-abys-cream-border bg-abys-cream/60"}`}
                   >
-                    <p className="text-xs text-abys-muted mb-1">{r.name}</p>
+                    <p className="text-xs text-abys-muted mb-1">{scenarioRunName(r.name, locale)}</p>
+                    <p className="text-[11px] text-abys-muted">{texts?.resultLabel(total.label) ?? total.label}</p>
                     <p className="font-mono text-xl text-abys-navy mb-2">
-                      {total.value.toLocaleString(locale)} {total.unit}
+                      {total.value.toLocaleString(locale)} {scenarioUnit(total.unit, locale)}
                     </p>
                     <ul className="space-y-0.5">
                       {r.results.slice(0, -1).map((x) => (
                         <li key={x.label} className="text-[11px] text-abys-muted flex justify-between gap-2">
-                          <span>{x.label}</span>
-                          <span className="font-mono">{x.value.toLocaleString(locale)}</span>
+                          <span>{texts?.resultLabel(x.label) ?? x.label}</span>
+                          <span className="font-mono">
+                            {x.value.toLocaleString(locale)} {scenarioUnit(x.unit, locale)}
+                          </span>
                         </li>
                       ))}
                     </ul>
@@ -401,7 +475,7 @@ export default function ScenariosPage() {
               })}
             </div>
 
-            {result.simulation && <SimulationPanel sim={result.simulation} />}
+            {result.simulation && texts && <SimulationPanel sim={result.simulation} texts={texts} />}
 
             <div className="rounded-xl border border-abys-accent/25 bg-white/70 p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -474,7 +548,8 @@ export default function ScenariosPage() {
               <ul className="space-y-1 mb-4">
                 {result.sensitivity.map((s) => (
                   <li key={s.variable} className="text-sm text-abys-ink">
-                    <span className="text-abys-navy font-medium">{s.variable}</span> — {s.effect}
+                    <span className="text-abys-navy font-medium">{texts?.variableLabelFromTr(s.variable) ?? s.variable}</span> —{" "}
+                    {scenarioSensitivityEffect(s.effect, locale)}
                   </li>
                 ))}
               </ul>
@@ -484,7 +559,7 @@ export default function ScenariosPage() {
               </p>
               <p className="text-xs text-abys-muted mb-1">
                 {formatMessage(locale, "scenarios.formula", {
-                  formula: result.provenance.formulaText,
+                  formula: texts && result.provenance.formulaText === selected?.formulaText ? texts.formulaText : result.provenance.formulaText,
                 })}
               </p>
               <p className="text-xs text-abys-muted mb-1">
@@ -512,7 +587,7 @@ export default function ScenariosPage() {
               </p>
               <ul className="space-y-0.5">
                 {result.provenance.limitations.map((l, i) => (
-                  <li key={i} className="text-xs text-abys-muted">• {l}</li>
+                  <li key={i} className="text-xs text-abys-muted">• {texts?.limitation(l) ?? l}</li>
                 ))}
               </ul>
               {result.scenarioId && (
@@ -529,7 +604,7 @@ export default function ScenariosPage() {
 }
 
 /** Monte Carlo dağılımı — aralık, olasılıklar, histogram ve varsayımlar. */
-function SimulationPanel({ sim }: { sim: Simulation }) {
+function SimulationPanel({ sim, texts }: { sim: Simulation; texts: ReturnType<typeof scenarioTexts> }) {
   const locale = useLocale();
   const peak = Math.max(...sim.histogram.map((x) => x.count), 1);
   return (
@@ -548,16 +623,16 @@ function SimulationPanel({ sim }: { sim: Simulation }) {
               {t(locale, label as ShellKey)}
             </p>
             <p className="font-mono text-lg text-abys-navy">
-              {Number(value).toLocaleString(locale)} {sim.metric.unit}
+              {Number(value).toLocaleString(locale)} {scenarioUnit(sim.metric.unit, locale)}
             </p>
           </div>
         ))}
       </div>
       <p className="text-sm text-abys-ink">
         {formatMessage(locale, "scenarios.sim.summary", {
-          label: sim.metric.label,
+          label: texts.resultLabel(sim.metric.label),
           base: sim.baseValue.toLocaleString(locale),
-          unit: sim.metric.unit,
+          unit: scenarioUnit(sim.metric.unit, locale),
           mean: sim.distribution.mean.toLocaleString(locale),
           stdDev: sim.distribution.stdDev.toLocaleString(locale),
         })}
@@ -587,11 +662,11 @@ function SimulationPanel({ sim }: { sim: Simulation }) {
         {sim.assumptions.map((a) => (
           <li key={a.id} className="text-xs text-abys-muted">
             {formatMessage(locale, "scenarios.sim.assumptionLine", {
-              label: a.label,
+              label: texts.variableLabel(a.id, a.label),
               low: a.low.toLocaleString(locale),
               mode: a.mode.toLocaleString(locale),
               high: a.high.toLocaleString(locale),
-              unit: a.unit,
+              unit: scenarioUnit(a.unit, locale),
             })}
           </li>
         ))}
@@ -599,7 +674,7 @@ function SimulationPanel({ sim }: { sim: Simulation }) {
       <p className="text-[11px] text-abys-muted mt-2">
         {formatMessage(locale, "scenarios.sim.engineNote", {
           engine: sim.engine,
-          note: sim.note,
+          note: scenarioSimulationNote(sim.note, locale),
         })}
       </p>
     </div>

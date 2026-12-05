@@ -27,7 +27,7 @@ const BASE = (process.env.BASE_URL ?? "http://127.0.0.1:3100").replace(/\/$/, ""
 const EMAIL = requiredSmokeEnv("SMOKE_EMAIL");
 const PASSWORD = requiredSmokeEnv("SMOKE_PASSWORD");
 const CHANNEL = process.env.PW_CHANNEL ?? "chrome";
-const SHOTS = path.join(process.cwd(), ".data", "browser-smoke");
+const SHOTS = process.env.SMOKE_SCREENSHOT_DIR ?? path.join(process.cwd(), ".data", "browser-smoke");
 
 let pass = 0;
 let fail = 0;

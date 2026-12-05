@@ -9,6 +9,7 @@ import {
 import { NUMERIC_VALUE_REGEX, getKpiSeries, type KpiSeries } from "./forecast";
 import { CONNECTOR_DATASET_INGESTED_BY, connectorDatasetId } from "./connector-dataset";
 import { getKpiSeriesMergeContract } from "./kpi-series-merge";
+import { excludeValueIdsSql, listInvalidAggregates } from "./kpi-aggregate-freshness";
 
 /**
  * Tahmin anlık görüntüleri — üretilen tahminin ilk adımı saklanır ve sonraki
@@ -284,6 +285,8 @@ export async function listForecastSnapshots(params: {
 }): Promise<ForecastSnapshotRecord[]> {
   await migrate();
   const limit = Math.min(200, Math.max(1, params.limit ?? 50));
+  // Tanımı değişmiş/doğrulanamayan toplulaştırma değeri gerçekleşen sayılmaz.
+  const invalid = await listInvalidAggregates(getDb(), params.orgId);
   const r = await getDb().query<SnapshotRow>(
     `SELECT s.id, s.label, s.model, s.evidence, s.horizon, s.series_points,
             s.p10, s.p50, s.p90, s.last_observed_at, s.created_by, s.created_at,
@@ -295,7 +298,8 @@ export async function listForecastSnapshots(params: {
                JOIN datasets cd ON cd.id = c.dataset_id AND cd.org_id = c.org_id
               WHERE a.created_at IS NOT NULL
                 AND c.org_id = s.org_id AND c.label = s.label
-                AND c.value ~ $3 AND c.created_at <= a.created_at) AS scopes_until_actual
+                AND c.value ~ $3 AND c.created_at <= a.created_at
+                AND ${excludeValueIdsSql("c", 6)}) AS scopes_until_actual
        FROM forecast_snapshots s
        LEFT JOIN LATERAL (
          SELECT v.value
@@ -308,6 +312,7 @@ export async function listForecastSnapshots(params: {
             AND v.created_at > s.last_observed_at
             AND v.value ~ $3
             AND ${ROW_SCOPE("v", "d")} IN (SELECT jsonb_array_elements_text(s.source_scopes))
+            AND ${excludeValueIdsSql("v", 6)}
           ORDER BY v.created_at ASC, v.id ASC
           LIMIT 1
        ) m ON true
@@ -319,6 +324,7 @@ export async function listForecastSnapshots(params: {
             AND v.label = s.label
             AND v.created_at > s.last_observed_at
             AND v.value ~ $3
+            AND ${excludeValueIdsSql("v", 6)}
           ORDER BY v.created_at ASC, v.id ASC
           LIMIT 1
        ) a ON true
@@ -326,7 +332,7 @@ export async function listForecastSnapshots(params: {
         AND ($2::text IS NULL OR s.label = $2)
       ORDER BY s.created_at DESC, s.id DESC
       LIMIT $4`,
-    [params.orgId, params.label ?? null, NUMERIC_VALUE_REGEX, limit, CONNECTOR_DATASET_INGESTED_BY]
+    [params.orgId, params.label ?? null, NUMERIC_VALUE_REGEX, limit, CONNECTOR_DATASET_INGESTED_BY, JSON.stringify(invalid.valueIds)]
   );
 
   // Birleşik seriler: etiket başına bir kez güncel sözleşme ve birleşik seri.

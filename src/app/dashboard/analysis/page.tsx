@@ -8,7 +8,7 @@ import type { SectorId } from "@/lib/sectors";
 import { useSession } from "@/lib/use-session";
 import { getRole } from "@/lib/roles";
 import { getSector } from "@/lib/sectors";
-import { SECTOR_CALCULATORS, type CalculatorDef } from "@/lib/calculators";
+import { SECTOR_CALCULATORS, calculatorFieldIssue, type CalculatorDef, type CalculatorField } from "@/lib/calculators";
 import {
   DEFAULT_LOCALE,
   readLocale,
@@ -245,10 +245,13 @@ function NumberField({
   label,
   value,
   onChange,
+  hint,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  /** Yalnızca kısıtlı (constraint) alanlarda: eksik/geçersiz değer uyarısı. */
+  hint?: string | null;
 }) {
   return (
     <div>
@@ -256,14 +259,28 @@ function NumberField({
       <input
         type="number"
         value={value}
+        aria-label={label}
+        aria-invalid={hint ? true : undefined}
         onChange={(e) => onChange(e.target.value)}
         className="w-full rounded-lg border border-abys-cream-border bg-white/60 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-abys-accent"
       />
+      {hint && <p className="text-[10px] text-abys-warning mt-0.5">{hint}</p>}
     </div>
   );
 }
 
+function fieldHint(field: CalculatorField, raw: string, locale: Locale): string | null {
+  if (!field.constraint) return null;
+  const issue = calculatorFieldIssue(field, raw);
+  if (issue === "missing") return t(locale, "analysis.calc.fieldRequired");
+  if (issue === "invalid") {
+    return t(locale, field.constraint === "positive" ? "analysis.calc.fieldPositive" : "analysis.calc.fieldNonNegative");
+  }
+  return null;
+}
+
 function SectorCalculator({ def }: { def: CalculatorDef }) {
+  const locale = useLocale();
   const initial = Object.fromEntries(def.fields.map((f) => [f.key, f.defaultValue?.toString() ?? ""]));
   const [values, setValues] = useState<Record<string, string>>(initial);
 
@@ -273,6 +290,8 @@ function SectorCalculator({ def }: { def: CalculatorDef }) {
     const n = parseFloat(values[f.key]);
     parsed[f.key] = n;
     if (Number.isNaN(n)) allFilled = false;
+    // Kısıtlı alanlarda (payda > 0 vb.) geçersiz değerle sonuç üretilmez.
+    if (f.constraint && calculatorFieldIssue(f, values[f.key]) !== null) allFilled = false;
   }
 
   const results = allFilled ? def.compute(parsed) : null;
@@ -286,10 +305,14 @@ function SectorCalculator({ def }: { def: CalculatorDef }) {
             label={f.label}
             value={values[f.key]}
             onChange={(v) => setValues((s) => ({ ...s, [f.key]: v }))}
+            hint={fieldHint(f, values[f.key], locale)}
           />
         ))}
       </div>
-      {results && (
+      {results && results.length === 0 && (
+        <p className="text-xs text-abys-warning">{t(locale, "analysis.calc.noResult")}</p>
+      )}
+      {results && results.length > 0 && (
         <div className="space-y-1.5">
           {results.map((r) => (
             <p key={r.label} className="text-sm text-abys-ink">

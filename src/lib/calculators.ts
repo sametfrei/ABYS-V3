@@ -1,10 +1,18 @@
 import type { SectorId } from "./sectors";
+import { batchYieldPct, unsoldMetrics } from "./industry/food-formulas";
 
 export interface CalculatorField {
   key: string;
   label: string;
   unit?: string;
   defaultValue?: number;
+  /**
+   * İsteğe bağlı doğrulama: "positive" > 0 (payda gibi), "nonNegative" ≥ 0.
+   * Tanımlıysa alan boş, geçersiz veya kısıt dışıysa sonuç üretilmez ve
+   * arayüz alanın altında eksik/geçersiz uyarısı gösterir. Tanımsız alanların
+   * davranışı değişmez.
+   */
+  constraint?: "positive" | "nonNegative";
 }
 
 export interface CalculatorResultRow {
@@ -19,6 +27,23 @@ export interface CalculatorDef {
   desc: string;
   fields: CalculatorField[];
   compute: (v: Record<string, number>) => CalculatorResultRow[];
+}
+
+export type CalculatorFieldIssue = "missing" | "invalid" | null;
+
+/** Alan değerinin kısıtına göre sorunu: boş → missing, sayı değil/kısıt dışı → invalid. */
+export function calculatorFieldIssue(field: CalculatorField, raw: string | number | undefined | null): CalculatorFieldIssue {
+  if (raw === undefined || raw === null || String(raw).trim() === "") return "missing";
+  const n = typeof raw === "number" ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(n)) return "invalid";
+  if (field.constraint === "positive" && !(n > 0)) return "invalid";
+  if (field.constraint === "nonNegative" && n < 0) return "invalid";
+  return null;
+}
+
+/** Kısıtlı alanlarda sorun varsa sonuç üretmeyen sarmalayıcı (sessiz Infinity/NaN yok). */
+function guarded(fields: CalculatorField[], compute: CalculatorDef["compute"]): CalculatorDef["compute"] {
+  return (v) => (fields.some((f) => calculatorFieldIssue(f, v[f.key]) !== null) ? [] : compute(v));
 }
 
 function pct(n: number): string {
@@ -87,45 +112,54 @@ export const SECTOR_CALCULATORS: Record<SectorId, CalculatorDef[]> = {
       },
     },
   ],
+  // Kurum hedefi/benchmark'ı olmadan iyi/kötü eşiği uydurulmaz: oranlar nötrdür.
+  // Tek karşılaştırma, kullanıcının kendi tanımladığı kapasite sınırıyladır.
   customerops: [
-    {
-      id: "funnel",
-      title: "Dönüşüm Hunisi Hesaplayıcı",
-      desc: "Toplam data, ulaşılan data ve kayıt sayısından ulaşma ve dönüşüm oranlarını hesaplar.",
-      fields: [
-        { key: "toplamData", label: "Toplam Data" },
-        { key: "ulasilanData", label: "Ulaşılan Data" },
-        { key: "kayitData", label: "Kayıt / Dönüşüm Sayısı" },
-      ],
-      compute: (v) => {
-        const ulasmaOrani = (v.ulasilanData / v.toplamData) * 100;
-        const donusumOrani = (v.kayitData / v.toplamData) * 100;
-        const ulasilandanDonusum = (v.kayitData / v.ulasilanData) * 100;
-        return [
-          { label: "Ulaşma Oranı", value: pct(ulasmaOrani), tone: ulasmaOrani < 60 ? "bad" : "good" },
-          { label: "Toplam Dönüşüm Oranı", value: pct(donusumOrani), tone: donusumOrani < 5 ? "bad" : "good" },
-          { label: "Ulaşılandan Dönüşüm Oranı", value: pct(ulasilandanDonusum) },
-        ];
-      },
-    },
-    {
-      id: "agent-capacity",
-      title: "Danışman Kapasite Hesaplayıcı",
-      desc: "Danışman başına düşen data yükünü ve önerilen kapasiteye göre aşımı hesaplar.",
-      fields: [
-        { key: "toplamData", label: "Toplam Data" },
-        { key: "danismanSayisi", label: "Danışman Sayısı" },
-        { key: "onerilenMaxKapasite", label: "Önerilen Max Kapasite (kişi başı)", defaultValue: 500 },
-      ],
-      compute: (v) => {
-        const kisiBasi = v.toplamData / v.danismanSayisi;
-        const asim = ((kisiBasi - v.onerilenMaxKapasite) / v.onerilenMaxKapasite) * 100;
-        return [
-          { label: "Kişi Başı Ortalama Data", value: Math.round(kisiBasi).toLocaleString("tr-TR") },
-          { label: "Önerilen Kapasiteye Göre Sapma", value: pct(asim), tone: asim > 0 ? "bad" : "good" },
-        ];
-      },
-    },
+    (() => {
+      const fields: CalculatorField[] = [
+        { key: "toplamData", label: "Toplam Data", constraint: "positive" },
+        { key: "ulasilanData", label: "Ulaşılan Data", constraint: "positive" },
+        { key: "kayitData", label: "Kayıt / Dönüşüm Sayısı", constraint: "nonNegative" },
+      ];
+      return {
+        id: "funnel",
+        title: "Dönüşüm Hunisi Hesaplayıcı",
+        desc: "Toplam data, ulaşılan data ve kayıt sayısından ulaşma ve dönüşüm oranlarını hesaplar.",
+        fields,
+        compute: guarded(fields, (v) => {
+          // Parça bütünü aşamaz (dönem/kapsam uyuşmazlığı): sonuç üretilmez.
+          if (v.ulasilanData > v.toplamData || v.kayitData > v.ulasilanData) return [];
+          return [
+            { label: "Ulaşma Oranı", value: pct((v.ulasilanData / v.toplamData) * 100), tone: "neutral" },
+            { label: "Toplam Dönüşüm Oranı", value: pct((v.kayitData / v.toplamData) * 100), tone: "neutral" },
+            { label: "Ulaşılandan Dönüşüm Oranı", value: pct((v.kayitData / v.ulasilanData) * 100), tone: "neutral" },
+          ];
+        }),
+      };
+    })(),
+    (() => {
+      const fields: CalculatorField[] = [
+        { key: "toplamData", label: "Toplam Data", constraint: "nonNegative" },
+        { key: "danismanSayisi", label: "Danışman Sayısı", constraint: "positive" },
+        // Varsayılan yok: sınır kurumun kendi kapasite tanımıdır.
+        { key: "onerilenMaxKapasite", label: "Kurum Tanımlı Max Kapasite (kişi başı)", constraint: "positive" },
+      ];
+      return {
+        id: "agent-capacity",
+        title: "Danışman Kapasite Hesaplayıcı",
+        desc: "Danışman başına düşen data yükünü ve kurumun tanımladığı kapasite sınırına göre sapmayı hesaplar.",
+        fields,
+        compute: guarded(fields, (v) => {
+          const kisiBasi = v.toplamData / v.danismanSayisi;
+          const sapma = ((kisiBasi - v.onerilenMaxKapasite) / v.onerilenMaxKapasite) * 100;
+          return [
+            { label: "Kişi Başı Ortalama Data", value: Math.round(kisiBasi).toLocaleString("tr-TR"), tone: "neutral" },
+            // Tanımsal karşılaştırma: kullanıcının girdiği sınırın aşılması.
+            { label: "Kurum Tanımlı Kapasiteye Göre Sapma", value: pct(sapma), tone: sapma > 0 ? "bad" : "good" },
+          ];
+        }),
+      };
+    })(),
   ],
   manufacturing: [
     {
@@ -163,6 +197,44 @@ export const SECTOR_CALCULATORS: Record<SectorId, CalculatorDef[]> = {
       compute: (v) => {
         const kullanim = (v.gunlukTalep / v.gunlukKapasite) * 100;
         return [{ label: "Kapasite Kullanım Oranı", value: pct(kullanim), tone: kullanim > 90 ? "bad" : "good" }];
+      },
+    },
+  ],
+  food: [
+    {
+      id: "unsold-waste",
+      title: "Satılmayan Ürün ve Fire Hesaplayıcı",
+      desc: "Günlük üretim, satış ve hammadde firesinden satılmayan ürün oranını ve fire maliyetini hesaplar.",
+      fields: [
+        { key: "uretilen", label: "Üretilen Ürün (adet/gün)" },
+        { key: "satilan", label: "Satılan Ürün (adet/gün)" },
+        { key: "birimMaliyet", label: "Birim Üretim Maliyeti (₺)" },
+      ],
+      compute: (v) => {
+        // Kurum hedefi olmadan "iyi/kötü" eşiği uydurulmaz: ton nötrdür.
+        const m = unsoldMetrics(v.uretilen, v.satilan, v.birimMaliyet);
+        return [
+          { label: "Satılmayan Ürün", value: `${Math.round(m.unsoldUnits).toLocaleString("tr-TR")} adet`, tone: "neutral" },
+          { label: "Satılmayan Ürün Oranı", value: m.unsoldRatePct === null ? "—" : pct(m.unsoldRatePct), tone: "neutral" },
+          {
+            label: "Günlük Fire Maliyeti",
+            value: Number.isFinite(m.unsoldCost) ? `₺${Math.round(m.unsoldCost).toLocaleString("tr-TR")}` : "—",
+            tone: "neutral",
+          },
+        ];
+      },
+    },
+    {
+      id: "batch-yield",
+      title: "Parti Verimi Hesaplayıcı",
+      desc: "Kullanılan hamur/hammadde miktarından beklenen ve gerçekleşen çıktıya göre parti verimini hesaplar.",
+      fields: [
+        { key: "beklenenAdet", label: "Beklenen Çıktı (adet/parti)" },
+        { key: "gerceklesenAdet", label: "Gerçekleşen Satılabilir Çıktı (adet/parti)" },
+      ],
+      compute: (v) => {
+        const verim = batchYieldPct(v.beklenenAdet, v.gerceklesenAdet);
+        return [{ label: "Parti Verimi", value: verim === null ? "—" : pct(verim), tone: "neutral" }];
       },
     },
   ],
@@ -282,66 +354,82 @@ export const SECTOR_CALCULATORS: Record<SectorId, CalculatorDef[]> = {
       },
     },
   ],
+  // Benchmark yok: yalnızca girilen değerlerin aritmetiği. Arz/talep %100
+  // karşılaştırması tanımsaldır (kapasite talebin altındaysa açık vardır).
   energy: [
-    {
-      id: "supply-demand",
-      title: "Arz-Talep Dengesi Hesaplayıcı",
-      desc: "Üretim kapasitesinin tahmini talebi karşılama oranını hesaplar.",
-      fields: [
-        { key: "uretimKapasitesi", label: "Üretim Kapasitesi (MW)" },
-        { key: "tahminiTalep", label: "Tahmini Talep (MW)" },
-      ],
-      compute: (v) => {
-        const oran = (v.uretimKapasitesi / v.tahminiTalep) * 100;
-        return [{ label: "Talebi Karşılama Oranı", value: pct(oran), tone: oran < 100 ? "bad" : "good" }];
-      },
-    },
-    {
-      id: "outage-cost",
-      title: "Şebeke Kesinti Maliyeti Hesaplayıcı",
-      desc: "Kesinti süresi ve saatlik kayıptan toplam maliyeti hesaplar.",
-      fields: [
-        { key: "kesintiSuresi", label: "Kesinti Süresi (saat)" },
-        { key: "saatlikKayip", label: "Saatlik Kayıp (₺)" },
-      ],
-      compute: (v) => {
-        const toplam = v.kesintiSuresi * v.saatlikKayip;
-        return [{ label: "Toplam Kesinti Maliyeti", value: toplam.toLocaleString("tr-TR") + " ₺", tone: "bad" }];
-      },
-    },
+    (() => {
+      const fields: CalculatorField[] = [
+        { key: "uretimKapasitesi", label: "Üretim Kapasitesi (MW)", constraint: "nonNegative" },
+        { key: "tahminiTalep", label: "Tahmini Talep (MW)", constraint: "positive" },
+      ];
+      return {
+        id: "supply-demand",
+        title: "Arz-Talep Dengesi Hesaplayıcı",
+        desc: "Üretim kapasitesinin tahmini talebi karşılama oranını hesaplar.",
+        fields,
+        compute: guarded(fields, (v) => {
+          const oran = (v.uretimKapasitesi / v.tahminiTalep) * 100;
+          return [{ label: "Talebi Karşılama Oranı", value: pct(oran), tone: oran < 100 ? "bad" : "good" }];
+        }),
+      };
+    })(),
+    (() => {
+      const fields: CalculatorField[] = [
+        { key: "kesintiSuresi", label: "Kesinti Süresi (saat)", constraint: "nonNegative" },
+        { key: "saatlikKayip", label: "Saatlik Kayıp (₺)", constraint: "nonNegative" },
+      ];
+      return {
+        id: "outage-cost",
+        title: "Şebeke Kesinti Maliyeti Hesaplayıcı",
+        desc: "Kesinti süresi ve kurumun saatlik kayıp değerinden toplam maliyeti hesaplar.",
+        fields,
+        compute: guarded(fields, (v) => {
+          const toplam = v.kesintiSuresi * v.saatlikKayip;
+          return [{ label: "Toplam Kesinti Maliyeti", value: toplam.toLocaleString("tr-TR") + " ₺", tone: "neutral" }];
+        }),
+      };
+    })(),
   ],
+  // Benchmark yok: kâr/zarar ve karşılama oranı yalnızca girilen değerlerden
+  // tanımsal olarak (kâr < 0 zarar, kapasite < ihtiyaç açık) yorumlanır.
   agri: [
-    {
-      id: "yield-cost",
-      title: "Verim / Maliyet Hesaplayıcı",
-      desc: "Birim maliyeti ve tahmini kârı hesaplar.",
-      fields: [
-        { key: "toplamMaliyet", label: "Toplam Maliyet (₺)" },
-        { key: "uretimMiktari", label: "Üretim Miktarı (kg/ton)" },
-        { key: "satisFiyati", label: "Birim Satış Fiyatı (₺)" },
-      ],
-      compute: (v) => {
-        const birimMaliyet = v.toplamMaliyet / v.uretimMiktari;
-        const kar = (v.satisFiyati - birimMaliyet) * v.uretimMiktari;
-        return [
-          { label: "Birim Maliyet", value: birimMaliyet.toFixed(2) + " ₺" },
-          { label: "Tahmini Toplam Kâr", value: kar.toLocaleString("tr-TR") + " ₺", tone: kar < 0 ? "bad" : "good" },
-        ];
-      },
-    },
-    {
-      id: "irrigation",
-      title: "Sulama İhtiyaç Hesaplayıcı",
-      desc: "Mevcut sulama kapasitesinin ihtiyacı karşılama oranını hesaplar.",
-      fields: [
-        { key: "mevcutKapasite", label: "Mevcut Kapasite (m³/gün)" },
-        { key: "ihtiyac", label: "İhtiyaç (m³/gün)" },
-      ],
-      compute: (v) => {
-        const oran = (v.mevcutKapasite / v.ihtiyac) * 100;
-        return [{ label: "Karşılama Oranı", value: pct(oran), tone: oran < 100 ? "bad" : "good" }];
-      },
-    },
+    (() => {
+      const fields: CalculatorField[] = [
+        { key: "toplamMaliyet", label: "Toplam Maliyet (₺)", constraint: "nonNegative" },
+        { key: "uretimMiktari", label: "Üretim Miktarı (satış fiyatıyla aynı birimde)", constraint: "positive" },
+        { key: "satisFiyati", label: "Birim Satış Fiyatı (₺)", constraint: "nonNegative" },
+      ];
+      return {
+        id: "yield-cost",
+        title: "Verim / Maliyet Hesaplayıcı",
+        desc: "Birim maliyeti ve tahmini kârı hesaplar.",
+        fields,
+        compute: guarded(fields, (v) => {
+          const birimMaliyet = v.toplamMaliyet / v.uretimMiktari;
+          const kar = (v.satisFiyati - birimMaliyet) * v.uretimMiktari;
+          return [
+            { label: "Birim Maliyet", value: birimMaliyet.toFixed(2) + " ₺", tone: "neutral" },
+            { label: "Tahmini Toplam Kâr", value: kar.toLocaleString("tr-TR") + " ₺", tone: kar < 0 ? "bad" : "good" },
+          ];
+        }),
+      };
+    })(),
+    (() => {
+      const fields: CalculatorField[] = [
+        { key: "mevcutKapasite", label: "Mevcut Kapasite (m³/gün)", constraint: "nonNegative" },
+        { key: "ihtiyac", label: "İhtiyaç (m³/gün)", constraint: "positive" },
+      ];
+      return {
+        id: "irrigation",
+        title: "Sulama İhtiyaç Hesaplayıcı",
+        desc: "Mevcut sulama kapasitesinin kurumun ölçtüğü/girdiği ihtiyacı karşılama oranını hesaplar.",
+        fields,
+        compute: guarded(fields, (v) => {
+          const oran = (v.mevcutKapasite / v.ihtiyac) * 100;
+          return [{ label: "Karşılama Oranı", value: pct(oran), tone: oran < 100 ? "bad" : "good" }];
+        }),
+      };
+    })(),
   ],
   other: [
     {

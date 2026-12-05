@@ -1,3 +1,4 @@
+import { excludeValueIdsSql, listInvalidAggregates } from "./kpi-aggregate-freshness";
 import { getDb, migrate } from "../client";
 import { getKpiAggregation } from "@/lib/aggregation/kpi-contracts";
 import { isAggregationContract } from "@/lib/aggregation/types";
@@ -125,11 +126,12 @@ async function loadSources(
   label?: string,
   db: KpiQueryExecutor = getDb()
 ): Promise<Map<string, KpiSeriesSource[]>> {
-  const params: unknown[] = [orgId, NUMERIC_VALUE_REGEX];
+  const invalid = await listInvalidAggregates(db, orgId);
+  const params: unknown[] = [orgId, NUMERIC_VALUE_REGEX, JSON.stringify(invalid.valueIds)];
   let labelFilter = "";
   if (label !== undefined) {
     params.push(label);
-    labelFilter = "AND v.label = $3";
+    labelFilter = "AND v.label = $4";
   }
   const r = await db.query<{
     label: string;
@@ -146,7 +148,7 @@ async function loadSources(
             max(v.created_at) AS last_at
        FROM kpi_values v
        JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
-      WHERE v.org_id = $1 ${labelFilter} AND ${PREFER_AGGREGATE_SERIES("v")}
+      WHERE v.org_id = $1 ${labelFilter} AND ${PREFER_AGGREGATE_SERIES("v")} AND ${excludeValueIdsSql("v", 3)}
       GROUP BY v.label, ${SCOPE_SQL}
       ORDER BY v.label, scope`,
     params
@@ -223,11 +225,12 @@ interface SeriesRow {
 
 /** Etiket ve kapsam başına son `limit` satır (SQL'de sınırlanır). */
 async function loadRows(orgId: string, limit: number, label?: string): Promise<SeriesRow[]> {
-  const params: unknown[] = [orgId, Math.max(1, limit)];
+  const invalid = await listInvalidAggregates(getDb(), orgId);
+  const params: unknown[] = [orgId, Math.max(1, limit), JSON.stringify(invalid.valueIds)];
   let labelFilter = "";
   if (label !== undefined) {
     params.push(label);
-    labelFilter = "AND v.label = $3";
+    labelFilter = "AND v.label = $4";
   }
   const r = await getDb().query<{
     id: string;
@@ -245,7 +248,7 @@ async function loadRows(orgId: string, limit: number, label?: string): Promise<S
                 ) AS rn
            FROM kpi_values v
            JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
-          WHERE v.org_id = $1 ${labelFilter} AND ${PREFER_AGGREGATE_SERIES("v")}
+          WHERE v.org_id = $1 ${labelFilter} AND ${PREFER_AGGREGATE_SERIES("v")} AND ${excludeValueIdsSql("v", 3)}
        ) recent
       WHERE rn <= $2
       ORDER BY label ASC, created_at ASC, id ASC`,
@@ -287,8 +290,9 @@ async function pooledPoints(orgId: string, label: string, contract: KpiSeriesMer
     `SELECT config_id, contract_key, granularity, timezone, period_key, period_start, status, unit, currency, detail
        FROM kpi_aggregate_observations
       WHERE org_id = $1 AND label = $2
-        AND config_id IN (SELECT jsonb_array_elements_text($3::jsonb))`,
-    [orgId, label, JSON.stringify(contract.configIds)]
+        AND config_id IN (SELECT jsonb_array_elements_text($3::jsonb))
+        AND id NOT IN (SELECT jsonb_array_elements_text($4::jsonb))`,
+    [orgId, label, JSON.stringify(contract.configIds), JSON.stringify((await listInvalidAggregates(getDb(), orgId)).observationIds)]
   );
   const periods = new Map<string, typeof r.rows>();
   for (const row of r.rows) {
@@ -448,9 +452,10 @@ export async function getRecentScopedKpiObservations(
       WHERE v.org_id = $1 AND v.label = $2 AND ${SCOPE_SQL} = $3
         AND ${PREFER_AGGREGATE_SERIES("v")}
         AND v.value ~ '^[+-]?[0-9]+(\\.[0-9]+)?$'
+        AND ${excludeValueIdsSql("v", 5)}
       ORDER BY v.created_at DESC, v.id DESC
       LIMIT $4`,
-    [orgId, label, scope, Math.max(1, limit)]
+    [orgId, label, scope, Math.max(1, limit), JSON.stringify((await listInvalidAggregates(getDb(), orgId)).valueIds)]
   );
   return r.rows.map((row) => ({ value: Number(row.value), observedAt: toIso(row.created_at), period: row.period }));
 }

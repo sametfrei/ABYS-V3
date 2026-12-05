@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const runDue = vi.fn(async () => ({ claimed: 0 }));
+const runSignalSla = vi.fn(async () => ({ scanned: 0, sent: 0 }));
 vi.mock("../src/lib/connectors/scheduler", () => ({ runDueConnectorSyncs: runDue }));
+vi.mock("../src/lib/db/repos/data", () => ({ runDueSignalSlaReminders: runSignalSla }));
 
 const {
   schedulerMode,
@@ -80,5 +82,6 @@ describe("uygulama içi zamanlayıcı", () => {
 
     await first!.tick();
     expect(runDue).toHaveBeenCalledWith({ limit: 5, actor: "system:scheduler" });
+    expect(runSignalSla).toHaveBeenCalledWith({ limit: 100 });
   });
 });

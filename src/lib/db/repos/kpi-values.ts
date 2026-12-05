@@ -1,3 +1,4 @@
+import { excludeValueIdsSql, listInvalidAggregates } from "./kpi-aggregate-freshness";
 import { randomBytes } from "crypto";
 import { getDb, migrate } from "../client";
 import { listKpiDefinitionSnapshots } from "./kpi-definition-provenance";
@@ -116,13 +117,15 @@ export async function recordKpiValues(
 
 export async function listKpiPoints(orgId: string, label: string, limit = 200): Promise<KpiPoint[]> {
   await migrate();
+  const invalid = await listInvalidAggregates(getDb(), orgId);
   const r = await getDb().query<{ id: string; label: string; value: string; created_at: string | Date; period: string | null }>(
-    `SELECT id, label, value, created_at, period
-       FROM kpi_values
-      WHERE org_id = $1 AND label = $2 AND value ~ '^[+-]?[0-9]+(\\.[0-9]+)?$'
-      ORDER BY created_at ASC
+    `SELECT v.id, v.label, v.value, v.created_at, v.period
+       FROM kpi_values v
+      WHERE v.org_id = $1 AND v.label = $2 AND v.value ~ '^[+-]?[0-9]+(\\.[0-9]+)?$'
+        AND ${excludeValueIdsSql("v", 4)}
+      ORDER BY v.created_at ASC
       LIMIT $3`,
-    [orgId, label, limit]
+    [orgId, label, limit, JSON.stringify(invalid.valueIds)]
   );
   const points: KpiPoint[] = [];
   for (const row of r.rows) {
@@ -193,10 +196,10 @@ export async function listKpiObservationSummaries(
        FROM kpi_values v
        LEFT JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
        LEFT JOIN kpi_definitions kd ON kd.org_id = v.org_id AND kd.name = v.label
-      WHERE v.org_id = $1
+      WHERE v.org_id = $1 AND ${excludeValueIdsSql("v", 2)}
       GROUP BY v.label
       ORDER BY v.label`,
-    [orgId]
+    [orgId, JSON.stringify((await listInvalidAggregates(getDb(), orgId)).valueIds)]
   );
   return r.rows.map((row) => ({
     label: row.label,
@@ -220,48 +223,90 @@ export interface LatestNumericKpi {
   label: string;
   value: number;
   observedAt: string;
+  /** Aynı seri ve aynı dönemdeki sayısal gözlem sayısı (başka kapsam/dönem karışmaz). */
   numericPoints: number;
   sourceLabels: string[];
+  /** Değer ve zamanla AYNI (en güncel) satırın gözlem dönemi; bilinmiyorsa null. */
+  period: string | null;
+  datasetId: string | null;
+  entity: string | null;
+  externalId: string | null;
 }
 
 /**
- * Org kapsamlı, etiket başına en güncel SAYISAL KPI değeri. Senaryo
- * değişkenlerini gerçek ölçümle beslemek için kullanılır; geçersiz değerler
- * ve başka kurumun satırları dışlanır.
+ * Org kapsamlı, SERİ başına en güncel SAYISAL KPI gözlemi. Seri kimliği
+ * Migration 40 ile uyumludur: `label + dataset_id + entity + external_id`
+ * (dönem gözlemin özelliğidir ve en güncel satırdan taşınır). Farklı veri
+ * kaynağı, varlık veya dış kimlikteki aynı etiketli gözlemler tek satırda
+ * birleştirilmez; değer, zaman, dönem ve kaynak aynı satırdan gelir. Dönemsel
+ * toplulaştırma satırlarının dönemi bağlı gözlem kaydının `period_key`'idir. Sayım
+ * yalnızca o serinin o dönemindeki sayısal gözlemleri kapsar. Geçersiz
+ * değerler ve başka kurumun satırları dışlanır.
  */
 export async function listLatestNumericKpis(orgId: string): Promise<LatestNumericKpi[]> {
   await migrate();
   const r = await getDb().query<{
     label: string;
+    value: string;
+    created_at: string | Date;
+    period: string | null;
+    dataset_id: string | null;
+    entity: string | null;
+    external_id: string | null;
     numeric_points: number;
-    latest_value: string;
-    latest_at: string | Date;
-    source_labels: string[] | null;
+    source_label: string | null;
   }>(
-    `SELECT v.label,
-            count(*)::int AS numeric_points,
-            (array_agg(v.value ORDER BY v.created_at DESC, v.id DESC))[1] AS latest_value,
-            max(v.created_at) AS latest_at,
-            array_agg(DISTINCT d.source_label)
-              FILTER (WHERE d.source_label IS NOT NULL) AS source_labels
-       FROM kpi_values v
-       LEFT JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
-      WHERE v.org_id = $1 AND v.value ~ '^[+-]?[0-9]+(\\.[0-9]+)?$'
-      GROUP BY v.label
-      ORDER BY v.label`,
-    [orgId]
+    `WITH base AS (
+       SELECT v.id, v.org_id, v.label, v.value, v.created_at,
+              -- Dönemsel toplulaştırma satırı period'u seri bölünmesin diye boş yazar;
+              -- dönemi kendi gözlem kaydından (aynı kurum, tam gözlem) okunur, tahmin edilmez.
+              COALESCE(
+                NULLIF(btrim(v.period), ''),
+                (SELECT o.period_key
+                   FROM kpi_aggregate_observations o
+                  WHERE o.org_id = v.org_id AND o.kpi_value_id = v.id AND o.status = 'complete'
+                  ORDER BY o.period_start DESC
+                  LIMIT 1)
+              ) AS period,
+              v.dataset_id, v.entity, v.external_id
+         FROM kpi_values v
+        WHERE v.org_id = $1 AND v.value ~ '^[+-]?[0-9]+(\\.[0-9]+)?$'
+          AND ${excludeValueIdsSql("v", 2)}
+     ),
+     numeric_rows AS (
+       SELECT v.id, v.org_id, v.label, v.value, v.created_at, v.period,
+              v.dataset_id, v.entity, v.external_id,
+              row_number() OVER (
+                PARTITION BY v.label, v.dataset_id, v.entity, v.external_id
+                ORDER BY v.created_at DESC, v.id DESC
+              ) AS rn,
+              count(*) OVER (
+                PARTITION BY v.label, v.dataset_id, v.entity, v.external_id, v.period
+              )::int AS numeric_points
+         FROM base v
+     )
+     SELECT n.label, n.value, n.created_at, n.period, n.dataset_id, n.entity,
+            n.external_id, n.numeric_points, d.source_label
+       FROM numeric_rows n
+       LEFT JOIN datasets d ON d.id = n.dataset_id AND d.org_id = n.org_id
+      WHERE n.rn = 1
+      ORDER BY n.label, n.dataset_id NULLS FIRST, n.entity NULLS FIRST, n.external_id NULLS FIRST`,
+    [orgId, JSON.stringify((await listInvalidAggregates(getDb(), orgId)).valueIds)]
   );
   const out: LatestNumericKpi[] = [];
   for (const row of r.rows) {
-    const value = Number(row.latest_value);
+    const value = Number(row.value);
     if (!Number.isFinite(value)) continue;
     out.push({
       label: row.label,
       value,
-      observedAt:
-        row.latest_at instanceof Date ? row.latest_at.toISOString() : String(row.latest_at),
+      observedAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
       numericPoints: Number(row.numeric_points),
-      sourceLabels: row.source_labels ?? [],
+      sourceLabels: row.source_label ? [row.source_label] : [],
+      period: row.period ?? null,
+      datasetId: row.dataset_id ?? null,
+      entity: row.entity ?? null,
+      externalId: row.external_id ?? null,
     });
   }
   return out;
@@ -285,13 +330,14 @@ export async function listKpiObservations(
   await migrate();
   const limit = Math.min(2000, Math.max(1, options.limit ?? 1000));
   const r = await getDb().query<{ label: string; value: string | null; created_at: string | Date }>(
-    `SELECT label, value, created_at
-       FROM kpi_values
-      WHERE org_id = $1
-        AND ($2::text IS NULL OR label = $2)
-      ORDER BY created_at DESC, id DESC
+    `SELECT v.label, v.value, v.created_at
+       FROM kpi_values v
+      WHERE v.org_id = $1
+        AND ($2::text IS NULL OR v.label = $2)
+        AND ${excludeValueIdsSql("v", 4)}
+      ORDER BY v.created_at DESC, v.id DESC
       LIMIT $3`,
-    [orgId, options.label ?? null, limit]
+    [orgId, options.label ?? null, limit, JSON.stringify((await listInvalidAggregates(getDb(), orgId)).valueIds)]
   );
   return r.rows.map((row) => ({
     label: row.label,

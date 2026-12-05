@@ -7,8 +7,17 @@ import { SESSION_COOKIE } from "@/lib/auth/core";
 import { runDueConnectorSyncs } from "@/lib/connectors/scheduler";
 import { localizedError } from "@/lib/api-i18n";
 import { runDueExternalSyncs } from "@/lib/external/sync";
+import { runDueSignalSlaReminders } from "@/lib/db/repos/data";
 
 /** Dış veri senkronu ayrı bir hata alanıdır: başarısızlığı konnektör çalıştırmasını bozmaz. */
+async function signalSlaSummary(params: { orgId?: string }) {
+  try {
+    return await runDueSignalSlaReminders({ orgId: params.orgId, limit: 100 });
+  } catch {
+    return { scanned: 0, sent: 0, error: "signal_sla_reminders_failed" };
+  }
+}
+
 async function externalSummary(params: { orgId?: string; actor: string }) {
   try {
     return await runDueExternalSyncs({ ...params, limit: 3 });
@@ -45,7 +54,8 @@ export async function POST(req: NextRequest) {
     }
     const summary = await runDueConnectorSyncs({ limit, actor: "system:scheduler" });
     const external = await externalSummary({ actor: "system:scheduler" });
-    return NextResponse.json({ ...summary, external });
+    const signalSla = await signalSlaSummary({});
+    return NextResponse.json({ ...summary, external, signalSla });
   }
 
   const store = await cookies();
@@ -60,5 +70,6 @@ export async function POST(req: NextRequest) {
     actor: session.displayName,
   });
   const external = await externalSummary({ orgId: session.orgId, actor: session.displayName });
-  return NextResponse.json({ ...summary, external });
+  const signalSla = await signalSlaSummary({ orgId: session.orgId });
+  return NextResponse.json({ ...summary, external, signalSla });
 }

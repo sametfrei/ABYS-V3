@@ -1,6 +1,7 @@
 "use client";
 
 import { KpiAggregateProvenance } from "@/components/KpiAggregateProvenance";
+import { KpiDenominatorConfigPanel } from "@/components/KpiDenominatorConfigPanel";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
@@ -61,6 +62,8 @@ interface Definition {
   warnThreshold: number | null;
   criticalThreshold: number | null;
 }
+
+interface GovernanceCapabilities { canValidate: boolean; canApprove: boolean; }
 
 interface DefinitionDraft {
   name: string;
@@ -214,6 +217,7 @@ export default function KpiDataPage() {
   const locale = useLocale();
   const [labels, setLabels] = useState<LabelRow[] | null>(null);
   const [definitions, setDefinitions] = useState<Definition[]>([]);
+  const [governanceCapabilities, setGovernanceCapabilities] = useState<GovernanceCapabilities>({ canValidate: false, canApprove: false });
   const [metric, setMetric] = useState("");
   const [value, setValue] = useState("");
   const [observedAt, setObservedAt] = useState(todayLocal());
@@ -249,8 +253,11 @@ export default function KpiDataPage() {
         const labelsBody = (await labelsRes.json()) as { labels: LabelRow[] };
         if (!cancelled) setLabels(labelsBody.labels);
         if (defsRes.ok) {
-          const defsBody = (await defsRes.json()) as { definitions: typeof definitions };
-          if (!cancelled) setDefinitions(defsBody.definitions);
+          const defsBody = (await defsRes.json()) as { definitions: Definition[]; capabilities?: GovernanceCapabilities };
+          if (!cancelled) {
+            setDefinitions(defsBody.definitions);
+            setGovernanceCapabilities(defsBody.capabilities ?? { canValidate: false, canApprove: false });
+          }
         }
         if (requested && !cancelled) {
           setDraft({ ...EMPTY_DRAFT, name: requested.slice(0, 300) });
@@ -368,8 +375,9 @@ export default function KpiDataPage() {
   async function reloadDefinitions() {
     const res = await fetch("/api/kpi-definitions", { cache: "no-store" });
     if (!res.ok) return;
-    const body = (await res.json()) as { definitions: Definition[] };
+    const body = (await res.json()) as { definitions: Definition[]; capabilities?: GovernanceCapabilities };
     setDefinitions(body.definitions);
+    setGovernanceCapabilities(body.capabilities ?? { canValidate: false, canApprove: false });
   }
 
   async function createDefinition() {
@@ -462,12 +470,12 @@ export default function KpiDataPage() {
                   {item.source} · {stateLabel(locale, item.governanceState)} · {t(locale, "kpi.govFormula")}: {(locale === "en" && item.formulaTextEn) || item.formulaText || "—"} · {t(locale, "kpi.govUnit")}: {item.unit ?? "—"} · {t(locale, "kpi.govTarget")}: {item.target ?? "—"} · {t(locale, "kpi.govWarn")}: {item.warnThreshold ?? "—"} · {t(locale, "kpi.govCritical")}: {item.criticalThreshold ?? "—"}
                 </div>
               </div>
-              {item.governanceState === "calculable" && (
+              {governanceCapabilities.canValidate && (item.governanceState === "calculable" || item.governanceState === "mapped") && (
                 <button disabled={!item.formulaText} onClick={() => void validateDefinition(item.id)} className="rounded-full border px-3 py-1 text-xs disabled:opacity-40">
                   {t(locale, "kpi.govValidate")}
                 </button>
               )}
-              {item.governanceState === "validated" && (
+              {governanceCapabilities.canApprove && item.governanceState === "validated" && (
                 <button onClick={() => void approveDefinition(item.id)} className="rounded-full border px-3 py-1 text-xs">
                   {t(locale, "kpi.govApprove")}
                 </button>
@@ -475,6 +483,8 @@ export default function KpiDataPage() {
             </div>
           ))}
         </section>
+
+        <KpiDenominatorConfigPanel locale={locale} />
 
         {undefinedLabels.length > 0 && (
           <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-2">

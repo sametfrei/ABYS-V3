@@ -262,7 +262,7 @@ export default function ActionsPage() {
         )}
         <div className="space-y-3">
           {visibleActions.map((a) => (
-            <ActionCard key={a.id} action={a} onChanged={load} />
+            <ActionCard key={a.id + ":" + a.owner + ":" + (a.due_at ?? "")} action={a} onChanged={load} />
           ))}
         </div>
       </div>
@@ -337,11 +337,41 @@ function ActionCard({ action, onChanged }: { action: ActionRow; onChanged: () =>
   const [note, setNote] = useState(action.progress_note ?? "");
   const [showOutcome, setShowOutcome] = useState(false);
   const [showExecution, setShowExecution] = useState(false);
+  const [showPlan, setShowPlan] = useState(!action.owner.trim() || !action.due_at);
+  const [planOwner, setPlanOwner] = useState(action.owner);
+  const [planDueDate, setPlanDueDate] = useState(action.due_at ? new Date(action.due_at).toISOString().slice(0, 10) : "");
   const meta = STATUS_META[action.status] ?? STATUS_META.open;
   const decisionStateLabel = (state: string) => {
     const key = DECISION_STATE_LABEL[state];
     return key ? t(locale, key) : state;
   };
+
+  async function savePlan() {
+    if (!planOwner.trim() || !planDueDate || busy) {
+      setError(t(locale, "actions.planNeedsBoth"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const dueAt = new Date(planDueDate + "T12:00:00").toISOString();
+      const response = await fetch("/api/actions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actionId: action.id, owner: planOwner.trim(), dueAt }),
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(payload?.error ?? t(locale, "actions.planSaveFailed"));
+      }
+      setShowPlan(false);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "actions.planSaveFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function patch(status?: string) {
     setBusy(true);
@@ -380,9 +410,31 @@ function ActionCard({ action, onChanged }: { action: ActionRow; onChanged: () =>
           {t(locale, meta.labelKey)}
         </span>
       </div>
-      <p className="text-xs text-abys-muted mb-3">
-        {t(locale, "actions.owner")}: {action.owner} · {t(locale, "actions.due")}: {action.due_at ? new Date(action.due_at).toLocaleDateString(locale) : t(locale, "actions.notSpecified")} · {t(locale, "actions.originDecision")}: <span className="font-mono">{action.decision_id.slice(0, 8)}</span>
-      </p>
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-abys-muted">
+        <span>{t(locale, "actions.owner")}: {action.owner || t(locale, "actions.notSpecified")} · {t(locale, "actions.due")}: {action.due_at ? new Date(action.due_at).toLocaleDateString(locale) : t(locale, "actions.notSpecified")} · {t(locale, "actions.originDecision")}: <span className="font-mono">{action.decision_id.slice(0, 8)}</span></span>
+        {action.status !== "done" && action.status !== "cancelled" && (
+          <button type="button" onClick={() => setShowPlan((value) => !value)} className="rounded-full border border-abys-ink/15 px-2.5 py-1 hover:bg-white/60">
+            {showPlan ? t(locale, "actions.closePlan") : t(locale, "actions.editPlan")}
+          </button>
+        )}
+      </div>
+      {showPlan && action.status !== "done" && action.status !== "cancelled" && (
+        <div className="mb-3 rounded-lg border border-abys-cream-border bg-white/50 p-3 space-y-2">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-[11px] text-abys-muted">
+              {t(locale, "actions.owner")}
+              <input value={planOwner} maxLength={200} onChange={(event) => setPlanOwner(event.target.value)} className="mt-1 w-full rounded-lg border border-abys-cream-border bg-white px-3 py-2 text-sm" />
+            </label>
+            <label className="text-[11px] text-abys-muted">
+              {t(locale, "actions.due")}
+              <input type="date" value={planDueDate} onChange={(event) => setPlanDueDate(event.target.value)} className="mt-1 w-full rounded-lg border border-abys-cream-border bg-white px-3 py-2 text-sm" />
+            </label>
+          </div>
+          <button type="button" onClick={() => void savePlan()} disabled={busy || !planOwner.trim() || !planDueDate} className="rounded-full bg-abys-navy px-3 py-1.5 text-xs text-white disabled:opacity-50">
+            {busy ? t(locale, "actions.saving") : t(locale, "actions.savePlan")}
+          </button>
+        </div>
+      )}
       {overdueDays(action.due_at, action.status) !== null && (
         <p
           className="text-[11px] font-semibold mb-2 rounded-full inline-block px-2 py-0.5"
@@ -593,7 +645,11 @@ function ExecutionIntentPanel({ actionId }: { actionId: string }) {
         }),
       });
       if (!res.ok) {
-        const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+        const payload = (await res.json().catch(() => null)) as { error?: string; reason?: string } | null;
+        if (payload?.reason === "execution_plan_incomplete") {
+          setError({ key: "actions.prepNeedsOwnerDue" });
+          return;
+        }
         throw new Error(payload?.error ?? t(locale, "actions.prepCreateFailed"));
       }
       setSummary("");

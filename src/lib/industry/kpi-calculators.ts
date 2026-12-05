@@ -93,6 +93,38 @@ const SECTOR_CALCULATORS: Record<string, Calculator> = {
   averageTurnaroundTime: (i) => strictPerUnit(i.total_turnaround_minutes, i.turnarounds),
   mishandledBaggageRate: (i) => strictPerUnit(i.mishandled_bags, i.passengers_carried, 1000),
   fuelPerFlight: (i) => strictPerUnit(i.fuel_consumed_kg, i.flights_operated),
+  // Tarım
+  agriYieldPerArea: (i) => strictPerUnit(i.harvested_kg, i.harvested_area_decare),
+  agriHarvestedAreaRate: (i) => strictShare(i.harvested_area_decare, i.planted_area_decare),
+  agriWaterIntensity: (i) => strictPerUnit(i.irrigation_water_m3, i.harvested_kg, 1000),
+  agriInputCostPerArea: (i) => strictPerUnit(i.agri_input_cost, i.planted_area_decare),
+  agriPostHarvestLossRate: (i) => strictShare(i.post_harvest_loss_kg, i.harvested_kg),
+  agriMilkYieldPerAnimal: (i) => strictPerUnit(i.milk_liters, i.lactating_animals),
+  // Müşteri operasyonları
+  cxSlaComplianceRate: (i) => strictShare(i.tickets_resolved_within_sla, i.tickets_resolved),
+  cxAvgResolutionTime: (i) => strictPerUnit(i.total_ticket_resolution_hours, i.tickets_resolved),
+  cxFirstContactResolution: (i) => strictShare(i.tickets_resolved_first_contact, i.tickets_resolved),
+  cxBacklogRatio: (i) => strictRatioPercent(i.tickets_open_end, i.tickets_received),
+  cxAvgSpeedOfAnswer: (i) => strictPerUnit(i.total_answer_wait_seconds, i.calls_answered),
+  cxCallAbandonmentRate: (i) => strictShare(i.calls_abandoned, i.calls_offered),
+  cxCsatAverage: (i) => strictPerUnit(i.csat_score_sum, i.csat_responses),
+  // Enerji
+  powerCapacityFactor: (i) => {
+    if (i.generated_mwh < 0 || i.installed_capacity_mw < 0 || i.period_hours < 0) return { rejected: "negative_input" };
+    const possible = i.installed_capacity_mw * i.period_hours;
+    if (possible === 0) return null;
+    if (i.generated_mwh > possible) return { rejected: "share_out_of_range" };
+    return (i.generated_mwh / possible) * 100;
+  },
+  powerAvailabilityRate: (i) => strictShare(i.available_hours, i.period_hours),
+  powerNetworkLossRate: (i) => {
+    if (i.energy_input_mwh < 0 || i.energy_billed_mwh < 0) return { rejected: "negative_input" };
+    if (i.energy_input_mwh === 0) return null;
+    if (i.energy_billed_mwh > i.energy_input_mwh) return { rejected: "share_out_of_range" };
+    return ((i.energy_input_mwh - i.energy_billed_mwh) / i.energy_input_mwh) * 100;
+  },
+  powerGenerationCostPerMwh: (i) => strictPerUnit(i.generation_cost, i.generated_mwh),
+  powerInterruptionMinutesPerCustomer: (i) => strictPerUnit(i.customer_interruption_minutes, i.customers_served),
   // Kamu
   avgRequestResolutionTime: (i) => strictPerUnit(i.total_resolution_hours, i.requests_resolved),
   slaComplianceRate: (i) => strictShare(i.applications_completed_within_sla, i.applications_completed),

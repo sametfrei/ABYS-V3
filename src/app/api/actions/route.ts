@@ -11,6 +11,7 @@ import {
   listActionEvents,
   listActions,
   transitionAction,
+  updateActionPlan,
 } from "@/lib/db/repos/actions";
 import { localizedError } from "@/lib/api-i18n";
 
@@ -19,13 +20,22 @@ const patchSchema = z
     actionId: z.string().min(1).max(300),
     status: z.enum(ACTION_STATUSES).optional(),
     progressNote: z.string().trim().max(20000).optional(),
+    owner: z.string().trim().min(1).max(200).optional(),
+    dueAt: z.string().datetime().optional(),
   })
   .superRefine((body, ctx) => {
-    if (!body.status && !body.progressNote) {
+    const planUpdate = body.owner !== undefined || body.dueAt !== undefined;
+    if (planUpdate && (body.owner === undefined || body.dueAt === undefined)) {
+      ctx.addIssue({ code: "custom", path: ["owner"], message: "Sorumlu ve bitiş tarihi birlikte gerekli." });
+    }
+    if (planUpdate && (body.status !== undefined || body.progressNote !== undefined)) {
+      ctx.addIssue({ code: "custom", path: ["status"], message: "Plan ve durum güncellemesi ayrı istekler olmalı." });
+    }
+    if (!planUpdate && !body.status && !body.progressNote) {
       ctx.addIssue({
         code: "custom",
         path: ["status"],
-        message: "Durum veya ilerleme notu gerekli.",
+        message: "Durum, ilerleme notu veya plan güncellemesi gerekli.",
       });
     }
   });
@@ -65,6 +75,17 @@ export async function PATCH(req: NextRequest) {
   const body = parsed.data;
 
   try {
+    if (body.owner !== undefined && body.dueAt !== undefined) {
+      const plan = await updateActionPlan({
+        orgId: session.orgId,
+        actionId: body.actionId,
+        owner: body.owner,
+        dueAt: body.dueAt,
+        actorId: session.userId,
+        actorName: session.displayName,
+      });
+      return NextResponse.json({ ok: true, ...plan });
+    }
     const transition = await transitionAction({
       orgId: session.orgId,
       actionId: body.actionId,

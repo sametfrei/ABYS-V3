@@ -129,6 +129,7 @@ interface MappingReview {
   currentVersion: number;
   currentFieldMap: Record<string, string>;
   currentKpiFieldMap: Record<string, string>;
+  currentComputedKpiMap: Record<string, string>;
   latestRun: { id: string; status: string; finishedAt: string | null; sourceFieldCount: number } | null;
   observedFields: string[];
   suggestions: { canonicalField: string; sourcePath: string; confidence: number; reason: string }[];
@@ -294,6 +295,7 @@ export default function ConnectorsPage() {
   const [scheduleDrafts, setScheduleDrafts] = useState<Record<string, string>>({});
   const [mappingByConfig, setMappingByConfig] = useState<Record<string, MappingReview>>({});
   const [mappingDrafts, setMappingDrafts] = useState<Record<string, string>>({});
+  const [mappingComputedDrafts, setMappingComputedDrafts] = useState<Record<string, string>>({});
   const [mappingBusyId, setMappingBusyId] = useState<string | null>(null);
   const [probesByConfig, setProbesByConfig] = useState<Record<string, ProbeResult>>({});
   const [testBusyId, setTestBusyId] = useState<string | null>(null);
@@ -577,6 +579,10 @@ export default function ConnectorsPage() {
       ...prev,
       [id]: JSON.stringify(body.currentFieldMap, null, 2),
     }));
+    setMappingComputedDrafts((prev) => ({
+      ...prev,
+      [id]: JSON.stringify(body.currentComputedKpiMap ?? {}, null, 2),
+    }));
   }
 
   async function testConnection(id: string) {
@@ -631,12 +637,19 @@ export default function ConnectorsPage() {
       } catch {
         throw new Error(t(locale, "connectors.mappingJsonInvalid"));
       }
+      let computedKpiMap: Record<string, string>;
+      try {
+        computedKpiMap = JSON.parse(mappingComputedDrafts[id] ?? "{}") as Record<string, string>;
+      } catch {
+        throw new Error(t(locale, "connectors.computedKpiMapJsonInvalid"));
+      }
       const res = await fetch(`/api/connectors/${id}/mapping`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           expectedVersion: review.currentVersion,
           fieldMap,
+          computedKpiMap,
           sourceRunId: review.latestRun?.id,
         }),
       });
@@ -644,6 +657,7 @@ export default function ConnectorsPage() {
         error?: string;
         configVersion: number;
         approvedSuggestionCount: number;
+        computedKpiMap?: Record<string, string>;
       };
       if (!res.ok) {
         throw new Error(
@@ -1400,6 +1414,19 @@ export default function ConnectorsPage() {
                             })}
                           </p>
                         )}
+                        <label htmlFor={"connector-computed-kpi-map-" + c.id} className="block font-semibold text-abys-ink">
+                          {t(locale, "connectors.computedKpiMapLabel")}
+                        </label>
+                        <textarea
+                          id={"connector-computed-kpi-map-" + c.id}
+                          value={mappingComputedDrafts[c.id] ?? JSON.stringify(mappingByConfig[c.id].currentComputedKpiMap ?? {}, null, 2)}
+                          onChange={(event) => setMappingComputedDrafts((prev) => ({ ...prev, [c.id]: event.target.value }))}
+                          rows={4}
+                          spellCheck={false}
+                          placeholder={t(locale, "connectors.computedKpiPlaceholder")}
+                          className="w-full rounded-lg border border-abys-cream-border bg-white/80 px-3 py-2 font-mono text-[11px] text-abys-ink"
+                        />
+                        <p>{t(locale, "connectors.computedKpiMapHelp")}</p>
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             onClick={() => void approveMapping(c.id)}

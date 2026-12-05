@@ -189,6 +189,33 @@ describe("aksiyon yönetişimi ve karar-yürütme bağlantısı", () => {
     });
   });
 
+  it("eski aksiyonun sorumlusu ve tarihi kurum kapsamında, audit ile güncellenebilir", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, sessionA);
+    const response = await patchAction(patchRequest({
+      actionId: actionA,
+      owner: "Yeni sorumlu",
+      dueAt: "2026-12-28T12:00:00.000Z",
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, owner: "Yeni sorumlu", dueAt: "2026-12-28T12:00:00.000Z" });
+    const updated = await listActions(ORG_A);
+    const updatedAction = updated.find((row) => row.id === actionA);
+    expect(updatedAction?.owner).toBe("Yeni sorumlu");
+    expect(updatedAction?.due_at ? new Date(updatedAction.due_at).toISOString() : null).toBe("2026-12-28T12:00:00.000Z");
+    const foreign = await patchAction(patchRequest({
+      actionId: actionB,
+      owner: "Çapraz kurum denemesi",
+      dueAt: "2026-12-29T12:00:00.000Z",
+    }));
+    expect(foreign.status).toBe(404);
+    const audit = await getDb().query<{ type: string }>(
+      "SELECT type FROM audit_events WHERE org_id = $1 AND type = 'action_plan_updated'",
+      [ORG_A]
+    );
+    expect(audit.rows).toHaveLength(1);
+    expect(await verifyAuditChain(ORG_A)).toMatchObject({ valid: true });
+  });
+
   it("açık aksiyon doğrudan tamamlandı yapılamaz; denetim izi değişmez", async () => {
     nextHeaders.__setTestCookie(SESSION_COOKIE, sessionA);
     const response = await patchAction(patchRequest({ actionId: actionA, status: "done" }));

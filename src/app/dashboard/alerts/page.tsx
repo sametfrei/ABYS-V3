@@ -53,6 +53,19 @@ function formatNumber(value: number, locale: Locale): string {
   return value.toLocaleString(locale);
 }
 
+interface DbSignalTriage {
+  assigneeId: string;
+  assigneeName: string;
+  dueAt: string;
+  updatedAt: string;
+  updatedById: string;
+}
+
+interface SignalAssignee {
+  id: string;
+  display_name: string;
+}
+
 interface DbSignalRow {
   id: string;
   category_id: string;
@@ -66,9 +79,9 @@ interface DbSignalRow {
 const DB_SEVERITIES: Signal["severity"][] = ["critical", "warning", "info", "healthy"];
 
 /** Kayıtlı risk sinyalini mevcut kart görünümüne çevirir; sayı uydurmaz. */
-type AlertSignal = Omit<Signal, "status"> & { status: AlertStatus };
+type AlertSignal = Omit<Signal, "status"> & { status: AlertStatus; triagePlan?: DbSignalTriage; slaOverdue?: boolean };
 
-function dbSignalToSignal(row: DbSignalRow, locale: Locale): AlertSignal {
+function dbSignalToSignal(row: DbSignalRow, locale: Locale, asOf: string | null): AlertSignal {
   const payload = row.payload as {
     kind?: string;
     label?: string;
@@ -92,6 +105,7 @@ function dbSignalToSignal(row: DbSignalRow, locale: Locale): AlertSignal {
     };
     timestamp?: string;
     note?: string;
+    abysTriage?: DbSignalTriage;
   };
   const isKpiSignal = payload.kind === "kpi_anomaly" || payload.kind === "kpi_opportunity";
   const scope = [
@@ -154,6 +168,8 @@ function dbSignalToSignal(row: DbSignalRow, locale: Locale): AlertSignal {
     sources,
     isReal: true,
     dataAsOf: payload.timestamp ?? row.created_at,
+    triagePlan: payload.abysTriage,
+    slaOverdue: Boolean(payload.abysTriage && asOf && Date.parse(payload.abysTriage.dueAt) < Date.parse(asOf)),
   };
 }
 
@@ -162,15 +178,28 @@ export default function AlertsPage() {
   // Signal inventory and triage state are always read from the authenticated tenant.
   const session = useSession();
   const [dbRows, setDbRows] = useState<DbSignalRow[] | null>(null);
-  // Dil değişince kanıt satırları da yeniden yerelleştirilir.
-  const dbSignals = dbRows === null ? null : dbRows.map((row) => dbSignalToSignal(row, locale));
+  const [assignees, setAssignees] = useState<SignalAssignee[]>([]);
+  const [signalAsOf, setSignalAsOf] = useState<string | null>(null);
+  async function reloadSignals() {
+    const response = await fetch("/api/signals", { cache: "no-store" });
+    if (response.ok) {
+      const body = await response.json() as { signals: DbSignalRow[]; asOf?: string };
+      setDbRows(body.signals);
+      setSignalAsOf(body.asOf ?? null);
+    }
+  }
+  // Dil veya sunucu zaman damgası değişince kanıt satırları yeniden eşlenir.
+  const dbSignals = dbRows === null ? null : dbRows.map((row) => dbSignalToSignal(row, locale, signalAsOf));
   useEffect(() => {
     if (!session) return;
     let cancelled = false;
     fetch("/api/signals", { cache: "no-store" })
-      .then(async (res) => (res.ok ? ((await res.json()).signals as DbSignalRow[]) : []))
-      .then((rows) => {
-        if (!cancelled) setDbRows(rows);
+      .then(async (res) => res.ok ? await res.json() as { signals: DbSignalRow[]; asOf?: string } : { signals: [], asOf: null })
+      .then((body) => {
+        if (!cancelled) {
+          setDbRows(body.signals);
+          setSignalAsOf(body.asOf ?? null);
+        }
       })
       .catch(() => {
         if (!cancelled) setDbRows([]);
@@ -178,6 +207,16 @@ export default function AlertsPage() {
     return () => {
       cancelled = true;
     };
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    fetch("/api/signals/assignees", { cache: "no-store" })
+      .then(async (response) => response.ok ? await response.json() as { assignees?: SignalAssignee[] } : { assignees: [] })
+      .then((body) => { if (!cancelled) setAssignees(Array.isArray(body.assignees) ? body.assignees : []); })
+      .catch(() => { if (!cancelled) setAssignees([]); });
+    return () => { cancelled = true; };
   }, [session]);
 
   const signals = dbSignals ?? [];
@@ -288,6 +327,14 @@ export default function AlertsPage() {
                   <p className="text-sm text-abys-ink font-medium">{localizeServerText(s.title, locale)}</p>
                   <p className="text-xs text-abys-muted mt-0.5">
                     {s.categoryLabel} · {t(locale, STATUS_LABEL[status])}
+                    {s.triagePlan && (
+                      <>
+                        {" · "}{t(locale, "alerts.assignedTo")}: {s.triagePlan.assigneeName}
+                        {" · "}{s.slaOverdue && status !== "handled" && status !== "resolved"
+                          ? t(locale, "alerts.slaOverdue")
+                          : t(locale, "alerts.slaDue", { date: new Date(s.triagePlan.dueAt).toLocaleDateString(locale) })}
+                      </>
+                    )}
                   </p>
                 </div>
                 <span className="text-abys-muted text-sm">{isOpen ? "−" : "+"}</span>
@@ -347,12 +394,103 @@ export default function AlertsPage() {
                       )}
                     </div>
 
+                   {assignees.length > 0 && (
+                     <SignalTriagePlan
+                       key={s.id + ":" + (s.triagePlan?.updatedAt ?? "unassigned")}
+                       signalId={s.id}
+                       current={s.triagePlan}
+                       assignees={assignees}
+                       onSaved={() => void reloadSignals()}
+                     />
+                   )}
                    <WarRoom signalId={s.id} />
                 </div>
               )}
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+function SignalTriagePlan({
+  signalId,
+  current,
+  assignees,
+  onSaved,
+}: {
+  signalId: string;
+  current?: DbSignalTriage;
+  assignees: SignalAssignee[];
+  onSaved: () => void;
+}) {
+  const locale = useLocale();
+  const [assigneeId, setAssigneeId] = useState(current?.assigneeId ?? "");
+  const [dueDate, setDueDate] = useState(current?.dueAt ? (() => {
+    const date = new Date(current.dueAt);
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  })() : "");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function save(clear = false) {
+    if (busy || (!clear && (!assigneeId || !dueDate))) return;
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const dueAt = clear ? null : new Date(dueDate + "T12:00:00").toISOString();
+      const response = await fetch("/api/signals/" + encodeURIComponent(signalId) + "/triage", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assigneeId: clear ? null : assigneeId, dueAt }),
+      });
+      const body = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(body.error ?? t(locale, "alerts.assignmentFailed"));
+      setMessage(clear ? t(locale, "alerts.assignmentCleared") : t(locale, "alerts.assignmentSaved"));
+      if (clear) {
+        setAssigneeId("");
+        setDueDate("");
+      }
+      onSaved();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t(locale, "alerts.assignmentFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mb-4 rounded-lg border border-abys-cream-border bg-white/55 p-3 space-y-2">
+      <p className="text-[11px] tracking-widest font-semibold text-abys-muted">{t(locale, "alerts.assignmentHeading")}</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-[11px] text-abys-muted">
+          {t(locale, "alerts.assignee")}
+          <select value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)} className="mt-1 w-full rounded-lg border border-abys-cream-border bg-white px-3 py-2 text-sm">
+            <option value="">{t(locale, "alerts.chooseAssignee")}</option>
+            {assignees.map((assignee) => (
+              <option key={assignee.id} value={assignee.id}>{assignee.display_name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-[11px] text-abys-muted">
+          {t(locale, "alerts.slaDeadline")}
+          <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="mt-1 w-full rounded-lg border border-abys-cream-border bg-white px-3 py-2 text-sm" />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => void save(false)} disabled={busy || !assigneeId || !dueDate} className="rounded-full bg-abys-navy px-3 py-1.5 text-xs text-white disabled:opacity-50">
+          {busy ? t(locale, "alerts.assignmentSaving") : t(locale, "alerts.assignmentSave")}
+        </button>
+        {current && (
+          <button type="button" onClick={() => void save(true)} disabled={busy} className="rounded-full border border-abys-ink/15 px-3 py-1.5 text-xs text-abys-ink disabled:opacity-50">
+            {t(locale, "alerts.assignmentClear")}
+          </button>
+        )}
+        {message && <span role="status" className="text-xs text-abys-healthy">{message}</span>}
+        {error && <span role="alert" className="text-xs text-abys-critical">{error}</span>}
       </div>
     </div>
   );

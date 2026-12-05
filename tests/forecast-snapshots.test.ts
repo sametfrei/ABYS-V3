@@ -165,6 +165,53 @@ describe("Tahmin anlık görüntüsü kalibrasyonu", () => {
     expect(audited.rows[0].prev_hash).not.toBeNull();
   });
 
+  it("gerçekleşen değer: güncel tanıma bağlı toplulaştırma kullanılır; tanım değişince yok sayılır, manuel kalır", async () => {
+    const db = getDb();
+    const label = "Teslim süresi";
+    for (let i = 0; i < 8; i++) {
+      await db.query(
+        "INSERT INTO kpi_values (id, org_id, dataset_id, label, value, created_at) VALUES ($1, $2, 'ds-forecast', $3, $4, $5)",
+        [`agg-hist-${i}`, ORG, label, String(50 + i), `2026-02-0${i + 1}T00:00:00Z`]
+      );
+    }
+    await db.query(
+      "INSERT INTO kpi_definitions (id, org_id, name, unit, formula_text) VALUES ('def-teslim', $1, $2, 'saat', 'toplam süre / teslim')",
+      [ORG, label]
+    );
+    expect((await POST(postRequest({ label }))).status).toBe(200);
+    const { listKpiDefinitionSnapshots } = await import("../src/lib/db/repos/kpi-definition-provenance");
+    const hash = (await listKpiDefinitionSnapshots(db, ORG)).get(label)!.formulaHash!;
+    await db.query(
+      `INSERT INTO kpi_values (id, org_id, dataset_id, label, value, created_at, entity, external_id)
+       VALUES ('agg-value-1', $1, 'ds-forecast', $2, '61', '2026-03-01T00:00:00Z', 'measurement', 'aggregate:month')`,
+      [ORG, label]
+    );
+    await db.query(
+      `INSERT INTO kpi_aggregate_observations
+         (id, org_id, config_id, dataset_id, entity, contract_key, label, pack_id, pack_version, granularity, timezone,
+          period_key, period_start, period_end, status, value, kpi_value_id, method, formula, function_name, unit, currency,
+          records_used, records_excluded, records_outside_population, reasons, detail, run_id, computed_at)
+       VALUES ('agg-value-1', $1, 'cfg-x', 'ds-forecast', 'measurement', 'p:k', $2, 'p', 1, 'month', 'Europe/Istanbul',
+          '2026-02', '2026-01-31T21:00:00Z', '2026-02-28T21:00:00Z', 'complete', '61', 'agg-value-1', 'ratio_of_sums', 'f', 'fn', 'saat', NULL,
+          3, 0, 0, '[]'::jsonb, $3::jsonb, 'run', now())`,
+      [ORG, label, JSON.stringify({ definition: { id: "def-teslim", formulaHash: hash } })]
+    );
+    const read = async () =>
+      ((await (await GET(getRequest(label))).json()) as { snapshots: Array<{ evaluation: { status: string; actual: number | null } }> }).snapshots[0].evaluation;
+    expect(await read()).toMatchObject({ status: "evaluated", actual: 61 });
+
+    // Tanım değişti (promote yok): toplulaştırma gerçekleşen sayılmaz.
+    await db.query("UPDATE kpi_definitions SET formula_text = 'toplam süre / teslim (revize)' WHERE org_id = $1 AND id = 'def-teslim'", [ORG]);
+    expect((await read()).status).toBe("pending");
+
+    // Sonraki manuel ölçüm gerçekleşen olarak kullanılır.
+    await db.query(
+      "INSERT INTO kpi_values (id, org_id, dataset_id, label, value, created_at) VALUES ('agg-manual-1', $1, 'ds-forecast', $2, '63', '2026-03-02T00:00:00Z')",
+      [ORG, label]
+    );
+    expect(await read()).toMatchObject({ status: "evaluated", actual: 63 });
+  });
+
   it("yetersiz gözlemde 422 döner ve kayıt oluşmaz", async () => {
     const res = await POST(postRequest({ label: "Hiç olmayan metrik" }));
     expect(res.status).toBe(422);

@@ -187,8 +187,8 @@ export async function validateDefinition(params: {
     const row = current.rows[0];
     if (!row) return false;
     if (row.governance_state === "validated") return true;
-    if (row.governance_state !== "calculable") {
-      throw new Error("Definition must be calculable before structural validation.");
+    if (row.governance_state !== "calculable" && row.governance_state !== "mapped") {
+      throw new Error("Definition must be mapped or calculable before structural validation.");
     }
 
     const warn = toNumberOrNull(row.warn_threshold);

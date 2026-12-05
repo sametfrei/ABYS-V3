@@ -237,6 +237,96 @@ export const PACKS_EN: Record<string, PackEn> = {
       },
     },
   },
+  agriculture: {
+    noteEn: "Crop farming, greenhouses and livestock; yield per area, water use, input cost and post-harvest loss.",
+    kpis: {
+      agri_yield_per_area: {
+        formulaEn: "harvested product (kg) / harvested area (decare)",
+        noteEn: "Not comparable across crop types; no threshold is defined.",
+        dataConditionsEn: `${SAME_RECORD} Product and area must be for the same plot/crop and season.`,
+      },
+      agri_harvested_area_rate: {
+        formulaEn: "harvested area (decare) / planted area (decare) × 100",
+        dataConditionsEn: `${SAME_RECORD} Harvested area cannot exceed planted area.`,
+      },
+      agri_water_intensity: {
+        formulaEn: "irrigation water (m³) / harvested product (kg) × 1000",
+        dataConditionsEn: `${SAME_RECORD} Water and product must be measured for the same plot and season.`,
+      },
+      agri_input_cost_per_area: {
+        formulaEn: "input cost / planted area (decare)",
+        noteEn: "Input cost covers direct inputs such as seed, fertiliser, crop protection and fuel; the scope is defined by the organisation.",
+        dataConditionsEn: `${SAME_RECORD} Cost must be in a single currency.`,
+      },
+      agri_post_harvest_loss_rate: {
+        formulaEn: "post-harvest lost or spoiled product (kg) / harvested product (kg) × 100",
+        dataConditionsEn: `${SAME_RECORD} Loss must be part of the harvest (loss ≤ harvest).`,
+      },
+      agri_milk_yield_per_animal: {
+        formulaEn: "milk produced (litres) / number of lactating animals",
+        dataConditionsEn: `${SAME_RECORD} Milk and animal count must be for the same period and herd.`,
+      },
+    },
+  },
+  customer_operations: {
+    noteEn: "Contact centre, help desk and field service; SLA compliance, resolution time, first contact resolution, backlog and abandonment.",
+    kpis: {
+      cx_sla_compliance_rate: {
+        formulaEn: "tickets resolved within SLA / tickets resolved × 100",
+        dataConditionsEn: `${SAME_RECORD} The SLA is defined in the organisation's contract; ABYS does not set it.`,
+      },
+      cx_avg_resolution_time: {
+        formulaEn: "total resolution time of resolved tickets (hours) / tickets resolved",
+        dataConditionsEn: SAME_RECORD,
+      },
+      cx_first_contact_resolution: {
+        formulaEn: "tickets resolved at first contact / tickets resolved × 100",
+        dataConditionsEn: `${SAME_RECORD} The "first contact" definition is set in the source system.`,
+      },
+      cx_backlog_ratio: {
+        formulaEn: "tickets open at period end / tickets received in the period × 100",
+        dataConditionsEn: `${SAME_RECORD} Backlog carried over from earlier periods can push the ratio above 100%.`,
+      },
+      cx_avg_speed_of_answer: {
+        formulaEn: "total wait time of answered calls (seconds) / calls answered",
+        dataConditionsEn: SAME_RECORD,
+      },
+      cx_call_abandonment_rate: {
+        formulaEn: "abandoned calls / offered calls × 100",
+        dataConditionsEn: `${SAME_RECORD} Abandoned calls must be part of offered calls.`,
+      },
+      cx_csat_average: {
+        formulaEn: "sum of CSAT scores / number of survey responses",
+        dataConditionsEn: `${SAME_RECORD} The score scale is defined in the source survey.`,
+      },
+    },
+  },
+  energy: {
+    noteEn: "Power generation (conventional/renewable) and distribution; capacity factor, availability, network loss, generation cost and interruptions.",
+    kpis: {
+      power_capacity_factor: {
+        formulaEn: "energy generated (MWh) / (installed capacity (MW) × period hours) × 100",
+        dataConditionsEn: `${SAME_RECORD} Generation cannot exceed installed capacity over the period.`,
+      },
+      power_availability_rate: {
+        formulaEn: "available hours / period hours × 100",
+        dataConditionsEn: `${SAME_RECORD} Available hours cannot exceed period hours.`,
+      },
+      power_network_loss_rate: {
+        formulaEn: "(energy entering the network − energy billed) / energy entering the network × 100",
+        noteEn: "Includes technical and non-technical losses; split them in the source system.",
+        dataConditionsEn: `${SAME_RECORD} Billed energy above input energy makes the record inconsistent.`,
+      },
+      power_generation_cost_per_mwh: {
+        formulaEn: "total generation cost / energy generated (MWh)",
+        dataConditionsEn: `${SAME_RECORD} Cost must be in a single currency.`,
+      },
+      power_interruption_minutes_per_customer: {
+        formulaEn: "total customer interruption minutes / customers served",
+        dataConditionsEn: `${SAME_RECORD} Planned vs unplanned interruptions are split in the source system.`,
+      },
+    },
+  },
   public_services: {
     noteEn: "Municipal and public service units; application/request resolution, SLA, budget execution and procurement.",
     kpis: {

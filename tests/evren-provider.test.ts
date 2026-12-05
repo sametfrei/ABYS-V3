@@ -336,13 +336,13 @@ describe("EVREN provider", () => {
 });
 
 describe("Ask çağrı bütçesi (askMaxTokens)", () => {
-  it("varsayılan 4096; geçersiz değer varsayılana döner; 4096–16384 aralığına sıkıştırılır", async () => {
+  it("varsayılan 8192; geçersiz değer varsayılana döner; 8192–16384 aralığına sıkıştırılır", async () => {
     const { askMaxTokens, ASK_DEFAULT_MAX_TOKENS } = await import("../src/lib/ai/providers/chat-completions");
-    expect(ASK_DEFAULT_MAX_TOKENS).toBe(4096);
-    expect(askMaxTokens({})).toBe(4096);
-    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "abc" })).toBe(4096);
-    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "-1" })).toBe(4096);
-    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "1024" })).toBe(4096);
+    expect(ASK_DEFAULT_MAX_TOKENS).toBe(8192);
+    expect(askMaxTokens({})).toBe(8192);
+    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "abc" })).toBe(8192);
+    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "-1" })).toBe(8192);
+    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "1024" })).toBe(8192);
     expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "8192" })).toBe(8192);
     expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "99999" })).toBe(16384);
   });

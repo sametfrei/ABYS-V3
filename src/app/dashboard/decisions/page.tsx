@@ -128,13 +128,16 @@ export default function DecisionsPage() {
   useEffect(() => {
     if (!session || !sector) return;
     let cancelled = false;
-    fetch(`/api/decision-cases?sectorId=${sector.id}`)
+    // Vakalar kurum düzeyinde listelenir: onaylı iş profili sektörü hizaladığında
+    // (ör. "other" → "food") önceki sektörde açılan vakalar kaybolmaz; her vaka
+    // açıldığı sektörü korur.
+    fetch("/api/decision-cases")
       .then(async (r) => (r.ok ? (await r.json()).cases : []))
-      .then((rows: { id: string; decisionId?: string; status: string; case: AiDecisionCase }[]) => {
+      .then((rows: { id: string; sectorId?: string; decisionId?: string; status: string; case: AiDecisionCase }[]) => {
         if (cancelled) return;
         setServerCases(
           rows.map((row) => ({
-            ...toDecisionCase(sector.id, row.case),
+            ...toDecisionCase(row.sectorId ?? sector.id, row.case),
             id: row.id,
             decisionId: row.decisionId,
             status: row.status as DecisionCase["status"],

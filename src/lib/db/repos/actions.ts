@@ -32,7 +32,7 @@ export class ActionTransitionError extends Error {
 
   constructor(
     message: string,
-    public readonly reason: "not_found" | "invalid_transition" | "decision_not_approved",
+    public readonly reason: "not_found" | "invalid_transition" | "decision_not_approved" | "invalid_plan",
     public readonly currentStatus?: string,
     public readonly decisionState?: string
   ) {
@@ -401,6 +401,61 @@ export async function listActionEvents(
  * Aksiyon geçişini doğrular, günceller, değişmez olayı ve denetim kaydını
  * aynı transaction'da yazar. İstenen durum aynıysa yalnızca not olayı eklenir.
  */
+
+export async function updateActionPlan(params: {
+  orgId: string;
+  actionId: string;
+  owner: string;
+  dueAt: string;
+  actorId: string;
+  actorName: string;
+}): Promise<{ owner: string; dueAt: string }> {
+  await migrate();
+  const owner = params.owner.trim();
+  const dueDate = new Date(params.dueAt);
+  if (!owner || owner.length > 200 || !Number.isFinite(dueDate.getTime())) {
+    throw new ActionTransitionError("Sorumlu ve geçerli bitiş tarihi gerekli.", "invalid_plan");
+  }
+
+  return getDb().transaction(async (tx) => {
+    const found = await tx.query<{ id: string; status: string; owner: string; due_at: string | Date | null }>(
+      "SELECT id, status, owner, due_at FROM actions WHERE id = $1 AND org_id = $2 FOR UPDATE",
+      [params.actionId, params.orgId]
+    );
+    const current = found.rows[0];
+    if (!current) throw new ActionTransitionError("Aksiyon bulunamadı.", "not_found");
+    const status = asStatus(current.status);
+    if (!status || status === "done" || status === "cancelled") {
+      throw new ActionTransitionError("Yalnızca açık veya yürütülen aksiyonun planı düzenlenebilir.", "invalid_transition", current.status);
+    }
+
+    const nextDueAt = dueDate.toISOString();
+    if (current.owner.trim() === owner && asIso(current.due_at) === nextDueAt) {
+      return { owner, dueAt: nextDueAt };
+    }
+
+    await tx.query(
+      "UPDATE actions SET owner = $3, due_at = $4, updated_at = now() WHERE id = $1 AND org_id = $2",
+      [params.actionId, params.orgId, owner, nextDueAt]
+    );
+    await recordAuditEventInTransaction(tx, {
+      orgId: params.orgId,
+      actor: params.actorName,
+      type: "action_plan_updated",
+      summary: "Aksiyon sorumlusu ve bitiş tarihi güncellendi",
+      detail: JSON.stringify({
+        actionId: params.actionId,
+        previousOwner: current.owner,
+        owner,
+        previousDueAt: asIso(current.due_at),
+        dueAt: nextDueAt,
+        actorId: params.actorId,
+      }),
+    });
+    return { owner, dueAt: nextDueAt };
+  });
+}
+
 export async function transitionAction(params: {
   orgId: string;
   actionId: string;

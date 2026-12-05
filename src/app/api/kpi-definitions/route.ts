@@ -36,6 +36,7 @@ export async function GET() {
   // kullanıcının oluşturduğu veya düzenlediği tanımlara dokunulmaz.
   return NextResponse.json({
     definitions: definitions.map((definition) => ({ ...definition, ...packDefinitionEnglish(definition) })),
+    capabilities: { canValidate: hasPermission(session.role, "validate_kpi_definition"), canApprove: hasPermission(session.role, "approve_kpi_definition") },
   });
 }
 

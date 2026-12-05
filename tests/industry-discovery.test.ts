@@ -34,6 +34,7 @@ const { createSession, hashPassword } = await import("../src/lib/auth/core");
 const { SESSION_COOKIE } = await import("../src/lib/auth/core");
 const { GET } = await import("../src/app/api/discovery/route");
 const { discoverBusiness } = await import("../src/lib/industry/classifier");
+const { sectorIdForPack } = await import("../src/lib/industry/legacy-sector");
 const { INDUSTRY_PACKS } = await import("../src/lib/industry/packs");
 const { matchKeywords } = await import("../src/lib/industry/classifier");
 const { SECTORS } = await import("../src/lib/sectors");
@@ -229,12 +230,19 @@ describe("Sektör paketi kapsamı", () => {
   it("ürün sektörlerinin paket kapsamı açıkça bilinir", () => {
     const covered = SECTORS.filter((sector) => packForSector(sector.id)).map((sector) => sector.id).sort();
     const uncovered = SECTORS.filter((sector) => !packForSector(sector.id)).map((sector) => sector.id).sort();
-    expect(covered).toEqual(["aviation", "finance", "health", "logistics", "manufacturing", "retail"]);
-    expect(uncovered).toEqual(["agri", "customerops", "energy", "other"]);
+    expect(covered).toEqual(["agri", "aviation", "customerops", "energy", "finance", "food", "health", "logistics", "manufacturing", "retail"]);
+    // `other` genel geri dönüştür: hiçbir pakete sessizce eşlenmez.
+    expect(uncovered).toEqual(["other"]);
+    expect(packForSector("agri")?.id).toBe("agriculture");
+    expect(packForSector("customerops")?.id).toBe("customer_operations");
+    expect(packForSector("energy")?.id).toBe("energy");
     expect(packForSector("finance")?.id).toBe("banking");
     expect(packForSector("aviation")?.id).toBe("aviation");
     expect(packForSector("logistics")?.id).toBe("logistics");
     expect(packForSector("health")?.id).toBe("healthcare");
+    expect(packForSector("food")?.id).toBe("food_bakery");
+    // Ters yön: onaylı paket aynı sektöre geri eşlenir (profil onayı sektörü hizalar).
+    for (const sectorId of covered) expect(sectorIdForPack(packForSector(sectorId)!.id)).toBe(sectorId);
   });
 
   // Paketsiz sektörler için gerçekçi alan kümeleri: hiçbiri güvenle bir
@@ -246,6 +254,9 @@ describe("Sektör paketi kapsamı", () => {
   const RAW_COVERED: Record<string, Fixture & { packId: string }> = {
     aviation: { packId: "aviation", entities: { flight: ["flight_number", "aircraft_type", "departure_delay_min", "gate", "seat_capacity", "passengers", "turnaround_min"] }, labels: ["On-time performance", "Load factor"] },
     logistics: { packId: "logistics", entities: { shipment: ["shipment_id", "carrier", "eta", "delivered_at", "vehicle_id", "load_kg", "empty_km", "fuel_cost"] }, labels: ["On-time delivery", "Empty km ratio"] },
+    customerops: { packId: "customer_operations", entities: { ticket: ["ticket_id", "queue", "agent_id", "handle_time", "first_contact_resolution", "csat_score", "sla_breached"] }, labels: ["CSAT", "Average handle time"] },
+    agri: { packId: "agriculture", entities: { field_plot: ["parcel_id", "crop", "yield_kg", "irrigation_m3", "harvest_date", "fertilizer_cost"] }, labels: ["Yield per hectare"] },
+    energy: { packId: "energy", entities: { meter_reading: ["meter_id", "kwh", "peak_demand_kw", "outage_minutes", "tariff", "substation"] }, labels: ["SAIDI", "Peak load"] },
   };
   for (const [sectorId, fixture] of Object.entries(RAW_COVERED)) {
     it(`${sectorId}: ham alanlarla doğru pakete yönelir ama onay ister, KPI uydurmaz`, () => {
@@ -263,11 +274,8 @@ describe("Sektör paketi kapsamı", () => {
   }
 
   const UNCOVERED: Record<string, Fixture> = {
-    customerops: { entities: { ticket: ["ticket_id", "queue", "agent_id", "handle_time", "first_contact_resolution", "csat_score", "sla_breached"] }, labels: ["CSAT", "Average handle time"] },
-    agri: { entities: { field_plot: ["parcel_id", "crop", "yield_kg", "irrigation_m3", "harvest_date", "fertilizer_cost"] }, labels: ["Yield per hectare"] },
     // Hasta düzeyi alanlar: sağlık paketi bunları KPI girdisi olarak kullanmaz.
     health: { entities: { encounter: ["patient_id", "admission_date", "discharge_date", "bed_id", "diagnosis_code", "length_of_stay"] }, labels: ["Bed occupancy", "Readmission rate"] },
-    energy: { entities: { meter_reading: ["meter_id", "kwh", "peak_demand_kw", "outage_minutes", "tariff", "substation"] }, labels: ["SAIDI", "Peak load"] },
     other: { entities: { task: ["task_id", "service_type", "team", "location_id", "due_at", "completed_at", "sla_hours"], contract: ["contract_id", "customer_id", "renewal_date", "contract_value"] }, labels: ["SLA compliance"] },
   };
 

@@ -7,6 +7,7 @@ import type {
   KpiAggregationEntry,
   MeasureContext,
   MeasureOutcome,
+  StockDenominatorDescriptor,
   UnsupportedAggregation,
 } from "./types";
 import { isAggregationContract } from "./types";
@@ -193,8 +194,13 @@ function contract(packId: string, kpiId: string, body: ContractInput): KpiAggreg
   return { key: `${packId}:${kpiId}`, packId, kpiId, ...body };
 }
 
-function unsupported(packId: string, kpiId: string, reason: string): UnsupportedAggregation {
-  return { key: `${packId}:${kpiId}`, packId, kpiId, status: "requires_configuration", reason };
+function unsupported(
+  packId: string,
+  kpiId: string,
+  reason: string,
+  configurable?: StockDenominatorDescriptor
+): UnsupportedAggregation {
+  return { key: `${packId}:${kpiId}`, packId, kpiId, status: "requires_configuration", reason, ...(configurable ? { configurable } : {}) };
 }
 
 const BATCH = {
@@ -782,6 +788,16 @@ function legacySnapshot(packId: string, kpiId: string, fields: string[], numerat
   });
 }
 
+/** "SMM / ortalama stok değeri": yalnızca dönem ortalaması; parasal, tek para birimi. */
+const AVERAGE_INVENTORY: StockDenominatorDescriptor = {
+  flowFields: ["cogs"],
+  stockField: "inventory_value",
+  stockUnit: "currency",
+  meaning: "ortalama stok değeri",
+  meaningEn: "average inventory value",
+  allowedDenominatorModes: ["period_average"],
+  currency: true,
+};
 const STOCK_AVERAGE = "Ortalama stok/bakiye (dönem başı ve sonu) ile akış değerinin birleşimi; güvenilir ortalama bakiye tanımı yapılandırılmalı.";
 
 const LEGACY: KpiAggregationEntry[] = [
@@ -818,21 +834,38 @@ const LEGACY: KpiAggregationEntry[] = [
   legacyFlow("manufacturing", "capacity_utilization", ["actual_production_time", "available_capacity_time"], "Σ gerçek üretim süresi", "Σ kullanılabilir kapasite"),
   legacyFlow("manufacturing", "on_time_delivery", ["orders_delivered_on_time", "orders_total"], "Σ zamanında teslim", "Σ sipariş"),
   legacyFlow("manufacturing", "unit_production_cost", ["production_cost", "total_units"], "Σ üretim maliyeti", "Σ üretilen birim", { currency: true, method: "sum_per_count" }),
-  unsupported("manufacturing", "inventory_turnover", STOCK_AVERAGE),
+  unsupported("manufacturing", "inventory_turnover", STOCK_AVERAGE, AVERAGE_INVENTORY),
   legacyFlow("manufacturing", "supplier_defect_rate", ["supplier_defect_units", "received_units"], "Σ hatalı gelen birim", "Σ gelen birim"),
   legacyFlow("retail", "gross_margin", ["net_sales", "cogs"], "Σ net satış − Σ SMM", "Σ net satış", { currency: true }),
   legacyFlow("retail", "average_transaction_value", ["net_sales", "transactions"], "Σ net satış", "Σ işlem", { currency: true, method: "sum_per_count" }),
   legacyFlow("retail", "conversion_rate", ["transactions", "footfall"], "Σ işlem", "Σ ziyaretçi"),
-  unsupported("retail", "inventory_turnover", STOCK_AVERAGE),
+  unsupported("retail", "inventory_turnover", STOCK_AVERAGE, AVERAGE_INVENTORY),
   legacyFlow("retail", "stockout_rate", ["stockout_units", "demand_units"], "Σ stoksuz SKU-zaman", "Σ SKU-zaman"),
   legacyFlow("retail", "shrinkage", ["shrink_value", "net_sales"], "Σ kayıp değeri", "Σ net satış", { currency: true }),
-  unsupported("retail", "sales_per_store", "Akış (satış) ile mağaza sayısı kesitinin birleşimi; aktif mağaza sayısının dönem tanımı yapılandırılmalı."),
+  unsupported("retail", "sales_per_store", "Akış (satış) ile mağaza sayısı kesitinin birleşimi; aktif mağaza sayısının dönem tanımı yapılandırılmalı.", {
+    flowFields: ["net_sales"],
+    stockField: "active_stores",
+    stockUnit: "adet",
+    // Granülerlik kurumundur: kapsam alanı (ör. store_id) ile mağaza başına 1/0 kayıtları veya kapsamsız tek toplam sayım.
+    meaning: "aktif mağaza sayısı (mağaza başına kayıtta kapsam alanı seçin, toplam sayımda boş bırakın)",
+    meaningEn: "active store count (pick a scope field for per-store records, leave empty for a total count)",
+    allowedDenominatorModes: ["period_end_snapshot", "period_average"],
+    currency: true,
+  }),
   legacyFlow("retail", "return_rate", ["returned_units", "units_sold"], "Σ iade birim", "Σ satılan birim"),
-  unsupported("banking", "net_interest_margin", "Faiz akışı ile ortalama faiz getiren varlık bakiyesinin birleşimi; ortalama bakiye yöntemi yapılandırılmalı."),
+  unsupported("banking", "net_interest_margin", "Faiz akışı ile ortalama faiz getiren varlık bakiyesinin birleşimi; ortalama bakiye yöntemi yapılandırılmalı.", {
+    flowFields: ["interest_income", "interest_expense"],
+    stockField: "earning_assets",
+    stockUnit: "currency",
+    meaning: "ortalama faiz getiren varlıklar (dönem oranı; yıllıklaştırılmaz)",
+    meaningEn: "average interest-earning assets (period rate; not annualised)",
+    allowedDenominatorModes: ["period_average"],
+    currency: true,
+  }),
   legacyFlow("banking", "cost_income_ratio", ["operating_expense", "operating_income"], "Σ faaliyet gideri", "Σ faaliyet geliri", { currency: true }),
   legacySnapshot("banking", "npl_ratio", ["non_performing_loans", "total_loans"], "dönem sonu takipteki krediler", "dönem sonu toplam krediler"),
   legacySnapshot("banking", "loan_to_deposit", ["total_loans", "total_deposits"], "dönem sonu krediler", "dönem sonu mevduat"),
-  unsupported("banking", "return_on_equity", "Net kâr akışı ile ortalama özkaynak bakiyesinin birleşimi; ortalama özkaynak yöntemi yapılandırılmalı."),
+  unsupported("banking", "return_on_equity", "Net kâr (net_profit) zarar dönemlerinde negatif olabilir; genel toplulaştırma motoru negatif ölçümleri dışladığı için kısmi pozitif ROE göstermek yanıltıcı olur. İmzalı akış desteği olmadan yapılandırılamaz."),
   legacySnapshot("banking", "provision_coverage", ["loan_provisions", "non_performing_loans"], "dönem sonu karşılık", "dönem sonu takipteki krediler"),
   legacySnapshot("technology", "arr", ["mrr"], "dönem sonu MRR × 12", "—"),
   unsupported("technology", "net_revenue_retention", "Dönem başı MRR kohortu ile genişleme/daralma/churn akışlarının birleşimi; kohort tanımı yapılandırılmalı."),
@@ -842,7 +875,95 @@ const LEGACY: KpiAggregationEntry[] = [
   legacyFlow("technology", "cloud_cost_ratio", ["cloud_cost", "revenue"], "Σ bulut maliyeti", "Σ gelir", { currency: true }),
 ];
 
-export const KPI_AGGREGATION_ENTRIES: KpiAggregationEntry[] = [...LEGACY, ...FOOD, ...LOGISTICS, ...HEALTHCARE, ...AVIATION, ...PUBLIC];
+/**
+ * Ek sektör paketleri (tarım, müşteri operasyonları, enerji): sektöre özgü
+ * kanonik varlık (parsel, destek talebi, sayaç dönemi) yok; mevcut dört
+ * paketteki gibi KPI'nın kendi alanlarını taşıyan herhangi bir kayıt ("*")
+ * konnektör gözlem zamanına göre aylık kovalanır. Yalnızca pay ve paydası
+ * AKIŞ olan KPI'lar toplanır (Σ pay / Σ payda; oranların ortalaması alınmaz).
+ * Paydası bir kesit (hayvan, abone, dönem sonu açık talep) olan KPI'larda
+ * kayıtları toplamak aynı varlığı çift sayacağı için toplulaştırma yapılmaz;
+ * bu KPI'lar aynı kayıtta toplulaştırılmış alanlarla hesaplanmaya devam eder.
+ */
+const EXTENDED: KpiAggregationEntry[] = [
+  legacyFlow("agriculture", "agri_yield_per_area", ["harvested_kg", "harvested_area_decare"], "Σ hasat edilen ürün (kg)", "Σ hasat edilen alan (dekar)", { method: "sum_per_count" }),
+  legacyFlow("agriculture", "agri_harvested_area_rate", ["harvested_area_decare", "planted_area_decare"], "Σ hasat edilen alan", "Σ ekilen alan"),
+  legacyFlow("agriculture", "agri_water_intensity", ["irrigation_water_m3", "harvested_kg"], "Σ sulama suyu (m³) × 1000", "Σ hasat edilen ürün (kg)", { method: "sum_per_count" }),
+  legacyFlow("agriculture", "agri_input_cost_per_area", ["agri_input_cost", "planted_area_decare"], "Σ girdi maliyeti", "Σ ekilen alan (dekar)", { currency: true, method: "sum_per_count" }),
+  legacyFlow("agriculture", "agri_post_harvest_loss_rate", ["post_harvest_loss_kg", "harvested_kg"], "Σ hasat sonrası kayıp (kg)", "Σ hasat edilen ürün (kg)"),
+  unsupported(
+    "agriculture",
+    "agri_milk_yield_per_animal",
+    "Süt akışı ile sağmal hayvan sayısı kesitinin birleşimi; kayıtları toplamak aynı hayvanı çift sayar. Dönem ortalama hayvan sayısı tanımı yapılandırılmalı.",
+    { flowFields: ["milk_liters"], stockField: "lactating_animals", stockUnit: "adet", meaning: "sağmal hayvan sayısı", meaningEn: "lactating animals", allowedDenominatorModes: ["period_end_snapshot", "period_average"], currency: false }
+  ),
+  legacyFlow("customer_operations", "cx_sla_compliance_rate", ["tickets_resolved_within_sla", "tickets_resolved"], "Σ SLA içinde çözülen talep", "Σ çözülen talep"),
+  legacyFlow("customer_operations", "cx_avg_resolution_time", ["total_ticket_resolution_hours", "tickets_resolved"], "Σ çözüm süresi (saat)", "Σ çözülen talep", { method: "sum_per_count" }),
+  legacyFlow("customer_operations", "cx_first_contact_resolution", ["tickets_resolved_first_contact", "tickets_resolved"], "Σ ilk temasta çözülen talep", "Σ çözülen talep"),
+  unsupported(
+    "customer_operations",
+    "cx_backlog_ratio",
+    "Dönem sonu açık talep kesiti ile alınan talep akışının birleşimi; kayıtları toplamak açık talepleri çift sayar. Dönem sonu kesit tanımı yapılandırılmalı.",
+    { flowFields: ["tickets_received"], stockField: "tickets_open_end", stockUnit: "adet", meaning: "açık destek talebi sayısı", meaningEn: "open support tickets", allowedDenominatorModes: ["period_end_snapshot", "period_average"], currency: false }
+  ),
+  legacyFlow("customer_operations", "cx_avg_speed_of_answer", ["total_answer_wait_seconds", "calls_answered"], "Σ yanıt bekleme süresi (sn)", "Σ yanıtlanan çağrı", { method: "sum_per_count" }),
+  legacyFlow("customer_operations", "cx_call_abandonment_rate", ["calls_abandoned", "calls_offered"], "Σ terk edilen çağrı", "Σ gelen çağrı"),
+  legacyFlow("customer_operations", "cx_csat_average", ["csat_score_sum", "csat_responses"], "Σ CSAT puanı", "Σ anket yanıtı", { method: "sum_per_count" }),
+  contract("energy", "power_capacity_factor", {
+    entity: "*",
+    mode: "flow",
+    timeField: "$observedAt",
+    groupBy: [],
+    method: "weighted_composite",
+    numerator: "Σ üretilen enerji (MWh)",
+    denominator: "Σ (kurulu güç × dönem saati) (MWh)",
+    unitRule:
+      "Her kaydın olası üretimi kurulu güç × kayıt dönem saatidir; dönemde Σ üretim / Σ olası üretim. Kurulu güç saat ağırlıklı ortalamadır (kurulu güç ortalamaların ortalaması değildir).",
+    qualityConditions: LEGACY_QUALITY,
+    measure: (r, ctx) => {
+      const outcome = collect([
+        ["generated_mwh", need(ctx, r, "generated_mwh")],
+        ["installed_capacity_mw", need(ctx, r, "installed_capacity_mw")],
+        ["period_hours", need(ctx, r, "period_hours")],
+      ]);
+      if (outcome.kind !== "measures") return outcome;
+      const { installed_capacity_mw: capacity, ...rest } = outcome.values;
+      return { kind: "measures", values: { ...rest, capacity_mw_hours: capacity * rest.period_hours } };
+    },
+    finalize: (sums) => {
+      const { capacity_mw_hours: capacityHours = 0, ...rest } = sums;
+      const hours = rest.period_hours ?? 0;
+      return { ...rest, installed_capacity_mw: hours > 0 ? capacityHours / hours : 0 };
+    },
+  }),
+  legacyFlow("energy", "power_availability_rate", ["available_hours", "period_hours"], "Σ kullanılabilir saat", "Σ dönem saati"),
+  legacyFlow("energy", "power_network_loss_rate", ["energy_input_mwh", "energy_billed_mwh"], "Σ giren − Σ faturalanan enerji", "Σ şebekeye giren enerji"),
+  legacyFlow("energy", "power_generation_cost_per_mwh", ["generation_cost", "generated_mwh"], "Σ üretim maliyeti", "Σ üretilen enerji (MWh)", { currency: true, method: "sum_per_count" }),
+  unsupported(
+    "energy",
+    "power_interruption_minutes_per_customer",
+    "Kesinti dakikası akışı ile hizmet verilen abone kesitinin birleşimi; kayıtları toplamak aboneleri çift sayar. Dönem ortalama abone sayısı tanımı yapılandırılmalı.",
+    {
+      flowFields: ["customer_interruption_minutes"],
+      stockField: "customers_served",
+      stockUnit: "adet",
+      meaning: "hizmet verilen abone sayısı",
+      meaningEn: "customers served",
+      allowedDenominatorModes: ["period_end_snapshot", "period_average"],
+      currency: false,
+    }
+  ),
+];
+
+export const KPI_AGGREGATION_ENTRIES: KpiAggregationEntry[] = [
+  ...LEGACY,
+  ...FOOD,
+  ...LOGISTICS,
+  ...HEALTHCARE,
+  ...AVIATION,
+  ...PUBLIC,
+  ...EXTENDED,
+];
 
 const BY_KEY = new Map(KPI_AGGREGATION_ENTRIES.map((entry) => [entry.key, entry]));
 

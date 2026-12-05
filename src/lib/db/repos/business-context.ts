@@ -3,6 +3,8 @@ import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { getDb, migrate } from "../client";
 import { discoverBusiness } from "@/lib/industry/classifier";
 import { getPack, INDUSTRY_PACKS } from "@/lib/industry/packs";
+import { sectorIdForPack } from "@/lib/industry/legacy-sector";
+import type { SectorId } from "@/lib/sectors";
 import { getSectorFocus } from "./sector-intel";
 import { buildKpiDraftSpecs, type KpiDraftSourceKind } from "@/lib/understanding/kpi-drafts";
 import { persistKpiDraftsInTransaction } from "@/lib/understanding/kpi-draft-store";
@@ -517,6 +519,8 @@ export async function confirmBusinessProfile(params: {
   profile: ConfirmedBusinessProfile;
   activation: KpiActivationResult;
   idempotent: boolean;
+  /** Onaylı paketle hizalanan organizasyon sektörü; değişmediyse null. */
+  sectorChange: { from: string; to: SectorId } | null;
 }> {
   await migrate();
   const pack = getPack(params.packId);
@@ -546,10 +550,28 @@ export async function confirmBusinessProfile(params: {
   return db.transaction(async (tx) => {
     // Aynı org için eşzamanlı onayları sıraya alır. Sürüm max+1 yarışı ve
     // profil insert'i ile KPI aktivasyonunun ayrışması böylece engellenir.
-    await tx.query("SELECT id FROM organizations WHERE id = $1 FOR UPDATE", [params.orgId]);
+    const orgRow = await tx.query<{ sector_id: string }>(
+      "SELECT sector_id FROM organizations WHERE id = $1 FOR UPDATE",
+      [params.orgId]
+    );
+    // Risk, karar, senaryo ve hesaplayıcı ekranları organizasyon sektörünü okur;
+    // onaylı paket bu sektörü aynı transaction'da belirler (fırın → "food").
+    // Sektör keşif parmak izine girdiği için profil, hizalanmış sektörle
+    // hesaplanan parmak iziyle yazılır; aksi halde onaydan hemen sonra
+    // "eskimiş" görünürdü. Hizalama gerekiyorsa yeni profil sürümü yazılır
+    // (onaylı kayıt sonradan değiştirilmez).
+    const currentSector = orgRow.rows[0]?.sector_id;
+    const targetSector = sectorIdForPack(pack.id);
+    const sectorChange =
+      targetSector && currentSector !== undefined && currentSector !== targetSector
+        ? { from: currentSector, to: targetSector }
+        : null;
+    const effectiveInputs = sectorChange ? { ...build.inputs, sectorId: sectorChange.to } : build.inputs;
+    const sourceFingerprint = sectorChange ? fingerprint(effectiveInputs, build.schema) : build.fingerprint;
 
     const previous = await queryConfirmedBusinessProfile(tx, params.orgId);
     if (
+      !sectorChange &&
       previous &&
       previous.industryPackId === pack.id &&
       previous.industryPackVersion === pack.version &&
@@ -560,6 +582,7 @@ export async function confirmBusinessProfile(params: {
         profile: previous,
         activation: { createdCount: 0, preservedCount: pack.kpis.length, definitions: [] },
         idempotent: true,
+        sectorChange: null,
       };
     }
 
@@ -572,7 +595,7 @@ export async function confirmBusinessProfile(params: {
     const snapshot: BusinessProfileSnapshot = {
       schemaVersion: 1,
       discovery: build.result,
-      inputs: build.inputs,
+      inputs: effectiveInputs,
       observedSchema: build.schema,
       activation: {
         packId: pack.id,
@@ -598,11 +621,14 @@ export async function confirmBusinessProfile(params: {
         pack.version,
         params.subsectorId ?? null,
         ranking.score,
-        build.fingerprint,
+        sourceFingerprint,
         JSON.stringify(snapshot),
         params.actor,
       ]
     );
+    if (sectorChange) {
+      await tx.query("UPDATE organizations SET sector_id = $2 WHERE id = $1", [params.orgId, sectorChange.to]);
+    }
 
     const profile = mapProfile(inserted.rows[0]);
     // Profil önce yazılır ki taslak kökeni gerçek profil sürümünü taşısın;
@@ -612,7 +638,7 @@ export async function confirmBusinessProfile(params: {
       profileVersion: profile.version,
       actor: params.actor,
     });
-    return { profile, activation, idempotent: false };
+    return { profile, activation, idempotent: false, sectorChange };
   });
 }
 

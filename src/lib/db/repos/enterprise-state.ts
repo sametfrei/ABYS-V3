@@ -1,3 +1,4 @@
+import { excludeValueIdsSql, listInvalidAggregates } from "./kpi-aggregate-freshness";
 import { getDb, migrate } from "../client";
 import type { CanonicalEntity, CanonicalRecord } from "@/lib/connectors/types";
 import {
@@ -167,6 +168,7 @@ export async function getEnterpriseState(
           LIMIT $2`,
         [orgId, limit + 1]
       );
+  const invalidAggregates = await listInvalidAggregates(getDb(), orgId);
   const [recordsResult, latestKpis, pendingIdentity, graph, health] = await Promise.all([
     recordsQuery,
     // Etiket × kaynak kapsamı başına son gözlem. Aynı etiketli farklı
@@ -184,10 +186,11 @@ export async function getEnterpriseState(
              FROM kpi_values v
              JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
             WHERE v.org_id = $1 AND ($2::timestamptz IS NULL OR v.created_at <= $2)
+              AND ${excludeValueIdsSql("v", 4)}
          ) v
          JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
         ORDER BY v.label, scope, v.created_at DESC, v.id DESC`,
-      [orgId, historical ? projectionTime.toISOString() : null, CONNECTOR_DATASET_INGESTED_BY]
+      [orgId, historical ? projectionTime.toISOString() : null, CONNECTOR_DATASET_INGESTED_BY, JSON.stringify(invalidAggregates.valueIds)]
     ),
     getDb().query<{ count: number }>(
       `SELECT count(*)::int AS count FROM data_quality_issues

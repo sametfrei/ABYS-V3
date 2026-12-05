@@ -105,10 +105,10 @@ describe("dönem kovaları", () => {
 });
 
 describe("sözleşme kayıt defteri", () => {
-  it("dokuz paketin her KPI'sı için tek bir toplulaştırma kaydı vardır", () => {
+  it("on iki paketin her KPI'sı için tek bir toplulaştırma kaydı vardır", () => {
     const keys = KPI_AGGREGATION_ENTRIES.map((entry) => entry.key);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(INDUSTRY_PACKS).toHaveLength(9);
+    expect(INDUSTRY_PACKS).toHaveLength(12);
     for (const pack of INDUSTRY_PACKS) {
       for (const item of pack.kpis) {
         const entry = getKpiAggregation(pack.id, item.id);
@@ -441,5 +441,69 @@ describe("mevcut paketler: geriye uyumlu hesaplayıcılarla dönem toplamı", ()
     const result = run("manufacturing", "first_pass_yield", [rec("product", "P4", { good_units: 1, total_units: 2 })]);
     expect(result.observations).toEqual([]);
     expect(result.unassigned).toEqual({ count: 1, reasons: { missing_time: 1 } });
+  });
+});
+
+describe("ek sektörler (tarım, müşteri operasyonları, enerji): akış KPI'ları dönem toplamından", () => {
+  const at = (id: string, observedAt: string, fields: AggregationRecord["fields"]) => rec("measurement", id, fields, { observedAt });
+
+  it("18 KPI'dan 15'i sözleşmeli; paydası kesit olan 3 KPI KPI'ya özgü gerekçeyle desteklenmez", () => {
+    const ids = ["agriculture", "customer_operations", "energy"].flatMap((id) => getPack(id)!.kpis.map((k) => [id, k.id] as const));
+    expect(ids).toHaveLength(18);
+    const unsupported = ids.filter(([pack, k]) => !isAggregationContract(getKpiAggregation(pack, k)!)).map(([, k]) => k);
+    expect(unsupported).toEqual(["agri_milk_yield_per_animal", "cx_backlog_ratio", "power_interruption_minutes_per_customer"]);
+    for (const k of unsupported) {
+      const pack = ids.find(([, id]) => id === k)![0];
+      const entry = getKpiAggregation(pack, k)!;
+      if (isAggregationContract(entry)) throw new Error(k);
+      expect(entry.reason).toMatch(/çift sayar/);
+    }
+  });
+
+  it("SLA uyumu Σ SLA içinde / Σ çözülen (kayıt oranlarının ortalaması değil)", () => {
+    const observation = only("customer_operations", "cx_sla_compliance_rate", [
+      at("T1", "2026-10-05T10:00:00.000Z", { tickets_resolved_within_sla: 9, tickets_resolved: 10 }),
+      at("T2", "2026-10-20T10:00:00.000Z", { tickets_resolved_within_sla: 10, tickets_resolved: 90 }),
+    ]);
+    expect(observation.value).toBeCloseTo((19 / 100) * 100, 9); // ortalama (90% + 11.1%) / 2 değil
+    expect(observation.status).toBe("complete");
+  });
+
+  it("dönemler birleşmez: ekim ve kasım ayrı gözlemdir", () => {
+    const result = run("agriculture", "agri_post_harvest_loss_rate", [
+      at("H1", "2026-10-05T10:00:00.000Z", { post_harvest_loss_kg: 50, harvested_kg: 1000 }),
+      at("H2", "2026-11-05T10:00:00.000Z", { post_harvest_loss_kg: 30, harvested_kg: 300 }),
+    ]);
+    expect(result.observations.map((o) => o.value)).toEqual([5, 10]);
+  });
+
+  it("kapasite faktörü Σ üretim / Σ (güç × saat); güç saat ağırlıklı", () => {
+    const observation = only("energy", "power_capacity_factor", [
+      at("G1", "2026-10-10T00:00:00.000Z", { generated_mwh: 300, installed_capacity_mw: 10, period_hours: 100 }),
+      at("G2", "2026-10-20T00:00:00.000Z", { generated_mwh: 900, installed_capacity_mw: 20, period_hours: 200 }),
+    ]);
+    expect(observation.value).toBeCloseTo((1200 / (10 * 100 + 20 * 200)) * 100, 9); // %24
+  });
+
+  it("toplamda pay paydayı aşarsa (tutarsız kapsam) sayı üretilmez", () => {
+    const observation = only("energy", "power_network_loss_rate", [
+      at("N1", "2026-10-10T00:00:00.000Z", { energy_input_mwh: 100, energy_billed_mwh: 90 }),
+      at("N2", "2026-10-11T00:00:00.000Z", { energy_input_mwh: 0, energy_billed_mwh: 50 }),
+    ]);
+    expect(observation.value).toBeNull();
+  });
+
+  it("parasal KPI'da karışık para birimi değer üretmez", () => {
+    const observation = only("agriculture", "agri_input_cost_per_area", [
+      at("C1", "2026-10-10T00:00:00.000Z", { agri_input_cost: 1000, planted_area_decare: 10, currency: "TRY" }),
+      at("C2", "2026-10-12T00:00:00.000Z", { agri_input_cost: 100, planted_area_decare: 10, currency: "EUR" }),
+    ]);
+    expect(observation.value).toBeNull();
+    expect(observation.status).toBe("not_calculable");
+  });
+
+  it("sıfır payda ve negatif değer sayı üretmez", () => {
+    expect(only("customer_operations", "cx_call_abandonment_rate", [at("Z", "2026-10-10T00:00:00.000Z", { calls_abandoned: 0, calls_offered: 0 })]).value).toBeNull();
+    expect(only("customer_operations", "cx_csat_average", [at("Y", "2026-10-10T00:00:00.000Z", { csat_score_sum: -5, csat_responses: 10 })]).value).toBeNull();
   });
 });

@@ -107,6 +107,155 @@ export async function listSignals(orgId: string, sectorId?: string, limit = 200)
 }
 
 
+
+export interface SignalAssignee {
+  id: string;
+  display_name: string;
+}
+
+export interface SignalTriagePlan {
+  assigneeId: string;
+  assigneeName: string;
+  dueAt: string;
+  updatedAt: string;
+  updatedById: string;
+}
+
+export async function listSignalAssignees(orgId: string): Promise<SignalAssignee[]> {
+  await migrate();
+  const result = await getDb().query<SignalAssignee>(
+    "SELECT id, display_name FROM users WHERE org_id = $1 AND status = 'active' ORDER BY display_name, id LIMIT 200",
+    [orgId]
+  );
+  return result.rows;
+}
+
+export async function updateSignalTriagePlan(params: {
+  orgId: string;
+  signalId: string;
+  assigneeId: string | null;
+  dueAt: string | null;
+  actorId: string;
+  actorName: string;
+}): Promise<{ triage: SignalTriagePlan | null } | null> {
+  await migrate();
+  const clearPlan = params.assigneeId === null && params.dueAt === null;
+  if (!clearPlan && (!params.assigneeId || !params.dueAt || !Number.isFinite(new Date(params.dueAt).getTime()))) {
+    throw new Error("A signal owner and a valid SLA deadline must be selected together.");
+  }
+
+  return getDb().transaction(async (tx) => {
+    const signal = await tx.query<{ id: string; payload: Record<string, unknown> }>(
+      "SELECT id, payload FROM signals WHERE org_id = $1 AND id = $2 FOR UPDATE",
+      [params.orgId, params.signalId]
+    );
+    const current = signal.rows[0];
+    if (!current) return null;
+
+    let assigneeName: string | null = null;
+    if (!clearPlan) {
+      const user = await tx.query<{ display_name: string }>(
+        "SELECT display_name FROM users WHERE org_id = $1 AND id = $2 AND status = 'active'",
+        [params.orgId, params.assigneeId]
+      );
+      if (!user.rows[0]) throw new Error("The selected signal owner is not an active user in this organization.");
+      assigneeName = user.rows[0].display_name;
+    }
+
+    const now = new Date().toISOString();
+    const triage = clearPlan ? null : {
+      assigneeId: params.assigneeId!,
+      assigneeName: assigneeName!,
+      dueAt: new Date(params.dueAt!).toISOString(),
+      updatedAt: now,
+      updatedById: params.actorId,
+    };
+    const nextPayload = { ...(current.payload ?? {}) } as Record<string, unknown>;
+    if (triage) nextPayload.abysTriage = triage;
+    else delete nextPayload.abysTriage;
+
+    await tx.query(
+      "UPDATE signals SET payload = $3::jsonb WHERE org_id = $1 AND id = $2",
+      [params.orgId, params.signalId, JSON.stringify(nextPayload)]
+    );
+    await recordAuditEventInTransaction(tx, {
+      orgId: params.orgId,
+      actor: params.actorName,
+      type: "signal_triage_plan_updated",
+      summary: clearPlan ? "Signal owner and SLA deadline cleared" : "Signal owner and SLA deadline assigned",
+      detail: JSON.stringify({
+        signalId: params.signalId,
+        previous: current.payload?.abysTriage ?? null,
+        next: triage,
+        actorId: params.actorId,
+      }),
+    });
+    return { triage };
+  });
+}
+
+export interface SignalSlaReminderSummary {
+  startedAt: string;
+  finishedAt: string;
+  scope: "organization" | "all";
+  scanned: number;
+  sent: number;
+}
+
+export async function runDueSignalSlaReminders(params: {
+  orgId?: string;
+  now?: Date;
+  limit?: number;
+} = {}): Promise<SignalSlaReminderSummary> {
+  await migrate();
+  const startedAt = (params.now ?? new Date()).toISOString();
+  const limit = Math.min(200, Math.max(1, Math.trunc(params.limit ?? 100)));
+  const result = await getDb().transaction(async (tx) => {
+    const due = await tx.query<{
+      id: string;
+      org_id: string;
+      payload: Record<string, unknown>;
+    }>(
+      "SELECT id, org_id, payload FROM signals WHERE status IN ('open', 'snoozed', 'escalated') AND payload->'abysTriage'->>'dueAt' IS NOT NULL AND payload->'abysTriage'->>'remindedAt' IS NULL AND payload->'abysTriage'->>'dueAt' <= $1 AND ($2::text IS NULL OR org_id = $2) ORDER BY payload->'abysTriage'->>'dueAt', id LIMIT $3 FOR UPDATE SKIP LOCKED",
+      [startedAt, params.orgId ?? null, limit]
+    );
+    let sent = 0;
+    for (const row of due.rows) {
+      const payload = { ...(row.payload ?? {}) } as Record<string, unknown>;
+      const triage = payload.abysTriage as Record<string, unknown> | undefined;
+      if (!triage || typeof triage.dueAt !== "string" || typeof triage.assigneeId !== "string" || typeof triage.assigneeName !== "string") continue;
+      const dueAt = new Date(triage.dueAt);
+      if (!Number.isFinite(dueAt.getTime()) || dueAt.toISOString() > startedAt) continue;
+
+      const remindedAt = startedAt;
+      payload.abysTriage = { ...triage, remindedAt };
+      await tx.query("UPDATE signals SET payload = $3::jsonb WHERE org_id = $1 AND id = $2", [row.org_id, row.id, JSON.stringify(payload)]);
+      const noteId = randomBytes(8).toString("hex");
+      const note = "SLA deadline passed / SLA süresi doldu. Owner / Sorumlu: " + triage.assigneeName + ". Due / Son tarih: " + dueAt.toISOString() + ".";
+      await tx.query(
+        "INSERT INTO signal_notes (id,org_id,signal_id,author_id,author_name,note) VALUES ($1,$2,$3,$4,$5,$6)",
+        [noteId, row.org_id, row.id, "system:scheduler", "ABYS SLA Scheduler", note]
+      );
+      await recordAuditEventInTransaction(tx, {
+        orgId: row.org_id,
+        actor: "system:scheduler",
+        type: "signal_sla_reminder_emitted",
+        summary: "Signal SLA reminder added to War Room",
+        detail: JSON.stringify({ signalId: row.id, assigneeId: triage.assigneeId, dueAt: dueAt.toISOString(), remindedAt, noteId }),
+      });
+      sent++;
+    }
+    return { scanned: due.rows.length, sent };
+  });
+  return {
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    scope: params.orgId ? "organization" : "all",
+    scanned: result.scanned,
+    sent: result.sent,
+  };
+}
+
 export type SignalTriageStatus = "open" | "handled" | "snoozed" | "escalated";
 const SIGNAL_TRIAGE_STATUSES: SignalTriageStatus[] = ["open", "handled", "snoozed", "escalated"];
 

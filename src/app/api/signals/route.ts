@@ -16,5 +16,5 @@ export async function GET(req: NextRequest) {
   }
   const sectorId = req.nextUrl.searchParams.get("sectorId") ?? undefined;
   const signals = await listSignals(session.orgId, sectorId);
-  return NextResponse.json({ signals });
+  return NextResponse.json({ signals, asOf: new Date().toISOString() });
 }
