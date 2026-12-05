@@ -4,8 +4,8 @@
 
 - Kontrol edilen depo: `/Users/sametozcan/ABYS-V3`
 - Dal: `feat/ask-sector-context`
-- Test edilen HEAD: `aa5d50e165b8cd43e74ed85b1ab989fa8b7ad6a5`
-- Bu kabul turundaki değişiklikler çalışma ağacında bulunuyor; commit, push, merge veya deploy yapılmadı.
+- Test edilen kaynak commit'i: `8cc8fb64eafdb5aa3a32ce8ff267578e31d9220c` (`feat/ask-sector-context`, GitHub'a push edildi; PR #1 açık).
+- Bu commit'in tam testi, izole production build'i ve webhook kabul testleri tamamlandı. Merge ve üretim deploy'u yapılmadı; Windows artifact ve GitHub PR CI sonuçları ayrıca bekleniyor.
 - Bu kayıt, yerel/izole doğrulamaları belgeler; üretim release onayı değildir.
 
 ## 2026-12-06 doğrulama sonuçları
@@ -76,7 +76,7 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 
 | Kapı | Sonuç | Kapsam |
 |---|---:|---|
-| Windows SQL Server build isolation | Windows runner Next.js/TypeScript build'ini ve 134/134 rota üretimini geçti; NSIS `.exe` üretildi | İlk tekrar, Electron Builder'ın CI algılayıp `GH_TOKEN` ile otomatik publish denemesi nedeniyle artifact adımından önce hata verdi. `desktop:package` artık `--publish never` kullanıyor; GitHub Actions artifact upload kendi adımı olarak kalıyor ve yeniden doğrulanacak |
+| Windows SQL Server build isolation / NSIS artifact | Önceki runner Next.js/TypeScript build ve 134/134 rotayı geçti; `.exe` üretti. `--publish never` sonrasında yeni runner'lar çalışıyor | Push workflow: [47584187896](https://github.com/sametfrei/ABYS-V3/actions/runs/47584187896); PR workflow: [47584192507](https://github.com/sametfrei/ABYS-V3/actions/runs/47584192507). İkisi de build/installer/SHA-256/Actions artifact adımlarını doğruluyor; sonuç açıkken bu rapor güncellenecek |
 | Webhook secret storage | 28/28 PGlite + 28/28 PostgreSQL 17.12 | AES-256-GCM envelope, Migration 8 legacy plaintext lazy-upgrade, yanlış/eksik master key fail-closed, key rotasyonu, v1/v2, replay/idempotency, secret view/rotation audit; her iki test koşusunda da ephemeral DB kullanıldı ve silindi |
 
 | Sonraki kabul kapıları | Açık | GitHub Windows artifact doğrulaması, tam CI, yönetilen PostgreSQL/staging kurulumu, Migration 18 için operatör onayı, EVREN canlı R2 (8192 token bütçesiyle ayrı onay gerekir), gerçek ERP/vendor kimlik bilgileri ve bağlantı kabulü, kod imzalama sertifikası, dört-göz kuralının ürün politikası için ayrı insan kararı |
