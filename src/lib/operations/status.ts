@@ -124,7 +124,7 @@ export function describeAiProviderConfig(
 ): AiProviderConfigStatus {
   const evren = {
     id: "evren" as const,
-    model: (env.EVREN_MODEL || EVREN_DEFAULT_MODEL).trim(),
+    model: env.EVREN_MODEL?.trim() || EVREN_DEFAULT_MODEL,
     credentialConfigured: present(env.EVREN_API_KEY),
     endpoint: (env.EVREN_BASE_URL || EVREN_DEFAULT_BASE_URL).trim(),
   };

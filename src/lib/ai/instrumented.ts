@@ -56,7 +56,7 @@ export function assessOutput(value: unknown): { valid: boolean; count: number | 
 
 export function modelForProvider(providerId: string, env: Record<string, string | undefined> = process.env): string | undefined {
   if (providerId === "ollama") return env.OLLAMA_MODEL || "qwen3:4b-instruct";
-  if (providerId === "evren") return (env.EVREN_MODEL || EVREN_DEFAULT_MODEL).trim();
+  if (providerId === "evren") return env.EVREN_MODEL?.trim() || EVREN_DEFAULT_MODEL;
   if (providerId === "gemini") return "gemini-flash-latest";
   if (providerId === "openai_compatible") return env.AI_OPENAI_MODEL?.trim() || undefined;
   return undefined;

@@ -14,9 +14,14 @@ import {
  * token'larıdır; ABYS'nin kısa yapılandırılmış analizleri için düşük efor yeterli).
  */
 export const EVREN_DEFAULT_BASE_URL = "https://evren-llmapi.ssyz.org.tr/v1";
-// 2026-12-01 gerçek testlerle seçildi: metin/JSON görevlerini karşıladı, EVREN'in
-// hafif katmanı. Fiyat API'de 0 CR (free_until 2026-12-01); sonrası bilinmiyor.
-export const EVREN_DEFAULT_MODEL = "qwen3.8-flash-next";
+// 2026-12-05: varsayılan DeepSeek. GET /v1/models ile doğrulandı (task=chat,
+// response_format ve reasoning_effort destekli; 1M bağlam). Fiyat 2026-12-05:
+// istem 5,67e-7, tamamlama/düşünme 2,268e-6 CR/token, hafta içi 09–18 ×2.
+// EVREN_MODEL ortam değişkeni her zaman önceliklidir.
+export const EVREN_DEFAULT_MODEL = "deepseek-v4.1-flash";
+// Alternatif model: otomatik yedek DEĞİLDİR (sessiz model değişimi yok);
+// yalnızca EVREN_MODEL=qwen3.8-flash-next ile açıkça seçilir.
+export const EVREN_ALTERNATIVE_MODEL = "qwen3.8-flash-next";
 const DEFAULT_MAX_TOKENS = 8192;
 export const EVREN_DEFAULT_REASONING_EFFORT = "low";
 
@@ -24,7 +29,7 @@ export const evrenProfile: ChatCompletionsProfile = {
   id: "evren",
   label: "EVREN",
   baseUrl: () => (process.env.EVREN_BASE_URL || EVREN_DEFAULT_BASE_URL).trim().replace(/\/+$/, ""),
-  model: () => (process.env.EVREN_MODEL || EVREN_DEFAULT_MODEL).trim(),
+  model: () => process.env.EVREN_MODEL?.trim() || EVREN_DEFAULT_MODEL,
   apiKey: () => {
     const key = process.env.EVREN_API_KEY?.trim();
     if (!key) {
