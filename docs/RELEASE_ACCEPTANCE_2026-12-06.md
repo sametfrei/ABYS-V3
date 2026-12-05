@@ -4,8 +4,8 @@
 
 - Kontrol edilen depo: `/Users/sametozcan/ABYS-V3`
 - Dal: `feat/ask-sector-context`
-- Test edilen kaynak commit'i: `8cc8fb64eafdb5aa3a32ce8ff267578e31d9220c` (`feat/ask-sector-context`, GitHub'a push edildi; PR #1 açık).
-- Bu commit'in tam testi, izole production build'i ve webhook kabul testleri tamamlandı. Merge ve üretim deploy'u yapılmadı; Windows artifact ve GitHub PR CI sonuçları ayrıca bekleniyor.
+- Ürün kaynak commit'i: `8cc8fb64eafdb5aa3a32ce8ff267578e31d9220c`; release dokümanı commit'i: `73d8027c6f6a8d27202e1b774526da662b1addc6` (`feat/ask-sector-context`, PR #1 açık).
+- GitHub PR CI, PR merge commit'i `749a0810f0fcadaac356921bfce8546ad6fd60d7` üzerinde 2026-12-05'te başarıyla tamamlandı. Windows push ve PR installer workflow'ları da başarıyla tamamlandı. `main`e merge ve üretime deploy yapılmadı.
 - Bu kayıt, yerel/izole doğrulamaları belgeler; üretim release onayı değildir.
 
 ## 2026-12-06 doğrulama sonuçları
@@ -39,14 +39,14 @@
 
 Bunlar yalnızca yerel kod değişikliği ve test çalıştırmasıyla kapatılamaz:
 
-1. **Kaynak release:** güncel değişiklikleri gözden geçirme, istenmeyen Claude/Ruflo çalışma artifaktlarını hariç tutma, kontrollü commit/push/merge ve CI doğrulaması.
+1. **PR/üretim release:** kod değişiklikleri kontrollü commit/push ile `feat/ask-sector-context` dalına gönderildi; PR #1 açık, CI ve Windows artifact kontrolleri başarılı. Merge ve kontrollü production deploy için insan release kararı bekleniyor; Claude/Ruflo/MCP yerel çalışma artifaktları commit'e alınmadı.
 2. **Üretim veritabanı:** yönetilen PostgreSQL staging erişimi; TLS, migration, rollback, backup/restore kabulü. Migration 18 için açık insan kararı.
 3. **Gerçek entegrasyon:** müşteri ERP/CRM vendor endpoint ve least-privilege kimlik bilgileriyle okuma/mapping/senkron/tenant izolasyonu kabulü.
 4. **EVREN:** üretim API anahtarı, güncel maliyet/kota, veri bölgesi ve müşteri verisi aktarım politikasının onayı; canlı sağlayıcı smoke'u.
 5. **Dış istihbarat:** her kaynağın lisans, saklama, atıf ve ticari kullanım şartlarının hukuk/iş sahibi tarafından onayı; canlı adaptör biçim doğrulaması.
 6. **Güvenlik ve operasyon:** SSO/tenant, penetrasyon testi, secrets manager, domain/TLS, monitoring/alerting, yedekleme ve incident/restore runbook'u, kapasite testi.
 7. **İşlem onayı:** dört-göz (hazırlayan ≠ onaylayan) kuralı ve gerçek dış sisteme yazma senaryoları için insan kararı ve vendor kabulü.
-8. **Windows masaüstü:** GitHub Windows runner, MSSQL/Turbopack ayrıştırma düzeltmesinden sonra Next.js build'ini ve 134/134 rotayı geçti; NSIS `.exe` üretti. İlk denemede Electron Builder otomatik GitHub publish için `GH_TOKEN` istedi ve Actions artifact adımını atladı. `desktop:package` şimdi `--publish never` kullanıyor; yeni commit'te Windows runner'ın SHA-256 ve Actions artifact upload sonucu doğrulanacak. Gerçek Windows kurulum kabulü ve kod imzalama sertifikası hâlâ açık. Üretim bağımlılık audit'i 0 açık; tam geliştirme ağacında Electron Builder/app-builder-lib zincirinden 11 Moderate bulgu var. npm düzeltmesi `electron-builder@25.1.0`'a major downgrade önerdiğinden 26.x paketleme zinciri körlemesine düşürülmedi.
+8. **Windows masaüstü:** Push ve PR Windows runner'ları başarılı; Next.js/TypeScript build'i ve 134/134 rota üretimi geçti, NSIS `.exe` oluşturuldu, SHA-256 doğrulandı ve Actions artifact yüklendi. PR artifact `15960086062`, dosya SHA-256 `df272251905cbc7b04365dddaf5e185bf3e42d061947cf9bf2b5c4b13e65dfc8`, 260,914,361 byte. EXE imzasızdır; gerçek Windows kullanıcı oturumunda kurulum/SmartScreen kabul testi ve Authenticode code-signing sertifikası açık. Üretim dependency audit'i 0 bulgu; tam geliştirme ağacında Electron Builder/app-builder-lib zincirinden 11 Moderate bulgu var. npm düzeltmesi `electron-builder@25.1.0`'a major downgrade önerdiğinden 26.x paketleme zinciri körlemesine düşürülmedi.
 9. **Ticari SaaS:** tenant provisioning, plan/entitlement, lisans, faturalama, kullanım kotası ve destek yaşam döngüsü ürün kararıyla tamamlanmalı.
 
 ## Kapanış ölçütü
@@ -76,7 +76,8 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 
 | Kapı | Sonuç | Kapsam |
 |---|---:|---|
-| Windows SQL Server build isolation / NSIS artifact | Önceki runner Next.js/TypeScript build ve 134/134 rotayı geçti; `.exe` üretti. `--publish never` sonrasında yeni runner'lar çalışıyor | Push workflow: [47584187896](https://github.com/sametfrei/ABYS-V3/actions/runs/47584187896); PR workflow: [47584192507](https://github.com/sametfrei/ABYS-V3/actions/runs/47584192507). İkisi de build/installer/SHA-256/Actions artifact adımlarını doğruluyor; sonuç açıkken bu rapor güncellenecek |
+| Windows SQL Server build isolation / NSIS artifact | Push ve PR workflow'ları başarılı; Next.js/TypeScript build, 134/134 rota, NSIS EXE, SHA-256 ve Actions artifact upload geçti | PR run [47584260738](https://github.com/sametfrei/ABYS-V3/actions/runs/47584260738), artifact `15960086062` (14 gün saklama; bitiş 2026-12-19). Dosya `ABYS-Desktop-Setup-1.0.0-x64.exe`, 260,914,361 byte; EXE SHA-256 `df272251905cbc7b04365dddaf5e185bf3e42d061947cf9bf2b5c4b13e65dfc8`. Artifact ZIP SHA-256 `28fa60cdeed4c64bf077ee8ea79f9a6c78552d2153a3fe7682b694a511c62be2`. Push run [47584187896](https://github.com/sametfrei/ABYS-V3/actions/runs/47584187896) ve branch artifact `15959674297` de başarılı. Kurulum EXE imzasız; gerçek Windows kurulum/SmartScreen testi ve code-signing sertifikası ayrıca açık |
 | Webhook secret storage | 28/28 PGlite + 28/28 PostgreSQL 17.12 | AES-256-GCM envelope, Migration 8 legacy plaintext lazy-upgrade, yanlış/eksik master key fail-closed, key rotasyonu, v1/v2, replay/idempotency, secret view/rotation audit; her iki test koşusunda da ephemeral DB kullanıldı ve silindi |
+| GitHub PR CI | Başarılı | [Run 47584260733](https://github.com/sametfrei/ABYS-V3/actions/runs/47584260733), merge commit `749a0810f0fcadaac356921bfce8546ad6fd60d7`; Vitest 3.180 passed / 16 skipped / 0 failed (244 files passed, 2 skipped, 508.91 s); `tests/market-pulse-auth.test.ts` worker timeout warning sonrası ayrı retry 10/10 passed; Migration 18 isolated 10/10; `npm audit --omit=dev` 0 vulnerabilities; Next standalone production build 134/134 routes |
 
-| Sonraki kabul kapıları | Açık | GitHub Windows artifact doğrulaması, tam CI, yönetilen PostgreSQL/staging kurulumu, Migration 18 için operatör onayı, EVREN canlı R2 (8192 token bütçesiyle ayrı onay gerekir), gerçek ERP/vendor kimlik bilgileri ve bağlantı kabulü, kod imzalama sertifikası, dört-göz kuralının ürün politikası için ayrı insan kararı |
+| Sonraki kabul kapıları | Açık | Yönetilen PostgreSQL/staging ve backup/restore/rollback kabulü; gerçek veride Migration 18 için operatör kararı; EVREN canlı R2 (8192 token için ayrı bütçe/onay), gerçek ERP/vendor kimlik bilgileri ve least-privilege bağlantı kabulü; dış istihbarat lisans/atıf onayı; Windows gerçek kurulum smoke ve code-signing sertifikası; SSO/domain/TLS/monitoring/pentest; dört-göz onay politikasının insan kararı ve implementation; SaaS provisioning/entitlement/billing kararı |
