@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import type { AbysProfile } from "@/lib/profile";
 import type { RoleId } from "@/lib/roles";
@@ -9,7 +9,6 @@ import { useSession } from "@/lib/use-session";
 import { getRole } from "@/lib/roles";
 import { getSector } from "@/lib/sectors";
 import { SECTOR_CALCULATORS, type CalculatorDef } from "@/lib/calculators";
-import type { CommercialKpis, ManagementKpis } from "@/lib/demo/tais/kpi";
 import {
   DEFAULT_LOCALE,
   readLocale,
@@ -36,23 +35,10 @@ function formatMessage(
 
 type Tab = "ai" | "calculator";
 
-interface TaisAnalysisOperations {
-  workloadByTeam: Array<{ teamId: string; teamName: string; openTaskCount: number; capacity: number; utilization: number }>;
-  tasksByCategory: Array<{ category: string; categoryLabel: string; total: number; open: number; overdue: number }>;
-  openWorkByLocation: Array<{ locationId: string; locationName: string; openTaskCount: number }>;
-}
-
-interface TaisAnalysis {
-  operations: TaisAnalysisOperations;
-  commercial: CommercialKpis;
-  management: ManagementKpis;
-}
-
 export default function AnalysisPage() {
   const locale = useLocale();
   const [tab, setTab] = useState<Tab>("ai");
   const session = useSession();
-  const isTais = session?.orgCode === "tais-ikf-demo";
   // Sunucu oturumu, local onboarding profilinden önce gelir. AI analiz
   // sekmesi için session'dan güvenli bir görünüm profili türetilir.
   const sessionProfile: AbysProfile | null = session
@@ -63,56 +49,11 @@ export default function AnalysisPage() {
       }
     : null;
   const effectiveProfile = sessionProfile;
-  const [taisAnalysis, setTaisAnalysis] = useState<TaisAnalysis | null>(null);
-  useEffect(() => {
-    if (!isTais) return;
-    let cancelled = false;
-    fetch("/api/tais/analysis")
-      .then(async (r) => (r.ok ? await r.json() : null))
-      .then((data) => {
-        if (!cancelled) setTaisAnalysis(data);
-      })
-      .catch(() => {
-        if (!cancelled) setTaisAnalysis(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isTais]);
-
   if (session === undefined || session === null) return null;
-
-  if (isTais) {
-    return (
-      <div>
-        <PageHeader
-          eyebrow={t(locale, "analysis.eyebrow")}
-          title={t(locale, "analysis.tais.title")}
-          accent={t(locale, "analysis.tais.titleAccent")}
-          desc={t(locale, "analysis.tais.subtitle")}
-        />
-        <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-2xl space-y-10">
-          {effectiveProfile && (
-            <section>
-              <p className="text-xs tracking-widest text-abys-muted font-semibold mb-3">
-                {t(locale, "analysis.tab.ai")}
-              </p>
-              <AiAnalysisTab profile={effectiveProfile} />
-            </section>
-          )}
-          {taisAnalysis === null ? (
-            <p className="text-sm text-abys-muted">{t(locale, "analysis.loading")}</p>
-          ) : (
-            <TaisAnalysisView data={taisAnalysis} />
-          )}
-        </div>
-      </div>
-    );
-  }
 
   if (!effectiveProfile) {
     return <p className="px-4 sm:px-6 lg:px-10 py-10 text-sm text-abys-muted">
-        {t(locale, "analysis.tais.noData")}
+        {t(locale, "analysis.noProfile")}
       </p>;
   }
 
@@ -141,114 +82,6 @@ export default function AnalysisPage() {
           {tab === "calculator" && <CalculatorTab profile={effectiveProfile} />}
         </div>
       </div>
-    </div>
-  );
-}
-
-function TaisAnalysisView({ data }: { data: TaisAnalysis }) {
-  const locale = useLocale();
-  return (
-    <div className="space-y-8">
-      <div>
-        <p className="text-xs tracking-widest text-abys-muted font-semibold mb-3">
-          {t(locale, "analysis.byCategoryHeading")}
-        </p>
-        <div className="rounded-xl border border-abys-cream-border bg-abys-cream overflow-hidden">
-          <div className="grid grid-cols-[1fr_auto_auto_auto] gap-3 px-4 py-2.5 text-[10px] tracking-wide text-abys-muted font-semibold border-b border-abys-ink/10">
-            <span>{t(locale, "analysis.colService")}</span>
-            <span>{t(locale, "analysis.colTotal")}</span>
-            <span>{t(locale, "analysis.colOpen")}</span>
-            <span>{t(locale, "analysis.colOverdue")}</span>
-          </div>
-          {data.operations.tasksByCategory.map((row) => (
-            <div key={row.category} className="grid grid-cols-[1fr_auto_auto_auto] gap-3 px-4 py-2.5 text-sm border-b border-abys-ink/5 last:border-0">
-              <span className="text-abys-ink font-medium">{row.categoryLabel}</span>
-              <span className="font-mono text-abys-navy">{row.total}</span>
-              <span className="font-mono text-abys-navy">{row.open}</span>
-              <span className={`font-mono ${row.overdue > 0 ? "text-abys-critical" : "text-abys-navy"}`}>{row.overdue}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <p className="text-xs tracking-widest text-abys-muted font-semibold mb-3">
-          {t(locale, "analysis.byTeamHeading")}
-        </p>
-        <div className="rounded-xl border border-abys-cream-border bg-abys-cream overflow-hidden">
-          <div className="grid grid-cols-[1fr_auto_auto_auto] gap-3 px-4 py-2.5 text-[10px] tracking-wide text-abys-muted font-semibold border-b border-abys-ink/10">
-            <span>{t(locale, "analysis.colTeam")}</span>
-            <span>{t(locale, "analysis.colOpenTask")}</span>
-            <span>{t(locale, "analysis.colCapacity")}</span>
-            <span>{t(locale, "analysis.colUtilization")}</span>
-          </div>
-          {data.operations.workloadByTeam.map((row) => (
-            <div key={row.teamId} className="grid grid-cols-[1fr_auto_auto_auto] gap-3 px-4 py-2.5 text-sm border-b border-abys-ink/5 last:border-0">
-              <span className="text-abys-ink font-medium">{row.teamName}</span>
-              <span className="font-mono text-abys-navy">{row.openTaskCount}</span>
-              <span className="font-mono text-abys-navy">{row.capacity}</span>
-              <span className={`font-mono ${row.utilization >= 0.85 ? "text-abys-critical" : "text-abys-navy"}`}>
-                %{Math.round(row.utilization * 100)}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <p className="text-xs tracking-widest text-abys-muted font-semibold mb-3">
-          {t(locale, "analysis.byLocationHeading")}
-        </p>
-        <div className="rounded-xl border border-abys-cream-border bg-abys-cream overflow-hidden">
-          {data.operations.openWorkByLocation.slice(0, 10).map((row) => (
-            <div key={row.locationId} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm border-b border-abys-ink/5 last:border-0">
-              <span className="text-abys-ink font-medium">{row.locationName}</span>
-              <span className="font-mono text-abys-navy">{row.openTaskCount}</span>
-            </div>
-          ))}
-          {data.operations.openWorkByLocation.length === 0 && (
-            <p className="text-sm text-abys-muted px-4 py-3">
-              {t(locale, "analysis.noOpenWork")}
-            </p>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <KpiTile
-          label={t(locale, "analysis.kpi.opsHealth")}
-          value={`%${data.management.operationsHealthScore}`}
-        />
-        <KpiTile
-          label={t(locale, "analysis.kpi.sla")}
-          value={`%${data.management.slaComplianceRatePct}`}
-        />
-        <KpiTile
-          label={t(locale, "analysis.kpi.teamCapacity")}
-          value={`%${data.management.teamCapacityScore}`}
-        />
-        <KpiTile
-          label={t(locale, "analysis.kpi.customerRisk")}
-          value={`%${data.management.customerRiskScore}`}
-        />
-        <KpiTile
-          label={t(locale, "analysis.kpi.openDeals")}
-          value={String(data.commercial.openDealCount)}
-        />
-        <KpiTile
-          label={t(locale, "analysis.kpi.upcomingRenewal")}
-          value={String(data.commercial.upcomingRenewalCount)}
-        />
-      </div>
-    </div>
-  );
-}
-
-function KpiTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3">
-      <p className="text-[10px] tracking-wide text-abys-muted uppercase truncate">{label}</p>
-      <p className="font-mono text-lg text-abys-navy">{value}</p>
     </div>
   );
 }

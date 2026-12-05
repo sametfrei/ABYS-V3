@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { getActiveProvider } from "@/lib/ai/provider";
-import { getLoggedProvider } from "@/lib/ai/instrumented";
+import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumented";
 import { getSector } from "@/lib/sectors";
 import { streamedJsonResponse } from "@/lib/ai/stream-route";
 import { getSession } from "@/lib/auth/core";
@@ -12,8 +11,18 @@ import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { insertDataset, insertRiskSignals } from "@/lib/db/repos/data";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { localizedError } from "@/lib/api-i18n";
+import { markUnverifiedAssessment } from "@/lib/ai/provenance";
+import { verifyRiskAssessments } from "@/lib/ai/verify-risk";
+import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 
 export const maxDuration = 600;
+
+
+/** Sayı doğrulamasında KPI bağı ve birimi için kurumun KPI tanımları (oturumsuzsa yok). */
+async function kpiLabels(orgId: string | undefined): Promise<{ name: string; unit: string | null }[]> {
+  if (!orgId) return [];
+  return (await listDefinitions(orgId).catch(() => [])).map((definition) => ({ name: definition.name, unit: definition.unit }));
+}
 
 export async function POST(req: NextRequest) {
   let body: { sectorId?: string; data?: string };
@@ -67,12 +76,16 @@ export async function POST(req: NextRequest) {
   return streamedJsonResponse(async () => {
     const provider = session
       ? await getLoggedProvider({ orgId: session.orgId, actor: session.displayName })
-      : await getActiveProvider();
-    const assessments = await provider.assessRisk({
+      : await getGatedAnonymousProvider();
+    const raw = await provider.assessRisk({
       sectorLabel: sector.label,
       riskCategories: sector.riskCategories,
       data,
     });
+    // WP8: model çıktısı KPI/kayıt kanıtına bağlı değildir → "AI taslağı", güven sınırlı.
+    // Girdide geçmeyen sayılar (model hesabı yüzde/fark/kat) kullanıcıya ve kalıcı sinyale gitmez.
+    const { assessments: checked } = verifyRiskAssessments(raw, data, { labels: await kpiLabels(session?.orgId) });
+    const assessments = checked.map((a) => markUnverifiedAssessment(a, provider.id));
     // Oturum varsa: ham veri (soy) + sinyaller kurum adına kalıcılaşır.
     if (session && assessments.length > 0) {
       const datasetId = await insertDataset({
@@ -84,6 +97,6 @@ export async function POST(req: NextRequest) {
       });
       await insertRiskSignals(session.orgId, sector.id, datasetId, assessments);
     }
-    return { assessments, persisted: !!session };
+    return { assessments, persisted: !!session, provenance: "ai_unverified" as const };
   });
 }

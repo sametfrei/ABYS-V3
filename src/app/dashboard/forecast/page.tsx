@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { pickDefaultForecastLabel } from "@/lib/forecast-default";
+import { localizeServerText } from "@/lib/server-text-i18n";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { ExportLink } from "@/components/ExportLink";
@@ -13,12 +15,22 @@ import {
   type ShellKey,
 } from "@/lib/i18n";
 
+interface SeriesSource {
+  scope: string;
+  kind: "org" | "connector";
+  sourceLabel: string;
+  numericPoints: number;
+}
+
 interface LabelRow {
   label: string;
   numericPoints: number;
   totalPoints: number;
   lastAt: string | null;
   forecastable: boolean;
+  ambiguous?: boolean;
+  sources?: SeriesSource[];
+  openSignals?: { critical: number; warning: number };
 }
 
 interface ForecastPoint {
@@ -64,6 +76,13 @@ interface ForecastData {
     note: string;
   };
   adjustedPoints?: ForecastPoint[] | null;
+  series?: {
+    scope: string | null;
+    resolution: "single" | "merged" | "explicit" | "ambiguous" | "empty";
+    ambiguous: boolean;
+    sources: SeriesSource[];
+    mergeContract: { method: string; configIds: string[] } | null;
+  };
   insufficientData: boolean;
   minRequired: number;
   provenance: {
@@ -102,8 +121,8 @@ function formatMessage(
   );
 }
 
-function fmt(n: number): string {
-  return n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+function fmt(n: number, locale: Locale): string {
+  return n.toLocaleString(locale === "en" ? "en-US" : "tr-TR", { maximumFractionDigits: 2 });
 }
 
 function formatObservationTime(value: string | null, locale: Locale): string | null {
@@ -141,7 +160,7 @@ function ForecastEvidencePanel({ data }: { data: ForecastData }) {
           </dd>
           <dd className="mt-0.5 text-[11px] text-abys-muted">
             {forecast && hasMae
-              ? formatMessage(locale, "forecast.backtestMae", { mae: fmt(forecast.selectedMae) })
+              ? formatMessage(locale, "forecast.backtestMae", { mae: fmt(forecast.selectedMae, locale) })
               : t(locale, "forecast.maeMissing")}
           </dd>
         </div>
@@ -164,7 +183,7 @@ function ForecastEvidencePanel({ data }: { data: ForecastData }) {
           </dt>
           <dd className="mt-0.5 text-sm font-medium text-abys-ink">
             {firstPoint && hasRange
-              ? `${fmt(firstPoint.p10)} – ${fmt(firstPoint.p90)}`
+              ? `${fmt(firstPoint.p10, locale)} – ${fmt(firstPoint.p90, locale)}`
               : t(locale, "forecast.missingInResponse")}
           </dd>
           <dd className="mt-0.5 text-[11px] text-abys-muted">
@@ -186,7 +205,7 @@ function ForecastEvidencePanel({ data }: { data: ForecastData }) {
         {assumptions.length > 0 ? (
           <ul className="space-y-0.5 text-xs text-abys-muted">
             {assumptions.map((assumption, index) => (
-              <li key={index}>• {assumption}</li>
+              <li key={index}>• {localizeServerText(assumption, locale)}</li>
             ))}
           </ul>
         ) : (
@@ -241,6 +260,7 @@ export default function ForecastPage() {
   const locale = useLocale();
   const [labels, setLabels] = useState<LabelRow[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedScope, setSelectedScope] = useState<string | null>(null);
   const [data, setData] = useState<ForecastData | null>(null);
   const [alerts, setAlerts] = useState<AnomalySummary[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -248,6 +268,10 @@ export default function ForecastPage() {
   const [signalBusy, setSignalBusy] = useState(false);
   const [signalMessage, setSignalMessage] = useState("");
   const [signalError, setSignalError] = useState("");
+  const pickRef = useRef<(label: string) => Promise<void>>(async () => {});
+  useEffect(() => {
+    pickRef.current = pick;
+  });
 
   useEffect(() => {
     const effectLocale = readLocale();
@@ -264,7 +288,12 @@ export default function ForecastPage() {
           );
         }
         const body = (await res.json()) as { labels: LabelRow[] };
-        if (!cancelled) setLabels(body.labels);
+        if (cancelled) return;
+        setLabels(body.labels);
+        // Boş ekran yerine en kritik tahmin edilebilir KPI varsayılan seçilir;
+        // kullanıcı başka seriyi tıklayarak değiştirebilir.
+        const preferred = pickDefaultForecastLabel(body.labels);
+        if (preferred) void pickRef.current(preferred.label);
       })
       .catch((err) => {
         if (!cancelled) {
@@ -324,12 +353,14 @@ export default function ForecastPage() {
     }
   }
 
-  async function pick(label: string) {
+  async function pick(label: string, scope: string | null = null) {
     setSelected(label);
+    setSelectedScope(scope);
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/forecast?label=${encodeURIComponent(label)}&horizon=3`, {
+      const scopeQuery = scope ? `&scope=${encodeURIComponent(scope)}` : "";
+      const res = await fetch(`/api/forecast?label=${encodeURIComponent(label)}&horizon=3${scopeQuery}`, {
         cache: "no-store",
       });
       const body = await res.json();
@@ -392,7 +423,9 @@ export default function ForecastPage() {
               >
                 {l.label}
                 <span className="ml-2 text-[11px] opacity-70">
-                  {formatMessage(locale, "forecast.seriesNumeric", { count: l.numericPoints })}
+                  {l.ambiguous
+                    ? formatMessage(locale, "forecast.sourcesCount", { count: l.sources?.length ?? 0 })
+                    : formatMessage(locale, "forecast.seriesNumeric", { count: l.numericPoints })}
                 </span>
               </button>
             ))}
@@ -412,7 +445,7 @@ export default function ForecastPage() {
                 return (
                   <li key={a.label} className="text-xs text-abys-ink">
                     <span className="font-medium">{a.label}</span> ·{" "}
-                    {formatMessage(locale, "forecast.anomalyScore", { score: last.score })} (
+                    {formatMessage(locale, "forecast.anomalyScore", { score: fmt(last.score, locale) })} (
                     {last.direction === "above"
                       ? t(locale, "forecast.above")
                       : t(locale, "forecast.below")}) ·{" "}
@@ -463,13 +496,46 @@ export default function ForecastPage() {
                       evidence: EVIDENCE_LABEL[data.forecast.evidence]
                         ? t(locale, EVIDENCE_LABEL[data.forecast.evidence])
                         : t(locale, "forecast.evidenceUnknown"),
-                      mae: fmt(data.forecast.selectedMae),
+                      mae: fmt(data.forecast.selectedMae, locale),
                     })}
                   </span>
                 )}
               </div>
 
-              {data.insufficientData || !data.forecast ? (
+              {data.series && data.series.sources.filter((source) => source.kind === "connector").length > 1 && (
+                <div className="mb-3" data-testid="series-scope">
+                  <p className="text-[11px] text-abys-muted mb-1">{t(locale, "forecast.sourceScope")}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      ...(data.series.mergeContract
+                        ? [{ scope: null as string | null, text: t(locale, "forecast.sourceMerged") }]
+                        : []),
+                      ...data.series.sources.map((source) => ({
+                        scope: source.scope as string | null,
+                        text: `${source.kind === "org" ? t(locale, "forecast.sourceOrg") : source.sourceLabel} · ${source.numericPoints}`,
+                      })),
+                    ].map((option) => (
+                      <button
+                        key={option.scope ?? "default"}
+                        onClick={() => pick(data.label, option.scope)}
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] ${
+                          selectedScope === option.scope
+                            ? "bg-abys-navy text-white border-abys-navy"
+                            : "border-abys-ink/15 text-abys-ink hover:bg-white/60"
+                        }`}
+                      >
+                        {option.text}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {data.series?.ambiguous ? (
+                <p className="text-sm text-abys-muted" data-testid="ambiguous-sources">
+                  {t(locale, "forecast.ambiguousSources")}
+                </p>
+              ) : data.insufficientData || !data.forecast ? (
                 <p className="text-sm text-abys-muted">
                   {formatMessage(locale, "forecast.insufficientData", {
                     min: data.minRequired,
@@ -505,9 +571,9 @@ export default function ForecastPage() {
                         <p className="text-[11px] text-abys-muted">
                           {formatMessage(locale, "forecast.period", { step: p.step })}
                         </p>
-                        <p className="font-mono text-lg text-abys-navy">{fmt(p.value)}</p>
+                        <p className="font-mono text-lg text-abys-navy">{fmt(p.value, locale)}</p>
                         <p className="text-[11px] text-abys-muted">
-                          P10–P90: {fmt(p.p10)} – {fmt(p.p90)}
+                          P10–P90: {fmt(p.p10, locale)} – {fmt(p.p90, locale)}
                         </p>
                       </div>
                     ))}
@@ -516,7 +582,7 @@ export default function ForecastPage() {
               )}
             </div>
 
-            {data.forecast && <ForecastSnapshotPanel label={data.label} />}
+            {data.forecast && <ForecastSnapshotPanel label={data.label} scope={selectedScope} />}
 
             {data.forecast && (
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
@@ -539,8 +605,8 @@ export default function ForecastPage() {
                         <td className="py-1">
                           {MODEL_LABEL[b.model] ? t(locale, MODEL_LABEL[b.model]) : b.model}
                         </td>
-                        <td className="py-1 font-mono">{fmt(b.mae)}</td>
-                        <td className="py-1 font-mono">{fmt(b.rmse)}</td>
+                        <td className="py-1 font-mono">{fmt(b.mae, locale)}</td>
+                        <td className="py-1 font-mono">{fmt(b.rmse, locale)}</td>
                         <td className="py-1 font-mono">{b.mape === null ? "—" : `${Math.round(b.mape * 100)}%`}</td>
                         <td className="py-1 font-mono">{b.points}</td>
                       </tr>
@@ -579,10 +645,16 @@ interface SnapshotRow {
   createdAt: string;
   createdBy: string;
   evaluation: {
-    status: "pending" | "evaluated";
+    status: "pending" | "evaluated" | "scope_mismatch";
     actual: number | null;
     insideRange: boolean | null;
     absError: number | null;
+  };
+  sourceScope?: {
+    seriesScope: string | null;
+    check: string;
+    actualSource: { scope: string; sourceLabel: string } | null;
+    detail: string | null;
   };
 }
 
@@ -590,13 +662,14 @@ interface SnapshotSummary {
   total: number;
   evaluated: number;
   pending: number;
+  scopeMismatch?: number;
   hits: number;
   misses: number;
   hitRate: number | null;
   meanAbsError: number | null;
 }
 
-function ForecastSnapshotPanel({ label }: { label: string }) {
+function ForecastSnapshotPanel({ label, scope }: { label: string; scope: string | null }) {
   const locale = useLocale();
   const [snapshots, setSnapshots] = useState<SnapshotRow[]>([]);
   const [summary, setSummary] = useState<SnapshotSummary | null>(null);
@@ -669,7 +742,7 @@ function ForecastSnapshotPanel({ label }: { label: string }) {
       const res = await fetch("/api/forecast/snapshots", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label }),
+        body: JSON.stringify(scope ? { label, scope } : { label }),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -721,6 +794,11 @@ function ForecastSnapshotPanel({ label }: { label: string }) {
             <p className="text-[11px] text-abys-muted">
               {formatMessage(locale, "forecast.pendingCount", { count: summary.pending })}
             </p>
+            {(summary.scopeMismatch ?? 0) > 0 && (
+              <p className="text-[11px] text-abys-critical" data-testid="snapshot-scope-mismatch-count">
+                {formatMessage(locale, "forecast.scopeMismatchCount", { count: summary.scopeMismatch ?? 0 })}
+              </p>
+            )}
           </div>
           <div className="rounded-lg border border-abys-cream-border bg-white/60 px-3 py-2">
             <p className="text-abys-muted">{t(locale, "forecast.rangeHit")}</p>
@@ -737,7 +815,7 @@ function ForecastSnapshotPanel({ label }: { label: string }) {
           <div className="rounded-lg border border-abys-cream-border bg-white/60 px-3 py-2">
             <p className="text-abys-muted">{t(locale, "forecast.meanAbsError")}</p>
             <p className="mt-1 font-semibold text-abys-ink">
-              {summary.meanAbsError === null ? "—" : fmt(summary.meanAbsError)}
+              {summary.meanAbsError === null ? "—" : fmt(summary.meanAbsError, locale)}
             </p>
           </div>
           <div className="rounded-lg border border-abys-cream-border bg-white/60 px-3 py-2">
@@ -756,12 +834,12 @@ function ForecastSnapshotPanel({ label }: { label: string }) {
                 {new Date(snap.createdAt).toLocaleDateString(locale)}
               </span>
               <span>
-                P10–P90 {fmt(snap.p10)} – {fmt(snap.p90)}
+                P10–P90 {fmt(snap.p10, locale)} – {fmt(snap.p90, locale)}
               </span>
               {snap.evaluation.status === "evaluated" ? (
                 <span className={snap.evaluation.insideRange ? "text-abys-healthy" : "text-abys-critical"}>
                   {formatMessage(locale, "forecast.actual", {
-                    value: fmt(snap.evaluation.actual ?? 0),
+                    value: fmt(snap.evaluation.actual ?? 0, locale),
                   })}{" "}
                   ·{" "}
                   {snap.evaluation.insideRange
@@ -769,11 +847,31 @@ function ForecastSnapshotPanel({ label }: { label: string }) {
                     : t(locale, "forecast.outsideRange")}
                   {snap.evaluation.absError !== null &&
                     ` · ${formatMessage(locale, "forecast.absError", {
-                      value: fmt(snap.evaluation.absError),
+                      value: fmt(snap.evaluation.absError, locale),
                     })}`}
+                </span>
+              ) : snap.evaluation.status === "scope_mismatch" ? (
+                <span className="text-abys-critical" title={snap.sourceScope?.detail ?? undefined}>
+                  {snap.sourceScope?.actualSource
+                    ? formatMessage(locale, "forecast.scopeMismatchOtherSource", {
+                        source: snap.sourceScope.actualSource.sourceLabel,
+                      })
+                    : snap.sourceScope?.check === "merge_contract_changed"
+                      ? t(locale, "forecast.scopeMismatchContract")
+                      : t(locale, "forecast.scopeMismatchLegacy")}
                 </span>
               ) : (
                 <span>{t(locale, "forecast.evaluationPending")}</span>
+              )}
+              {snap.sourceScope?.seriesScope && snap.sourceScope.seriesScope !== "org" && (
+                <span>
+                  {formatMessage(locale, "forecast.snapshotScope", {
+                    scope:
+                      snap.sourceScope.seriesScope === "merged"
+                        ? t(locale, "forecast.sourceMerged")
+                        : snap.sourceScope.seriesScope.slice(0, 18),
+                  })}
+                </span>
               )}
             </li>
           ))}

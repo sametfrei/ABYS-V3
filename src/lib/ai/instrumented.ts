@@ -2,6 +2,7 @@ import type { AiProvider } from "./provider";
 import { activePolicy } from "./provider";
 import { EVREN_DEFAULT_MODEL } from "./providers/evren";
 import { collectAiUsage, type AiUsage } from "./usage";
+import { PUBLIC_DEMO_ORG_ID, publicUsageLast24h, runThroughAiGate, type AiGateDeps } from "./gate";
 
 /**
  * Sağlayıcı çağrılarını model_runs tablosuna kaydeden sarmalayıcı.
@@ -55,7 +56,7 @@ export function assessOutput(value: unknown): { valid: boolean; count: number | 
 
 export function modelForProvider(providerId: string, env: Record<string, string | undefined> = process.env): string | undefined {
   if (providerId === "ollama") return env.OLLAMA_MODEL || "qwen3:4b-instruct";
-  if (providerId === "evren") return (env.EVREN_MODEL || EVREN_DEFAULT_MODEL).trim();
+  if (providerId === "evren") return env.EVREN_MODEL?.trim() || EVREN_DEFAULT_MODEL;
   if (providerId === "gemini") return "gemini-flash-latest";
   if (providerId === "openai_compatible") return env.AI_OPENAI_MODEL?.trim() || undefined;
   return undefined;
@@ -129,14 +130,89 @@ export function withModelRunLogging(
     };
   }
 
+  if (provider.generateExecutiveBriefing) {
+    const original = provider.generateExecutiveBriefing.bind(provider);
+    wrapped.generateExecutiveBriefing = async (params) => {
+      const started = now();
+      const outcome = await collectAiUsage(() => original(params));
+      const resultCount = outcome.ok ? outcome.value.statements.length : undefined;
+      await logger({
+        orgId: context.orgId,
+        taskType: "executive_briefing",
+        provider: provider.id,
+        model: modelForProvider(provider.id),
+        policy: activePolicy(),
+        latencyMs: Math.max(0, now() - started),
+        outputValid: outcome.ok && (resultCount ?? 0) > 0,
+        resultCount,
+        actor: context.actor,
+        usage: outcome.usage,
+      }).catch(() => {});
+      if (!outcome.ok) throw outcome.error;
+      return outcome.value;
+    };
+  }
+
   return wrapped;
 }
 
-/** Oturumlu rotalar için: aktif sağlayıcıyı kayıtlı sarmalayıcıyla döndürür. */
+/**
+ * Sağlayıcının her model yöntemini AI kapısından geçirir (P0.5). Kapı, kayıt
+ * sarmalayıcısının DIŞINDADIR: reddedilen çağrı sağlayıcıya gitmez ve bütçeyi
+ * tüketen bir model koşusu olarak kaydedilmez.
+ */
+export function withAiGate(provider: AiProvider, context: { orgId: string }, deps: AiGateDeps): AiProvider {
+  const gated = { ...provider } as AiProvider;
+  const methods = [...Object.keys(TASK_TYPES), "answerGroundedQuestion", "generateExecutiveBriefing"] as const;
+  for (const method of methods) {
+    const original = (provider as unknown as Record<string, unknown>)[method];
+    if (typeof original !== "function") continue;
+    (gated as unknown as Record<string, unknown>)[method] = (...args: unknown[]) =>
+      runThroughAiGate({ orgId: context.orgId, providerId: provider.id }, deps, () =>
+        (original as (...a: unknown[]) => Promise<unknown>).apply(provider, args)
+      );
+  }
+  return gated;
+}
+
+/** Oturumlu rotalar için: aktif sağlayıcıyı AI kapısı + kayıt sarmalayıcısıyla döndürür. */
 export async function getLoggedProvider(context: { orgId: string; actor?: string }): Promise<AiProvider> {
-  const [{ getActiveProvider }, { logModelRun }] = await Promise.all([
+  const [{ getActiveProvider }, { logModelRun, aiUsageLast24h, aiUsageGlobalLast24h }] = await Promise.all([
     import("./provider"),
     import("@/lib/db/repos/model-runs"),
   ]);
-  return withModelRunLogging(await getActiveProvider(), context, logModelRun);
+  const logged = withModelRunLogging(await getActiveProvider(), context, logModelRun);
+  return withAiGate(logged, context, { usageLast24h: aiUsageLast24h, globalUsageLast24h: aiUsageGlobalLast24h });
+}
+
+/**
+ * Oturumsuz (herkese açık demo) rotalar için: aktif sağlayıcı AI kapısından geçer
+ * (ücretli anahtar, eşzamanlılık, geri çekilme ve süreç içi genel bütçe). Kurum
+ * kaydı olmadığından model_runs'a yazılmaz.
+ */
+export async function getGatedAnonymousProvider(): Promise<AiProvider> {
+  const [{ getActiveProvider }, { aiUsageGlobalLast24h }] = await Promise.all([
+    import("./provider"),
+    import("@/lib/db/repos/model-runs"),
+  ]);
+  // M5: ayrı demo havuzu (PUBLIC_DEMO_ORG_ID) + kurulum geneli tavan anonim çağrıları da kapsar.
+  return withAiGate(await getActiveProvider(), { orgId: PUBLIC_DEMO_ORG_ID }, {
+    usageLast24h: publicUsageLast24h(),
+    globalUsageLast24h: aiUsageGlobalLast24h,
+  });
+}
+
+/**
+ * Kendi model_runs kaydını yazan rotalar için (ör. decision-cases): kapı uygulanır,
+ * kayıt sarmalayıcısı eklenmez (çift kayıt olmasın).
+ */
+export async function getGatedProvider(context: { orgId: string }): Promise<AiProvider> {
+  const [{ getActiveProvider }, { aiUsageLast24h, aiUsageGlobalLast24h }] = await Promise.all([
+    import("./provider"),
+    import("@/lib/db/repos/model-runs"),
+  ]);
+  return withAiGate(await getActiveProvider(), context, {
+    usageLast24h: aiUsageLast24h,
+    globalUsageLast24h: aiUsageGlobalLast24h,
+  });
 }

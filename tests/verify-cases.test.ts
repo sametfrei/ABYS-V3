@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { extractNumbers, verifyDecisionCases } from "../src/lib/ai/verify-cases";
+import { verifyDecisionCases } from "../src/lib/ai/verify-cases";
+import { buildNumberContext, unsupportedClaims } from "../src/lib/ai/number-claims";
 import type { AiDecisionCase } from "../src/lib/ai/provider";
 
 function baseCase(overrides: Partial<AiDecisionCase> = {}): AiDecisionCase {
@@ -21,24 +22,19 @@ function baseCase(overrides: Partial<AiDecisionCase> = {}): AiDecisionCase {
   };
 }
 
-describe("extractNumbers", () => {
-  it("anlamlı sayıları çıkarır, saat/kod biçimlerini ve küçük sayıları atlar", () => {
-    const result = extractNumbers(
-      "Rötar 18:45 uçuş TK-2043, tazminat 6.000 EUR, 25 yolcu etkilendi, 3 gişe açıktı"
-    );
-    expect(result.has("6000")).toBe(true);
-    expect(result.has("25")).toBe(true);
-    // saat, kod ve <=10 tamsayılar dışlanmalı
-    expect(result.has("18")).toBe(false);
-    expect(result.has("45")).toBe(false);
-    expect(result.has("2043")).toBe(false);
-    expect(result.has("3")).toBe(false);
+describe("sayı iddiaları (number-claims)", () => {
+  const ctx = buildNumberContext({ sources: [{ text: "Uçuş 40, tazminat 6.000 EUR, kayıp 1.234,5 TL.", locale: "tr" }] });
+  const bad = (text: string) => unsupportedClaims(text, ctx, "tr").map((c) => c.raw);
+
+  it("saat/kod biçimlerini ve adet anlamındaki küçük sayıları atlar, anlamlı sayıları denetler", () => {
+    expect(bad("Rötar 18:45 uçuş TK-2043, tazminat 6.000 EUR, 25 yolcu etkilendi, 3 gişe açıktı")).toEqual(["25"]);
   });
 
-  it("TR ondalık/binlik biçimlerini kanonik forma çevirir", () => {
-    const result = extractNumbers("Toplam 1.234,5 TL ve ayrıca 12,5 kat artış");
-    expect(result.has("1234.5")).toBe(true);
-    expect(result.has("12.5")).toBe(true);
+  it("TR ondalık/binlik biçimlerini çözer; 12,5 asla 125 sayılmaz", () => {
+    expect(bad("Kayıp 1.234,5 TL")).toEqual([]);
+    // Bağlamı olmayan (hangi ölçüme ait olduğu belirsiz) eşleşme kabul edilmez.
+    expect(bad("Toplam 1.234,5 TL")).toEqual(["1.234,5"]);
+    expect(bad("12,5 kat artış")).toEqual(["12,5"]);
   });
 });
 
@@ -85,8 +81,8 @@ describe("verifyDecisionCases — desteksiz sayı tespiti", () => {
   });
 });
 
-describe("verifyDecisionCases — toplam toleransı", () => {
-  it("iki kaynak sayının toplamı olan değeri destekli sayar (6000 + 700 = 6700)", () => {
+describe("verifyDecisionCases — model hesabı toplam kabul edilmez", () => {
+  it("iki kaynak sayının toplamı (6000 + 700 = 6700) kaynakta yoksa desteksizdir", () => {
     const sources = {
       data: "Rötar tazminatı 6000 TL, ek bagaj kaybı 700 TL.",
       constraints: "",
@@ -101,9 +97,9 @@ describe("verifyDecisionCases — toplam toleransı", () => {
 
     const { cases, unsupportedCounts } = verifyDecisionCases([raw], sources);
 
-    expect(unsupportedCounts[0]).toBe(0);
-    expect(cases[0].evidence[0].reliability).toBe("verified");
-    expect(cases[0].confidence).toBe(90);
+    expect(unsupportedCounts[0]).toBe(2);
+    expect(cases[0].evidence[0].reliability).toBe("estimated");
+    expect(cases[0].confidence).toBe(85);
   });
 });
 

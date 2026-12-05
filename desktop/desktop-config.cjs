@@ -1,0 +1,99 @@
+"use strict";
+/* eslint-disable @typescript-eslint/no-require-imports */
+
+/**
+ * Electron'dan bağımsız, saf masaüstü yapılandırma yardımcıları.
+ * main.cjs tarafından kullanılır; vitest içinden createRequire ile test edilir.
+ *
+ * Uyumluluk notu:
+ * - Görünen ürün adı "ABYS"tir.
+ * - Eski sürümler Electron userData dizinini "TAIS ABYS" adıyla oluşturdu
+ *   (%APPDATA%\TAIS ABYS). Bu dizin varsa kullanılmaya devam edilir; böylece
+ *   mevcut kurulumların veritabanı, hesapları ve günlükleri yerinde kalır.
+ *   Hiçbir şey taşınmaz, kopyalanmaz veya silinmez.
+ * - NSIS kurulum/yükseltme kimliği appId'den türetildiği için appId
+ *   (tr.com.tais.abys.demo) değiştirilmez; package.json "build" bölümüne bakın.
+ */
+
+const path = require("node:path");
+
+const APP_DISPLAY_NAME = "ABYS";
+const LEGACY_APP_NAME = "TAIS ABYS";
+
+/**
+ * userData dizinini seçer.
+ * Öncelik: açık override (ABYS_DESKTOP_USER_DATA_DIR) > mevcut eski
+ * "TAIS ABYS" dizini > yeni "ABYS" dizini.
+ *
+ * @param {{ appDataDir: string, override?: string | null, exists: (p: string) => boolean }} input
+ * @returns {{ dir: string, source: "override" | "legacy" | "default" }}
+ */
+function resolveUserDataDir({ appDataDir, override, exists }) {
+  if (override && override.trim()) {
+    return { dir: path.resolve(override.trim()), source: "override" };
+  }
+  const legacyDir = path.join(appDataDir, LEGACY_APP_NAME);
+  if (exists(legacyDir)) return { dir: legacyDir, source: "legacy" };
+  return { dir: path.join(appDataDir, APP_DISPLAY_NAME), source: "default" };
+}
+
+/** Yerel hizmete hiçbir koşulda aktarılmayan eski TAIS demo değişkenleri. */
+const STRIPPED_DEMO_ENV = [
+  "ALLOW_TAIS_DEMO_BOOTSTRAP",
+  "ALLOW_TAIS_DEMO_RESET",
+  "TAIS_DEMO_ADMIN_EMAIL",
+  "TAIS_DEMO_ADMIN_PASSWORD",
+];
+
+/**
+ * Yerel Next.js hizmetinin ortamını kurar. Demo bootstrap/reset kapalıdır ve
+ * hiçbir kimlik bilgisi aktarılmaz. bootstrapToken yalnızca boş veritabanında
+ * çalışan mevcut /setup akışının (ABYS_BOOTSTRAP_TOKEN) tek kullanımlık anahtarıdır.
+ *
+ * @param {{ baseEnv: Record<string, string | undefined>, port: number, dataDirectory: string,
+ *   nodePath: string, config: Record<string, string>, bootstrapToken: string }} input
+ */
+function buildServiceEnv({ baseEnv, port, dataDirectory, nodePath, config, bootstrapToken }) {
+  const env = { ...baseEnv };
+  for (const name of STRIPPED_DEMO_ENV) delete env[name];
+  return {
+    ...env,
+    NODE_ENV: "production",
+    HOSTNAME: "127.0.0.1",
+    PORT: String(port),
+    AUTH_COOKIE_SECURE: "false",
+    ABYS_DB_DIR: dataDirectory,
+    NODE_PATH: nodePath,
+    AI_POLICY: config.AI_POLICY || "DEMO_DETERMINISTIC",
+    BITRIX24_MODE: config.BITRIX24_MODE || "demo",
+    ABYS_BOOTSTRAP_TOKEN: bootstrapToken,
+  };
+}
+
+/**
+ * Oturum başına rastgele, en az 32 baytlık (64 hex karakter) kurulum anahtarı.
+ * @param {(size: number) => Buffer} randomBytes
+ */
+function createBootstrapToken(randomBytes) {
+  return randomBytes(32).toString("hex");
+}
+
+/** Taze kurulumda sağlık ucu 503 db:"missing" döner; hizmet ayaktadır. */
+function isUninitializedHealth(statusCode, body) {
+  if (statusCode !== 503) return false;
+  try {
+    return JSON.parse(body).db === "missing";
+  } catch {
+    return false;
+  }
+}
+
+module.exports = {
+  isUninitializedHealth,
+  APP_DISPLAY_NAME,
+  LEGACY_APP_NAME,
+  STRIPPED_DEMO_ENV,
+  resolveUserDataDir,
+  buildServiceEnv,
+  createBootstrapToken,
+};

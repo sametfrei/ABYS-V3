@@ -6,15 +6,15 @@ import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { retrieveChunks } from "@/lib/db/repos/documents";
-import { loadTaisKpiInputs } from "@/lib/demo/tais/kpi";
-import { loadTaisRiskInputs } from "@/lib/demo/tais/risks";
-import { TAIS_REFERENCE_NOW } from "@/lib/demo/tais/seed";
-import { answerTaisQuestion } from "@/lib/demo/tais/ask";
-import type { TaisDecisionMeta } from "@/lib/demo/tais/executive-summary";
-import type { AiDecisionCase } from "@/lib/ai/provider";
+import { retrieveChunks, retrieveNamedDocumentChunks } from "@/lib/db/repos/documents";
+import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 import { localizedError, requestLocale } from "@/lib/api-i18n";
+import { enforceGroundedNumbers } from "@/lib/ai/grounded-answer";
 import { getLoggedProvider } from "@/lib/ai/instrumented";
+import { buildAskSectorEvidence } from "@/lib/ai/ask-sector-context";
+import { buildAskKpiEvidence } from "@/lib/ai/ask-kpi-evidence";
+import { enforceAiRate } from "@/lib/ai/rate";
+import { AiGateError } from "@/lib/ai/gate";
 
 /**
  * Ask ABYS (master plan md.15): yetki-farkındalıklı yönetici asistanı.
@@ -34,6 +34,27 @@ interface Statement {
   label: Label;
   text: string;
   source: string;
+  /** Sunucunun deterministik hesabı; kaynak verisinden ayrı işaretlenir. */
+  derived?: true;
+  /** Soruda adı geçen belge (veya bulunamadığı): model kanıt sınırında önce bunları görür. */
+  priority?: true;
+  /** Gösterilen kaynak adı makine ref'inden farklıysa izlenebilirlik için asıl ref. */
+  sourceRef?: string;
+}
+
+/**
+ * Konnektör kaynaklı KPI ref'lerini ("kpi:X@connector:<hash>") kullanıcıya
+ * okunabilir kaynak adıyla gösterir; asıl ref `sources[]` ve `sourceRef` içinde kalır.
+ */
+function sourceHumanizer(sources: readonly { ref: string; title: string }[]) {
+  const titles = new Map(
+    sources.filter((source) => source.ref.includes("@connector:")).map((source) => [`kpi:${source.ref}`, source.title])
+  );
+  return (source: string): string => {
+    let out = source;
+    for (const [ref, title] of titles) out = out.split(ref).join(title);
+    return out;
+  };
 }
 
 export async function POST(req: NextRequest) {
@@ -43,6 +64,10 @@ export async function POST(req: NextRequest) {
   if (!hasPermission(session.role, "view_decisions")) {
     return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
   }
+  // P0.5: Ask da diğer AI rotaları gibi kurum başına dakikalık sınıra tabidir;
+  // bütçe/eşzamanlılık/geri çekilme ise getLoggedProvider içindeki AI kapısındadır.
+  const rateLimited = enforceAiRate(session.orgId, "ask");
+  if (rateLimited) return rateLimited;
 
   // Yanlış tipli gövde TypeError -> 500 yerine 400 üretir; aşırı uzun soru sınırlanır.
   const askSchema = z.object({
@@ -63,58 +88,6 @@ export async function POST(req: NextRequest) {
   let answer = "";
 
   const asks = (...words: string[]) => words.some((w) => q.includes(w));
-
-  // --- TAIS demo: org'da TAIS verisi varsa, TAIS'e özgü sorulara (risk/KPI/
-  //     karar) mevcut deterministik risk+KPI motorlarından cevap ver. Bu,
-  //     örn. "risk" sorularının boş `signals` tablosuna düşüp kanıtsız
-  //     kalmasını engeller — TAIS riskleri istek anında hesaplanır, DB'ye
-  //     yazılmaz (bkz. src/lib/demo/tais/risks.ts sözleşmesi).
-  const taisCustomerCount = await db.query<{ n: number }>(
-    "SELECT count(*)::int AS n FROM tais_customers WHERE org_id = $1",
-    [org]
-  );
-  if ((taisCustomerCount.rows[0]?.n ?? 0) > 0) {
-    const [kpiInputs, riskInputs] = await Promise.all([
-      loadTaisKpiInputs(org, TAIS_REFERENCE_NOW),
-      loadTaisRiskInputs(org, TAIS_REFERENCE_NOW),
-    ]);
-    const caseRows = await db.query<{ id: string; payload: AiDecisionCase }>(
-      `SELECT id, payload FROM decision_cases
-       WHERE org_id = $1 AND category_id LIKE 'tais-decision:%'
-       ORDER BY created_at ASC`,
-      [org]
-    );
-    const decisions: TaisDecisionMeta[] = [];
-    for (const c of caseRows.rows) {
-      const rec = await db.query<{ id: string; state: string; payload: { riskIds?: string[] } }>(
-        `SELECT id, state, payload FROM decision_records
-         WHERE org_id = $1 AND case_id = $2 ORDER BY created_at ASC LIMIT 1`,
-        [org, c.id]
-      );
-      const r = rec.rows[0];
-      if (!r) continue;
-      decisions.push({
-        caseId: c.id,
-        decisionId: r.id,
-        state: r.state ?? "approved",
-        riskIds: r.payload?.riskIds ?? [],
-        case: c.payload,
-      });
-    }
-    const taisResult = answerTaisQuestion({
-      question,
-      kpiInputs,
-      riskInputs,
-      decisions,
-      referenceNow: TAIS_REFERENCE_NOW,
-      locale: requestLocale(req),
-    });
-    if (taisResult) {
-      answer = taisResult.answer;
-      statements.push(...taisResult.statements);
-      sources.push(...taisResult.sources);
-    }
-  }
 
   // --- Aksiyonlar: "hangi aksiyonlar açık/gecikmiş/kimde"
   if (!answer && asks("aksiyon", "görev", "gecik", "kimde", "sorumlu")) {
@@ -197,50 +170,147 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // --- KPI değerleri: soruda kurumun KPI etiketi geçiyorsa son değer kaynak
+  //     kapsamıyla eklenir. Aynı etiket birden fazla kaynaktan geliyorsa ve
+  //     birleştirme sözleşmesi yoksa değerler ayrı listelenir, belirsizlik söylenir.
+  const kpiEvidence = await buildAskKpiEvidence(org, question);
+  const kpiComparisons = kpiEvidence?.comparisons ?? [];
+  if (kpiEvidence) {
+    statements.push(...kpiEvidence.statements);
+    sources.push(...kpiEvidence.sources);
+    if (!answer) answer = kpiEvidence.answer;
+  }
+
   // --- Belge erişimi (RAG): yukarıdakiler cevap vermediyse ya da soru
   //     prosedür/politika sorduysa. Yalnızca izinli belgelerden, atıflı.
-  const chunks = await retrieveChunks({ orgId: org, role: session.role, query: question, limit: 3 });
+  //     Soruda adı açıkça geçen belgeler (aynı kurum + rol yetkisi) önce ve
+  //     sıralamadan bağımsız alınır; bulunamayan adlandırma açıkça söylenir.
+  const named = await retrieveNamedDocumentChunks({ orgId: org, role: session.role, question });
+  const general = await retrieveChunks({ orgId: org, role: session.role, query: question, limit: 3 });
+  const namedKeys = new Set(named.chunks.map((ch) => `${ch.documentId}#${ch.chunkIndex}`));
+  const rejected = new Set(named.rejected);
+  const chunks = [
+    ...named.chunks,
+    ...general.filter((ch) => !namedKeys.has(`${ch.documentId}#${ch.chunkIndex}`) && !rejected.has(ch.documentId)),
+  ];
   for (const ch of chunks) {
+    const key = `${ch.documentId}#${ch.chunkIndex}`;
     statements.push({
       label: "fact",
       text: ch.text.length > 400 ? ch.text.slice(0, 400) + "…" : ch.text,
       source: `${ch.documentTitle} · parça ${ch.chunkIndex + 1}`,
+      ...(namedKeys.has(key) ? { priority: true as const } : {}),
     });
-    sources.push({ kind: "document", ref: `${ch.documentId}#${ch.chunkIndex}`, title: ch.documentTitle });
+    sources.push({ kind: "document", ref: key, title: ch.documentTitle });
+  }
+  for (const mention of named.missing) {
+    statements.push({
+      label: "fact",
+      text: `Soruda adı geçen “${mention}” belgesi, erişiminiz olan kurum belgelerinde bulunamadı.`,
+      source: "belge-arama",
+      priority: true,
+    });
   }
   if (!answer && chunks.length > 0) {
     answer = `Kurumsal belgelerde ${chunks.length} ilgili bölüm bulundu.`;
   }
 
+  // --- Sektör bağlamı: yalnızca aynı kurumun açıkça seçtiği NACE odağı ve
+  // yönetici tarafından onaylanmış sektör paketi yüklenir. Sektörel referanslar
+  // şirketin gerçekleşmiş KPI/riski gibi değerlendirilmez; prompt'ta ayrı türdür.
+  let sectorContext: Awaited<ReturnType<typeof buildAskSectorEvidence>> = [];
+  try {
+    sectorContext = await buildAskSectorEvidence(org, session.sectorId);
+  } catch {
+    console.warn("[ask] Sektör bağlamı yüklenemedi; yalnızca kurum kayıtları kullanılacak.");
+  }
+
+  // Kurumun KPI verisi var ama soru hiçbiriyle eşleşmediyse: sayı üretilmez,
+  // eşleşme olmadığı açıkça söylenir ve kayıtlı KPI etiketleri kanıt olarak
+  // listelenir (sektör bağlamı mesajı "hiç şirket kaydı yok" gibi okunmasın).
+  if (!answer && statements.length === 0) {
+    const known = await db.query<{ label: string }>(
+      `SELECT label FROM kpi_values WHERE org_id = $1
+        GROUP BY label ORDER BY max(created_at) DESC, label LIMIT 6`,
+      [org]
+    );
+    if (known.rows.length > 0) {
+      const labels = known.rows.map((row) => row.label).join(", ");
+      answer = `Sorunuzla eşleşen kayıtlı KPI verisi bulunamadı; bu konuda sayısal sonuç üretilmedi. Kayıtlı KPI'lar: ${labels}.`;
+      statements.push({ label: "fact", text: `Kayıtlı KPI etiketleri: ${labels}`, source: "kpi_values" });
+      sources.push({ kind: "kpi_catalog", ref: "kpi_values", title: "Kayıtlı KPI etiketleri" });
+    }
+  }
+
+  // Kurumsal kayıt yoksa sektör bağlamı genel sektör sorularını cevaplamak için
+  // kullanılabilir; işletmeye özgü performans iddiası için yine şirket verisi gerekir.
+  if (!answer && statements.length === 0 && sectorContext.length > 0) {
+    answer = "Kurumun kayıtlı sektör bağlamı bulundu; ancak işletmeye özgü performans veya risk sonucu için şirket kayıtları ayrıca gereklidir.";
+  }
+
   // --- LLM sentezi: model yeni kayıt aramaz; yalnızca yukarıda yetki kontrollü
-  // kanıt olarak toplanan ifadeleri özetler. Her çıktı ifadesi sunucu kaynaklı
-  // request-local E1..En referanslarına bağlanır; modelin yeni kaynak üretmesine izin verilmez.
+  // şirket kanıtlarını ve ayrı etiketlenmiş sektör bağlamını kullanır. Her çıktı
+  // ifadesi sunucu kaynaklı request-local E1..E20 referanslarına bağlanır.
   let synthesis: "llm" | "records" = "records";
   let synthesisProvider: string | undefined;
   let synthesisNote: string | undefined;
   let answerSources: string[] | undefined;
-  if (statements.length > 0) {
+  if (statements.length > 0 || sectorContext.length > 0) {
     try {
       const provider = await getLoggedProvider({ orgId: org, actor: session.displayName });
       if (provider.answerGroundedQuestion) {
-        const evidence = statements.slice(0, 20).map((statement, index) => ({
-          ref: "E" + (index + 1),
-          source: statement.source,
-          text: statement.text,
+        // Sektör bağlamı için en fazla 6 yer ayrılır; en az 14 tenant kanıtı
+        // korunur. Toplam sınır grounded-answer sözleşmesindeki 20 kanıttır.
+        const contextSlots = Math.min(6, sectorContext.length);
+        const ordered = [...statements.filter((s) => s.priority), ...statements.filter((s) => !s.priority)];
+        const organizationEvidence = ordered
+          .slice(0, Math.max(0, 20 - contextSlots))
+          .map((statement, index) => ({
+            ref: "E" + (index + 1),
+            source: statement.source,
+            text: statement.text,
+            kind: statement.derived ? ("derived_calculation" as const) : ("organization" as const),
+          }));
+        const sectorEvidence = sectorContext.slice(0, 20 - organizationEvidence.length).map((item, index) => ({
+          ...item,
+          ref: "E" + (organizationEvidence.length + index + 1),
         }));
+        const evidence = [...organizationEvidence, ...sectorEvidence];
         const evidenceByRef = new Map(evidence.map((item) => [item.ref, item]));
-        const grounded = await provider.answerGroundedQuestion({ question, evidence });
+        const grounded = enforceGroundedNumbers(
+          await provider.answerGroundedQuestion({ question, evidence, locale: requestLocale(req) }),
+          evidence,
+          question,
+          requestLocale(req),
+          (await listDefinitions(org).catch(() => [])).map((definition) => ({ name: definition.name, unit: definition.unit }))
+        );
+        if (grounded.droppedForNumbers > 0) {
+          synthesisNote = `Kanıtta bulunmayan sayı içeren ${grounded.droppedForNumbers} ifade gösterilmedi.`;
+        }
         const synthesizedStatements: Statement[] = grounded.statements.map((statement) => ({
           label: statement.label,
           text: statement.text,
-          source: statement.sourceRefs.map((ref) => evidenceByRef.get(ref)?.source).filter(Boolean).join(" · "),
+          source: [...new Set(statement.sourceRefs.map((ref) => evidenceByRef.get(ref)?.source).filter(Boolean))].join(" · "),
         }));
         if (synthesizedStatements.length > 0) {
           answer = grounded.answer;
-          answerSources = grounded.answerSourceRefs
-            .map((ref) => evidenceByRef.get(ref)?.source)
-            .filter((source): source is string => Boolean(source));
+          answerSources = [
+            ...new Set(
+              grounded.answerSourceRefs
+                .map((ref) => evidenceByRef.get(ref)?.source)
+                .filter((source): source is string => Boolean(source))
+            ),
+          ];
           statements.splice(0, statements.length, ...synthesizedStatements);
+          const citedRefs = new Set([
+            ...grounded.answerSourceRefs,
+            ...grounded.statements.flatMap((statement) => statement.sourceRefs),
+          ]);
+          for (const item of sectorEvidence) {
+            if (citedRefs.has(item.ref)) {
+              sources.push({ kind: item.kind, ref: item.ref, title: item.source });
+            }
+          }
           synthesis = "llm";
           synthesisProvider = provider.id;
         } else {
@@ -249,15 +319,26 @@ export async function POST(req: NextRequest) {
       } else {
         synthesisNote = "Seçili deterministik sağlayıcı LLM sentezini desteklemiyor; kayıt tabanlı özet gösteriliyor.";
       }
-    } catch {
-      // LLM arızası, kanıtlı deterministic retrieval cevabını bozmaz.
-      synthesisNote = "LLM sentezi kullanılamadı; kayıt tabanlı cevap gösteriliyor.";
-      console.warn("[ask] LLM sentezi kullanılamadı; kanıtlı kayıt yanıtı korunuyor.");
+    } catch (err) {
+      // LLM arızası veya AI kapısı reddi, kanıtlı deterministic retrieval cevabını bozmaz.
+      synthesisNote =
+        err instanceof AiGateError
+          ? `${err.message} Kayıt tabanlı cevap gösteriliyor.`
+          : "LLM sentezi kullanılamadı; kayıt tabanlı cevap gösteriliyor.";
+      console.warn("[ask] LLM sentezi kullanılamadı; kanıtlı kayıt/sektör bağlamı korunuyor.");
     }
   }
 
+  // LLM sentezi yapılmadıysa (hata, kapı reddi, desteklenmeyen sağlayıcı veya geçersiz
+  // çıktı) ve şirket kaydı yoksa, gösterilen sektör bağlamının kaynakları da listelenir.
+  if (synthesis !== "llm" && statements.length === 0 && sectorContext.length > 0) {
+    sectorContext.forEach((item, index) => {
+      sources.push({ kind: item.kind, ref: `S${index + 1}`, title: item.source });
+    });
+  }
+
   // --- Kanıt yoksa dürüst cevap (uydurma YOK)
-  if (!answer && statements.length === 0) {
+  if (!answer && statements.length === 0 && sectorContext.length === 0) {
     return NextResponse.json({
       answer: "Bu soruyu yanıtlayacak kayıt ya da belge bulunamadı.",
       evidenceAvailable: false,
@@ -267,14 +348,23 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  const humanize = sourceHumanizer(sources);
+  const shownStatements = statements.map(({ priority, ...statement }) => {
+    void priority;
+    const shown = humanize(statement.source);
+    return shown === statement.source ? statement : { ...statement, source: shown, sourceRef: statement.source };
+  });
+  const shownAnswerSources = answerSources ? [...new Set(answerSources.map(humanize))] : undefined;
+
   return NextResponse.json({
     answer,
     evidenceAvailable: true,
-    statements,
+    statements: shownStatements,
     sources,
     synthesis,
     ...(synthesisProvider ? { synthesisProvider } : {}),
-    ...(answerSources?.length ? { answerSources } : {}),
+    ...(shownAnswerSources?.length ? { answerSources: shownAnswerSources } : {}),
+    ...(kpiComparisons.length ? { kpiComparisons } : {}),
     ...(synthesisNote ? { note: synthesisNote } : {}),
     viewer: { role: session.role },
   });

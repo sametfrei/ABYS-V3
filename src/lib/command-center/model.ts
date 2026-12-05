@@ -8,6 +8,8 @@
 
 import { hasPermission, type Permission } from "@/lib/auth/permissions";
 import type { KpiTitleParts } from "@/lib/signal-title";
+import type { RiskApiItem } from "@/lib/risk/response";
+import type { AreaRiskScore } from "@/lib/risk/score";
 
 export interface Brief {
   caseId: string;
@@ -98,6 +100,8 @@ export interface CommandData {
   outcomesNonWorsenedTotal?: number;
   lastActivityAt: string | null;
   dataStatus?: DataStatus;
+  /** Birleşik risk sıralaması (`/api/risk` ile aynı skor); yoksa eski yanıt. */
+  riskRanking?: { items: RiskApiItem[]; areas: AreaRiskScore[]; total: number };
 }
 
 /** Yöneticiye veri/AI durumunu dürüstçe söylemek için kaynak durum özeti. */
@@ -558,6 +562,10 @@ export interface RiskCenterContent {
   overdueTotal: number;
   worsenedOutcomes: OutcomeItem[];
   worsenedTotal: number;
+  /** Skora göre sıralı KPI riskleri (boşsa boş liste; yer tutucu yok). */
+  ranked: RiskApiItem[];
+  rankedTotal: number;
+  rankedAreas: AreaRiskScore[];
 }
 
 /** Risk Merkezi risk dağılımını, geciken aksiyonları ve kötüleşen sonuçları sahiplenir. */
@@ -577,6 +585,9 @@ export function selectRiskCenter(data: CommandData): RiskCenterContent {
     overdueTotal: data.actions.overdueCount ?? overdueActions.length,
     worsenedOutcomes,
     worsenedTotal: data.outcomesWorsenedTotal ?? worsenedOutcomes.length,
+    ranked: data.riskRanking?.items ?? [],
+    rankedTotal: data.riskRanking?.total ?? 0,
+    rankedAreas: data.riskRanking?.areas ?? [],
   };
 }
 

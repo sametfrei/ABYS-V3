@@ -100,6 +100,28 @@ describe("API tip karışıklığı 500 yerine 400 döner", () => {
     expect(res.status).toBe(400);
   });
 
+  it("P0.9 migrate-local: geçersiz vaka yükü ve bilinmeyen sektör 400; aktör istemciden alınmaz", async () => {
+      const db = getDb();
+      nextHeaders.__setTestCookie(SESSION_COOKIE, dataAdminSession);
+      expect((await migrateLocal(post("/api/migrate-local", { sectorId: "nope" }))).status).toBe(400);
+      expect(
+        (await migrateLocal(post("/api/migrate-local", { sectorId: "aviation", cases: [{ localId: "x", case: { title: 1 } }] }))).status
+      ).toBe(400);
+      const ok = await migrateLocal(
+        post("/api/migrate-local", {
+          sectorId: "aviation",
+          auditEvents: [{ localId: "p09-ev-1", actor: "Sahte Yönetici", summary: "eski kayıt" }],
+        })
+      );
+      expect(ok.status).toBe(200);
+      const row = await db.query<{ actor: string; summary: string }>(
+        "SELECT actor, summary FROM audit_events WHERE org_id = $1 AND detail = 'p09-ev-1'",
+        [ORG]
+      );
+      expect(row.rows[0]!.actor).not.toBe("Sahte Yönetici");
+      expect(row.rows[0]!.summary).toContain("Sahte Yönetici");
+    });
+
   it("migrate-local: sayısal sectorId -> 400", async () => {
     nextHeaders.__setTestCookie(SESSION_COOKIE, dataAdminSession);
     const res = await migrateLocal(post("/api/migrate-local", { sectorId: 123 }));

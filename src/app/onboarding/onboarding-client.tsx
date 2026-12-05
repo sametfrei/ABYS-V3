@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SECTORS, type SectorId } from "@/lib/sectors";
 import { ROLES, type RoleId } from "@/lib/roles";
-import { saveProfile } from "@/lib/profile";
 
 type Step = 1 | 2 | 3;
 
@@ -17,7 +16,8 @@ export default function OnboardingClient() {
 
   function finish(finalRoleId: RoleId) {
     if (!sectorId) return;
-    saveProfile({ companyName: companyName.trim(), sectorId, roleId: finalRoleId });
+    // Profil oturumdan gelir; tarayıcıda saklanmaz (sunucu kaynağı doğru).
+    void finalRoleId;
     router.push("/dashboard");
   }
 

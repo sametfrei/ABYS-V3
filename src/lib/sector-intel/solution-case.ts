@@ -1,5 +1,7 @@
 import type { AiDecisionCase } from "@/lib/ai/provider";
 import type { SolutionRun } from "@/lib/db/repos/sector-intel";
+import type { DecisionCalibration } from "@/lib/decision-calibration";
+import { computeConfidence } from "@/lib/intelligence/confidence";
 import { resolveDossier } from "./catalog";
 import { SOURCE_BY_ID } from "./sources";
 import { getTool } from "./tools";
@@ -9,7 +11,7 @@ import { getTool } from "./tools";
  * Sayılar yalnızca araç hesaplamasından gelir; kullanıcı verisi kanıtı
  * "verified", sektörel kaynak bağlamı da kaynaklıysa "verified" işaretlenir.
  */
-export function buildSolutionCase(run: SolutionRun): AiDecisionCase & { origin: Record<string, unknown> } {
+export function buildSolutionCase(run: SolutionRun, calibration: DecisionCalibration | null = null): AiDecisionCase & { origin: Record<string, unknown> } {
   const tool = getTool(run.toolId);
   const result = run.result;
   const rec = result.recommendation!;
@@ -34,6 +36,18 @@ export function buildSolutionCase(run: SolutionRun): AiDecisionCase & { origin: 
     })),
   ];
 
+  // Örnek (sample) veri şirketin verisi değildir: yalnızca sektör düzeyi kanıt sayılır.
+  const ownData = run.dataSource !== "sample";
+  const metricsPresent = result.metrics.filter((m) => m.value !== null).length;
+  const confidence = computeConfidence({
+    evidence: [
+      ...result.findings.slice(0, 4).map(() => ({ reliability: "verified" as const, scope: ownData ? ("organization" as const) : ("sector" as const) })),
+      ...sectorSources.map(() => ({ reliability: "verified" as const, scope: "sector" as const })),
+    ],
+    coverage: { requiredKpis: result.metrics.length, presentKpis: metricsPresent, rowsUsed: result.rowsUsed, rowsRejected: result.rowsRejected },
+    calibration,
+  });
+
   const metricsLine = result.metrics
     .filter((m) => m.value !== null)
     .map((m) => `${m.label}: ${typeof m.value === "number" ? m.value.toLocaleString("tr-TR") : m.value}${m.unit ? ` ${m.unit}` : ""}`)
@@ -47,10 +61,9 @@ export function buildSolutionCase(run: SolutionRun): AiDecisionCase & { origin: 
     businessImpact: result.financialImpact
       ? `${result.financialImpact.label}: ${result.financialImpact.value.toLocaleString("tr-TR")} ${result.financialImpact.unit}. ${metricsLine}`
       : metricsLine || "Ekonomik etki bu veriden hesaplanamadı.",
-    confidence: result.rowsRejected === 0 ? 80 : Math.max(40, Math.round(80 * (result.rowsUsed / (result.rowsUsed + result.rowsRejected)))),
+    confidence: confidence.score,
     confidenceRationale:
-      `Deterministik hesap; ${result.rowsUsed} satır kullanıldı, ${result.rowsRejected} satır reddedildi. ` +
-      "Güven, veri kapsamına göre belirlenir; nedensellik iddia edilmez.",
+      `${confidence.rationale.join(" ")} Güven kanıt/veri gücünü gösterir; doğruluk garantisi veya nedensellik iddiası değildir.`,
     evidence,
     assumptions: [
       `Yöntem: ${result.method}`,

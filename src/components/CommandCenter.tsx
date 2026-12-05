@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ForecastPreview } from "@/components/ForecastPreview";
+import { DailyBriefingCard } from "@/components/DailyBriefingCard";
 import {
   DEFAULT_LOCALE,
   readLocale,
@@ -12,6 +13,7 @@ import {
   type ShellKey,
 } from "@/lib/i18n";
 import { useSession } from "@/lib/use-session";
+import { formatScore, severityKey } from "@/app/dashboard/risk/view-model";
 import { kpiSignalTitle } from "@/lib/signal-title";
 import {
   canFollowNotice,
@@ -28,13 +30,14 @@ import {
   type CommandCenterFailureReason,
   type DataNotice,
 } from "@/lib/command-center/model";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
 /**
  * Yönetim Komuta Merkezi (Faz 4). Dört modül de tek bir org-izolasyonlu
  * `/api/command-center` yanıtından beslenir; her modül yalnızca kendi
  * sorumluluğundaki veriyi seçer:
  *
- * - Yönetici Özeti: brifing + gerçek öngörü önizlemesi
+ * - Yönetici Özeti: sektör bağlamlı günlük brifing + en kritik vaka brifingi + öngörü önizlemesi
  * - Kritik İstihbarat: kritik/uyarı sinyalleri
  * - Karar Merkezi: açık kararlar + kötüleşmeyen ölçülmüş sonuçlar
  * - Risk Merkezi: risk dağılımı + geciken aksiyonlar + kötüleşen sonuçlar
@@ -333,6 +336,7 @@ function OverviewModule({ data, locale }: { data: CommandData; locale: Locale })
   const { brief, calibration } = selectExecutiveOverview(data);
   return (
     <div className="space-y-5">
+      <DailyBriefingCard locale={locale} />
       {brief ? (
         <ExecutiveBrief locale={locale} brief={brief} calibration={calibration} />
       ) : (
@@ -385,7 +389,7 @@ function DecisionModule({ data, locale }: { data: CommandData; locale: Locale })
         emptyText={t(locale, "commandCenter.emptyDecisions")}
         viewAll={t(locale, "commandCenter.viewAll")}
       >
-        <DecisionRows items={decisions} />
+        <DecisionRows items={decisions} locale={locale} />
       </Block>
       <Block
         title={t(locale, "commandCenter.blockDecisionOutcomes")}
@@ -417,6 +421,28 @@ function RiskModule({ data, locale }: { data: CommandData; locale: Locale }) {
           {t(locale, "commandCenter.signalsTotal")}: {risk.signalsTotal}
         </p>
       </div>
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-xs font-semibold text-abys-navy">{t(locale, "risk.topItems")}</p>
+          <Link href="/dashboard/risk" className="text-[11px] text-abys-accent hover:underline">
+            {t(locale, "risk.viewAll")}
+          </Link>
+        </div>
+        {risk.ranked.length === 0 ? (
+          <p className="text-sm text-abys-muted">{t(locale, "risk.emptyShort")}</p>
+        ) : (
+          <ol className="space-y-1.5 list-none p-0 m-0">
+            {risk.ranked.map((item) => (
+              <li key={item.kpiKey} className="flex items-center gap-2 text-sm text-abys-ink">
+                <span className="text-xs text-abys-muted w-5">#{item.rank}</span>
+                <span className="flex-1 truncate">{item.kpiLabel}</span>
+                <span className="text-xs text-abys-muted">{t(locale, severityKey(item.severity))}</span>
+                <span className="font-semibold text-abys-navy">{formatScore(item.score, locale)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Block
           title={
@@ -445,14 +471,14 @@ function RiskModule({ data, locale }: { data: CommandData; locale: Locale }) {
   );
 }
 
-function DecisionRows({ items }: { items: CommandData["decisions"] }) {
+function DecisionRows({ items, locale }: { items: CommandData["decisions"]; locale: Locale }) {
   return (
     <>
       {items.map((decision) => (
         <li key={decision.id} className="flex items-start gap-2 text-sm">
           <Dot color={SEV_COLOR[decision.severity] ?? SEV_COLOR.info} />
-          <span className="flex-1 text-abys-ink">{decision.title}</span>
-          <span className="shrink-0 text-xs text-abys-muted">%{decision.confidence}</span>
+          <span className="flex-1 text-abys-ink">{localizeServerText(decision.title, locale)}</span>
+          <span className="shrink-0 text-xs text-abys-muted">{locale === "tr" ? `%${decision.confidence}` : `${decision.confidence}%`}</span>
         </li>
       ))}
     </>
@@ -576,10 +602,10 @@ function ExecutiveBrief({
       </div>
       <div className="space-y-2.5 text-sm">
         <BriefLine label={t(locale, "commandCenter.briefCurrent")} value={brief.currentCondition} />
-        {brief.businessImpact && <BriefLine label={t(locale, "commandCenter.briefImpact")} value={brief.businessImpact} />}
+        {brief.businessImpact && <BriefLine label={t(locale, "commandCenter.briefImpact")} value={localizeServerText(brief.businessImpact, locale)} />}
         {brief.nextDevelopment && <BriefLine label={t(locale, "commandCenter.briefNext")} value={brief.nextDevelopment} />}
         {brief.recommendedAction && <BriefLine label={t(locale, "commandCenter.briefRecommended")} value={brief.recommendedAction} accent />}
-        {brief.confidenceRationale && <BriefLine label={t(locale, "commandCenter.briefRationale")} value={brief.confidenceRationale} muted />}
+        {brief.confidenceRationale && <BriefLine label={t(locale, "commandCenter.briefRationale")} value={localizeServerText(brief.confidenceRationale, locale)} muted />}
         {calibrationNote && <BriefLine label={t(locale, "commandCenter.briefCalibration")} value={calibrationNote} muted />}
       </div>
       {brief.topEvidence.length > 0 && (
@@ -591,7 +617,7 @@ function ExecutiveBrief({
                 <span className="shrink-0 text-abys-muted">
                   [{RELIABILITY_LABEL[evidence.reliability] ? t(locale, RELIABILITY_LABEL[evidence.reliability]) : evidence.reliability}]
                 </span>
-                <span>{evidence.fact}</span>
+                <span>{localizeServerText(evidence.fact, locale)}</span>
               </li>
             ))}
           </ul>

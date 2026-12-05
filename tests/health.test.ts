@@ -3,19 +3,37 @@ import path from "node:path";
 import os from "node:os";
 import { realpathSync, symlinkSync, unlinkSync } from "node:fs";
 import { NextRequest } from "next/server";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 process.env.ABYS_DB_DIR = path.join(
   os.tmpdir(),
   `abys-health-test-${process.pid}-${randomUUID()}`
 );
 
-const { getDb } = await import("../src/lib/db/client");
+const { getDb, applyMigrations } = await import("../src/lib/db/client");
 const { GET: health } = await import("../src/app/api/health/route");
 
 describe("GET /api/health", () => {
+  beforeAll(async () => {
+    // Sağlık ucu eksik PGlite dizinini oluşturmaz; test, dizini açıkça hazırlar.
+    await getDb().query("SELECT 1");
+  });
+
   afterAll(async () => {
     await getDb().close();
+  });
+
+  it("anonim sağlık isteği migration çalıştırmaz ve veritabanına yazmaz", async () => {
+    const res = await health(new NextRequest("http://127.0.0.1/api/health"));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.schemaReady).toBe(false);
+    expect(body.schema).toMatchObject({ version: 0, migrationMode: "auto" });
+    expect(body.schema.missingMigrationCount).toBeGreaterThan(50);
+    expect(body.schema).not.toHaveProperty("missingMigrationIds");
+    const table = await getDb().query<{ present: string | null }>("SELECT to_regclass('public._migrations')::text AS present");
+    expect(table.rows[0].present).toBeNull();
+    await applyMigrations();
   });
 
   it("veritabanı erişilebilirse 200 ve db:up döner", async () => {
@@ -29,6 +47,7 @@ describe("GET /api/health", () => {
       db: "up",
       schemaReady: false,
       pendingMigrations: [expect.objectContaining({ id: 18 })],
+      schema: expect.objectContaining({ missingMigrationCount: 0, version: 59 }),
     });
   });
 
@@ -40,7 +59,37 @@ describe("GET /api/health", () => {
     expect(typeof body.build?.builtAt).toBe("string");
   });
 
-  it("yalnızca eşleşen smoke token ile atılabilir PGlite yolunu kanıtlar", async () => {
+  // Smoke-token yolu yalnızca atılabilir (geçici dizindeki) bir PGlite
+  // örneğini kanıtlar. Süreç izole PostgreSQL ile çalışırken (ABYS_DB_BACKEND=
+  // postgres) route bilinçli olarak 409 `smoke_database_not_disposable` döner:
+  // bir PostgreSQL veritabanının atılabilir olduğu kanıtlanamaz. Bu nedenle
+  // PGlite kanıtı PGlite arka ucunda, PostgreSQL reddi PostgreSQL arka ucunda
+  // gerçek bağlantıyla doğrulanır; iki koşuda da assertion kaldırılmaz.
+  const runningOnPostgres =
+    process.env.ABYS_DB_BACKEND?.trim().toLowerCase() === "postgres" ||
+    (!process.env.ABYS_DB_BACKEND && Boolean(process.env.ABYS_DATABASE_URL || process.env.DATABASE_URL));
+
+  it.runIf(runningOnPostgres)("PostgreSQL arka ucunda smoke token atılabilir kanıtı vermez (409)", async () => {
+    const token = `health-test-${randomUUID()}`;
+    process.env.ABYS_SMOKE_DB_TOKEN = token;
+    const res = await health(
+      new NextRequest("http://127.0.0.1/api/health", { headers: { "x-abys-smoke-db-token": token } })
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      ok: false,
+      error: "smoke_database_not_disposable",
+      smokeDatabase: { disposable: false, backend: "postgres", dir: null },
+    });
+    const wrong = await health(
+      new NextRequest("http://127.0.0.1/api/health", { headers: { "x-abys-smoke-db-token": "wrong-token" } })
+    );
+    expect(wrong.status).toBe(403);
+    expect(await wrong.json()).not.toHaveProperty("smokeDatabase");
+    delete process.env.ABYS_SMOKE_DB_TOKEN;
+  });
+
+  it.skipIf(runningOnPostgres)("yalnızca eşleşen smoke token ile atılabilir PGlite yolunu kanıtlar", async () => {
     const token = `health-test-${randomUUID()}`;
     process.env.ABYS_SMOKE_DB_TOKEN = token;
     const req = new NextRequest("http://127.0.0.1/api/health", {

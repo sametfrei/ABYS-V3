@@ -21,16 +21,14 @@ npm run dev            # http://localhost:3000
 ```
 
 İlk çalıştırmada normal migration'lar uygulanır; açık onay gerektiren
-migration'lar bekletilir. Giriş veya OIDC akışı demo veri oluşturmaz. TAIS
-demo kurumu yalnızca açık `demo:tais:bootstrap` komutu ve üretim dışı ortam
-koşuluyla kurulur. Yerel demo hesabı:
-
-| E-posta | Rol |
-|---|---|
-| `ceo@tais.demo` | TAIS Genel Müdür (ceo) |
-
-Demo parolası `.env.example` ve `KURULUM-VE-GIRIS-BILGILERI.txt` içinde
-`abys-demo-2026` olarak belgelenmiştir; gerçek üretim hesabı değildir.
+migration'lar bekletilir. Giriş veya OIDC akışı demo veri oluşturmaz. Hazır
+hesap veya bilinen parola yoktur: boş veritabanında ilk kurum ve sistem
+yöneticisi `/setup` ekranında, sunucudaki tek kullanımlık `ABYS_BOOTSTRAP_TOKEN`
+ile oluşturulur (Windows masaüstü uygulaması bu anahtarı her açılışta rastgele
+üretip yalnızca yerel pencerede gösterir). Eski TAIS gösterim kurumu yalnızca
+açık `demo:tais:bootstrap` komutu, üretim dışı ortam ve `.env.local` içinde
+sizin verdiğiniz demo hesap bilgileriyle kurulur. Önceki sürümlerden kalan bir
+demo hesabı varsa parolası herkesçe bilinen bir değerdir; değiştirilmelidir.
 
 Migration 18 yalnızca yetkili bir operatör `ABYS_MIGRATION_18_APPROVED=true`
 ayarladığında uygulanır.
@@ -114,7 +112,7 @@ tablosuyla aynıdır.
   deterministik demo AI politikası kullanır; mevcut `.data`/kullanıcı verisine dokunmaz.
 - Üretim modu demo, aynı veriyi derlenmiş uygulamayla sunar (`npm run build`
   sonrası `npm run start:preview`); ağır rota taramalarında dev sunucusunun
-  bellek nedeniyle yeniden başlamasını önler. Giriş: `ceo@tais.demo` / `abys-demo-2026`.
+  bellek nedeniyle yeniden başlamasını önler. Giriş: önizleme veritabanında oluşturduğunuz hesap.
 - Command Center, Claude Code alt-agent transkriptlerini ve `~/.codex/sessions/**/*.jsonl`
   Codex rollout kayıtlarını salt okunur izler; yalnızca GET kabul eder, localhost dışı
   Host başlığını reddeder, hiçbir dosya yazmaz ve sır göstermez. Codex köprüsünde

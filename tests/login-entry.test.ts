@@ -44,7 +44,7 @@ vi.mock("../src/app/dashboard/dashboard-shell", () => ({
 }));
 
 const { migrate, getDb } = await import("../src/lib/db/client");
-const { createSession, hashPassword, SESSION_COOKIE } = await import(
+const { createSession, hashPassword, SESSION_COOKIE, sessionStorageKey } = await import(
   "../src/lib/auth/core"
 );
 const { requireSession } = await import("../src/lib/auth/guard");
@@ -78,7 +78,7 @@ beforeAll(async () => {
   expiredSession = await createSession("login-entry-ceo", ORG);
   await db.query(
     "UPDATE sessions SET expires_at = '2000-01-01T00:00:00Z' WHERE id = $1",
-    [expiredSession]
+    [sessionStorageKey(expiredSession)]
   );
 });
 

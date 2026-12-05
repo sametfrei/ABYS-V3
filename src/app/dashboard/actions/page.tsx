@@ -18,6 +18,7 @@ import {
   type ShellKey,
 } from "@/lib/i18n";
 import { useSession } from "@/lib/use-session";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
 /**
  * Aksiyon Merkezi (Faz 3): kararlardan doğan hesap verebilir aksiyonlar.
@@ -371,7 +372,7 @@ function ActionCard({ action, onChanged }: { action: ActionRow; onChanged: () =>
   return (
     <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
       <div className="flex items-start justify-between gap-3 mb-2">
-        <p className="font-medium text-abys-navy">{action.title}</p>
+        <p className="font-medium text-abys-navy">{localizeServerText(action.title, locale)}</p>
         <span
           className="text-[11px] font-semibold rounded-full px-2.5 py-1 whitespace-nowrap"
           style={{ color: meta.color, backgroundColor: `color-mix(in srgb, ${meta.color} 12%, transparent)` }}
@@ -392,7 +393,7 @@ function ActionCard({ action, onChanged }: { action: ActionRow; onChanged: () =>
       )}
       <p className="text-xs text-abys-muted mb-3">
         {t(locale, "actions.decisionState")}: {decisionStateLabel(action.decision_state)} ·{" "}
-        {action.event_count} {t(locale, "actions.executionEvents")}
+        {locale === "en" && Number(action.event_count) === 1 ? "1 execution event" : <>{action.event_count} {t(locale, "actions.executionEvents")}</>}
         {action.last_event_at && (
           <>
             {" "}· {t(locale, "actions.lastEvent")}: {action.last_event_by} / {new Date(action.last_event_at).toLocaleString(locale)}
@@ -400,7 +401,15 @@ function ActionCard({ action, onChanged }: { action: ActionRow; onChanged: () =>
         )}
       </p>
       <p className="text-[11px] text-abys-muted mb-3">
-        {t(locale, "actions.relatedRisk")}: <span className="font-mono break-all">{action.related_risk_id ? action.related_risk_id : t(locale, "actions.noRiskReference")}</span>
+        {action.related_risk_id && (
+          <>
+            {t(locale, "actions.relatedRisk")}: <span className="font-mono break-all">{action.related_risk_id}</span> ·{" "}
+          </>
+        )}
+        {/* Riskten aksiyona bağ karar izinde görünür: veri → sinyal → vaka → karar → aksiyon. */}
+        <a href={`/dashboard/decision-ledger/${encodeURIComponent(action.decision_id)}`} className="text-abys-accent hover:underline">
+          {t(locale, "trace.link")} →
+        </a>
       </p>
       {action.expected_impact && (
         <div className="mb-3 rounded-lg bg-white/60 px-3 py-2 text-[11px] text-abys-muted">
@@ -498,7 +507,7 @@ function LatestOutcome({ outcome }: { outcome: ActionRow["latest_outcome"] }) {
           {t(locale, meta.labelKey)}
         </span>
       </div>
-      <p className="mt-1 text-xs text-abys-ink whitespace-pre-wrap">{outcome.note}</p>
+      <p className="mt-1 text-xs text-abys-ink whitespace-pre-wrap">{localizeServerText(outcome.note, locale)}</p>
       {outcome.lesson && (
         <p className="mt-1 text-[11px] text-abys-muted">
           {t(locale, "actions.lessonHeading")}: {outcome.lesson}

@@ -18,6 +18,7 @@ import {
   listConnectorConfigVersions,
   listSyncRuns,
 } from "@/lib/db/repos/connectors";
+import { connectorConfigSecretErrors } from "@/lib/connectors/secret-policy";
 
 const mappingSchema = z.record(
   z.string().trim().min(1).max(100),
@@ -183,7 +184,7 @@ export async function POST(
     return localizedError(req, "api.connectors.mappingUnchanged", 400);
   }
 
-  const errors = adapter.validate(nextConfig);
+  const errors = [...adapter.validate(nextConfig), ...connectorConfigSecretErrors(nextConfig, session.orgId)];
   if (errors.length > 0) {
     return localizedErrorWith(req, "api.connectors.invalidMapping", 400, {
       details: errors.join("; "),

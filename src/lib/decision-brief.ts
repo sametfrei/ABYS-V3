@@ -117,12 +117,21 @@ export interface DecisionBrief {
   whyItMatters: string;
   whatNext: string;
   recommendation: { label: string; rationale: string; expected: string | null } | null;
+  /** Vakanın kanıta dayalı güveni (decision_cases.confidence); ürün genelinde tek anlam. */
   confidence: number;
+  /** Kanıt türü kapsamı (güvenden ayrı gösterge): mevcut / toplam kaynak türü. */
+  evidenceCoverage: { present: number; total: number };
   confidenceRationale: string[];
   evidence: BriefEvidence[];
   /** Vakaya bağlanmamış, yalnızca kurum geneli bağlam sağlayan gözlemler. */
   context: BriefEvidence[];
   caveats: string[];
+}
+
+/** Değer + (varsa) birim; birim yoksa sonda boşluk bırakmaz. */
+function withUnit(value: number | string, unit: string | null | undefined): string {
+  const u = (unit ?? "").trim();
+  return u ? `${value} ${u}` : `${value}`;
 }
 
 const RELIABILITY_ORDER: Record<EvidenceReliability, number> = { high: 3, medium: 2, low: 1 };
@@ -132,6 +141,9 @@ function briefReliability(level: CausalEvidenceLevel): EvidenceReliability {
   if (level === "medium") return "medium";
   return "low";
 }
+
+/** Tahmin kanıt düzeyi enum'u Türkçe metinde İngilizce sızmasın. */
+const EVIDENCE_LEVEL_TR: Record<string, string> = { high: "yüksek", medium: "orta", low: "düşük" };
 
 function clampConfidence(v: number): number {
   return Math.max(0, Math.min(100, Math.round(v)));
@@ -182,7 +194,7 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
   if (forecast) {
     evidence.push({
       source: "tahmin",
-      summary: `${forecast.label}: ${forecast.model} modeli, +${forecast.horizon} dönem beklenen ${forecast.p50} ${forecast.unit} (P10–P90: ${forecast.p10}–${forecast.p90})`,
+      summary: `${forecast.label}: ${forecast.model} modeli, +${forecast.horizon} dönem beklenen ${withUnit(forecast.p50, forecast.unit)} (P10–P90: ${forecast.p10}–${withUnit(forecast.p90, forecast.unit)})`,
       reliability: forecast.evidence === "high" ? "high" : forecast.evidence === "medium" ? "medium" : "low",
     });
   }
@@ -249,14 +261,17 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
     outcomes.length > 0,
     externalContext.some((item) => item.relevanceScore >= 0.5 && item.confidence >= 0.5),
   ];
-  const coverageScore = (coverage.filter(Boolean).length / coverage.length) * 100;
-  const confidence = clampConfidence(c.confidence * 0.5 + coverageScore * 0.5);
+  // "Güven" ürün genelinde tek anlam taşır: vakanın kanıta dayalı güveni
+  // (vaka listesi, brifing, Ask ve Risk Merkezi ile aynı sayı). Kanıt türü
+  // kapsamı güvene karıştırılmaz; ayrı ve açıkça etiketlenmiş bir göstergedir.
+  const evidenceCoverage = { present: coverage.filter(Boolean).length, total: coverage.length };
+  const confidence = clampConfidence(c.confidence);
 
   const confidenceRationale = [
     `Vaka güveni %${c.confidence}${c.confidenceRationale ? ` (${c.confidenceRationale})` : ""}.`,
     `Vaka kanıtı kapsamı: ${coverage.filter(Boolean).length}/6 kaynak türü mevcut.`,
     forecast
-      ? `Tahmin kanıt düzeyi: ${forecast.evidence}.`
+      ? `Tahmin kanıt düzeyi: ${EVIDENCE_LEVEL_TR[forecast.evidence] ?? forecast.evidence}.`
       : "Bu vaka için bağlı KPI tahmini yok; gelecek projeksiyonu sınırlı.",
   ];
 
@@ -265,7 +280,7 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
     caveats.push("Dış bağlam ayrı kaynak/lisans/zaman metaverisiyle saklanır; kabul edilmiş olması tek başına doğruluğunu veya nedenselliğini garanti etmez.");
   }
   if (!forecast) {
-    caveats.push("Sayısal gelecek projeksiyonu yok: vaka verisine `metricLabel` bağlanmadığı için tahmin üretilmedi.");
+    caveats.push("Sayısal gelecek projeksiyonu yok: vakaya bağlı bir KPI serisi bulunmadığı veya seri tahmin için yetersiz olduğu için tahmin üretilmedi.");
   }
   if (anomalies.length > 0) {
     caveats.push("Anomali skoru istatistiksel bir sinyaldir; tek başına neden göstermez.");
@@ -287,7 +302,7 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
   if (context.length > 0) {
     caveats.push("Kurum bağlamı sinyalleri vaka ile açıkça ilişkilendirilmedi; karar kanıtına dahil edilmedi.");
   }
-  caveats.push("Güven skoru kanıt kapsamına göre hesaplanır; yeni veri geldikçe değişir.");
+  caveats.push("Güven skoru vakanın kanıta dayalı güvenidir; kanıt kapsamı ayrı gösterilir ve yeni veri geldikçe ikisi de değişebilir.");
 
   const recommendedIdx = Math.max(0, (c.recommendedOptionRank ?? 1) - 1);
   const option = c.options?.[recommendedIdx] ?? c.options?.[0] ?? null;
@@ -307,17 +322,18 @@ export function buildDecisionBrief(input: BriefInput): DecisionBrief {
   const whyParts = [c.businessImpact];
   if (forecast) {
     whyParts.push(
-      `${forecast.label} için beklenen değer ${forecast.p50} ${forecast.unit}; kötü senaryo (P90) ${forecast.p90} ${forecast.unit}.`
+      `${forecast.label} için beklenen değer ${withUnit(forecast.p50, forecast.unit)}; kötü senaryo (P90) ${withUnit(forecast.p90, forecast.unit)}.`
     );
   }
   return {
     headline: `${severityLabel}: ${c.title}`,
     whyItMatters: whyParts.join(" "),
     whatNext: forecast
-      ? `Önümüzdeki ${forecast.horizon} dönem için ${forecast.model} modelinin aralığı ${forecast.p10}–${forecast.p90} ${forecast.unit}.`
+      ? `Önümüzdeki ${forecast.horizon} dönem için ${forecast.model} modelinin aralığı ${forecast.p10}–${withUnit(forecast.p90, forecast.unit)}.`
       : "Gelecek projeksiyonu için yeterli bağlı veri yok.",
     recommendation,
     confidence,
+    evidenceCoverage,
     confidenceRationale,
     evidence: evidence.sort((a, b) => RELIABILITY_ORDER[b.reliability] - RELIABILITY_ORDER[a.reliability]),
     context,

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb } from "@/lib/db/client";
-import { getSession } from "@/lib/auth/core";
+import { getSession, publicSessionId } from "@/lib/auth/core";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { parseBody } from "@/lib/validation";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
@@ -34,7 +34,7 @@ async function currentSession(): Promise<
   const sessionId = store.get(SESSION_COOKIE)?.value;
   const session = await getSession(sessionId);
   if (!session || !sessionId) return null;
-  return { session, sessionId };
+  return { session, sessionId: session.storageId ?? sessionId };
 }
 
 export async function GET(req: NextRequest) {
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     sessions: r.rows.map((row) => ({
-      id: row.id,
+      id: publicSessionId(row.id),
       createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
       expiresAt: row.expires_at instanceof Date ? row.expires_at.toISOString() : row.expires_at,
       lastSeenAt: row.last_seen_at instanceof Date ? row.last_seen_at.toISOString() : row.last_seen_at,
@@ -96,10 +96,18 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ revoked: r.rows.length });
   }
 
-  const r = await getDb().query<{ id: string }>(
-    `DELETE FROM sessions WHERE id = $1 AND user_id = $2 AND org_id = $3 RETURNING id`,
-    [id, auth.session.userId, auth.session.orgId]
+  // Listede gösterilen kimlik hash'tir; eski ham kayıtlar için eşleme sunucuda yapılır.
+  const own = await getDb().query<{ id: string }>(
+    "SELECT id FROM sessions WHERE user_id = $1 AND org_id = $2",
+    [auth.session.userId, auth.session.orgId]
   );
+  const target = own.rows.find((row) => publicSessionId(row.id) === id)?.id;
+  const r = target
+    ? await getDb().query<{ id: string }>(
+        `DELETE FROM sessions WHERE id = $1 AND user_id = $2 AND org_id = $3 RETURNING id`,
+        [target, auth.session.userId, auth.session.orgId]
+      )
+    : { rows: [] as { id: string }[] };
   if (r.rows.length === 0) {
     return localizedError(req, "api.auth.sessionNotFound", 404);
   }

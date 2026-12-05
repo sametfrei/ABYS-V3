@@ -11,6 +11,7 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -42,7 +43,16 @@ interface Ranking {
 }
 
 interface KpiAvailability {
-  kpi: { id: string; name: string; category: string; formula: string; unit: string; priority: string };
+  kpi: {
+    id: string;
+    name: string;
+    nameEn?: string;
+    category: string;
+    formula: string;
+    formulaEn?: string;
+    unit: string;
+    priority: string;
+  };
   availability: "available" | "partial" | "unavailable";
   matchedFields: string[];
   missingFields: string[];
@@ -66,6 +76,7 @@ interface KpiAvailability {
 interface DetectedConcept {
   id: string;
   label: string;
+  labelEn?: string;
   kind: string;
   confidence: number;
   entityCount: number;
@@ -76,10 +87,12 @@ interface DetectedConcept {
 interface BusinessModelHint {
   id: string;
   label: string;
+  labelEn?: string;
   confidence: number;
   requiredConceptIds: string[];
   supportingConceptIds: string[];
   evidence: string[];
+  evidenceEn?: string[];
   note: string;
 }
 
@@ -179,6 +192,22 @@ interface Discovery {
     } | null;
   } | null;
   draftIsStale: boolean;
+  kpiDrafts?: {
+    pendingCount: number;
+    /** Önceki sektör paketinden kalan, onaylı profile ait olmayan taslaklar. */
+    otherPackCount?: number;
+    items: {
+      id: string;
+      name: string;
+      conceptId: string | null;
+      provenance: {
+        source: "business_profile" | "industry_pack";
+        packId: string;
+        packVersion: number;
+        profileVersion: number | null;
+      } | null;
+    }[];
+  };
   graphSummary: {
     coverage: {
       recordsRead: number;
@@ -200,11 +229,29 @@ interface Discovery {
   catalog: {
     id: string;
     label: string;
+    labelEn?: string | null;
     version: number;
-    subsectors: { id: string; label: string }[];
+    naceCodes?: string[];
+    subsectors: { id: string; label: string; labelEn?: string }[];
     kpis: number;
   }[];
   provenance: { engine: string; note: string };
+}
+
+/** Paket/alt sektör adını katalogdaki resmî EN karşılığıyla gösterir (yoksa TR ad). */
+function packName(catalog: Discovery["catalog"], packId: string, label: string, locale: Locale): string {
+  if (locale !== "en") return label;
+  return catalog.find((pack) => pack.id === packId)?.labelEn || label;
+}
+
+function subsectorName(
+  catalog: Discovery["catalog"],
+  packId: string,
+  sub: { id: string; label: string },
+  locale: Locale
+): string {
+  if (locale !== "en") return sub.label;
+  return catalog.find((pack) => pack.id === packId)?.subsectors.find((s) => s.id === sub.id)?.labelEn || sub.label;
 }
 
 const AVAILABILITY_STYLE: Record<string, string> = {
@@ -418,8 +465,11 @@ export default function DiscoveryPage() {
       setMessage(
         body.idempotent
           ? t(readLocale(), "discovery.profileCurrent")
-          : `Profil v${body.profile.version} onaylandı; ${body.activation.createdCount} KPI etkinleştirildi, ` +
-            `${body.activation.preservedCount} mevcut tanım korundu.`
+          : formatMessage(readLocale(), "kpiDrafts.confirmedMessage", {
+              version: body.profile.version,
+              created: body.activation.createdCount,
+              preserved: body.activation.preservedCount,
+            })
       );
       await loadDiscovery();
     } catch (err) {
@@ -506,11 +556,13 @@ export default function DiscoveryPage() {
                       {formatMessage(locale, "discovery.confidence", { value: data.confidence })}
                     </span>
                   </div>
-                  <p className="font-serif text-2xl text-abys-navy mt-1">{data.primary.label}</p>
+                  <p className="font-serif text-2xl text-abys-navy mt-1">
+                    {packName(data.catalog, data.primary.packId, data.primary.label, locale)}
+                  </p>
                   <p className="text-sm text-abys-muted">
                     {data.primary.subsector
                       ? formatMessage(locale, "discovery.subsectorPrefix", {
-                          label: data.primary.subsector.label,
+                          label: subsectorName(data.catalog, data.primary.packId, data.primary.subsector, locale),
                         })
                       : ""}
                     {formatMessage(locale, "discovery.score", { score: data.primary.score })}
@@ -536,7 +588,7 @@ export default function DiscoveryPage() {
                     ) : (
                       data.primary.evidence.map((e, i) => (
                         <li key={i} className="text-xs text-abys-ink">
-                          • {e.signal}
+                          • {localizeServerText(e.signal, locale)}
                         </li>
                       ))
                     )}
@@ -589,6 +641,32 @@ export default function DiscoveryPage() {
                       })}
                     </p>
                   )}
+                  {(data.kpiDrafts?.pendingCount ?? 0) > 0 && (
+                    <div
+                      data-testid="kpi-drafts-pending"
+                      className="mt-2 rounded-lg bg-abys-accent-soft px-3 py-2 text-xs text-abys-accent space-y-1"
+                    >
+                      <p className="font-semibold">
+                        {formatMessage(locale, "kpiDrafts.pending", {
+                          count: data.kpiDrafts?.pendingCount ?? 0,
+                        })}
+                      </p>
+                      <p className="text-[11px] text-abys-muted">
+                        {t(locale, "kpiDrafts.provenanceNote")}
+                      </p>
+                      <Link href="/dashboard/kpi" className="text-abys-accent hover:underline">
+                        {t(locale, "kpiDrafts.reviewLink")}
+                      </Link>
+                    </div>
+                  )}
+                  {(data.kpiDrafts?.otherPackCount ?? 0) > 0 && (
+                    <p
+                      data-testid="kpi-drafts-other-pack"
+                      className="mt-2 rounded-lg bg-abys-cream px-3 py-2 text-[11px] text-abys-muted"
+                    >
+                      {formatMessage(locale, "kpiDrafts.otherPack", { count: data.kpiDrafts?.otherPackCount ?? 0 })}
+                    </p>
+                  )}
                   {data.profileIsStale && (
                     <p className="mt-2 rounded-lg bg-abys-warning-soft px-3 py-2 text-xs text-abys-warning">
                       {t(locale, "discovery.profileStale")}
@@ -613,7 +691,7 @@ export default function DiscoveryPage() {
                     <option value="">{t(locale, "discovery.packPlaceholder")}</option>
                     {data.catalog.map((pack) => (
                       <option key={pack.id} value={pack.id}>
-                        {pack.label} · v{pack.version}
+                        {(locale === "en" && pack.labelEn) || pack.label} · v{pack.version}
                       </option>
                     ))}
                   </select>
@@ -628,7 +706,7 @@ export default function DiscoveryPage() {
                     <option value="">{t(locale, "discovery.subsectorGeneral")}</option>
                     {(data.catalog.find((pack) => pack.id === packId)?.subsectors ?? []).map((sub) => (
                       <option key={sub.id} value={sub.id}>
-                        {sub.label}
+                        {(locale === "en" && sub.labelEn) || sub.label}
                       </option>
                     ))}
                   </select>
@@ -725,7 +803,7 @@ export default function DiscoveryPage() {
                 <ul className="space-y-1 list-none p-0 m-0">
                   {data.rankings.map((r) => (
                     <li key={r.packId} className="flex items-center justify-between text-sm text-abys-ink">
-                      <span>{r.label}</span>
+                      <span>{packName(data.catalog, r.packId, r.label, locale)}</span>
                       <span className="font-mono text-abys-muted">{r.score}/100</span>
                     </li>
                   ))}
@@ -754,7 +832,7 @@ export default function DiscoveryPage() {
                     {data.kpis.map((k) => (
                       <tr key={k.kpi.id} className="text-abys-ink align-top">
                         <td className="py-1">
-                          {k.kpi.name}
+                          {(locale === "en" && k.kpi.nameEn) || k.kpi.name}
                           <span className="block text-[10px] text-abys-muted">
                             {k.kpi.category} · {k.kpi.priority}
                           </span>
@@ -782,7 +860,7 @@ export default function DiscoveryPage() {
                             </span>
                           ) : null}
                         </td>
-                        <td className="py-1 text-xs text-abys-muted max-w-[220px]">{k.kpi.formula}</td>
+                        <td className="py-1 text-xs text-abys-muted max-w-[220px]">{(locale === "en" && k.kpi.formulaEn) || k.kpi.formula}</td>
                         <td className="py-1 text-xs text-abys-muted max-w-[180px]">
                           {k.observed ? (
                             <>
@@ -838,8 +916,8 @@ export default function DiscoveryPage() {
                         className="rounded-full border border-abys-cream-border bg-white/60 px-2.5 py-1 text-xs text-abys-ink"
                         title={`${concept.entityCount} · ${concept.recordCount}`}
                       >
-                        {concept.label}
-                        <span className="ml-1.5 text-[10px] text-abys-muted">%{concept.confidence}</span>
+                        {(locale === "en" && concept.labelEn) || concept.label}
+                        <span className="ml-1.5 text-[10px] text-abys-muted">{locale === "en" ? `${concept.confidence}%` : `%${concept.confidence}`}</span>
                       </span>
                     ))}
                   </div>
@@ -862,10 +940,10 @@ export default function DiscoveryPage() {
                       {data.businessModelHints.slice(0, 3).map((hint) => (
                         <li key={hint.id} className="text-sm text-abys-ink">
                           <div className="flex items-center justify-between gap-2">
-                            <span>{hint.label}</span>
-                            <span className="font-mono text-[10px] text-abys-muted">%{hint.confidence}</span>
+                            <span>{(locale === "en" && hint.labelEn) || hint.label}</span>
+                            <span className="font-mono text-[10px] text-abys-muted">{locale === "en" ? `${hint.confidence}%` : `%${hint.confidence}`}</span>
                           </div>
-                          <p className="text-[10px] text-abys-muted">{hint.evidence.join(" · ")}</p>
+                          <p className="text-[10px] text-abys-muted">{(locale === "en" && hint.evidenceEn ? hint.evidenceEn : hint.evidence).join(" · ")}</p>
                         </li>
                       ))}
                     </ul>
@@ -935,13 +1013,13 @@ export default function DiscoveryPage() {
                     <p className="text-[10px] text-abys-muted">{t(locale, "discovery.sourceScoped")}</p>
                   </div>
                 </div>
-                <p className="text-[10px] text-abys-muted mt-2">{data.graphSummary.resolution.linkStrategy}</p>
+                <p className="text-[10px] text-abys-muted mt-2">{localizeServerText(data.graphSummary.resolution.linkStrategy, locale)}</p>
                 <p className="text-[11px] text-abys-muted mt-3">
                   {data.graphSummary.entities.length === 0
                     ? t(locale, "discovery.graphEmpty")
                     : data.graphSummary.entities.map((entity) => `${entity.entity}=${entity.count}`).join(" · ")}
                 </p>
-                <p className="text-[10px] text-abys-muted mt-2">{data.graphSummary.provenance.note}</p>
+                <p className="text-[10px] text-abys-muted mt-2">{localizeServerText(data.graphSummary.provenance.note, locale)}</p>
               </div>
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
                 <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
@@ -1143,10 +1221,10 @@ export default function DiscoveryPage() {
                     </p>
                     {digitalTwin.risks.slice(0, 3).map((risk) => (
                       <p key={`${risk.code}:${risk.title}`} className={`text-[10px] mt-1 ${risk.severity === "critical" ? "text-abys-warning" : "text-abys-muted"}`}>
-                        {risk.title} — {risk.evidence}
+                        {localizeServerText(risk.title, locale)} — {localizeServerText(risk.evidence, locale)}
                       </p>
                     ))}
-                    <p className="text-[10px] text-abys-muted mt-2">{digitalTwin.financials.policy}</p>
+                    <p className="text-[10px] text-abys-muted mt-2">{localizeServerText(digitalTwin.financials.policy, locale)}</p>
                   </>
                 )}
               </div>
@@ -1178,16 +1256,16 @@ export default function DiscoveryPage() {
                   </p>
                   <ul className="space-y-0.5">
                     {data.missingInformation.map((m, i) => (
-                      <li key={i}>• {m}</li>
+                      <li key={i}>• {localizeServerText(m, locale)}</li>
                     ))}
                   </ul>
                 </>
               )}
-              <p className="pt-2">{data.note}</p>
-              <p>{data.provenance.note}</p>
+              <p className="pt-2">{localizeServerText(data.note, locale)}</p>
+              <p>{localizeServerText(data.provenance.note, locale)}</p>
               <p>
                 {formatMessage(locale, "discovery.catalogLine", {
-                  list: data.catalog.map((c) => `${c.label} v${c.version}`).join(" · "),
+                  list: data.catalog.map((c) => `${(locale === "en" && c.labelEn) || c.label} v${c.version}`).join(" · "),
                 })}
               </p>
             </div>

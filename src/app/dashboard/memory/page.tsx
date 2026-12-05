@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
-import { loadProfile } from "@/lib/profile";
+import { SEVERITY_META, type Severity } from "@/lib/signals";
 import { useSession } from "@/lib/use-session";
 import {
   DEFAULT_LOCALE,
@@ -28,68 +29,121 @@ function formatMessage(
   );
 }
 
-function outcomeText(locale: Locale, result: OutcomeResult): string {
-  return t(locale, `memory.outcome.${result}` as ShellKey);
-}
-
-function choiceLabel(locale: Locale, choice: DecisionRecord["choice"]): string {
-  return t(locale, `memory.choice.${choice}` as ShellKey);
-}
-
-function auditTypeLabel(locale: Locale, type: AuditEvent["type"]): string {
+function auditTypeLabel(locale: Locale, type: string): string {
   const key = `memory.auditType.${type}` as ShellKey;
   const label = t(locale, key);
-  return label === key ? (AUDIT_TYPE_META[type] ?? type) : label;
+  return label === key ? type : label;
 }
-import { SEVERITY_META } from "@/lib/signals";
-import {
-  type DecisionRecord,
-  type AuditEvent,
-  type OutcomeResult,
-  listDecisions,
-  saveDecision,
-  listAudit,
-  logAudit,
-  outcomeLabel,
-  CHOICE_META,
-  AUDIT_TYPE_META,
-} from "@/lib/decisions";
 
 type Tab = "decisions" | "audit" | "documents";
+
+/** Sunucu karar vakası (GET /api/decision-cases → cases[]). */
+interface ServerCase {
+  id: string;
+  status: "open" | "decided";
+  createdAt: string;
+  decisionId?: string;
+  case: {
+    title: string;
+    categoryLabel: string;
+    severity: Severity;
+    confidence: number;
+  };
+}
+
+/** Sunucu denetim olayı (GET /api/audit → events[]). */
+interface ServerAuditEvent {
+  id: string;
+  actor: string;
+  type: string;
+  summary: string;
+  detail: string | null;
+  created_at: string;
+}
+
+type Load<T> =
+  | { state: "loading" }
+  | { state: "error" }
+  | { state: "forbidden" }
+  | { state: "ready"; data: T };
+
+// memory.* i18n anahtarları koordinatör tarafından eklenene kadar yerel metinler.
+const TXT = {
+  decided: { tr: "Karara bağlanan", en: "Decided" },
+  open: { tr: "Karar bekleyen", en: "Awaiting decision" },
+  statusOpen: { tr: "Karar bekliyor", en: "Awaiting decision" },
+  statusDecided: { tr: "Karara bağlandı", en: "Decided" },
+  loading: { tr: "Yükleniyor…", en: "Loading…" },
+  decisionsError: {
+    tr: "Karar kayıtları sunucudan alınamadı.",
+    en: "Decision records could not be loaded from the server.",
+  },
+  auditError: {
+    tr: "Denetim günlüğü sunucudan alınamadı.",
+    en: "The audit log could not be loaded from the server.",
+  },
+  auditForbidden: {
+    tr: "Denetim günlüğünü görüntüleme izniniz yok.",
+    en: "You do not have permission to view the audit log.",
+  },
+  outcomeHint: {
+    tr: "Sonuç kaydı ve ayrıntılar için Karar Merkezi'ni açın.",
+    en: "Open the Decision Center to record outcomes and see details.",
+  },
+  openDecisions: { tr: "Karar Merkezi", en: "Decision Center" },
+} as const;
+
+function tx(locale: Locale, key: keyof typeof TXT): string {
+  return TXT[key][locale];
+}
+
+function useServerData<T>(url: string, pick: (body: unknown) => T): Load<T> {
+  const [result, setResult] = useState<Load<T>>({ state: "loading" });
+  useEffect(() => {
+    let cancelled = false;
+    fetch(url, { cache: "no-store" })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.status === 403) {
+          setResult({ state: "forbidden" });
+          return;
+        }
+        if (!res.ok) {
+          setResult({ state: "error" });
+          return;
+        }
+        setResult({ state: "ready", data: pick(await res.json()) });
+      })
+      .catch(() => {
+        if (!cancelled) setResult({ state: "error" });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // pick sabit modül düzeyi işlevdir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
+  return result;
+}
+
+const pickCases = (body: unknown): ServerCase[] =>
+  (body as { cases?: ServerCase[] }).cases ?? [];
+const pickEvents = (body: unknown): ServerAuditEvent[] =>
+  (body as { events?: ServerAuditEvent[] }).events ?? [];
 
 export default function MemoryPage() {
   const locale = useLocale();
   const session = useSession();
-  const isTais = session?.orgCode === "tais-ikf-demo";
   const [tab, setTab] = useState<Tab>("decisions");
-  const [records, setRecords] = useState<DecisionRecord[]>([]);
-  const [audit, setAudit] = useState<AuditEvent[]>([]);
+  const casesLoad = useServerData("/api/decision-cases", pickCases);
+  const auditLoad = useServerData("/api/audit?limit=100", pickEvents);
 
-  useEffect(() => {
-    if (isTais) return;
-    refresh();
-  }, [isTais]);
+  if (session === undefined || session === null) return null;
 
-  function refresh() {
-    const p = loadProfile();
-    setRecords(listDecisions(p?.sectorId));
-    setAudit(listAudit());
-  }
-
-  const stats = useMemo(() => {
-    const total = records.length;
-    const accepted = records.filter((r) => r.choice === "accepted").length;
-    const withOutcome = records.filter((r) => r.outcome);
-    const improved = withOutcome.filter((r) => r.outcome!.result === "improved").length;
-    return {
-      total,
-      acceptanceRate: total ? Math.round((accepted / total) * 100) : 0,
-      outcomeCount: withOutcome.length,
-      successRate: withOutcome.length ? Math.round((improved / withOutcome.length) * 100) : 0,
-    };
-  }, [records]);
-
-  if (isTais) return <TaisMemoryView />;
+  const records = casesLoad.state === "ready" ? casesLoad.data : [];
+  const audit = auditLoad.state === "ready" ? auditLoad.data : [];
+  const countOf = (load: Load<unknown[]>) =>
+    load.state === "ready" ? load.data.length : "…";
 
   return (
     <div>
@@ -101,27 +155,37 @@ export default function MemoryPage() {
       />
 
       <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl space-y-6">
-        {/* İstatistikler */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <StatCard label={t(locale, "memory.statTotal")} value={String(stats.total)} />
+        {/* İstatistikler: yalnızca sunucu kayıtlarının sayımı */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <StatCard
-            label={t(locale, "memory.statAcceptance")}
-            value={`%${stats.acceptanceRate}`}
+            label={t(locale, "memory.statTotal")}
+            value={casesLoad.state === "ready" ? String(records.length) : "…"}
           />
           <StatCard
-            label={t(locale, "memory.statOutcome")}
-            value={String(stats.outcomeCount)}
+            label={tx(locale, "decided")}
+            value={
+              casesLoad.state === "ready"
+                ? String(records.filter((r) => r.status === "decided").length)
+                : "…"
+            }
           />
-          <StatCard label={t(locale, "memory.statSuccess")} value={`%${stats.successRate}`} />
+          <StatCard
+            label={tx(locale, "open")}
+            value={
+              casesLoad.state === "ready"
+                ? String(records.filter((r) => r.status === "open").length)
+                : "…"
+            }
+          />
         </div>
 
         {/* Sekmeler */}
         <div className="flex gap-2">
           <TabButton active={tab === "decisions"} onClick={() => setTab("decisions")}>
-            {formatMessage(locale, "memory.tabDecisions", { count: records.length })}
+            {formatMessage(locale, "memory.tabDecisions", { count: countOf(casesLoad as Load<unknown[]>) })}
           </TabButton>
           <TabButton active={tab === "audit"} onClick={() => setTab("audit")}>
-            {formatMessage(locale, "memory.tabAudit", { count: audit.length })}
+            {formatMessage(locale, "memory.tabAudit", { count: countOf(auditLoad as Load<unknown[]>) })}
           </TabButton>
           <TabButton active={tab === "documents"} onClick={() => setTab("documents")}>
             {t(locale, "memory.tabDocuments")}
@@ -132,26 +196,51 @@ export default function MemoryPage() {
 
         {tab === "decisions" && (
           <div className="space-y-3">
-            {records.length === 0 && (
-              <p className="text-sm text-abys-muted">
-                {t(locale, "memory.emptyDecisions")}
+            {casesLoad.state === "loading" && (
+              <p className="text-sm text-abys-muted">{tx(locale, "loading")}</p>
+            )}
+            {(casesLoad.state === "error" || casesLoad.state === "forbidden") && (
+              <p role="alert" className="text-sm text-abys-critical">
+                {tx(locale, "decisionsError")}
               </p>
             )}
+            {casesLoad.state === "ready" && records.length === 0 && (
+              <p className="text-sm text-abys-muted">{t(locale, "memory.emptyDecisions")}</p>
+            )}
             {records.map((r) => (
-              <DecisionRow key={r.id} r={r} onChanged={refresh} />
+              <CaseRow key={r.id} r={r} />
             ))}
+            {casesLoad.state === "ready" && records.length > 0 && (
+              <p className="text-xs text-abys-muted">
+                {tx(locale, "outcomeHint")}{" "}
+                <Link href="/dashboard/decisions" className="text-abys-accent hover:underline">
+                  {tx(locale, "openDecisions")}
+                </Link>
+              </p>
+            )}
           </div>
         )}
 
         {tab === "audit" && (
           <div className="space-y-1.5">
-            {audit.length === 0 && (
+            {auditLoad.state === "loading" && (
+              <p className="text-sm text-abys-muted">{tx(locale, "loading")}</p>
+            )}
+            {auditLoad.state === "forbidden" && (
+              <p className="text-sm text-abys-muted">{tx(locale, "auditForbidden")}</p>
+            )}
+            {auditLoad.state === "error" && (
+              <p role="alert" className="text-sm text-abys-critical">
+                {tx(locale, "auditError")}
+              </p>
+            )}
+            {auditLoad.state === "ready" && audit.length === 0 && (
               <p className="text-sm text-abys-muted">{t(locale, "memory.emptyAudit")}</p>
             )}
             {audit.map((e) => (
               <div key={e.id} className="flex items-start gap-3 text-sm bg-abys-cream/60 rounded-lg px-4 py-2.5">
                 <span className="text-xs text-abys-muted shrink-0 w-32 mt-0.5">
-                  {new Date(e.createdAt).toLocaleString(locale, {
+                  {new Date(e.created_at).toLocaleString(locale, {
                     day: "2-digit",
                     month: "2-digit",
                     hour: "2-digit",
@@ -176,75 +265,25 @@ export default function MemoryPage() {
   );
 }
 
-function TaisMemoryView() {
+function CaseRow({ r }: { r: ServerCase }) {
   const locale = useLocale();
-  const [cases, setCases] = useState<{ id: string; case: { title: string; confidence: number }; status: string }[] | null>(null);
-  const [audit, setAudit] = useState<{ id: string; type: string; summary: string; created_at: string }[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      fetch("/api/decision-cases").then(async (r) => (r.ok ? (await r.json()).cases : [])),
-      fetch("/api/audit?limit=20").then(async (r) => (r.ok ? (await r.json()).events : [])),
-    ]).then(([caseRows, auditRows]) => {
-      if (!cancelled) {
-        setCases(caseRows);
-        setAudit(auditRows);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
+  const meta = SEVERITY_META[r.case.severity] ?? SEVERITY_META.info;
   return (
-    <div>
-      <PageHeader
-        eyebrow={t(locale, "memory.tais.eyebrow")}
-        title={t(locale, "memory.title")}
-        accent={t(locale, "memory.tais.titleAccent")}
-        desc={t(locale, "memory.tais.subtitle")}
-      />
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl space-y-6">
-        <div className="grid grid-cols-2 gap-3">
-          <StatCard
-            label={t(locale, "memory.tais.statCases")}
-            value={cases ? String(cases.length) : "…"}
-          />
-          <StatCard
-            label={t(locale, "memory.tais.statAudit")}
-            value={audit ? String(audit.length) : "…"}
-          />
-        </div>
-        <div>
-          <p className="text-xs tracking-widest text-abys-muted font-semibold mb-3">
-            {t(locale, "memory.tais.casesHeading")}
+    <div className="rounded-xl border border-abys-cream-border bg-abys-cream px-5 py-4">
+      <div className="flex items-start gap-3">
+        <span
+          className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
+          style={{ color: meta.color, background: meta.soft }}
+        >
+          {meta.label}
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium text-abys-ink">{r.case.title}</p>
+          <p className="text-xs text-abys-muted mt-1">
+            {r.case.categoryLabel} · {new Date(r.createdAt).toLocaleDateString(locale)} ·{" "}
+            {formatMessage(locale, "memory.row.confidence", { value: r.case.confidence })} ·{" "}
+            {r.status === "decided" ? tx(locale, "statusDecided") : tx(locale, "statusOpen")}
           </p>
-          <div className="space-y-2">
-            {cases?.map((row) => (
-              <div key={row.id} className="rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3">
-                <p className="text-sm text-abys-ink">{row.case.title}</p>
-                <p className="text-xs text-abys-muted mt-1">
-                  {formatMessage(locale, "memory.tais.statusLine", {
-                    status: row.status,
-                    confidence: row.case.confidence,
-                  })}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div>
-          <p className="text-xs tracking-widest text-abys-muted font-semibold mb-3">
-            {t(locale, "memory.tais.auditHeading")}
-          </p>
-          <div className="space-y-1.5">
-            {audit?.map((event) => (
-              <p key={event.id} className="text-sm text-abys-ink bg-abys-cream/60 rounded-lg px-4 py-2.5">
-                <span className="text-xs text-abys-muted">{new Date(event.created_at).toLocaleString(locale)}</span> · {event.summary}
-              </p>
-            ))}
-          </div>
         </div>
       </div>
     </div>
@@ -559,142 +598,5 @@ function TabButton({
     >
       {children}
     </button>
-  );
-}
-
-function DecisionRow({ r, onChanged }: { r: DecisionRecord; onChanged: () => void }) {
-  const locale = useLocale();
-  const [recording, setRecording] = useState(false);
-  const [result, setResult] = useState<OutcomeResult>("improved");
-  const [note, setNote] = useState("");
-  const meta = SEVERITY_META[r.severity];
-  const choiceMeta = CHOICE_META[r.choice];
-
-  function saveOutcome() {
-    saveDecision({
-      ...r,
-      outcome: { recordedAt: new Date().toISOString(), result, note: note.trim() },
-    });
-    logAudit(
-      "outcome_recorded",
-      r.decidedBy,
-      `Sonuç kaydedildi: ${r.caseTitle}`,
-      `${outcomeLabel(result)}${note.trim() ? ` — ${note.trim()}` : ""}`
-    );
-    setRecording(false);
-    setNote("");
-    onChanged();
-  }
-
-  return (
-    <div className="rounded-xl border border-abys-cream-border bg-abys-cream px-5 py-4">
-      <div className="flex items-start gap-3">
-        <span
-          className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
-          style={{ color: meta.color, background: meta.soft }}
-        >
-          {meta.label}
-        </span>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-abys-ink">{r.caseTitle}</p>
-          <p className="text-xs text-abys-muted mt-1">
-            {r.categoryLabel} · {new Date(r.createdAt).toLocaleDateString(locale)} · {r.decidedBy} ·{" "}
-            {formatMessage(locale, "memory.row.confidence", { value: r.confidence })}
-          </p>
-
-          <div className="mt-3 space-y-1.5 text-sm">
-            <p>
-              <span className="text-xs font-semibold text-abys-muted">
-                {t(locale, "memory.row.recommendation")}{" "}
-              </span>
-              <span className="text-abys-ink">{r.recommendedAction || "—"}</span>
-            </p>
-            <p>
-              <span className="text-xs font-semibold" style={{ color: choiceMeta.color }}>
-                {choiceLabel(locale, r.choice)}
-              </span>
-              {r.choice !== "accepted" && r.chosenAction && (
-                <span className="text-abys-ink">
-                  {" "}
-                  {formatMessage(locale, "memory.row.applied", { action: r.chosenAction })}
-                </span>
-              )}
-            </p>
-            {r.reason && (
-              <p className="text-xs text-abys-muted">
-                {formatMessage(locale, "memory.row.reason", { reason: r.reason })}
-              </p>
-            )}
-          </div>
-
-          {/* Sonuç */}
-          <div className="mt-3 pt-3 border-t border-abys-ink/10">
-            {r.outcome ? (
-              <p className="text-sm">
-                <span className="text-xs font-semibold text-abys-muted">
-                  {t(locale, "memory.row.outcomeHeading")}{" "}
-                </span>
-                <span
-                  className="font-medium"
-                  style={{
-                    color:
-                      r.outcome.result === "improved"
-                        ? "var(--abys-healthy)"
-                        : r.outcome.result === "worsened"
-                          ? "var(--abys-critical)"
-                          : "var(--abys-warning)",
-                  }}
-                >
-                  {outcomeText(locale, r.outcome.result)}
-                </span>
-                {r.outcome.note && <span className="text-abys-ink"> — {r.outcome.note}</span>}
-              </p>
-            ) : recording ? (
-              <div className="space-y-2">
-                <div className="flex gap-2">
-                  {(["improved", "unchanged", "worsened"] as OutcomeResult[]).map((res) => (
-                    <button
-                      key={res}
-                      onClick={() => setResult(res)}
-                      className={`text-xs rounded-full px-3 py-1.5 border transition-colors ${
-                        result === res
-                          ? "bg-abys-navy text-white border-abys-navy"
-                          : "border-abys-ink/15 text-abys-ink hover:bg-white/60"
-                      }`}
-                    >
-                      {outcomeText(locale, res)}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder={t(locale, "memory.row.notePlaceholder")}
-                  className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-abys-accent"
-                />
-                <div className="flex gap-2">
-                  <button onClick={saveOutcome} className="text-xs rounded-lg bg-abys-navy text-white px-3 py-1.5">
-                    {t(locale, "memory.row.save")}
-                  </button>
-                  <button
-                    onClick={() => setRecording(false)}
-                    className="text-xs rounded-lg border border-abys-ink/15 text-abys-ink px-3 py-1.5"
-                  >
-                    {t(locale, "memory.row.cancel")}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                onClick={() => setRecording(true)}
-                className="text-xs rounded-full px-3 py-1.5 border border-abys-ink/15 text-abys-ink hover:bg-white/60"
-              >
-                {t(locale, "memory.row.record")}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }

@@ -24,6 +24,8 @@ interface Definition {
   authType: string;
   entities: string[];
   note: string;
+  labelEn?: string;
+  noteEn?: string;
 }
 
 interface ConnectorConfigRow {
@@ -206,6 +208,14 @@ const ENTITIES = [
   { value: "zone_balance", labelKey: "connectors.entityZoneBalance" },
   { value: "price_history", labelKey: "connectors.entityPriceHistory" },
   { value: "event", labelKey: "connectors.entityEvent" },
+  { value: "production_batch", labelKey: "connectors.entityProductionBatch" },
+  { value: "trip", labelKey: "connectors.entityTrip" },
+  { value: "flight_leg", labelKey: "connectors.entityFlightLeg" },
+  { value: "aircraft_turnaround", labelKey: "connectors.entityAircraftTurnaround" },
+  { value: "care_unit_period", labelKey: "connectors.entityCareUnitPeriod" },
+  { value: "service_request", labelKey: "connectors.entityServiceRequest" },
+  { value: "procurement_process", labelKey: "connectors.entityProcurementProcess" },
+  { value: "budget_line", labelKey: "connectors.entityBudgetLine" },
 ] as const;
 
 function useLocale(): Locale {
@@ -844,12 +854,12 @@ export default function ConnectorsPage() {
                       } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                     >
                       <span className="flex items-center justify-between gap-2">
-                        <span className="text-sm text-abys-ink">{d.label}</span>
+                        <span className="text-sm text-abys-ink">{(locale === "en" && d.labelEn) || d.label}</span>
                         <span className={`text-[10px] rounded-full px-2 py-0.5 ${STATUS_STYLE[d.status]}`}>
                           {STATUS_LABEL[d.status] ? t(locale, STATUS_LABEL[d.status]) : d.status}
                         </span>
                       </span>
-                      <span className="block text-[11px] text-abys-muted mt-0.5">{d.note}</span>
+                      <span className="block text-[11px] text-abys-muted mt-0.5">{(locale === "en" && d.noteEn) || d.note}</span>
                     </button>
                   </li>
                 );

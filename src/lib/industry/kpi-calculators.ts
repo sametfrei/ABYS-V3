@@ -6,6 +6,8 @@ import type { KpiSpec } from "./types";
  * dolgu yoktur. Girdi eksikse ya da payda sıfırsa sayı üretilmez.
  */
 
+export type KpiRejectionReason = "negative_input" | "share_out_of_range";
+
 export interface KpiCalculation {
   functionName: string;
   value: number | null;
@@ -13,9 +15,15 @@ export interface KpiCalculation {
   missingFields: string[];
   invalidFields: string[];
   denominatorZero: boolean;
+  /**
+   * Girdiler mevcut ama tutarsız: negatif sayım/miktar veya pay > payda
+   * (ör. hatalı birim > üretilen birim → dönem/kapsam uyuşmazlığı). Sayı üretilmez.
+   */
+  rejectedReason: KpiRejectionReason | null;
 }
 
-type Calculator = (inputs: Record<string, number>) => number | null;
+type Rejected = { rejected: KpiRejectionReason };
+type Calculator = (inputs: Record<string, number>) => number | null | Rejected;
 
 function ratioPercent(numerator: number, denominator: number): number | null {
   return denominator === 0 ? null : (numerator / denominator) * 100;
@@ -25,7 +33,76 @@ function ratio(numerator: number, denominator: number): number | null {
   return denominator === 0 ? null : numerator / denominator;
 }
 
+/**
+ * Sektör paketleri (packs-sectors.ts) için sıkı yardımcılar: sayım/miktar
+ * negatif olamaz; bir bütünün parçası olan pay paydayı aşamaz (aşıyorsa
+ * girdiler aynı dönem/kapsamdan gelmiyordur).
+ */
+function strictShare(part: number, whole: number): number | null | Rejected {
+  if (part < 0 || whole < 0) return { rejected: "negative_input" };
+  if (whole === 0) return null;
+  if (part > whole) return { rejected: "share_out_of_range" };
+  return (part / whole) * 100;
+}
+
+/** Pay > payda olabilen oranlar (ör. bütçe aşımı) için: yalnızca negatiflik reddedilir. */
+function strictRatioPercent(numerator: number, denominator: number): number | null | Rejected {
+  if (numerator < 0 || denominator < 0) return { rejected: "negative_input" };
+  return denominator === 0 ? null : (numerator / denominator) * 100;
+}
+
+function strictPerUnit(total: number, count: number, scale = 1): number | null | Rejected {
+  if (total < 0 || count < 0) return { rejected: "negative_input" };
+  return count === 0 ? null : (total / count) * scale;
+}
+
+const SECTOR_CALCULATORS: Record<string, Calculator> = {
+  // Gıda ve fırın
+  foodProductionYield: (i) => strictRatioPercent(i.output_weight_kg, i.raw_material_input_kg),
+  rawMaterialWasteRate: (i) => strictShare(i.raw_material_waste_kg, i.raw_material_input_kg),
+  batchYield: (i) => strictShare(i.batch_good_units, i.batch_planned_units),
+  foodUnitProductionCost: (i) => strictPerUnit(i.production_cost, i.output_units),
+  energyIntensity: (i) => strictPerUnit(i.energy_kwh, i.output_weight_kg),
+  orderFillRate: (i) => strictShare(i.units_shipped, i.units_ordered),
+  foodOnTimeDelivery: (i) => strictShare(i.orders_delivered_on_time, i.orders_total),
+  productDefectRate: (i) => strictShare(i.defective_units, i.output_units),
+  unsoldProductRate: (i) => strictShare(i.unsold_units, i.output_units),
+  // Lojistik
+  logisticsOnTimeDelivery: (i) => strictShare(i.deliveries_on_time, i.deliveries_total),
+  otif: (i) => strictShare(i.deliveries_on_time_in_full, i.deliveries_total),
+  vehicleCapacityUtilization: (i) => strictShare(i.load_carried_kg, i.vehicle_capacity_kg),
+  emptyKmRatio: (i) => strictShare(i.empty_km, i.total_km),
+  costPerShipment: (i) => strictPerUnit(i.transport_cost, i.shipments),
+  damagedDeliveryRate: (i) => strictShare(i.damaged_deliveries, i.deliveries_total),
+  costPerKm: (i) => strictPerUnit(i.transport_cost, i.total_km),
+  // Sağlık (yalnızca toplulaştırılmış sayımlar)
+  avgPatientWaitTime: (i) => strictPerUnit(i.total_wait_minutes, i.patients_served),
+  bedOccupancyRate: (i) => strictShare(i.occupied_bed_days, i.available_bed_days),
+  averageLengthOfStay: (i) => strictPerUnit(i.inpatient_bed_days, i.discharges),
+  appointmentNoShowRate: (i) => strictShare(i.no_show_appointments, i.scheduled_appointments),
+  appointmentCancellationRate: (i) => strictShare(i.cancelled_appointments, i.scheduled_appointments),
+  careProcessCompletionRate: (i) => strictShare(i.completed_care_processes, i.started_care_processes),
+  readmissionRate30d: (i) => strictShare(i.readmissions_30d, i.discharges),
+  patientSatisfactionScore: (i) => strictPerUnit(i.satisfaction_score_sum, i.survey_responses),
+  // Havacılık
+  onTimeDepartureRate: (i) => strictShare(i.departures_on_time, i.departures_total),
+  onTimeArrivalRate: (i) => strictShare(i.arrivals_on_time, i.arrivals_total),
+  flightCompletionRate: (i) => strictShare(i.flights_operated, i.flights_scheduled),
+  passengerLoadFactor: (i) => strictShare(i.revenue_passenger_km, i.available_seat_km),
+  seatOccupancyRate: (i) => strictShare(i.passengers_boarded, i.seats_offered),
+  averageTurnaroundTime: (i) => strictPerUnit(i.total_turnaround_minutes, i.turnarounds),
+  mishandledBaggageRate: (i) => strictPerUnit(i.mishandled_bags, i.passengers_carried, 1000),
+  fuelPerFlight: (i) => strictPerUnit(i.fuel_consumed_kg, i.flights_operated),
+  // Kamu
+  avgRequestResolutionTime: (i) => strictPerUnit(i.total_resolution_hours, i.requests_resolved),
+  slaComplianceRate: (i) => strictShare(i.applications_completed_within_sla, i.applications_completed),
+  budgetExecutionRate: (i) => strictRatioPercent(i.actual_expenditure, i.approved_budget),
+  procurementCycleTime: (i) => strictPerUnit(i.total_procurement_days, i.procurements_completed),
+  requestResolutionRate: (i) => strictShare(i.requests_resolved, i.requests_received),
+};
+
 const CALCULATORS: Record<string, Calculator> = {
+  ...SECTOR_CALCULATORS,
   oee: (i) => {
     const runTime = i.planned_production_time - i.downtime_minutes;
     if (runTime <= 0 || i.planned_production_time <= 0 || i.total_units <= 0) return null;
@@ -107,16 +184,29 @@ export function calculateKpiSpec(
       missingFields,
       invalidFields,
       denominatorZero: false,
+      rejectedReason: null,
     };
   }
 
-  const value = calculator(inputs);
+  const outcome = calculator(inputs);
+  if (outcome !== null && typeof outcome === "object") {
+    return {
+      functionName: spec.functionName,
+      value: null,
+      inputs,
+      missingFields,
+      invalidFields,
+      denominatorZero: false,
+      rejectedReason: outcome.rejected,
+    };
+  }
   return {
     functionName: spec.functionName,
-    value: value === null || !Number.isFinite(value) ? null : value,
+    value: outcome === null || !Number.isFinite(outcome) ? null : outcome,
     inputs,
     missingFields,
     invalidFields,
-    denominatorZero: value === null,
+    denominatorZero: outcome === null,
+    rejectedReason: null,
   };
 }

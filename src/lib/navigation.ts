@@ -27,6 +27,7 @@ export const DASHBOARD_NAV: NavItemDefinition[] = [
   { href: "/dashboard/memory", labelKey: "nav.memory" },
   { href: "/dashboard/analysis", labelKey: "nav.analysis" },
   { href: "/dashboard/reports", labelKey: "nav.reports" },
+  { href: "/dashboard/risk", labelKey: "risk.nav" },
   { href: "/dashboard/alerts", labelKey: "nav.alerts" },
   { href: "/dashboard/integrations", labelKey: "nav.integrations" },
   { href: "/dashboard/connectors", labelKey: "nav.connectors" },
@@ -36,3 +37,23 @@ export const DASHBOARD_NAV: NavItemDefinition[] = [
   { href: "/dashboard/audit", labelKey: "nav.audit" },
   { href: "/dashboard/settings", labelKey: "nav.settings" },
 ];
+
+/**
+ * Yönlendirme takma adları: eski bağlantı yeni sayfaya yönlenir
+ * (/dashboard/integrations → /dashboard/connectors). Hedef sayfa gezinmede
+ * görünmüyorsa (rol izni) aktif öğe, kullanıcının tıkladığı eski öğedir.
+ */
+const NAV_ALIASES: Record<string, string> = {
+  "/dashboard/connectors": "/dashboard/integrations",
+};
+
+/** Geçerli yol için aktif gezinme öğesi; eşleşme yoksa Yönetim Merkezi. */
+export function resolveActiveNavHref(pathname: string, visibleHrefs: string[]): string {
+  const match = (href: string) => (href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(`${href}/`));
+  const direct = visibleHrefs.find(match);
+  if (direct) return direct;
+  for (const [target, alias] of Object.entries(NAV_ALIASES)) {
+    if (match(target) && visibleHrefs.includes(alias)) return alias;
+  }
+  return "/dashboard";
+}

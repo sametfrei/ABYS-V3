@@ -34,7 +34,7 @@ export function ExternalHighlightsCard() {
   if (state.status !== "ready") return null;
 
   return (
-    <section className="mb-6 rounded-2xl border border-abys-cream-border bg-abys-cream/70 p-5" data-testid="external-highlights-card">
+    <section className="my-6 rounded-2xl border border-abys-cream-border bg-abys-cream/70 p-5" data-testid="external-highlights-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold tracking-widest text-abys-muted">{t(locale, "dash.external.title")}</p>
         <Link href="/dashboard/external-sources" className="text-sm font-medium text-abys-accent hover:underline">{t(locale, "dash.external.open")}</Link>

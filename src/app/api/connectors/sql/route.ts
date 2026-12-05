@@ -12,16 +12,32 @@ import { SESSION_COOKIE } from "@/lib/auth/core";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { toSqlResultCsv } from "@/lib/sql-result-csv";
 import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { lookup } from "dns/promises";
+import {
+  SQL_FORBIDDEN,
+  adhocSqlDisabled,
+  checkSqlShape,
+  hasRowLockOrEscape,
+  adhocSqlRequiresSecretRef,
+  resolveSqlTarget,
+} from "@/lib/connectors/sql-target-policy";
+import { connectorSecretPolicyError } from "@/lib/connectors/secret-policy";
 
 const MAX_ROWS = 5000;
 const STATEMENT_TIMEOUT_MS = 10_000;
-const FORBIDDEN_KEYWORDS = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|COPY)\b/i;
+const FORBIDDEN_KEYWORDS = SQL_FORBIDDEN;
 
-const postSchema = z.object({
-  connectionString: z.string().trim().min(1).max(2000),
-  query: z.string().trim().min(1).max(20000),
-  sectorId: z.string().trim().max(300).optional(),
-});
+const postSchema = z
+  .object({
+    // Geriye uyumluluk: açık bağlantı dizesi. Önerilen: connectionStringEnvVar (sır referansı).
+    connectionString: z.string().trim().min(1).max(2000).optional(),
+    connectionStringEnvVar: z.string().trim().min(1).max(200).optional(),
+    query: z.string().trim().min(1).max(20000),
+    sectorId: z.string().trim().max(300).optional(),
+  })
+  .refine((b) => Boolean(b.connectionString) !== Boolean(b.connectionStringEnvVar), {
+    message: "connectionString veya connectionStringEnvVar alanlarından tam olarak biri verilmeli.",
+  });
 
 type QueryCheck =
   | { ok: true; query: string }
@@ -43,7 +59,16 @@ function normalizeReadOnlyQuery(raw: string): QueryCheck {
   if (!/^(SELECT|WITH)\b/i.test(q)) {
     return { ok: false, key: "api.connectors.querySelectOnly" };
   }
-  const forbidden = q.match(FORBIDDEN_KEYWORDS);
+  // Yorum, dollar-quote ve dengesiz parantez reddedilir; anahtar kelimeler
+  // literal'lerden arındırılmış metinde aranır (P0.4).
+  const shape = checkSqlShape(q);
+  if (!shape.ok) {
+    return { ok: false, key: "api.connectors.queryForbidden", params: { keyword: shape.reason } };
+  }
+  if (hasRowLockOrEscape(shape.stripped)) {
+    return { ok: false, key: "api.connectors.queryForbidden", params: { keyword: "FOR UPDATE/UESCAPE" } };
+  }
+  const forbidden = shape.stripped.match(FORBIDDEN_KEYWORDS);
   if (forbidden) {
     return {
       ok: false,
@@ -68,9 +93,34 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
   }
 
+  if (adhocSqlDisabled()) {
+    return NextResponse.json(
+      { error: "Ad-hoc SQL connector bu kurulumda kapatıldı (ABYS_SQL_ADHOC_CONNECTOR=disabled). Zamanlanmış SQL connector'ı kullanın." },
+      { status: 403 }
+    );
+  }
+
   const parsed = await parseBody(req, postSchema);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
+
+  let connectionString: string;
+  if (body.connectionStringEnvVar) {
+    const policyError = connectorSecretPolicyError(body.connectionStringEnvVar, session.orgId);
+    if (policyError) return NextResponse.json({ error: policyError }, { status: 400 });
+    const resolved = process.env[body.connectionStringEnvVar];
+    if (!resolved) {
+      return NextResponse.json({ error: `Bağlantı sırrı ayarlanmamış: ${body.connectionStringEnvVar}` }, { status: 400 });
+    }
+    connectionString = resolved;
+  } else if (adhocSqlRequiresSecretRef()) {
+    return NextResponse.json(
+      { error: "Açık bağlantı dizesi kabul edilmiyor; connectionStringEnvVar (ABYS_CONN_*) kullanın." },
+      { status: 400 }
+    );
+  } else {
+    connectionString = body.connectionString as string;
+  }
 
   const sector = getSector(body.sectorId);
   if (!sector) {
@@ -82,25 +132,36 @@ export async function POST(req: NextRequest) {
     return localizedErrorWith(req, queryCheck.key, 400, queryCheck.params ?? {});
   }
 
-  let target: URL;
-  try {
-    target = new URL(body.connectionString.trim());
-  } catch {
-    return localizedError(req, "api.connectors.invalidConnectionString", 400);
+  const resolvedTarget = await resolveSqlTarget(connectionString, async (hostname) =>
+    (await lookup(hostname, { all: true })).map((r) => r.address)
+  );
+  if (!resolvedTarget.ok) {
+    if (resolvedTarget.reason === "invalid_connection_string") {
+      return localizedError(req, "api.connectors.invalidConnectionString", 400);
+    }
+    if (resolvedTarget.reason === "postgres_only") return localizedError(req, "api.connectors.postgresOnly", 400);
+    return NextResponse.json(
+      { error: `SQL hedefi reddedildi (${resolvedTarget.reason}). İç ağ hostları ABYS_SQL_CONNECTOR_ALLOWED_HOSTS ile açıkça izinlenmelidir.` },
+      { status: 400 }
+    );
   }
-  if (target.protocol !== "postgres:" && target.protocol !== "postgresql:") {
-    return localizedError(req, "api.connectors.postgresOnly", 400);
-  }
-  const dbLabel = target.pathname.replace(/^\//, "") || "postgres";
-  const hostLabel = target.host;
+  const sqlTarget = resolvedTarget.target;
+  const [hostLabel, dbLabel] = [`${sqlTarget.host}:${sqlTarget.port}`, sqlTarget.database];
 
   const wrappedQuery = `SELECT * FROM (${queryCheck.query}) AS abys_sql_connector_subquery LIMIT ${MAX_ROWS}`;
 
+  // Bağlantı çözülen IP'ye sabitlenir; TLS doğrulaması özgün host adıyla yapılır.
   const client = new Client({
-    connectionString: body.connectionString,
+    host: sqlTarget.address,
+    port: sqlTarget.port,
+    database: sqlTarget.database,
+    user: sqlTarget.user,
+    password: sqlTarget.password,
+    ssl: sqlTarget.ssl,
     statement_timeout: STATEMENT_TIMEOUT_MS,
     query_timeout: STATEMENT_TIMEOUT_MS,
     connectionTimeoutMillis: STATEMENT_TIMEOUT_MS,
+    application_name: "abys-sql-connector",
   });
 
   let text: string;
@@ -114,6 +175,8 @@ export async function POST(req: NextRequest) {
 
     let result;
     try {
+      // Hedef sunucuda yazma, sorgu listesinden bağımsız olarak transaction düzeyinde engellenir.
+      await client.query("BEGIN READ ONLY");
       result = await client.query(wrappedQuery);
     } catch (err) {
       const timedOut =
@@ -129,6 +192,7 @@ export async function POST(req: NextRequest) {
     text = toSqlResultCsv(fields, result.rows as Record<string, unknown>[]);
     rowCount = result.rows.length;
   } finally {
+    await client.query("ROLLBACK").catch(() => {});
     await client.end().catch(() => {});
   }
 

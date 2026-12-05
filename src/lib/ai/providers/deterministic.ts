@@ -1,3 +1,8 @@
+import {
+  composeExecutiveBriefingDraft,
+  type ExecutiveBriefingDraft,
+  type ExecutiveBriefingParams,
+} from "../executive-briefing";
 import type {
   AiProvider,
   Briefing,
@@ -108,6 +113,14 @@ async function extractData(params: ExtractDataParams): Promise<ExtractDataResult
   return { summary: "Demo modu: metinden kurallarla alanlar ayıklandı.", fields };
 }
 
+/**
+ * DEMO_DETERMINISTIC: model çağrılmaz; brifing kayıt ve motor çıktılarından
+ * aynı deterministik oluşturucuyla kurulur (veri anlamı diğer sağlayıcılarla aynı).
+ */
+async function generateExecutiveBriefing(params: ExecutiveBriefingParams): Promise<ExecutiveBriefingDraft> {
+  return composeExecutiveBriefingDraft(params);
+}
+
 export const deterministicProvider: AiProvider = {
   id: "deterministic",
   generateBriefing,
@@ -115,4 +128,5 @@ export const deterministicProvider: AiProvider = {
   extractData,
   assessRisk,
   analyzeDecisionCases,
+  generateExecutiveBriefing,
 };

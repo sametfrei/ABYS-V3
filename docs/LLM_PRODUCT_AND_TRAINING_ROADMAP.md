@@ -26,9 +26,21 @@ Model çıktısı şu sözleşmeye tabidir:
 
 Bu ilk aşamada tenantlar arası retrieval veya eğitim yoktur. İstek içindeki kaynak ref değerleri yalnızca o istek için geçerlidir; başka kurumun verisine erişim anahtarı değildir.
 
-## 3. Sıradaki ürün aşamaları
+## 3. Sektör bağlamı ve sıradaki ürün aşamaları
 
-### A. Sektör bağlamı ve iş semantiği
+### Uygulanan — Ask ABYS sektör bağlamı (2026-12-02)
+
+- Ask API, yalnızca aynı kurumun yönetici tarafından onaylanmış \`business_profiles\` kaydını ve kurumun kaydettiği \`sector_focus\` NACE odağını okur.
+- NACE odağından işletme ölçeği, B2B/B2C/kamu modeli, yönetimin seçtiği sektör öncelikleri, ilgili sektör dosyası sorunları ve dosyada bunlara bağlı doğrulanmış kaynaklar hazırlanır.
+- Onaylı \`industry_pack\` sürümü eşleşiyorsa KPI adları, formüller ve gerekli kanonik alanlar LLM'e sözlük olarak verilir. Sürüm uyuşmazlığında güncel KPI tanımları eski onaylı profilin üzerine sessizce uygulanmaz.
+- Şirket kayıtları \`organization\`; seçilmiş profil \`sector_profile\`; KPI tanımı \`industry_pack\`; sektör dosyası ve yayın kaynakları \`sector_reference\` olarak ayrı türlerde aktarılır. LLM bu bağlamları şirket performans verisi gibi gösteremez.
+- Toplam kanıt sınırı 20'dir; sektör bağlamı için en fazla 6 yer ayrılır. Ask çıktısı yalnızca kullandığı sektör kaynaklarını yanıt referanslarına ekler.
+- Gerçek şirket verisi bulunmadığında sektör bağlamı genel sektör sorularını yanıtlamaya yardımcı olabilir; şirketin gerçek KPI/riski hakkında veri yoksa bunu açıkça belirtir.
+- Entegrasyon, sentetik fırın/unlu mamuller NACE odağıyla API testinde doğrulandı. Yeni migration veya canlı EVREN isteği kullanılmadı.
+
+**Kapsam sınırı:** NACE sektör istihbarat kataloğu, bölüm/alt sektör/odak dosyaları bakımından dört IndustryPack'ten daha geniştir. Ancak sürümlü ve hesaplayıcı bağlanmış \`IndustryPack\` KPI paketleri şu anda manufacturing, retail, banking ve technology ile sınırlıdır. Örneğin fırın/unlu mamuller NACE dosyası Ask ve sektör istihbarat bağlamına alınır; fakat bu tek başına o sektöre ait bütün KPI'ların hesaplayıcılarının hazır olduğu anlamına gelmez. Çok sektörlü ürün kapsamı için eksik sektör KPI paketleri ve hesaplayıcıları ayrıca tamamlanmalıdır.
+
+### A. Sektör iş semantiğinin genişletilmesi
 1. Organizasyonun onaylı sektör/alt sektör profili, NACE eşlemesi ve işletme ölçeğini bağlama ekle.
 2. Sektöre ait KPI sözlüğü, süreçler, maliyet sürücüleri ve risk kategorilerini kaynak/kanıt seviyesiyle LLM'e ver.
 3. Gerçek işletme KPI değerlerini yalnızca kanonik veri katmanından getir; sektörel dosyadaki benchmark veya hipotezi işletme gerçeği gibi sunma.

@@ -273,3 +273,18 @@ describe("ensureTaisDemoUser (mevcut kullanici alanlari korunur)", () => {
     expect(after!.status).toBe("disabled");
   });
 });
+
+describe("demo parolası koddan gelmez (test dışı)", () => {
+  it("VITEST yokken env parolası yoksa veya kısaysa reddeder", async () => {
+    const { resolveTaisDemoPassword } = await import("../src/lib/demo/tais/constants");
+    const saved = process.env.VITEST;
+    delete process.env.VITEST;
+    try {
+      expect(() => resolveTaisDemoPassword()).toThrow(/TAIS_DEMO_ADMIN_PASSWORD/);
+      expect(() => resolveTaisDemoPassword(TAIS_DEMO_PASSWORD)).toThrow();
+      expect(resolveTaisDemoPassword("x".repeat(16))).toBe("x".repeat(16));
+    } finally {
+      process.env.VITEST = saved;
+    }
+  });
+});

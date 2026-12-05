@@ -30,6 +30,51 @@ export type ShellKey =
   | "nav.analysis"
   | "nav.reports"
   | "nav.alerts"
+  | "risk.nav"
+  | "risk.eyebrow"
+  | "risk.title"
+  | "risk.titleAccent"
+  | "risk.subtitle"
+  | "risk.loading"
+  | "risk.error"
+  | "risk.forbidden"
+  | "risk.emptyTitle"
+  | "risk.emptyBody"
+  | "risk.emptyUpload"
+  | "risk.areas"
+  | "risk.areaKpis"
+  | "risk.ranked"
+  | "risk.shownOf"
+  | "risk.score"
+  | "risk.confidence"
+  | "risk.daysToBreach"
+  | "risk.horizon"
+  | "risk.interval"
+  | "risk.backtest"
+  | "risk.kind.threshold"
+  | "risk.kind.trend"
+  | "risk.kind.anomaly"
+  | "risk.kind.forecast_breach"
+  | "risk.kind.kpi_anomaly"
+  | "risk.expand"
+  | "risk.collapse"
+  | "risk.signals"
+  | "risk.evidence"
+  | "risk.openSignals"
+  | "risk.openCase"
+  | "risk.dataset"
+  | "risk.observation"
+  | "risk.noCase"
+  | "risk.limits"
+  | "risk.limit.ordering"
+  | "risk.limit.causal"
+  | "risk.explanation"
+  | "risk.explanationSingle"
+  | "risk.area.general"
+  | "risk.engine"
+  | "risk.topItems"
+  | "risk.viewAll"
+  | "risk.emptyShort"
   | "nav.integrations"
   | "nav.connectors"
   | "nav.externalSources"
@@ -84,6 +129,12 @@ export type ShellKey =
   | "api.auth.userNotFound"
   | "api.auth.sessionNotFound"
   | "api.auth.tooManyPasswordAttempts"
+  | "pwChange.required"
+  | "pwChange.knownPassword"
+  | "pwChange.title"
+  | "pwChange.body"
+  | "pwChange.continue"
+  | "pwChange.logout"
   | "api.actions.invalidId"
   | "api.actions.invalidStatus"
   | "api.outcomes.invalidDecisionId"
@@ -91,6 +142,7 @@ export type ShellKey =
   | "api.outcomes.limitRange"
   | "api.outcomes.decisionNotFound"
   | "api.decisions.alreadyDecided"
+  | "api.decisions.caseNotDecidable"
   | "api.users.emailExists"
   | "api.users.lastAdminProtected"
   | "api.scenarios.invalidSector"
@@ -185,12 +237,15 @@ export type ShellKey =
   | "api.cases.memoryString"
   | "api.cases.sectorString"
   | "api.demo.productionDisabled"
-  | "api.demo.taisOnly"
   | "api.twin.invalidAsOf"
   | "api.forecast.labelTooLong"
+  | "api.forecast.invalidScope"
+  | "api.kpiMerge.invalid"
+  | "api.kpiMerge.tooFewSources"
+  | "api.kpiMerge.unknownConfig"
+  | "api.kpiMerge.notFound"
   | "api.integration.authorizationRequired"
   | "api.integration.advisorRequired"
-  | "api.tais.demoDataNotFound"
   | "api.webhook.invalidJson"
   | "api.webhook.emptyPayload"
   | "actions.title"
@@ -360,6 +415,14 @@ export type ShellKey =
   | "connectors.entityZoneBalance"
   | "connectors.entityPriceHistory"
   | "connectors.entityEvent"
+  | "connectors.entityProductionBatch"
+  | "connectors.entityTrip"
+  | "connectors.entityFlightLeg"
+  | "connectors.entityAircraftTurnaround"
+  | "connectors.entityCareUnitPeriod"
+  | "connectors.entityServiceRequest"
+  | "connectors.entityProcurementProcess"
+  | "connectors.entityBudgetLine"
   | "connectors.authNone"
   | "connectors.authBearer"
   | "connectors.authApiKey"
@@ -542,6 +605,11 @@ export type ShellKey =
   | "forecast.modelLinearTrend"
   | "forecast.chartAria"
   | "forecast.insufficientData"
+  | "forecast.ambiguousSources"
+  | "forecast.sourceScope"
+  | "forecast.sourceOrg"
+  | "forecast.sourceMerged"
+  | "forecast.sourcesCount"
   | "forecast.addMissingHistory"
   | "forecast.intervalAdjusted"
   | "forecast.selectedModel"
@@ -573,6 +641,11 @@ export type ShellKey =
   | "forecast.outsideRange"
   | "forecast.absError"
   | "forecast.evaluationPending"
+  | "forecast.scopeMismatchCount"
+  | "forecast.scopeMismatchOtherSource"
+  | "forecast.scopeMismatchContract"
+  | "forecast.scopeMismatchLegacy"
+  | "forecast.snapshotScope"
   | "forecast.noSnapshots"
   | "forecast.retentionPolicy"
   | "forecast.noArchiveCandidates"
@@ -746,6 +819,7 @@ export type ShellKey =
   | "audit.type.forecast_snapshots_captured"
   | "audit.type.kpi_point_deleted"
   | "audit.type.kpi_values_recorded"
+  | "audit.type.kpi_drafts_generated"
   | "audit.type.local_migration"
   | "audit.type.outcome_recorded"
   | "audit.type.scenario_saved"
@@ -891,9 +965,7 @@ export type ShellKey =
   | "alerts.title"
   | "alerts.titleAccent"
   | "alerts.subtitle"
-  | "alerts.loadingTais"
   | "alerts.empty"
-  | "alerts.taisDemoBadge"
   | "alerts.recommendedAction"
   | "alerts.serviceType"
   | "alerts.customer"
@@ -904,7 +976,6 @@ export type ShellKey =
   | "alerts.confidenceValue"
   | "alerts.dataAsOf"
   | "alerts.sources"
-  | "alerts.taisStatusNote"
   | "alerts.dbSignalNote"
   | "alerts.generateCaseDrafts"
   | "alerts.generatingCaseDrafts"
@@ -924,6 +995,7 @@ export type ShellKey =
   | "alerts.severity.info"
   | "alerts.severity.healthy"
   | "alerts.status.open"
+  | "alerts.status.resolved"
   | "alerts.status.handled"
   | "alerts.status.snoozed"
   | "alerts.status.escalated"
@@ -1001,7 +1073,6 @@ export type ShellKey =
   | "integrations.tab.oauth"
   | "integrations.tab.webhook"
   | "integrations.tab.apiKeys"
-  | "integrations.taisNote"
   | "integrations.errorUnknown"
   | "integrations.ingestion.description"
   | "integrations.ingestion.selectedFile"
@@ -1100,44 +1171,12 @@ export type ShellKey =
   | "reports.title"
   | "reports.titleAccent"
   | "reports.subtitle"
-  | "reports.subtitleTais"
   | "reports.dailyHeading"
   | "reports.empty"
   | "reports.downloadPdf"
   | "reports.delete"
   | "reports.printHeader"
   | "reports.percent"
-  | "reports.tais.error"
-  | "reports.tais.loading"
-  | "reports.tais.executiveHeading"
-  | "reports.tais.opsSummary"
-  | "reports.tais.activeTasks"
-  | "reports.tais.overdueTasks"
-  | "reports.tais.slaCompliance"
-  | "reports.tais.openComplaints"
-  | "reports.tais.serviceBreakdown"
-  | "reports.tais.colService"
-  | "reports.tais.colTotal"
-  | "reports.tais.colOpen"
-  | "reports.tais.colOverdue"
-  | "reports.tais.customerContract"
-  | "reports.tais.noRenewals"
-  | "reports.tais.colCustomer"
-  | "reports.tais.colRenewal"
-  | "reports.tais.colValue"
-  | "reports.tais.slaStatus"
-  | "reports.tais.slaSummary"
-  | "reports.tais.overdueSummary"
-  | "reports.tais.complaintQuality"
-  | "reports.tais.complaintSummary"
-  | "reports.tais.recurringSummary"
-  | "reports.tais.workload"
-  | "reports.tais.colTeam"
-  | "reports.tais.colCapacity"
-  | "reports.tais.colUtilization"
-  | "reports.tais.decisionSummary"
-  | "reports.tais.mainDecision"
-  | "reports.tais.noMainDecision"
   | "reports.kpi.heading"
   | "reports.kpi.serverSourceHint"
   | "reports.kpi.source"
@@ -1154,19 +1193,117 @@ export type ShellKey =
   | "reports.status.in_progress"
   | "reports.status.done"
   | "ledger.exportCsv"
+  | "trace.link"
+  | "trace.eyebrow"
+  | "trace.title"
+  | "trace.subtitle"
+  | "trace.back"
+  | "trace.loading"
+  | "trace.loadFailed"
+  | "trace.notFound"
+  | "trace.summaryMissing"
+  | "trace.summaryComplete"
+  | "trace.step.data"
+  | "trace.step.signals"
+  | "trace.step.forecast"
+  | "trace.step.case"
+  | "trace.step.decision"
+  | "trace.step.action"
+  | "trace.step.outcome"
+  | "trace.step.calibration"
+  | "trace.missing.no_dataset"
+  | "trace.missing.no_signal"
+  | "trace.missing.no_forecast"
+  | "trace.missing.no_decision"
+  | "trace.missing.decision_not_accepted"
+  | "trace.missing.no_plan"
+  | "trace.missing.plan_awaiting_baseline"
+  | "trace.missing.plan_no_measurable_kpi"
+  | "trace.missing.no_action"
+  | "trace.missing.not_measured"
+  | "trace.missing.not_measured_due"
+  | "trace.missing.no_outcome_no_calibration_effect"
+  | "trace.f.id"
+  | "trace.f.dataset"
+  | "trace.f.observation"
+  | "trace.f.severity"
+  | "trace.f.status"
+  | "trace.f.rawConfidence"
+  | "trace.f.confidence"
+  | "trace.f.rawUnknown"
+  | "trace.f.choice"
+  | "trace.f.decidedBy"
+  | "trace.f.at"
+  | "trace.f.kpi"
+  | "trace.f.baseline"
+  | "trace.f.direction"
+  | "trace.f.measureAfter"
+  | "trace.f.owner"
+  | "trace.f.dueAt"
+  | "trace.f.before"
+  | "trace.f.after"
+  | "trace.f.delta"
+  | "trace.f.result"
+  | "trace.f.method"
+  | "trace.step.interim"
+  | "trace.interim.note"
+  | "trace.interim.none"
+  | "trace.interim.unavailable"
+  | "trace.f.phase"
+  | "trace.f.phaseOfficial"
+  | "trace.f.phaseInterim"
+  | "trace.method.kpiBeforeAfter"
+  | "trace.f.model"
+  | "trace.f.range"
+  | "trace.f.horizon"
+  | "trace.f.bucket"
+  | "trace.f.bucketSamples"
+  | "trace.f.improvedRate"
+  | "trace.f.atCreation"
+  | "trace.f.outcomeCounted"
+  | "trace.f.outcomeNotCounted"
+  | "trace.f.linkNote"
+  | "trace.f.verified"
+  | "trace.f.declared"
+  | "trace.f.noRecord"
+  | "trace.dir.lower_is_better"
+  | "trace.dir.higher_is_better"
+  | "trace.sev.critical"
+  | "trace.sev.warning"
+  | "trace.sev.info"
+  | "trace.st.open"
+  | "trace.st.resolved"
+  | "trace.st.acknowledged"
+  | "trace.st.decided"
+  | "trace.st.dismissed"
+  | "trace.st.in_progress"
+  | "trace.st.done"
+  | "trace.st.cancelled"
+  | "trace.f.manualDataset"
+  | "trace.f.fileDataset"
+  | "trace.res.improved"
+  | "trace.res.unchanged"
+  | "trace.res.worsened"
+  | "trace.choice.accepted"
+  | "trace.choice.rejected"
+  | "trace.choice.modified"
   | "audit.exportCsv"
   | "forecast.exportCsv"
   | "decisions.eyebrow"
   | "decisions.title"
   | "decisions.titleAccent"
   | "decisions.subtitle"
-  | "decisions.taisSubtitle"
   | "decisions.loading"
-  | "decisions.taisEmpty"
   | "decisions.noOpenCases"
   | "decisions.closeAnalyzer"
   | "decisions.openAnalyzer"
   | "decisions.caseCounts"
+  | "decisions.savedNotice"
+  | "decisions.savedNoticeAction"
+  | "decisions.savedNoticeRejected"
+  | "decisions.savedNoticeRecorded"
+  | "decisions.savedNoticeActionsLink"
+  | "decisions.savedNoticeDismiss"
   | "decisions.defaultUser"
   | "decisions.decidedHeading"
   | "decisions.decidedBadge"
@@ -1431,6 +1568,11 @@ export type ShellKey =
   | "discovery.inputsSummary"
   | "discovery.missingHeading"
   | "discovery.catalogLine"
+  | "kpiDrafts.pending"
+  | "kpiDrafts.reviewLink"
+  | "kpiDrafts.confirmedMessage"
+  | "kpiDrafts.provenanceNote"
+  | "kpiDrafts.otherPack"
   | "organization.eyebrow"
   | "organization.title"
   | "organization.titleAccent"
@@ -1567,6 +1709,7 @@ export type ShellKey =
   | "advisors.minutes"
   | "advisors.hoursMinutes"
   | "analysis.eyebrow"
+  | "analysis.noProfile"
   | "analysis.title"
   | "analysis.titleAccent"
   | "analysis.subtitle"
@@ -1582,10 +1725,6 @@ export type ShellKey =
   | "analysis.tab.ai"
   | "analysis.tab.calculator"
   | "analysis.calculator.intro"
-  | "analysis.tais.title"
-  | "analysis.tais.titleAccent"
-  | "analysis.tais.subtitle"
-  | "analysis.tais.noData"
   | "analysis.byCategoryHeading"
   | "analysis.colService"
   | "analysis.colTotal"
@@ -1618,14 +1757,6 @@ export type ShellKey =
   | "memory.emptyDecisions"
   | "memory.emptyAudit"
   | "memory.actor"
-  | "memory.tais.eyebrow"
-  | "memory.tais.titleAccent"
-  | "memory.tais.subtitle"
-  | "memory.tais.statCases"
-  | "memory.tais.statAudit"
-  | "memory.tais.casesHeading"
-  | "memory.tais.statusLine"
-  | "memory.tais.auditHeading"
   | "memory.docs.heading"
   | "memory.docs.intro"
   | "memory.docs.titlePlaceholder"
@@ -1747,9 +1878,50 @@ export type ShellKey =
   | "kpi.pointCounts"
   | "kpi.latestPoints"
   | "kpi.emptyPoints"
+  | "kpiAgg.heading"
+  | "kpiAgg.intro"
+  | "kpiAgg.colPeriod"
+  | "kpiAgg.colStatus"
+  | "kpiAgg.colValue"
+  | "kpiAgg.colRecords"
+  | "kpiAgg.status.complete"
+  | "kpiAgg.status.partial"
+  | "kpiAgg.status.not_calculable"
+  | "kpiAgg.records"
+  | "kpiAgg.details"
+  | "kpiAgg.method"
+  | "kpiAgg.numerator"
+  | "kpiAgg.denominator"
+  | "kpiAgg.window"
+  | "kpiAgg.sources"
+  | "kpiAgg.reason.records_excluded"
+  | "kpiAgg.reason.open_period"
+  | "kpiAgg.reason.coverage_truncated"
+  | "kpiAgg.reason.no_valid_records"
+  | "kpiAgg.reason.zero_denominator"
+  | "kpiAgg.reason.incompatible_currency"
+  | "kpiAgg.reason.share_out_of_range"
+  | "kpiAgg.reason.negative_input"
+  | "kpiAgg.reason.missing_inputs"
+  | "kpiAgg.reason.invalid_inputs"
   | "kpi.colTime"
   | "kpi.colValue"
   | "kpi.delete"
+  | "kpiUpload.heading"
+  | "kpiUpload.help"
+  | "kpiUpload.numberFormat"
+  | "kpiUpload.fmtAuto"
+  | "kpiUpload.fmtTr"
+  | "kpiUpload.fmtEn"
+  | "kpiUpload.preview"
+  | "kpiUpload.commit"
+  | "kpiUpload.mapping"
+  | "kpiUpload.formatLong"
+  | "kpiUpload.formatWide"
+  | "kpiUpload.summary"
+  | "kpiUpload.imported"
+  | "kpiUpload.rowError"
+  | "kpiUpload.failed"
   | "nav.sectorIntel"
   | "si.eyebrow"
   | "si.title"
@@ -1993,22 +2165,23 @@ export type ShellKey =
   | "ask.subtitle"
   | "ask.placeholder"
   | "ask.submit"
+  | "ask.example.risk"
+  | "ask.example.openRisks"
+  | "ask.example.overdue"
+  | "ask.example.pending"
+  | "ask.example.kpi"
+  | "ask.example.cash"
+  | "ask.example.dataQuality"
+  | "ask.example.decision"
   | "ask.busy"
   | "ask.sessionRequired"
   | "ask.failed"
   | "ask.label.fact"
+  | "ask.label.derived"
   | "ask.label.inference"
   | "ask.label.recommendation"
   | "ask.statementSource"
   | "ask.sourcesHeading"
-  | "ask.example.risk"
-  | "ask.example.delayedTasks"
-  | "ask.example.capacity"
-  | "ask.example.renewals"
-  | "ask.example.pest"
-  | "ask.example.catering"
-  | "ask.example.decision"
-  | "ask.example.taisHealth"
   | "commandCenter.heading"
   | "commandCenter.modules"
   | "commandCenter.moduleOverview"
@@ -2089,6 +2262,45 @@ export type ShellKey =
   | "commandCenter.blockCriticalSignals"
   | "commandCenter.emptyCriticalSignals"
   | "commandCenter.emptyBrief"
+  | "dailyBrief.heading"
+  | "dailyBrief.loading"
+  | "dailyBrief.error"
+  | "dailyBrief.retry"
+  | "dailyBrief.aiButton"
+  | "dailyBrief.recordsButton"
+  | "dailyBrief.synthesisRecords"
+  | "dailyBrief.synthesisLlm"
+  | "dailyBrief.slot.status"
+  | "dailyBrief.slot.risk"
+  | "dailyBrief.slot.impact"
+  | "dailyBrief.slot.focus"
+  | "dailyBrief.slot.followup"
+  | "dailyBrief.basis.organization"
+  | "dailyBrief.basis.sector"
+  | "dailyBrief.basis.data_gap"
+  | "dailyBrief.label.fact"
+  | "dailyBrief.label.inference"
+  | "dailyBrief.label.hypothesis"
+  | "dailyBrief.label.recommendation"
+  | "dailyBrief.noOperationalData"
+  | "dailyBrief.noSectorContext"
+  | "dailyBrief.packMismatch"
+  | "dailyBrief.separation"
+  | "dailyBrief.sources"
+  | "dailyBrief.sectorNace"
+  | "dailyBrief.sectorPack"
+  | "dailyBrief.scale.micro"
+  | "dailyBrief.scale.small"
+  | "dailyBrief.scale.medium"
+  | "dailyBrief.scale.large"
+  | "dailyBrief.model.b2b"
+  | "dailyBrief.model.b2c"
+  | "dailyBrief.model.mixed"
+  | "dailyBrief.model.public"
+  | "dailyBrief.note.provider_unsupported"
+  | "dailyBrief.note.llm_unavailable"
+  | "dailyBrief.note.llm_output_rejected"
+  | "dailyBrief.note.ai_gate"
   | "commandCenter.blockSignals"
   | "commandCenter.emptySignals"
   | "commandCenter.blockActions"
@@ -2121,71 +2333,7 @@ export type ShellKey =
   | "commandCenter.severityInfo"
   | "commandCenter.outcomeImproved"
   | "commandCenter.outcomeUnchanged"
-  | "commandCenter.outcomeWorsened"
-  | "tais.heading"
-  | "tais.dataModeLabel"
-  | "tais.lastUpdated"
-  | "tais.period"
-  | "tais.health"
-  | "tais.rangeToday"
-  | "tais.range7d"
-  | "tais.range30d"
-  | "tais.allServiceTypes"
-  | "tais.allCustomers"
-  | "tais.allLocations"
-  | "tais.briefHeading"
-  | "tais.kpiOpsHealth"
-  | "tais.kpiSla"
-  | "tais.kpiCriticalRisks"
-  | "tais.kpiDecisionsToday"
-  | "tais.kpiActiveTasks"
-  | "tais.kpiOverdueTasks"
-  | "tais.kpiOpenComplaints"
-  | "tais.kpiUpcomingRenewals"
-  | "tais.serviceAreas"
-  | "tais.viewAll"
-  | "tais.areaMeta"
-  | "tais.topRisks"
-  | "tais.noRisks"
-  | "tais.mainDecision"
-  | "tais.noMain"
-  | "tais.recommendedActions"
-  | "tais.noActions"
-  | "tais.due"
-  | "tais.inProgress"
-  | "tais.open"
-  | "tais.riskMeta"
-  | "tais.recommended"
-  | "tais.why"
-  | "tais.rule"
-  | "tais.serviceType"
-  | "tais.rootCause"
-  | "tais.expectedImpact"
-  | "tais.evidence"
-  | "tais.noEvidence"
-  | "tais.dataAsOf"
-  | "tais.affected"
-  | "tais.feasible"
-  | "tais.infeasible"
-  | "tais.decisionMeta"
-  | "tais.decidedBy"
-  | "tais.executionStatus"
-  | "tais.measuredOutcome"
-  | "tais.measuredImpact"
-  | "tais.approve"
-  | "tais.review"
-  | "tais.postpone"
-  | "tais.confidenceRationale"
-  | "tais.evidenceCount"
-  | "tais.ifNoAction"
-  | "tais.projectedImpact"
-  | "tais.status.normal"
-  | "tais.status.attention"
-  | "tais.status.critical"
-  | "tais.severity.critical"
-  | "tais.severity.warning"
-  | "tais.severity.info"
-  | "tais.severity.healthy";
+  | "commandCenter.outcomeWorsened";
 
 const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "nav.dashboard": { tr: "Yönetim Merkezi", en: "Command Center" },
@@ -2205,6 +2353,63 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "nav.analysis": { tr: "Analiz", en: "Analysis" },
   "nav.reports": { tr: "Raporlar", en: "Reports" },
   "nav.alerts": { tr: "Riskler ve Sinyaller", en: "Risks & Signals" },
+  "risk.nav": { tr: "Risk Merkezi", en: "Risk Center" },
+  "risk.eyebrow": { tr: "RİSK MERKEZİ", en: "RISK CENTER" },
+  "risk.title": { tr: "Önce", en: "What needs" },
+  "risk.titleAccent": { tr: "neye bakmalı?", en: "attention first?" },
+  "risk.subtitle": { tr: "Açık sinyaller önceliklendirilmiş sırayla; her skorun izi açılabilir.", en: "Open signals in prioritized order; every score can be traced." },
+  "risk.loading": { tr: "Risk sıralaması yükleniyor…", en: "Loading risk ranking…" },
+  "risk.error": { tr: "Risk sıralaması yüklenemedi.", en: "Risk ranking could not be loaded." },
+  "risk.forbidden": { tr: "Bu sayfayı görüntüleme izniniz yok.", en: "You do not have permission to view this page." },
+  "risk.emptyTitle": { tr: "Açık risk sinyali yok", en: "No open risk signals" },
+  "risk.emptyBody": { tr: "Sıralanacak açık sinyal bulunmuyor. Veri yükleyerek izlemeyi başlatın.", en: "There are no open signals to rank. Upload data to start monitoring." },
+  "risk.emptyUpload": { tr: "Veri yükle (KPI)", en: "Upload data (KPI)" },
+  "risk.areas": { tr: "Alan skorları", en: "Area scores" },
+  "risk.areaKpis": { tr: "{count} KPI", en: "KPIs: {count}" },
+  "risk.ranked": { tr: "Önceliklendirilmiş riskler", en: "Prioritized risks" },
+  "risk.shownOf": { tr: "{shown} / {total} gösteriliyor", en: "Showing {shown} of {total}" },
+  "risk.score": { tr: "Skor", en: "Score" },
+  "risk.confidence": { tr: "Güven %{value}", en: "Confidence {value}%" },
+  "risk.daysToBreach": { tr: "Eşik aşımına ~{days} gün", en: "~{days} days to breach" },
+  "risk.horizon": { tr: "Ufuk {days} gün", en: "Horizon {days} days" },
+  "risk.interval": { tr: "p10–p90 aralığı: {p10}–{p90}", en: "p10–p90 range: {p10}–{p90}" },
+  "risk.backtest": { tr: "geriye dönük hata (MAE): {mae}, {points} nokta", en: "backtest error (MAE): {mae}, {points} points" },
+  "risk.kind.threshold": { tr: "Eşik", en: "Threshold" },
+  "risk.kind.trend": { tr: "Trend", en: "Trend" },
+  "risk.kind.anomaly": { tr: "Anomali", en: "Anomaly" },
+  "risk.kind.forecast_breach": { tr: "Tahmin aşımı", en: "Forecast breach" },
+  "risk.kind.kpi_anomaly": { tr: "KPI anomalisi", en: "KPI anomaly" },
+  "risk.expand": { tr: "Kanıtı aç", en: "Show evidence" },
+  "risk.collapse": { tr: "Kanıtı kapat", en: "Hide evidence" },
+  "risk.signals": { tr: "Sinyaller", en: "Signals" },
+  "risk.evidence": { tr: "Kanıt referansları", en: "Evidence references" },
+  "risk.openSignals": { tr: "Sinyallere git", en: "Open signals" },
+  "risk.openCase": { tr: "Karar izini aç", en: "Open decision trace" },
+  "risk.dataset": { tr: "Veri seti", en: "Dataset" },
+  "risk.observation": { tr: "Gözlem", en: "Observation" },
+  "risk.noCase": { tr: "Bağlı karar vakası yok", en: "No linked decision case" },
+  "risk.limits": { tr: "Sınırlar", en: "Limits" },
+  "risk.limit.ordering": {
+    tr: "Skor önceliklendirme sırasıdır; olasılık veya tahmin doğruluğu değildir.",
+    en: "The score is a priority order, not a probability or forecast accuracy.",
+  },
+  "risk.limit.causal": {
+    tr: "Eşik, trend, anomali ve tahmin sinyalleri nedensellik kanıtı değildir.",
+    en: "Threshold, trend, anomaly and forecast signals are not evidence of causation.",
+  },
+  "risk.explanation": {
+    tr: "skor {score} = 100 × önem {severity} × güven {confidence} × yakınlık {imminence} × etki {impact} ({kind}); {count} sinyalin en yükseği.",
+    en: "score {score} = 100 × severity {severity} × confidence {confidence} × imminence {imminence} × impact {impact} ({kind}); highest of {count} signals.",
+  },
+  "risk.explanationSingle": {
+    tr: "skor {score} = 100 × önem {severity} × güven {confidence} × yakınlık {imminence} × etki {impact} ({kind}); tek sinyal.",
+    en: "score {score} = 100 × severity {severity} × confidence {confidence} × imminence {imminence} × impact {impact} ({kind}); single signal.",
+  },
+  "risk.area.general": { tr: "Genel", en: "General" },
+  "risk.engine": { tr: "Motor sürümü {version}", en: "Engine version {version}" },
+  "risk.topItems": { tr: "Öncelikli riskler", en: "Top risks" },
+  "risk.viewAll": { tr: "Risk Merkezi →", en: "Risk Center →" },
+  "risk.emptyShort": { tr: "Açık risk sinyali yok.", en: "No open risk signals." },
   "nav.integrations": { tr: "Veri Kaynakları", en: "Data Sources" },
   "nav.connectors": { tr: "Sistem Bağlantıları", en: "Connectors" },
   "nav.externalSources": { tr: "Küresel Sektör İstihbaratı", en: "Global Industry Intelligence" },
@@ -2334,6 +2539,21 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Çok fazla hatalı parola denemesi.",
     en: "Too many incorrect password attempts.",
   },
+  "pwChange.required": {
+    tr: "Devam etmek için önce parolanızı değiştirmeniz gerekiyor.",
+    en: "You must change your password before continuing.",
+  },
+  "pwChange.knownPassword": {
+    tr: "Bu parola herkesçe bilinen demo parolasıdır ve kullanılamaz.",
+    en: "This is the publicly known demo password and cannot be used.",
+  },
+  "pwChange.title": { tr: "Parolanızı değiştirin", en: "Change your password" },
+  "pwChange.body": {
+    tr: "Bu hesabın parolası herkesçe bilinen demo parolası veya güncel parola politikasının altında. Hesabınızı korumak için ürünü kullanmadan önce yeni bir parola belirleyin; değişiklikten sonra diğer oturumlar kapatılır.",
+    en: "This account's password is the publicly known demo password or below the current password policy. To protect your account, set a new password before using the product; other sessions will be signed out after the change.",
+  },
+  "pwChange.continue": { tr: "Panele devam et", en: "Continue to dashboard" },
+  "pwChange.logout": { tr: "Çıkış yap", en: "Sign out" },
   "api.actions.invalidId": {
     tr: "Geçersiz aksiyon kimliği.",
     en: "Invalid action id.",
@@ -2358,6 +2578,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "api.decisions.alreadyDecided": {
     tr: "Bu vaka için karar zaten kaydedilmiş; ikinci onay yeni aksiyon üretmez.",
     en: "A decision is already recorded for this case; a second approval does not create another action.",
+  },
+  "api.decisions.caseNotDecidable": {
+    tr: "Bu vaka karar almaya uygun değil (ör. arşivlenmiş); karar ve aksiyon oluşturulmadı.",
+    en: "This case cannot take a decision (e.g. it is archived); no decision or action was created.",
   },
   "api.users.emailExists": {
     tr: "Bu e-posta ile bir kullanıcı zaten var.",
@@ -2630,15 +2854,16 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Bu uç üretim ortamında kapalıdır.",
     en: "This endpoint is disabled in production.",
   },
-  "api.demo.taisOnly": {
-    tr: "Bu işlem yalnızca TAIS demo kurumu için kullanılabilir.",
-    en: "This operation is only available for the TAIS demo organization.",
-  },
   "api.twin.invalidAsOf": {
     tr: "asOf geçerli bir ISO zaman damgası olmalı.",
     en: "asOf must be a valid ISO timestamp.",
   },
   "api.forecast.labelTooLong": { tr: "Etiket çok uzun.", en: "The label is too long." },
+  "api.forecast.invalidScope": { tr: "Geçersiz seri kapsamı.", en: "Invalid series scope." },
+  "api.kpiMerge.invalid": { tr: "Birleştirme sözleşmesi geçersiz.", en: "The merge contract is invalid." },
+  "api.kpiMerge.tooFewSources": { tr: "Birleştirme için en az iki farklı konnektör gerekir.", en: "At least two different connectors are required to merge." },
+  "api.kpiMerge.unknownConfig": { tr: "Konnektörlerden en az biri bu kuruma ait değil.", en: "At least one connector does not belong to this organization." },
+  "api.kpiMerge.notFound": { tr: "Bu KPI için birleştirme sözleşmesi yok.", en: "No merge contract exists for this KPI." },
   "api.integration.authorizationRequired": {
     tr: "Yetki gerekli: kurumsal oturum ya da read:advisors kapsamlı API anahtarı.",
     en: "Authorization required: an organization session or an API key with the read:advisors scope.",
@@ -2646,10 +2871,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "api.integration.advisorRequired": {
     tr: "timeline için advisor parametresi gerekli.",
     en: "The advisor parameter is required for the timeline.",
-  },
-  "api.tais.demoDataNotFound": {
-    tr: "Bu kurumda TAIS demo verisi bulunamadı.",
-    en: "No TAIS demo data was found for this organization.",
   },
   "api.webhook.invalidJson": { tr: "Gövde geçerli JSON değil.", en: "The body is not valid JSON." },
   "api.webhook.emptyPayload": { tr: "payload boş olamaz.", en: "payload cannot be empty." },
@@ -2943,6 +3164,14 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "connectors.entityZoneBalance": { tr: "Bölge su dengesi", en: "Zone water balance" },
   "connectors.entityPriceHistory": { tr: "Fiyat/maliyet geçmişi", en: "Price/cost history" },
   "connectors.entityEvent": { tr: "Olay", en: "Event" },
+  "connectors.entityProductionBatch": { tr: "Üretim partisi (gıda)", en: "Production batch (food)" },
+  "connectors.entityTrip": { tr: "Sefer / rota", en: "Trip / route" },
+  "connectors.entityFlightLeg": { tr: "Uçuş bacağı", en: "Flight leg" },
+  "connectors.entityAircraftTurnaround": { tr: "Uçak yer dönüşü", en: "Aircraft turnaround" },
+  "connectors.entityCareUnitPeriod": { tr: "Sağlık birimi dönem özeti (anonim)", en: "Care unit period summary (anonymous)" },
+  "connectors.entityServiceRequest": { tr: "Hizmet talebi / başvuru", en: "Service request / application" },
+  "connectors.entityProcurementProcess": { tr: "Satın alma süreci", en: "Procurement process" },
+  "connectors.entityBudgetLine": { tr: "Bütçe gerçekleşme satırı", en: "Budget execution line" },
   "connectors.authNone": { tr: "Kimlik yok", en: "No authentication" },
   "connectors.authBearer": { tr: "Bearer token", en: "Bearer token" },
   "connectors.authApiKey": { tr: "API key", en: "API key" },
@@ -3391,6 +3620,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "forecast.modelSes": { tr: "Üstel düzeltme (SES)", en: "Exponential smoothing (SES)" },
   "forecast.modelLinearTrend": { tr: "Doğrusal trend", en: "Linear trend" },
   "forecast.chartAria": { tr: "Geçmiş ve tahmin grafiği", en: "History and forecast chart" },
+  "forecast.ambiguousSources": { tr: "Bu KPI birden fazla veri kaynağından geliyor ve birleştirme sözleşmesi yok. Kaynaklar karıştırılmaz; tahmin için bir kaynak seçin.", en: "This KPI comes from more than one data source and has no merge contract. Sources are not mixed; choose a source to forecast." },
+  "forecast.sourceScope": { tr: "Veri kaynağı", en: "Data source" },
+  "forecast.sourceOrg": { tr: "Kurum (elle / dosya)", en: "Organization (manual / file)" },
+  "forecast.sourceMerged": { tr: "Sözleşmeyle birleşik", en: "Merged by contract" },
+  "forecast.sourcesCount": { tr: "{count} kaynak · seçim gerekli", en: "{count} sources · choose one" },
   "forecast.insufficientData": {
     tr: "Tahmin için en az {min} sayısal gözlem gerekir. Mevcut: {current}.",
     en: "A forecast requires at least {min} numeric observations. Current: {current}.",
@@ -3450,6 +3684,23 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "forecast.outsideRange": { tr: "aralık dışında", en: "outside range" },
   "forecast.absError": { tr: "|hata| {value}", en: "|error| {value}" },
   "forecast.evaluationPending": { tr: "ölçüm bekliyor", en: "pending measurement" },
+  "forecast.scopeMismatchCount": {
+    tr: "{count} kaynak kapsamı uyuşmazlığı (kalibrasyona katılmadı)",
+    en: "{count} source scope mismatch(es) (excluded from calibration)",
+  },
+  "forecast.scopeMismatchOtherSource": {
+    tr: "kapsam uyuşmazlığı: gerçekleşen değer başka kaynaktan ({source})",
+    en: "scope mismatch: actual came from another source ({source})",
+  },
+  "forecast.scopeMismatchContract": {
+    tr: "kapsam uyuşmazlığı: birleştirme sözleşmesi değişti",
+    en: "scope mismatch: merge contract changed",
+  },
+  "forecast.scopeMismatchLegacy": {
+    tr: "kapsam doğrulanamadı: eski kayıt, birden fazla kaynak",
+    en: "scope unverified: legacy snapshot, multiple sources",
+  },
+  "forecast.snapshotScope": { tr: "kaynak: {scope}", en: "source: {scope}" },
   "forecast.noSnapshots": {
     tr: "Henüz kaydedilmiş tahmin yok.",
     en: "No saved forecasts yet.",
@@ -3499,7 +3750,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "ledger.executionSummary": {
     tr: "{count} aksiyon · her geçiş değişmez olay kaydı taşır",
-    en: "{count} actions · every transition carries an immutable event record",
+    en: "Actions: {count} · every transition carries an immutable event record",
   },
   "ledger.statusOpen": { tr: "Açık", en: "Open" },
   "ledger.statusInProgress": { tr: "Yürütülüyor", en: "In progress" },
@@ -3524,7 +3775,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ledger.learningHeading": { tr: "KAPALI DÖNGÜ ÖĞRENME", en: "CLOSED-LOOP LEARNING" },
   "ledger.learningAcceptance": {
     tr: "Öneri kabul oranı {rate} · {count} karar",
-    en: "Recommendation acceptance rate {rate} · {count} decisions",
+    en: "Recommendation acceptance rate {rate} · decisions: {count}",
   },
   "ledger.rangeAccuracy": { tr: "Aralık isabeti", en: "Interval hit rate" },
   "ledger.rangeHits": {
@@ -3612,7 +3863,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ledger.executionLabel": { tr: "Yürütme:", en: "Execution:" },
   "ledger.executionMeta": {
     tr: "{status} · {owner} · {count} olay",
-    en: "{status} · {owner} · {count} events",
+    en: "{status} · {owner} · events: {count}",
   },
   "ledger.decisionState": { tr: "Karar durumu: {state}", en: "Decision state: {state}" },
   "ledger.dueDate": { tr: "· Son tarih {date}", en: "· Due {date}" },
@@ -3758,6 +4009,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "audit.type.forecast_snapshots_captured": { tr: "Tahmin anlık görüntüleri alındı", en: "Forecast snapshots captured" },
   "audit.type.kpi_point_deleted": { tr: "KPI noktası silindi", en: "KPI point deleted" },
   "audit.type.kpi_values_recorded": { tr: "KPI değerleri kaydedildi", en: "KPI values recorded" },
+  "audit.type.kpi_drafts_generated": { tr: "KPI taslakları oluşturuldu", en: "KPI drafts generated" },
   "audit.type.local_migration": { tr: "Yerel veri göçü", en: "Local migration" },
   "audit.type.outcome_recorded": { tr: "Sonuç kaydedildi", en: "Outcome recorded" },
   "audit.type.scenario_saved": { tr: "Senaryo kaydedildi", en: "Scenario saved" },
@@ -4017,12 +4269,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Sektörünüze özel risk sinyalleri. Bir sinyali açarak kaynaklarını görebilir, durumunu değiştirebilir ve War Room'da not bırakabilirsiniz.",
     en: "Risk signals specific to your sector. Open a signal to see its sources, change its status, and leave a note in the War Room.",
   },
-  "alerts.loadingTais": {
-    tr: "TAIS risk kayıtları yükleniyor…",
-    en: "Loading TAIS risk records…",
-  },
   "alerts.empty": { tr: "Sinyal bulunamadı.", en: "No signals found." },
-  "alerts.taisDemoBadge": { tr: "TAIS demo kaydı", en: "TAIS demo record" },
   "alerts.recommendedAction": { tr: "ÖNERİLEN AKSİYON", en: "RECOMMENDED ACTION" },
   "alerts.serviceType": { tr: "Hizmet türü:", en: "Service type:" },
   "alerts.customer": { tr: "Müşteri:", en: "Customer:" },
@@ -4055,10 +4302,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Bu sinyal kayıtlı KPI gözlemlerinden deterministik olarak üretildi; durum yönetimi bu ekranda kalıcı değildir.",
     en: "This signal was produced deterministically from recorded KPI observations; status changes are not persisted on this screen.",
   },
-  "alerts.taisStatusNote": {
-    tr: "Durum merkezi TAIS risk motorundan gelir; bu hesaplanan bulgu halen açıktır.",
-    en: "Status comes from the central TAIS risk engine; this calculated finding is still open.",
-  },
   "alerts.warRoom": { tr: "SAVAŞ ODASI", en: "WAR ROOM" },
   "alerts.noNotes": { tr: "Henüz not yok.", en: "No notes yet." },
   "alerts.notePlaceholder": { tr: "Not ekle...", en: "Add a note..." },
@@ -4071,6 +4314,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "alerts.severity.info": { tr: "BİLGİ", en: "INFO" },
   "alerts.severity.healthy": { tr: "SAĞLIKLI", en: "HEALTHY" },
   "alerts.status.open": { tr: "Açık", en: "Open" },
+  "alerts.status.resolved": { tr: "Normale döndü (otomatik çözüldü)", en: "Back to normal (auto-resolved)" },
   "alerts.status.handled": { tr: "Çözüldü", en: "Handled" },
   "alerts.status.snoozed": { tr: "Ertelendi", en: "Snoozed" },
   "alerts.status.escalated": { tr: "Yükseltildi", en: "Escalated" },
@@ -4166,10 +4410,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "integrations.tab.oauth": { tr: "OAuth", en: "OAuth" },
   "integrations.tab.webhook": { tr: "Webhook", en: "Webhook" },
   "integrations.tab.apiKeys": { tr: "API Anahtarları", en: "API Keys" },
-  "integrations.taisNote": {
-    tr: "Bu demo Bitrix24 uyumlu sentetik verilerle çalışmaktadır. Gerçek Bitrix24 portalı, salt-okunur webhook ve alan eşleme bilgileri sağlandığında mevcut connector üzerinden veri bağlantısı yapılandırılacaktır.",
-    en: "This demo runs on synthetic Bitrix24-compatible data. Once a real Bitrix24 portal, a read-only webhook and field mappings are provided, the data connection will be configured through the existing connector.",
-  },
   "integrations.errorUnknown": { tr: "Bilinmeyen hata.", en: "Unknown error." },
   "integrations.ingestion.description": {
     tr: "Rapor, e-posta veya tutanak metnini yapıştırın ya da bir metin/CSV/XLSX dosyası yükleyin — AI içindeki yapılandırılmış alanları çıkarsın. (PDF/görsel çıkarımı sonraki adım.)",
@@ -4319,10 +4559,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Tüm KPI'lar ve otomatik üretilen günlük analizler burada.",
     en: "All KPIs and automatically generated daily analyses are here.",
   },
-  "reports.subtitleTais": {
-    tr: "TAIS operasyon, müşteri, sözleşme, SLA, ekip, kalite, karar ve aksiyon raporları.",
-    en: "TAIS operations, customer, contract, SLA, team, quality, decision and action reports.",
-  },
   "reports.dailyHeading": { tr: "GÜNLÜK ANALİZ RAPORLARI", en: "DAILY ANALYSIS REPORTS" },
   "reports.empty": {
     tr: "Henüz kaydedilmiş rapor yok. Integrations > CSV Import'tan veri yükleyip risk değerlendirmesi yaptığınızda ya da Analysis sayfasında \"Rapor olarak kaydet\" dediğinizde buraya eklenir.",
@@ -4332,52 +4568,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "reports.delete": { tr: "Sil", en: "Delete" },
   "reports.printHeader": { tr: "ABYS — RAPOR", en: "ABYS — REPORT" },
   "reports.percent": { tr: "%{value}", en: "{value}%" },
-  "reports.tais.error": { tr: "TAIS rapor verileri yüklenemedi.", en: "TAIS report data could not be loaded." },
-  "reports.tais.loading": { tr: "TAIS raporları yükleniyor…", en: "Loading TAIS reports…" },
-  "reports.tais.executiveHeading": { tr: "TAIS OPERASYON RAPORLARI", en: "TAIS OPERATIONS REPORTS" },
-  "reports.tais.opsSummary": { tr: "OPERASYON ÖZETİ", en: "OPERATIONS SUMMARY" },
-  "reports.tais.activeTasks": { tr: "Aktif görev", en: "Active tasks" },
-  "reports.tais.overdueTasks": { tr: "Geciken görev", en: "Overdue tasks" },
-  "reports.tais.slaCompliance": { tr: "SLA uyumu", en: "SLA compliance" },
-  "reports.tais.openComplaints": { tr: "Açık şikâyet", en: "Open complaints" },
-  "reports.tais.serviceBreakdown": { tr: "HİZMET TÜRÜ KIRILIMI", en: "SERVICE TYPE BREAKDOWN" },
-  "reports.tais.colService": { tr: "Hizmet", en: "Service" },
-  "reports.tais.colTotal": { tr: "Toplam", en: "Total" },
-  "reports.tais.colOpen": { tr: "Açık", en: "Open" },
-  "reports.tais.colOverdue": { tr: "Geciken", en: "Overdue" },
-  "reports.tais.customerContract": { tr: "MÜŞTERİ / SÖZLEŞME GÖRÜNÜMÜ", en: "CUSTOMER / CONTRACT VIEW" },
-  "reports.tais.noRenewals": { tr: "Yaklaşan yenileme kaydı yok.", en: "No upcoming renewals." },
-  "reports.tais.colCustomer": { tr: "Müşteri", en: "Customer" },
-  "reports.tais.colRenewal": { tr: "Yenileme", en: "Renewal" },
-  "reports.tais.colValue": { tr: "Değer", en: "Value" },
-  "reports.tais.slaStatus": { tr: "SLA DURUMU", en: "SLA STATUS" },
-  "reports.tais.slaSummary": {
-    tr: "%{pct} uyum · {count} görev SLA penceresinde.",
-    en: "{pct}% compliance · {count} tasks within the SLA window.",
-  },
-  "reports.tais.overdueSummary": {
-    tr: "{count} görev gecikmiş durumda.",
-    en: "{count} tasks are overdue.",
-  },
-  "reports.tais.complaintQuality": { tr: "ŞİKÂYET VE KALİTE", en: "COMPLAINTS AND QUALITY" },
-  "reports.tais.complaintSummary": {
-    tr: "{complaints} açık şikâyet · {quality} açık kalite kaydı.",
-    en: "{complaints} open complaints · {quality} open quality records.",
-  },
-  "reports.tais.recurringSummary": {
-    tr: "{count} müşteride tekrarlanan şikâyet deseni.",
-    en: "Recurring complaint pattern on {count} customers.",
-  },
-  "reports.tais.workload": { tr: "EKİP İŞ YÜKÜ", en: "TEAM WORKLOAD" },
-  "reports.tais.colTeam": { tr: "Ekip", en: "Team" },
-  "reports.tais.colCapacity": { tr: "Kapasite", en: "Capacity" },
-  "reports.tais.colUtilization": { tr: "Kullanım", en: "Utilization" },
-  "reports.tais.decisionSummary": { tr: "KARAR VE AKSİYON ÖZETİ", en: "DECISION AND ACTION SUMMARY" },
-  "reports.tais.mainDecision": {
-    tr: "{title} · {risks} bağlı risk · {evidence} kanıt",
-    en: "{title} · {risks} linked risks · {evidence} evidence items",
-  },
-  "reports.tais.noMainDecision": { tr: "Bekleyen ana karar yok.", en: "No pending main decision." },
   "reports.kpi.heading": { tr: "TÜM KPI'LAR", en: "ALL KPIs" },
   "reports.kpi.serverSourceHint": { tr: "KPI geçmişi, senkronize edilmiş kurumsal veri kaynaklarından oluşturulur. Kaydedilmiş analiz raporları aşağıda listelenir.", en: "KPI history is built from synchronized enterprise data sources. Saved analysis reports are listed below." },
   "reports.kpi.source": {
@@ -4397,19 +4587,117 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "reports.status.in_progress": { tr: "devam ediyor", en: "in progress" },
   "reports.status.done": { tr: "tamamlandı", en: "done" },
   "ledger.exportCsv": { tr: "CSV indir", en: "Download CSV" },
+  "trace.link": { tr: "Karar izi", en: "Decision trace" },
+  "trace.eyebrow": { tr: "KARAR İZİ", en: "DECISION TRACE" },
+  "trace.title": { tr: "Veriden sonuca uçtan uca iz", en: "End-to-end trace from data to outcome" },
+  "trace.subtitle": { tr: "Her adım gerçek bir kayda bağlıdır; bulunmayan adımlar açıkça belirtilir.", en: "Every step links to a real record; missing steps are named explicitly." },
+  "trace.back": { tr: "Karar defterine dön", en: "Back to decision ledger" },
+  "trace.loading": { tr: "İz yükleniyor...", en: "Loading trace..." },
+  "trace.loadFailed": { tr: "Karar izi yüklenemedi.", en: "Could not load the decision trace." },
+  "trace.notFound": { tr: "Bu vaka veya karar bulunamadı.", en: "This case or decision was not found." },
+  "trace.summaryMissing": { tr: "Eksik adımlar: {steps}", en: "Missing steps: {steps}" },
+  "trace.summaryComplete": { tr: "Zincir eksiksiz.", en: "The chain is complete." },
+  "trace.step.data": { tr: "1. Veri", en: "1. Data" },
+  "trace.step.signals": { tr: "2. Sinyal", en: "2. Signal" },
+  "trace.step.forecast": { tr: "3. Tahmin anlık görüntüsü", en: "3. Forecast snapshot" },
+  "trace.step.case": { tr: "4. Karar vakası", en: "4. Decision case" },
+  "trace.step.decision": { tr: "5. İnsan kararı ve ölçüm planı", en: "5. Human decision and measurement plan" },
+  "trace.step.action": { tr: "6. Aksiyon", en: "6. Action" },
+  "trace.step.outcome": { tr: "7. Sonuç ölçümü", en: "7. Outcome measurement" },
+  "trace.step.calibration": { tr: "8. Kalibrasyon etkisi", en: "8. Calibration effect" },
+  "trace.missing.no_dataset": { tr: "Veri kaydı bağlı değil (veri seti/gözlem bulunamadı).", en: "No data record linked (no dataset/observation found)." },
+  "trace.missing.no_signal": { tr: "Bu vakaya bağlı sinyal yok.", en: "No signal is linked to this case." },
+  "trace.missing.no_forecast": { tr: "Bu KPI için vakadan önce kaydedilmiş tahmin yok.", en: "No forecast snapshot was saved for this KPI before the case." },
+  "trace.missing.no_decision": { tr: "Henüz insan kararı verilmedi.", en: "No human decision has been recorded yet." },
+  "trace.missing.decision_not_accepted": { tr: "Karar kabul edilmedi: ölçüm planı ve aksiyon yok.", en: "Decision was not accepted: no measurement plan or action." },
+  "trace.missing.no_plan": { tr: "Bu karar için ölçüm planı kaydedilmemiş.", en: "No measurement plan was recorded for this decision." },
+  "trace.missing.plan_awaiting_baseline": { tr: "Plan: başlangıç değeri bekleniyor.", en: "Plan: waiting for a baseline value." },
+  "trace.missing.plan_no_measurable_kpi": { tr: "Plan: ölçülebilir KPI'ya bağlanamadı.", en: "Plan: could not be tied to a measurable KPI." },
+  "trace.missing.no_action": { tr: "Aksiyon oluşturulmadı.", en: "No action was created." },
+  "trace.missing.not_measured": { tr: "Henüz ölçülmedi.", en: "Not measured yet." },
+  "trace.missing.not_measured_due": { tr: "Ölçüm zamanı geldi, henüz ölçülmedi.", en: "Measurement is due but has not been recorded." },
+  "trace.missing.no_outcome_no_calibration_effect": { tr: "Kalibrasyon bilgisi yok.", en: "No calibration information." },
+  "trace.f.id": { tr: "Kayıt", en: "Record" },
+  "trace.f.dataset": { tr: "Veri seti", en: "Dataset" },
+  "trace.f.observation": { tr: "Gözlem", en: "Observation" },
+  "trace.f.severity": { tr: "Önem", en: "Severity" },
+  "trace.f.status": { tr: "Durum", en: "Status" },
+  "trace.f.rawConfidence": { tr: "Ham güven", en: "Raw confidence" },
+  "trace.f.confidence": { tr: "Kalibre güven", en: "Calibrated confidence" },
+  "trace.f.rawUnknown": { tr: "ham güven kayıtlı değil", en: "raw confidence not recorded" },
+  "trace.f.choice": { tr: "Karar", en: "Choice" },
+  "trace.f.decidedBy": { tr: "Karar veren", en: "Decided by" },
+  "trace.f.at": { tr: "Zaman", en: "Time" },
+  "trace.f.kpi": { tr: "KPI", en: "KPI" },
+  "trace.f.baseline": { tr: "Başlangıç değeri", en: "Baseline" },
+  "trace.f.direction": { tr: "İyileşme yönü", en: "Improvement direction" },
+  "trace.f.measureAfter": { tr: "Ölçüm zamanı", en: "Measure after" },
+  "trace.f.owner": { tr: "Sahip", en: "Owner" },
+  "trace.f.dueAt": { tr: "Vade", en: "Due" },
+  "trace.f.before": { tr: "Önce", en: "Before" },
+  "trace.f.after": { tr: "Sonra", en: "After" },
+  "trace.f.delta": { tr: "Değişim", en: "Change" },
+  "trace.f.result": { tr: "Sonuç", en: "Result" },
+  "trace.f.method": { tr: "Yöntem", en: "Method" },
+  "trace.step.interim": { tr: "Ara değerlendirme (resmî sonuç değil)", en: "Interim evaluation (not an official result)" },
+  "trace.interim.note": { tr: "Resmî ölçüm tarihinden ({date}) önceki veriyle hesaplandı. Kaydedilmez ve kalibrasyona sayılmaz; resmî sonuç bu tarihten sonraki gözlemle ölçülür.", en: "Computed from data before the official measurement date ({date}). It is not recorded and does not count toward calibration; the official result uses an observation after that date." },
+  "trace.interim.none": { tr: "Ara değerlendirme için aksiyon sonrası KPI gözlemi henüz yok.", en: "No KPI observation after the action yet for an interim evaluation." },
+  "trace.interim.unavailable": { tr: "Ara değerlendirme hesaplanamadı ({reason}).", en: "Interim evaluation could not be computed ({reason})." },
+  "trace.f.phase": { tr: "Ölçüm türü", en: "Measurement type" },
+  "trace.f.phaseOfficial": { tr: "Resmî ölçüm", en: "Official measurement" },
+  "trace.f.phaseInterim": { tr: "Ara değerlendirme", en: "Interim evaluation" },
+  "trace.method.kpiBeforeAfter": { tr: "Eylem oluşturulmadan önceki ve eylem tamamlandıktan sonraki son KPI gözlemleri karşılaştırıldı; yön kayıtlı KPI eşiklerinden türetildi. Bu, gözlenen değişimdir; eylemin nedensel etkisi kanıtlanmamıştır.", en: "The latest KPI observations before the action was created and after it was completed were compared; direction comes from the recorded KPI thresholds. This is an observed change; the action's causal effect is not proven." },
+  "trace.f.model": { tr: "Model", en: "Model" },
+  "trace.f.range": { tr: "P10 / P50 / P90", en: "P10 / P50 / P90" },
+  "trace.f.horizon": { tr: "Ufuk", en: "Horizon" },
+  "trace.f.bucket": { tr: "Güven kovası", en: "Confidence bucket" },
+  "trace.f.bucketSamples": { tr: "Kovadaki ölçülmüş sonuç", en: "Measured outcomes in bucket" },
+  "trace.f.improvedRate": { tr: "Gözlenen iyileşme oranı", en: "Observed improvement rate" },
+  "trace.f.atCreation": { tr: "Vaka oluşturulurken", en: "At case creation" },
+  "trace.f.outcomeCounted": { tr: "Bu karar kovaya sayılıyor", en: "This decision counts toward the bucket" },
+  "trace.f.outcomeNotCounted": { tr: "Sonuç ölçülmediği için bu karar henüz kovaya sayılmıyor", en: "No measured outcome yet, so this decision is not counted in the bucket" },
+  "trace.f.linkNote": { tr: "Bağ: aynı KPI etiketi, vakadan önceki en yeni anlık görüntü (doğrudan kayıt bağı yok).", en: "Link: same KPI label, latest snapshot before the case (no direct record link)." },
+  "trace.f.verified": { tr: "Doğrulanmış KPI ölçümü", en: "Verified KPI measurement" },
+  "trace.f.declared": { tr: "İnsan beyanı (KPI ile doğrulanmadı)", en: "Human-declared (not verified by KPI)" },
+  "trace.f.noRecord": { tr: "Kayıt yok", en: "No record" },
+  "trace.dir.lower_is_better": { tr: "düşük daha iyi", en: "lower is better" },
+  "trace.dir.higher_is_better": { tr: "yüksek daha iyi", en: "higher is better" },
+  "trace.sev.critical": { tr: "kritik", en: "critical" },
+  "trace.sev.warning": { tr: "uyarı", en: "warning" },
+  "trace.sev.info": { tr: "bilgi", en: "info" },
+  "trace.st.open": { tr: "açık", en: "open" },
+  "trace.st.resolved": { tr: "çözüldü", en: "resolved" },
+  "trace.st.acknowledged": { tr: "görüldü", en: "acknowledged" },
+  "trace.st.decided": { tr: "karara bağlandı", en: "decided" },
+  "trace.st.dismissed": { tr: "kapatıldı", en: "dismissed" },
+  "trace.st.in_progress": { tr: "yürütülüyor", en: "in progress" },
+  "trace.st.done": { tr: "tamamlandı", en: "done" },
+  "trace.st.cancelled": { tr: "iptal", en: "cancelled" },
+  "trace.f.manualDataset": { tr: "Manuel KPI girişi", en: "Manual KPI entry" },
+  "trace.f.fileDataset": { tr: "KPI dosya yüklemesi", en: "KPI file upload" },
+  "trace.res.improved": { tr: "iyileşti", en: "improved" },
+  "trace.res.unchanged": { tr: "değişmedi", en: "unchanged" },
+  "trace.res.worsened": { tr: "kötüleşti", en: "worsened" },
+  "trace.choice.accepted": { tr: "kabul", en: "accepted" },
+  "trace.choice.rejected": { tr: "red", en: "rejected" },
+  "trace.choice.modified": { tr: "değiştirilerek kabul", en: "modified" },
   "audit.exportCsv": { tr: "CSV indir", en: "Download CSV" },
   "forecast.exportCsv": { tr: "Kalibrasyonu CSV indir", en: "Download calibration CSV" },
   "decisions.eyebrow": { tr: "KARAR MERKEZİ", en: "DECISION CENTER" },
   "decisions.title": { tr: "Ne oluyor, neden önemli,", en: "What is happening, why it matters," },
   "decisions.titleAccent": { tr: "ne yapmalı.", en: "what to do." },
   "decisions.subtitle": { tr: "ABYS operasyonel veriyi kanıt zinciri, güven skoru, karşı senaryo ve kısıt-farkındalıklı seçeneklerle karar vakalarına dönüştürür. Karar sizde kalır — sistem her kararı hafızasına işler.", en: "ABYS turns operational data into decision cases with an evidence chain, confidence score, counterfactual and constraint-aware options. The decision stays with you — the system records every decision in its memory." },
-  "decisions.taisSubtitle": { tr: "Kurumun kayıtlı karar vakaları — kanıt zinciri, güven skoru, karşı senaryo ve alternatiflerle.", en: "The organization's recorded decision cases — with evidence chain, confidence score, counterfactual and alternatives." },
   "decisions.loading": { tr: "Yükleniyor…", en: "Loading…" },
-  "decisions.taisEmpty": { tr: "Henüz kayıtlı karar vakası yok.", en: "No recorded decision cases yet." },
   "decisions.noOpenCases": { tr: "Açık karar vakası yok. Operasyonel veri girerek yeni analiz çalıştırın.", en: "No open decision cases. Run a new analysis by entering operational data." },
   "decisions.closeAnalyzer": { tr: "Analiz panelini kapat", en: "Close the analysis panel" },
   "decisions.openAnalyzer": { tr: "Yeni analiz çalıştır", en: "Run new analysis" },
-  "decisions.caseCounts": { tr: "{open} açık vaka · {decided} karara bağlandı", en: "{open} open cases · {decided} decided" },
+  "decisions.caseCounts": { tr: "Açık vaka: {open} · karara bağlanan: {decided}", en: "Open cases: {open} · decided: {decided}" },
+  "decisions.savedNotice": { tr: "Karar kaydedildi: {title}", en: "Decision saved: {title}" },
+  "decisions.savedNoticeAction": { tr: "Sorumlu aksiyon oluşturuldu ve karar denetim kaydına işlendi.", en: "An accountable action was created and the decision was written to the audit log." },
+  "decisions.savedNoticeRejected": { tr: "Ret kararı gerekçesiyle denetim kaydına işlendi; aksiyon oluşturulmadı.", en: "The rejection was written to the audit log with its reason; no action was created." },
+  "decisions.savedNoticeRecorded": { tr: "Karar gerekçesiyle denetim kaydına işlendi.", en: "The decision was written to the audit log with its reason." },
+  "decisions.savedNoticeActionsLink": { tr: "Aksiyonları gör", en: "View actions" },
+  "decisions.savedNoticeDismiss": { tr: "Bildirimi kapat", en: "Dismiss notice" },
   "decisions.defaultUser": { tr: "Kullanıcı", en: "User" },
   "decisions.decidedHeading": { tr: "KARARA BAĞLANAN VAKALAR", en: "DECIDED CASES" },
   "decisions.decidedBadge": { tr: "✓ karar verildi", en: "✓ decided" },
@@ -4592,7 +4880,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.profileCurrent": { tr: "Bu veri kümesi için onaylı profil zaten güncel.", en: "The confirmed profile is already current for this dataset." },
   "discovery.confirmFailed": { tr: "Onaylama başarısız.", en: "Confirmation failed." },
   "discovery.primaryHeading": { tr: "BİRİNCİL SINIFLANDIRMA", en: "PRIMARY CLASSIFICATION" },
-  "discovery.confidence": { tr: "Güven %{value}", en: "Confidence {value}%" },
+  // Sektör sınıflandırmasının güveni; karar vakası "Güven"inden farklı kavram, adıyla ayrılır.
+  "discovery.confidence": { tr: "Sınıflandırma güveni %{value}", en: "Classification confidence {value}%" },
   "discovery.subsectorPrefix": { tr: "Alt sektör: {label} · ", en: "Subsector: {label} · " },
   "discovery.score": { tr: "Skor {score}/100", en: "Score {score}/100" },
   "discovery.requiresConfirmation": { tr: "Güven düşük veya sınıflandırmalar birbirine yakın. Yönetici onayı gerekir; ABYS bu sınıflandırmayı kritik bir varsayım olarak otomatik uygulamaz.", en: "Confidence is low or the classifications are close. Manager approval is required; ABYS does not apply this classification automatically as a critical assumption." },
@@ -4607,7 +4896,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.contextHeading": { tr: "İŞ BAĞLAMI", en: "BUSINESS CONTEXT" },
   "discovery.confirmedProfile": { tr: "Onaylı profil v{version}: {pack} v{packVersion}", en: "Confirmed profile v{version}: {pack} v{packVersion}" },
   "discovery.noConfirmedProfile": { tr: "Henüz onaylanmış iş profili yok. Aşağıdaki seçim yalnızca öneridir.", en: "No confirmed business profile yet. The selection below is a suggestion only." },
-  "discovery.confirmedAt": { tr: "Onay: {at} · Güven %{confidence}{subsector}", en: "Confirmed: {at} · Confidence {confidence}%{subsector}" },
+  "discovery.confirmedAt": { tr: "Onay: {at} · Sınıflandırma güveni %{confidence}{subsector}", en: "Confirmed: {at} · Classification confidence {confidence}%{subsector}" },
   "discovery.confirmedSubsector": { tr: " · Alt sektör {id}", en: " · Subsector {id}" },
   "discovery.profileStale": { tr: "Kaynak veri, onaylı profilden sonra değişti. Yeni sınıflandırmayı gözden geçirip profili yeniden onaylayın; eski profil sessizce güncellenmez.", en: "Source data changed after the confirmed profile. Review the new classification and re-confirm; the old profile is never updated silently." },
   "discovery.versionedBadge": { tr: "sürümlü · denetlenebilir", en: "versioned · auditable" },
@@ -4733,7 +5022,9 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.twinEmpty": { tr: "Kurumsal durum projeksiyonu henüz oluşmadı.", en: "The enterprise state projection does not exist yet." },
   "discovery.twinCanonical": { tr: "Kanonik varlık", en: "Canonical entities" },
   "discovery.twinOrders": { tr: "Sipariş", en: "Orders" },
-  "discovery.twinRisks": { tr: "Açık risk sinyali", en: "Open risk signals" },
+  // İkizin kendi durum uyarıları (veri tazeliği, konnektör, kritik KPI, kapsam);
+  // risk motorunun açık sinyal sayısı değildir — Komuta Merkezi/Ask ile çelişmesin.
+  "discovery.twinRisks": { tr: "İkiz durum uyarısı", en: "Twin state alerts" },
   "discovery.twinNoFinancials": { tr: "Sınıflandırılmış finansal tutar yok.", en: "No classified financial amounts." },
   "discovery.twinFinancialLine": { tr: "{currency}: sipariş {orders} · fatura {invoices}", en: "{currency}: orders {orders} · invoices {invoices}" },
   "discovery.twinUnclassified": { tr: "{count} tutar para birimi olmadığı için toplama katılmadı.", en: "{count} amounts were excluded from totals because they have no currency." },
@@ -4749,6 +5040,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.inputsSummary": { tr: "Eşlenmiş alan: {fields} · KPI etiketi: {labels} · Kayıtlı sektör: {sector}", en: "Mapped fields: {fields} · KPI labels: {labels} · Registered sector: {sector}" },
   "discovery.missingHeading": { tr: "EKSİK BİLGİ", en: "MISSING INFORMATION" },
   "discovery.catalogLine": { tr: "Katalog: {list}", en: "Catalog: {list}" },
+  "kpiDrafts.pending": { tr: "{count} KPI taslağı oluşturuldu — onay bekliyor", en: "{count} KPI drafts created — awaiting approval" },
+  "kpiDrafts.reviewLink": { tr: "KPI taslaklarını incele ve onayla", en: "Review and approve KPI drafts" },
+  "kpiDrafts.confirmedMessage": { tr: "Profil v{version} onaylandı; {created} KPI taslağı oluşturuldu (onay bekliyor), {preserved} mevcut tanım korundu.", en: "Profile v{version} confirmed; {created} KPI drafts created (awaiting approval), {preserved} existing definitions preserved." },
+  "kpiDrafts.provenanceNote": { tr: "Taslaklar onaylanan iş profilinden/sektör paketinden türetildi; doğrulama ve insan onayı olmadan izleme ve sinyallere katılmaz.", en: "Drafts are derived from the confirmed business profile / industry pack; they do not feed monitoring or signals until validated and approved by a person." },
+  "kpiDrafts.otherPack": { tr: "{count} taslak önceki sektör paketinden kaldı; onaylı profile ait olmadığı için onay listesine alınmadı.", en: "{count} drafts remain from a previous industry pack; they are not listed for approval because they do not belong to the confirmed profile." },
   "organization.eyebrow": { tr: "ORGANİZASYON", en: "ORGANIZATION" },
   "organization.title": { tr: "Şirket ve", en: "Companies and" },
   "organization.titleAccent": { tr: "şubeler.", en: "branches." },
@@ -4890,6 +5186,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "advisors.gapLine": { tr: "⋯ {minutes} dk olay boşluğu", en: "⋯ {minutes} min event gap" },
   "advisors.minutes": { tr: "{value} dk", en: "{value} min" },
   "advisors.hoursMinutes": { tr: "{hours} sa {minutes} dk", en: "{hours} h {minutes} min" },
+  "analysis.noProfile": { tr: "Bu oturum için kurum profili bulunamadı.", en: "No organization profile was found for this session." },
   "analysis.eyebrow": { tr: "ANALYSIS", en: "ANALYSIS" },
   "analysis.title": { tr: "Senaryonuzu", en: "Let us analyze" },
   "analysis.titleAccent": { tr: "analiz edelim.", en: "your scenario." },
@@ -4906,10 +5203,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "analysis.tab.ai": { tr: "AI Analiz", en: "AI Analysis" },
   "analysis.tab.calculator": { tr: "Hesaplayıcı", en: "Calculator" },
   "analysis.calculator.intro": { tr: "{sector} için hazırlanmış hesaplayıcılar.", en: "Calculators prepared for {sector}." },
-  "analysis.tais.title": { tr: "Hizmet türü, ekip ve lokasyon", en: "Service type, team and location" },
-  "analysis.tais.titleAccent": { tr: "kırılımları.", en: "breakdowns." },
-  "analysis.tais.subtitle": { tr: "Operasyon, ticari ve yönetim KPI'ları — kayıtlardan hesaplanır, tüm ekranlarla tutarlıdır.", en: "Operational, commercial and management KPIs — computed from records, consistent with every screen." },
-  "analysis.tais.noData": { tr: "Bu kurum için TAIS analiz verisi bulunmuyor.", en: "No TAIS analysis data exists for this organization." },
   "analysis.byCategoryHeading": { tr: "HİZMET TÜRÜNE GÖRE GÖREV", en: "TASKS BY SERVICE TYPE" },
   "analysis.colService": { tr: "HİZMET", en: "SERVICE" },
   "analysis.colTotal": { tr: "TOPLAM", en: "TOTAL" },
@@ -4942,14 +5235,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "memory.emptyDecisions": { tr: "Henüz karar kaydı yok. Karar Merkezi'nde bir vakayı karara bağladığınızda burada görünür.", en: "No decision records yet. Once you decide a case in the Decision Center it appears here." },
   "memory.emptyAudit": { tr: "Henüz denetim kaydı yok.", en: "No audit records yet." },
   "memory.actor": { tr: "Aktör: {actor}", en: "Actor: {actor}" },
-  "memory.tais.eyebrow": { tr: "TAIS KURUMSAL HAFIZA", en: "TAIS INSTITUTIONAL MEMORY" },
-  "memory.tais.titleAccent": { tr: "denetim izi.", en: "the audit trail." },
-  "memory.tais.subtitle": { tr: "TAIS oturumu yalnızca sunucu tarafındaki TAIS karar ve denetim kayıtlarını gösterir.", en: "The TAIS session shows only server-side TAIS decision and audit records." },
-  "memory.tais.statCases": { tr: "TAIS karar vakası", en: "TAIS decision cases" },
-  "memory.tais.statAudit": { tr: "Son denetim olayı", en: "Latest audit events" },
-  "memory.tais.casesHeading": { tr: "TAIS KARARLARI", en: "TAIS DECISIONS" },
-  "memory.tais.statusLine": { tr: "Durum: {status} · Güven %{confidence}", en: "Status: {status} · Confidence {confidence}%" },
-  "memory.tais.auditHeading": { tr: "TAIS DENETİM OLAYLARI", en: "TAIS AUDIT EVENTS" },
   "memory.docs.heading": { tr: "BELGE EKLE", en: "ADD DOCUMENT" },
   "memory.docs.intro": { tr: "Prosedür, politika, olay raporu veya toplantı kararı ekleyin. Belge parçalara bölünür ve Ask ABYS cevaplarında atıfla kullanılır. İçerik talimat olarak değil, yalnızca veri olarak işlenir.", en: "Add a procedure, policy, incident report or meeting decision. The document is split into chunks and cited in Ask ABYS answers. Content is treated as data, never as instructions." },
   "memory.docs.titlePlaceholder": { tr: "Belge başlığı", en: "Document title" },
@@ -5110,9 +5395,50 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.pointCounts": { tr: "{numeric} sayısal / {total} toplam", en: "{numeric} numeric / {total} total" },
   "kpi.latestPoints": { tr: "{label} — SON NOKTALAR", en: "{label} — LATEST POINTS" },
   "kpi.emptyPoints": { tr: "Bu metrik için henüz nokta yok.", en: "No points for this metric yet." },
+  "kpiAgg.heading": { tr: "Dönemsel hesaplama kökeni", en: "Period calculation provenance" },
+  "kpiAgg.intro": { tr: "Ham kaynak kayıtlarından dönem toplamlarıyla hesaplanır; yalnızca tam dönemler seriye yazılır.", en: "Calculated from raw source records using period totals; only complete periods enter the series." },
+  "kpiAgg.colPeriod": { tr: "Dönem", en: "Period" },
+  "kpiAgg.colStatus": { tr: "Veri kalitesi", en: "Data quality" },
+  "kpiAgg.colValue": { tr: "Değer", en: "Value" },
+  "kpiAgg.colRecords": { tr: "Kayıt", en: "Records" },
+  "kpiAgg.status.complete": { tr: "Tam", en: "Complete" },
+  "kpiAgg.status.partial": { tr: "Kısmi", en: "Partial" },
+  "kpiAgg.status.not_calculable": { tr: "Hesaplanamadı", en: "Not calculable" },
+  "kpiAgg.records": { tr: "{used} kullanıldı · {excluded} dışlandı", en: "{used} used · {excluded} excluded" },
+  "kpiAgg.details": { tr: "Teknik köken", en: "Technical provenance" },
+  "kpiAgg.method": { tr: "Yöntem", en: "Method" },
+  "kpiAgg.numerator": { tr: "Pay", en: "Numerator" },
+  "kpiAgg.denominator": { tr: "Payda", en: "Denominator" },
+  "kpiAgg.window": { tr: "Dönem penceresi", en: "Period window" },
+  "kpiAgg.sources": { tr: "Kaynak kayıtlar", en: "Source records" },
+  "kpiAgg.reason.records_excluded": { tr: "Bazı kayıtlar veri kalitesi nedeniyle dışlandı", en: "Some records were excluded for data quality" },
+  "kpiAgg.reason.open_period": { tr: "Dönem henüz kapanmadı", en: "Period is still open" },
+  "kpiAgg.reason.coverage_truncated": { tr: "Kaynak kayıt kapsamı sınırlı", en: "Source coverage was truncated" },
+  "kpiAgg.reason.no_valid_records": { tr: "Geçerli kayıt yok", en: "No valid records" },
+  "kpiAgg.reason.zero_denominator": { tr: "Payda sıfır", en: "Zero denominator" },
+  "kpiAgg.reason.incompatible_currency": { tr: "Farklı para birimleri birleştirilemez", en: "Different currencies cannot be combined" },
+  "kpiAgg.reason.share_out_of_range": { tr: "Pay paydayı aşıyor (dönem/kapsam uyuşmazlığı)", en: "Numerator exceeds denominator (period/scope mismatch)" },
+  "kpiAgg.reason.negative_input": { tr: "Negatif girdi", en: "Negative input" },
+  "kpiAgg.reason.missing_inputs": { tr: "Gerekli girdi eksik", en: "Required input missing" },
+  "kpiAgg.reason.invalid_inputs": { tr: "Geçersiz girdi", en: "Invalid input" },
   "kpi.colTime": { tr: "Zaman", en: "Time" },
   "kpi.colValue": { tr: "Değer", en: "Value" },
   "kpi.delete": { tr: "Sil", en: "Delete" },
+  "kpiUpload.heading": { tr: "DOSYADAN KPI YÜKLE", en: "UPLOAD KPI FILE" },
+  "kpiUpload.help": { tr: "CSV/TSV/XLSX (en fazla 2 MB). Tarih, KPI ve değer sütunları başlıklardan eşlenir; hatalı satır varsa hiçbir kayıt yazılmaz.", en: "CSV/TSV/XLSX (max 2 MB). Date, KPI and value columns are mapped from headers; if any row is invalid nothing is written." },
+  "kpiUpload.numberFormat": { tr: "Sayı biçimi", en: "Number format" },
+  "kpiUpload.fmtAuto": { tr: "Otomatik", en: "Auto" },
+  "kpiUpload.fmtTr": { tr: "1.234,56 (TR)", en: "1.234,56 (TR)" },
+  "kpiUpload.fmtEn": { tr: "1,234.56 (EN)", en: "1,234.56 (EN)" },
+  "kpiUpload.preview": { tr: "Önizle", en: "Preview" },
+  "kpiUpload.commit": { tr: "İçe aktar", en: "Import" },
+  "kpiUpload.mapping": { tr: "Eşleme: tarih {date} · biçim {format}", en: "Mapping: date {date} · format {format}" },
+  "kpiUpload.formatLong": { tr: "uzun (satır başına bir KPI değeri)", en: "long (one KPI value per row)" },
+  "kpiUpload.formatWide": { tr: "geniş (sütun başına bir KPI)", en: "wide (one KPI per column)" },
+  "kpiUpload.summary": { tr: "{entries} nokta, {labels} KPI, {fresh} yeni, {existing} zaten kayıtlı", en: "Points: {entries} · KPIs: {labels} · new: {fresh} · already stored: {existing}" },
+  "kpiUpload.imported": { tr: "{written} KPI noktası yazıldı.", en: "{written} KPI points written." },
+  "kpiUpload.rowError": { tr: "Satır {row} ({column}): {message}", en: "Row {row} ({column}): {message}" },
+  "kpiUpload.failed": { tr: "Yükleme başarısız.", en: "Upload failed." },
   "nav.sectorIntel": { tr: "Sektörel İstihbarat", en: "Sector Intelligence" },
   "si.eyebrow": { tr: "SEKTÖREL İSTİHBARAT", en: "SECTOR INTELLIGENCE" },
   "si.title": { tr: "Sektörünüzün sorunları,", en: "Your sector's problems," },
@@ -5228,8 +5554,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "alerts.kpi.title.risk": { tr: "KPI riski: {label} ({direction}, skor {score})", en: "KPI risk: {label} ({direction}, score {score})" },
   "alerts.kpi.title.opportunity": { tr: "KPI fırsatı: {label} ({direction}, skor {score})", en: "KPI opportunity: {label} ({direction}, score {score})" },
   "alerts.kpi.title.unclassified": { tr: "KPI aykırısı: {label} ({direction}, skor {score})", en: "KPI anomaly: {label} ({direction}, score {score})" },
-  "alerts.kpi.dirAbove": { tr: "üst yönde", en: "upward" },
-  "alerts.kpi.dirBelow": { tr: "alt yönde", en: "downward" },
+  "alerts.kpi.dirAbove": { tr: "üst yönde", en: "above baseline" },
+  "alerts.kpi.dirBelow": { tr: "alt yönde", en: "below baseline" },
   "alerts.kpi.baseline": { tr: "Taban: {baseline} · Skor: {score} ({direction})", en: "Baseline: {baseline} · Score: {score} ({direction})" },
   "alerts.kpi.window": { tr: "Analiz penceresi: {window} · seri: {points}", en: "Analysis window: {window} · series: {points}" },
   "alerts.kpi.source": { tr: "Kaynak: {source}", en: "Source: {source}" },
@@ -5355,23 +5681,24 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ask.titleAccent": { tr: "sorun.", en: "institution." },
   "ask.subtitle": { tr: "ABYS yalnızca kurumun kendi kayıtlarından ve erişim izniniz olan belgelerden cevap verir. Her ifade kaynağıyla gelir; kanıt yoksa bunu açıkça söyler.", en: "ABYS answers only from the institution's own records and documents you are permitted to access. Every statement arrives with its source; when there is no evidence it says so plainly." },
   "ask.placeholder": { tr: "Örn: Hangi aksiyonlar gecikti?", en: "Example: Which actions are overdue?" },
+  "ask.example.risk": { tr: "Bugün en kritik operasyonel risk nedir?", en: "What is today's most critical operational risk?" },
+  "ask.example.openRisks": { tr: "Şu an açık olan riskler hangileri?", en: "Which risks are currently open?" },
+  "ask.example.overdue": { tr: "Hangi aksiyonlar gecikmiş durumda?", en: "Which actions are overdue?" },
+  "ask.example.pending": { tr: "Bekleyen kararlar neler?", en: "Which decisions are pending?" },
+  "ask.example.kpi": { tr: "Hangi KPI'larda hedeften sapma var?", en: "Which KPIs deviate from target?" },
+  "ask.example.cash": { tr: "Nakit ve alacaklarda dikkat edilmesi gereken bir durum var mı?", en: "Is there anything to watch in cash and receivables?" },
+  "ask.example.dataQuality": { tr: "Veri kalitesi sorunları neler?", en: "What are the data quality issues?" },
+  "ask.example.decision": { tr: "Yönetimin bugün vermesi gereken karar nedir?", en: "What decision should leadership make today?" },
   "ask.submit": { tr: "Sor", en: "Ask" },
   "ask.busy": { tr: "Yanıtlanıyor…", en: "Answering…" },
   "ask.sessionRequired": { tr: "Bu sayfa kurumsal oturum gerektirir. Lütfen giriş yapın.", en: "This page requires an institutional session. Please sign in." },
   "ask.failed": { tr: "Cevap alınamadı.", en: "No answer could be retrieved." },
   "ask.label.fact": { tr: "KAYIT", en: "RECORD" },
+  "ask.label.derived": { tr: "HESAPLANAN", en: "CALCULATED" },
   "ask.label.inference": { tr: "ÇIKARIM", en: "INFERENCE" },
   "ask.label.recommendation": { tr: "ÖNERİ", en: "RECOMMENDATION" },
   "ask.statementSource": { tr: "kaynak: {source}", en: "source: {source}" },
   "ask.sourcesHeading": { tr: "KAYNAKLAR ({count})", en: "SOURCES ({count})" },
-  "ask.example.risk": { tr: "Bugün en kritik operasyonel risk nedir?", en: "What is today's most critical operational risk?" },
-  "ask.example.delayedTasks": { tr: "Hangi hizmet görevleri gecikiyor?", en: "Which service tasks are delayed?" },
-  "ask.example.capacity": { tr: "Hangi ekipte kapasite problemi var?", en: "Which team has a capacity problem?" },
-  "ask.example.renewals": { tr: "Yenileme tarihi yaklaşan müşteriler hangileri?", en: "Which customers have upcoming renewals?" },
-  "ask.example.pest": { tr: "Hangi pest-control görevleri gecikti?", en: "Which pest-control tasks are overdue?" },
-  "ask.example.catering": { tr: "Catering operasyonunda bugün risk var mı?", en: "Is there a risk in catering operations today?" },
-  "ask.example.decision": { tr: "Yönetimin bugün vermesi gereken karar nedir?", en: "What decision should leadership make today?" },
-  "ask.example.taisHealth": { tr: "TAIS'in genel operasyon sağlığı nedir?", en: "What is TAIS's overall operations health?" },
   "commandCenter.heading": { tr: "YÖNETİM KOMUTA MERKEZİ", en: "EXECUTIVE COMMAND CENTER" },
   "commandCenter.modules": { tr: "Komuta merkezi bölümleri", en: "Command center modules" },
   "commandCenter.moduleOverview": { tr: "Yönetici Özeti", en: "Executive Overview" },
@@ -5396,7 +5723,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "commandCenter.riskDistribution": { tr: "Risk dağılımı", en: "Risk distribution" },
   "commandCenter.signalsTotal": { tr: "Toplam açık sinyal", en: "Total open signals" },
-  "commandCenter.forecastEyebrow": { tr: "ÖNGÖRÜ — GELECEK HAFTA", en: "FORECAST — NEXT WEEK" },
+  // Ufuk 1 adımdır; serinin sıklığı (gün/hafta/ay) veriye bağlıdır, "hafta" varsayılmaz.
+  "commandCenter.forecastEyebrow": { tr: "ÖNGÖRÜ — SONRAKİ DÖNEM", en: "FORECAST — NEXT PERIOD" },
   "commandCenter.forecastDetail": { tr: "tahmin detayı →", en: "forecast detail →" },
   "commandCenter.forecastExpected": { tr: "beklenen · aralık {low}–{high}", en: "expected · range {low}–{high}" },
   "commandCenter.forecastAnomaly": { tr: "Erken uyarı: {count} seride sapma tespit edildi.", en: "Early warning: deviations detected in {count} series." },
@@ -5494,6 +5822,45 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.blockCriticalSignals": { tr: "Kritik ve uyarı sinyalleri", en: "Critical and warning signals" },
   "commandCenter.emptyCriticalSignals": { tr: "Kritik veya uyarı seviyeli açık sinyal yok.", en: "No critical or warning-level open signals." },
   "commandCenter.emptyBrief": { tr: "Açık karar brifingi yok.", en: "No open decision brief." },
+  "dailyBrief.heading": { tr: "GÜNLÜK YÖNETİCİ BRİFİNGİ · 30 SANİYEDE NETLİK", en: "DAILY EXECUTIVE BRIEFING · 30 SECONDS TO CLARITY" },
+  "dailyBrief.loading": { tr: "Brifing hazırlanıyor…", en: "Preparing briefing…" },
+  "dailyBrief.error": { tr: "Brifing yüklenemedi.", en: "The briefing could not be loaded." },
+  "dailyBrief.retry": { tr: "Tekrar dene", en: "Try again" },
+  "dailyBrief.aiButton": { tr: "AI ile özetle", en: "Summarize with AI" },
+  "dailyBrief.recordsButton": { tr: "Kayıt tabanlı görünüm", en: "Records view" },
+  "dailyBrief.synthesisRecords": { tr: "Kayıt tabanlı · model çağrılmadı", en: "Records-based · no model call" },
+  "dailyBrief.synthesisLlm": { tr: "AI özeti · {provider} · kanıt kontrolünden geçti", en: "AI summary · {provider} · evidence-checked" },
+  "dailyBrief.slot.status": { tr: "Mevcut durum", en: "Current status" },
+  "dailyBrief.slot.risk": { tr: "Öncelikli risk", en: "Priority risk" },
+  "dailyBrief.slot.impact": { tr: "Olası etki", en: "Possible impact" },
+  "dailyBrief.slot.focus": { tr: "Yönetim odağı", en: "Management focus" },
+  "dailyBrief.slot.followup": { tr: "Önerilen takip", en: "Suggested follow-up" },
+  "dailyBrief.basis.organization": { tr: "Şirket verisi", en: "Company data" },
+  "dailyBrief.basis.sector": { tr: "Sektör bağlamı", en: "Sector context" },
+  "dailyBrief.basis.data_gap": { tr: "Veri yetersiz", en: "Data gap" },
+  "dailyBrief.label.fact": { tr: "Olgu", en: "Fact" },
+  "dailyBrief.label.inference": { tr: "Çıkarım", en: "Inference" },
+  "dailyBrief.label.hypothesis": { tr: "Hipotez", en: "Hypothesis" },
+  "dailyBrief.label.recommendation": { tr: "Öneri", en: "Recommendation" },
+  "dailyBrief.noOperationalData": { tr: "Kurumun doğrulanmış operasyonel verisi yok. Brifing şirket performansı, güncel olay veya gerçekleşmiş risk göstermez; sektör bilgisi yalnızca bağlamdır.", en: "No verified operational company data. The briefing shows no company performance, current events or realized risk; sector information is context only." },
+  "dailyBrief.noSectorContext": { tr: "Sektör profili tanımlı değil; sektör odağını Sektör İstihbaratı ekranından seçebilirsiniz.", en: "No sector profile is configured; choose a sector focus on the Sector Intelligence screen." },
+  "dailyBrief.packMismatch": { tr: "Sektör paketi sürümü uyuşmuyor: onaylı profil v{confirmed}, katalog v{catalog}. Yeni KPI tanımları bu profile uygulanmadı.", en: "Industry pack version mismatch: confirmed profile v{confirmed}, catalog v{catalog}. New KPI definitions were not applied to this profile." },
+  "dailyBrief.separation": { tr: "Şirket verisi ve sektör bağlamı ayrı etiketlenir; sektörel bilgi şirketin gerçekleşmiş performansı değildir.", en: "Company data and sector context are labelled separately; sector information is not the company's realized performance." },
+  "dailyBrief.sources": { tr: "Kaynaklar", en: "Sources" },
+  "dailyBrief.sectorNace": { tr: "NACE {code} · {name}", en: "NACE {code} · {name}" },
+  "dailyBrief.sectorPack": { tr: "Paket {label} v{version}", en: "Pack {label} v{version}" },
+  "dailyBrief.scale.micro": { tr: "Mikro", en: "Micro" },
+  "dailyBrief.scale.small": { tr: "Küçük", en: "Small" },
+  "dailyBrief.scale.medium": { tr: "Orta", en: "Medium" },
+  "dailyBrief.scale.large": { tr: "Büyük", en: "Large" },
+  "dailyBrief.model.b2b": { tr: "B2B", en: "B2B" },
+  "dailyBrief.model.b2c": { tr: "B2C", en: "B2C" },
+  "dailyBrief.model.mixed": { tr: "Karma", en: "Mixed" },
+  "dailyBrief.model.public": { tr: "Kamu", en: "Public sector" },
+  "dailyBrief.note.provider_unsupported": { tr: "Seçili AI sağlayıcısı brifing sentezini desteklemiyor; kayıt tabanlı brifing gösteriliyor.", en: "The selected AI provider does not support briefing synthesis; showing the records-based briefing." },
+  "dailyBrief.note.llm_unavailable": { tr: "AI özeti şu an kullanılamıyor; kayıt tabanlı brifing gösteriliyor.", en: "The AI summary is unavailable right now; showing the records-based briefing." },
+  "dailyBrief.note.llm_output_rejected": { tr: "AI çıktısı kanıt kontrolünden geçemedi; kayıt tabanlı brifing gösteriliyor.", en: "The AI output failed the evidence check; showing the records-based briefing." },
+  "dailyBrief.note.ai_gate": { tr: "AI kullanım sınırı nedeniyle model çağrılmadı; kayıt tabanlı brifing gösteriliyor.", en: "The model was not called because of the AI usage limit; showing the records-based briefing." },
   "commandCenter.blockSignals": { tr: "Öne çıkan riskler ve sinyaller", en: "Top risks and signals" },
   "commandCenter.emptySignals": { tr: "Açık sinyal yok.", en: "No open signals." },
   "commandCenter.blockActions": { tr: "Yürütmedeki aksiyonlar", en: "Actions in execution" },
@@ -5527,79 +5894,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.outcomeImproved": { tr: "İyileşti", en: "Improved" },
   "commandCenter.outcomeUnchanged": { tr: "Değişmedi", en: "Unchanged" },
   "commandCenter.outcomeWorsened": { tr: "Kötüleşti", en: "Worsened" },
-  "tais.heading": { tr: "TAIS IKF MMC — YÖNETİCİ OPERASYON ÖZETİ", en: "TAIS IKF MMC — EXECUTIVE OPERATIONS SUMMARY" },
-  "tais.dataModeLabel": { tr: "Veri modu:", en: "Data mode:" },
-  "tais.lastUpdated": { tr: "Son güncelleme: {time}", en: "Last updated: {time}" },
-  "tais.period": { tr: "İncelenen dönem: {period}", en: "Period: {period}" },
-  "tais.health": { tr: "Genel durum: {status}", en: "Overall status: {status}" },
-  "tais.rangeToday": { tr: "Bugün", en: "Today" },
-  "tais.range7d": { tr: "Son 7 gün", en: "Last 7 days" },
-  "tais.range30d": { tr: "Son 30 gün", en: "Last 30 days" },
-  "tais.allServiceTypes": { tr: "Tüm hizmet türleri", en: "All service types" },
-  "tais.allCustomers": { tr: "Tüm müşteriler", en: "All customers" },
-  "tais.allLocations": { tr: "Tüm lokasyonlar", en: "All locations" },
-  "tais.briefHeading": { tr: "YÖNETİCİ BRİFİNGİ", en: "EXECUTIVE BRIEFING" },
-  "tais.kpiOpsHealth": { tr: "Operasyon sağlık skoru", en: "Operations health score" },
-  "tais.kpiSla": { tr: "SLA uyum oranı", en: "SLA compliance rate" },
-  "tais.kpiCriticalRisks": { tr: "Kritik risk sayısı", en: "Critical risk count" },
-  "tais.kpiDecisionsToday": { tr: "Bugün karar gerektiren konu", en: "Items requiring a decision today" },
-  "tais.kpiActiveTasks": { tr: "Aktif görev", en: "Active tasks" },
-  "tais.kpiOverdueTasks": { tr: "Geciken görev", en: "Overdue tasks" },
-  "tais.kpiOpenComplaints": { tr: "Açık şikâyet", en: "Open complaints" },
-  "tais.kpiUpcomingRenewals": { tr: "Yaklaşan yenileme", en: "Upcoming renewals" },
-  "tais.serviceAreas": { tr: "Hizmet alanları", en: "Service areas" },
-  "tais.viewAll": { tr: "tümü →", en: "all →" },
-  "tais.areaMeta": { tr: "sağlık %{health} · {open} açık · {overdue} geciken", en: "health {health}% · {open} open · {overdue} overdue" },
-  "tais.topRisks": { tr: "Bugünün en kritik riskleri", en: "Today's most critical risks" },
-  "tais.noRisks": { tr: "Bu kapsamda risk kaydı yok.", en: "No risk records in this scope." },
-  "tais.mainDecision": { tr: "Bugün Yönetimin Vermesi Gereken Karar", en: "The Decision Leadership Must Make Today" },
-  "tais.noMain": { tr: "Bu filtre kapsamında öncelikli bir yönetici kararı yok.", en: "No priority executive decision in this filter scope." },
-  "tais.recommendedActions": { tr: "Önerilen aksiyonlar", en: "Recommended actions" },
-  "tais.noActions": { tr: "Bu kapsamda açık önerilen aksiyon yok.", en: "No open recommended actions in this scope." },
-  "tais.due": { tr: "son tarih {date}", en: "due {date}" },
-  "tais.inProgress": { tr: "yürütülüyor", en: "in progress" },
-  "tais.open": { tr: "açık", en: "open" },
-  "tais.riskMeta": { tr: "güven %{confidence} · {count} kanıt kaydı", en: "confidence {confidence}% · {count} evidence records" },
-  "tais.recommended": { tr: "Önerilen: {action}", en: "Recommended: {action}" },
-  "tais.why": { tr: "Neden?", en: "Why?" },
-  "tais.rule": { tr: "Kural: {rule}", en: "Rule: {rule}" },
-  "tais.serviceType": { tr: "Hizmet türü: {type}", en: "Service type: {type}" },
-  "tais.rootCause": { tr: "Kök neden: {cause}", en: "Root cause: {cause}" },
-  "tais.expectedImpact": { tr: "Beklenen etki: {impact}", en: "Expected impact: {impact}" },
-  "tais.evidence": { tr: "Kanıt: {evidence}", en: "Evidence: {evidence}" },
-  "tais.noEvidence": { tr: "Kayıt yok", en: "No records" },
-  "tais.dataAsOf": { tr: "Veri anlık görüntüsü: {time}", en: "Data snapshot: {time}" },
-  "tais.affected": { tr: "Etkilenen kayıt sayısı: {count}", en: "Affected record count: {count}" },
-  "tais.feasible": { tr: "uygulanabilir", en: "feasible" },
-  "tais.infeasible": { tr: "uygulanamaz", en: "not feasible" },
-  "tais.decisionMeta": { tr: "Güven %{confidence} · durum: {state} · {count} bağlı risk", en: "Confidence {confidence}% · state: {state} · {count} linked risks" },
-  "tais.decidedBy": { tr: "Karar kaydı: {name}", en: "Decision recorded by: {name}" },
-  "tais.executionStatus": {
-    tr: "Yürütme: {done}/{total} aksiyon tamamlandı",
-    en: "Execution: {done}/{total} actions completed",
-  },
-  "tais.measuredOutcome": {
-    tr: "Ölçülen sonuç: {result} · {date}",
-    en: "Measured outcome: {result} · {date}",
-  },
-  "tais.measuredImpact": {
-    tr: "Gerçekleşen etki: {value} {currency}",
-    en: "Realized impact: {value} {currency}",
-  },
-  "tais.approve": { tr: "Onayla", en: "Approve" },
-  "tais.review": { tr: "İncele", en: "Review" },
-  "tais.postpone": { tr: "Ertele", en: "Postpone" },
-  "tais.confidenceRationale": { tr: "Güven gerekçesi: {text}", en: "Confidence rationale: {text}" },
-  "tais.evidenceCount": { tr: "Kanıt kaydı sayısı: {count}", en: "Evidence record count: {count}" },
-  "tais.ifNoAction": { tr: "Aksiyon alınmazsa: {text}", en: "If no action is taken: {text}" },
-  "tais.projectedImpact": { tr: "Beklenen etki: {impact}", en: "Projected impact: {impact}" },
-  "tais.status.normal": { tr: "NORMAL", en: "NORMAL" },
-  "tais.status.attention": { tr: "DİKKAT", en: "ATTENTION" },
-  "tais.status.critical": { tr: "KRİTİK", en: "CRITICAL" },
-  "tais.severity.critical": { tr: "KRİTİK", en: "CRITICAL" },
-  "tais.severity.warning": { tr: "DİKKAT", en: "WARNING" },
-  "tais.severity.info": { tr: "BİLGİ", en: "INFO" },
-  "tais.severity.healthy": { tr: "SAĞLIKLI", en: "HEALTHY" },
 };
 
 export function parseLocale(value: string | null | undefined): Locale {
@@ -5630,6 +5924,8 @@ export function shellKeys(): ShellKey[] {
 export function persistLocale(locale: Locale): void {
   if (typeof document === "undefined") return;
   document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=31536000; samesite=lax`;
+  // Büyük harf dönüşümü (Türkçe İ/ı) ve ekran okuyucular için belge dili de güncellenir.
+  document.documentElement.lang = locale;
   try {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
   } catch {

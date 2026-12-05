@@ -5,31 +5,10 @@ import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { listGoldenRecordSummaries } from "@/lib/db/repos/canonical-records";
 import type { CanonicalEntity } from "@/lib/connectors/types";
+import { CANONICAL_ENTITY_NAMES } from "@/lib/connectors/types";
 import { localizedError } from "@/lib/api-i18n";
 
-const ENTITIES = new Set<CanonicalEntity>([
-  "customer",
-  "supplier",
-  "employee",
-  "product",
-  "order",
-  "invoice",
-  "payment",
-  "account",
-  "project",
-  "inventory",
-  "order_line",
-  "production_run",
-  "resource_usage",
-  "shipment",
-  "asset_failure",
-  "cash_movement",
-  "shift",
-  "measurement",
-  "zone_balance",
-  "price_history",
-  "event",
-]);
+const ENTITIES = new Set<CanonicalEntity>(CANONICAL_ENTITY_NAMES);
 
 /** GET — çok kaynaklı kanonik varlıklardan altın kayıt inceleme listesi. */
 export async function GET(req: NextRequest) {

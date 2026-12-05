@@ -22,6 +22,7 @@ import {
   TAIS_REFERENCE_NOW,
   TAIS_DEMO_EMAIL,
   TAIS_DEMO_PASSWORD,
+  resolveTaisDemoPassword,
   TAIS_DECISION_MARKER_PREFIX,
 } from "./constants";
 import { seedTaisDecisions } from "./decisions";
@@ -139,7 +140,7 @@ async function taisCustomerCount(orgId: string): Promise<number> {
 async function ensureTaisDemoUser(
   orgId: string,
   email: string = TAIS_DEMO_EMAIL,
-  password: string = TAIS_DEMO_PASSWORD
+  password: string = resolveTaisDemoPassword()
 ): Promise<void> {
   const db = getDb();
   const existing = await db.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email]);
@@ -678,7 +679,7 @@ export async function seedTaisDemo(opts?: {
   await migrate();
   const db = getDb();
   const adminEmail = opts?.adminEmail ?? TAIS_DEMO_EMAIL;
-  const adminPassword = opts?.adminPassword ?? TAIS_DEMO_PASSWORD;
+  const adminPassword = resolveTaisDemoPassword(opts?.adminPassword);
 
   let orgId = await findTaisOrg();
   if (orgId) {

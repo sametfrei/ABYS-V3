@@ -29,6 +29,9 @@ export function kpiSignalTitle(locale: Locale, parts: KpiTitleParts): string {
   return t(locale, `alerts.kpi.title.${parts.classification}` as ShellKey, {
     label: parts.label,
     direction: t(locale, parts.direction === "below" ? "alerts.kpi.dirBelow" : "alerts.kpi.dirAbove"),
-    score: parts.score,
+    // Motorun sakladığı başlıkla aynı biçim (TR: virgül, 1 ondalık); EN: nokta.
+    score: Number.isFinite(Number(parts.score))
+      ? Number(parts.score).toLocaleString(locale === "tr" ? "tr-TR" : "en-US", { maximumFractionDigits: 1 })
+      : parts.score,
   });
 }

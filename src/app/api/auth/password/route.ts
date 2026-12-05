@@ -2,7 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb } from "@/lib/db/client";
-import { getSession, hashPassword, verifyPassword } from "@/lib/auth/core";
+import {
+  clearPasswordChangeRequirement,
+  getSessionAllowingPasswordChange,
+  hashPassword,
+  verifyPassword,
+} from "@/lib/auth/core";
+import { isKnownDemoPassword } from "@/lib/auth/server-password-schema";
+import { LEGACY_DEMO_PASSWORD_AUDIT_TYPE } from "@/lib/auth/password-change";
+import { PASSWORD_CHANGE_COOKIE } from "@/lib/auth/password-change-gate";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { parseBody } from "@/lib/validation";
 import { passwordSchema } from "@/lib/password-policy";
@@ -19,6 +27,9 @@ import { localizedError } from "@/lib/api-i18n";
  * POST /api/auth/password — oturum sahibinin kendi parolasını değiştirmesi.
  * Mevcut parola doğrulanır; yeni parola ortak politikaya tabidir ve mevcut
  * parolayla aynı olamaz. Parola hiçbir yanıtta/logda/audit kaydında yer almaz.
+ * M8: parola değişikliği zorunlu oturumlar da bu ucu kullanabilir; başarılı
+ * değişiklikte zorunluluk kalkar. Herkesçe bilinen demo parolası yeni parola
+ * olarak kabul edilmez.
  */
 
 const changePasswordSchema = z.object({
@@ -29,7 +40,7 @@ const changePasswordSchema = z.object({
 export async function POST(req: NextRequest) {
   const store = await cookies();
   const currentSessionId = store.get(SESSION_COOKIE)?.value;
-  const session = await getSession(currentSessionId);
+  const session = await getSessionAllowingPasswordChange(currentSessionId);
   if (!session) {
     return localizedError(req, "api.auth.sessionRequired", 401);
   }
@@ -63,6 +74,9 @@ export async function POST(req: NextRequest) {
   if (currentPassword === newPassword) {
     return localizedError(req, "api.auth.passwordSame", 400);
   }
+  if (isKnownDemoPassword(newPassword)) {
+    return localizedError(req, "pwChange.knownPassword", 400);
+  }
 
   const updated = await setUserPassword({
     orgId: session.orgId,
@@ -77,8 +91,20 @@ export async function POST(req: NextRequest) {
   // oturum parola değişikliğinden sonra geçerli kalmasın. Mevcut oturum sürer.
   await getDb().query(
     "DELETE FROM sessions WHERE user_id = $1 AND org_id = $2 AND id <> $3",
-    [session.userId, session.orgId, currentSessionId]
+    [session.userId, session.orgId, session.storageId]
   );
+  // Zorunlu değişiklik tamamlandı: mevcut oturum normal oturuma döner.
+  if (session.passwordChangeRequired && session.storageId) {
+    await clearPasswordChangeRequirement(session.storageId);
+    await recordAuditEvent({
+      orgId: session.orgId,
+      actor: session.displayName,
+      type: LEGACY_DEMO_PASSWORD_AUDIT_TYPE,
+      summary: `${session.displayName} zorunlu parola değişikliğini tamamladı`,
+      detail: "status=completed",
+    });
+  }
+  store.delete(PASSWORD_CHANGE_COOKIE);
 
   await recordAuditEvent({
     orgId: session.orgId,

@@ -96,6 +96,59 @@ export interface KpiAnomalyGenerationResult extends KpiSeriesCounts {
   generated: number;
   existing: number;
   signals: KpiAnomalySignal[];
+  /** Seri normale döndüğü için bu çalıştırmada çözülen açık aykırılık sinyalleri. */
+  resolved: KpiAnomalyResolution[];
+}
+
+export const ANOMALY_RESOLUTION_VERSION = "anomaly-resolution-v1";
+
+export interface KpiAnomalyResolution {
+  signalId: string;
+  label: string;
+  reason: "latest_observation_normal";
+  latestObservationId: string;
+  latestValue: number;
+  latestScore: number | null;
+}
+
+/**
+ * Açık bir aykırılık sinyali ancak şu koşulların HEPSİ sağlanınca çözülür:
+ *  1. Seride sinyalin gözleminden SONRA en az bir yeni gözlem vardır;
+ *  2. Serinin son gözlemi aynı yöntemle (median/MAD, aynı pencere/eşik) aykırı değildir;
+ *  3. Risk sınıflı sinyalde son değer, doğrulanmış tanımın uyarı/kritik eşiğinin
+ *     kötü tarafında değildir (eşik ihlali sürüyorsa açık kalır).
+ * Kayıt silinmez: durum `resolved` olur, gerekçe payload.resolution'a yazılır.
+ * İnsan triage durumlarına (acknowledged vb.) dokunulmaz.
+ */
+export function anomalyResolutionDecision(input: {
+  signalObservationId: string | null;
+  signalTimestamp: string | null;
+  classification: string | null;
+  points: KpiSeriesPoint[];
+  latestIsAnomalous: boolean;
+  enoughHistory: boolean;
+  thresholds: { warn: number | null; critical: number | null; target: number | null } | null;
+}): boolean {
+  const latest = input.points[input.points.length - 1];
+  if (!latest || !input.enoughHistory || input.latestIsAnomalous) return false;
+  if (input.signalObservationId === latest.id) return false;
+  const signalAt = input.signalTimestamp ? Date.parse(input.signalTimestamp) : NaN;
+  const signalIdx = input.points.findIndex((p) => p.id === input.signalObservationId);
+  const hasLater =
+    signalIdx >= 0
+      ? signalIdx < input.points.length - 1
+      : Number.isFinite(signalAt) && Date.parse(latest.timestamp) > signalAt;
+  if (!hasLater) return false;
+  if (input.classification === "risk") {
+    const t = input.thresholds;
+    if (!t) return false;
+    const dir = inferKpiDirectionWithBasis(t.warn, t.critical, t.target)?.direction;
+    if (!dir) return false;
+    const worse = (v: number, lim: number) => (dir === "lower_is_better" ? v >= lim : v <= lim);
+    if (t.critical !== null && worse(latest.value, t.critical)) return false;
+    if (t.warn !== null && worse(latest.value, t.warn)) return false;
+  }
+  return true;
 }
 
 export interface KpiSeriesPoint {
@@ -502,6 +555,41 @@ export async function generateKpiAnomalySignals(
   let generated = 0;
   let existing = 0;
   const signals: KpiAnomalySignal[] = [];
+  const resolved: KpiAnomalyResolution[] = [];
+
+  // Açık aykırılık sinyalleri seri anahtarına göre (çözüm değerlendirmesi için).
+  const openRows = await getDb().query<{
+    id: string;
+    payload: {
+      label?: string;
+      observationId?: string;
+      timestamp?: string | null;
+      classification?: string;
+      series?: Partial<KpiSignalScope>;
+    };
+  }>(
+    `SELECT id, payload FROM signals
+      WHERE org_id = $1 AND status = 'open' AND category_id IN ('kpi_anomaly', 'kpi_opportunity')`,
+    [orgId]
+  );
+  const openBySeries = new Map<string, typeof openRows.rows>();
+  for (const row of openRows.rows) {
+    const s = row.payload?.series ?? {};
+    const key = JSON.stringify([
+      row.payload?.label ?? null,
+      s.datasetId ?? null,
+      s.sectorId ?? null,
+      s.entity ?? null,
+      s.externalId ?? null,
+      s.period ?? null,
+      s.definitionId ?? null,
+      s.definitionHash ?? null,
+      s.definitionVersion ?? null,
+    ]);
+    const list = openBySeries.get(key) ?? [];
+    list.push(row);
+    openBySeries.set(key, list);
+  }
 
   for (const bucket of loaded.series) {
     if (!bucket.scopeVerified) continue;
@@ -515,6 +603,58 @@ export async function generateKpiAnomalySignals(
         maxResults: 1,
       }
     );
+
+    const openForSeries = openBySeries.get(seriesKey(scope)) ?? [];
+    if (openForSeries.length > 0) {
+      const lastPoint = points[points.length - 1];
+      const latestIsAnomalous = anomalies[0]?.index === points.length - 1;
+      const def = loaded.definitions.get(scope.label);
+      const defVerified =
+        def !== undefined &&
+        scope.definitionId !== null &&
+        scope.definitionHash !== null &&
+        scope.definitionId === def.id &&
+        scope.definitionHash === def.formulaHash;
+      for (const row of openForSeries) {
+        const ok = anomalyResolutionDecision({
+          signalObservationId: row.payload?.observationId ?? null,
+          signalTimestamp: row.payload?.timestamp ?? null,
+          classification: row.payload?.classification ?? null,
+          points,
+          latestIsAnomalous,
+          enoughHistory: points.length >= window + 2,
+          thresholds: defVerified && def ? { warn: def.warn, critical: def.critical, target: def.target } : null,
+        });
+        if (!ok || !lastPoint) continue;
+        const resolution = {
+          version: ANOMALY_RESOLUTION_VERSION,
+          reason: "latest_observation_normal" as const,
+          resolvedAt: new Date().toISOString(),
+          latestObservationId: lastPoint.id,
+          latestValue: lastPoint.value,
+          latestTimestamp: lastPoint.timestamp,
+          method: { window, threshold },
+        };
+        const upd = await getDb().query<{ id: string }>(
+          `UPDATE signals
+              SET status = 'resolved',
+                  payload = jsonb_set(payload, '{resolution}', $3::jsonb, true)
+            WHERE org_id = $1 AND id = $2 AND status = 'open'
+            RETURNING id`,
+          [orgId, row.id, JSON.stringify(resolution)]
+        );
+        if (upd.rows[0]) {
+          resolved.push({
+            signalId: row.id,
+            label: scope.label,
+            reason: "latest_observation_normal",
+            latestObservationId: lastPoint.id,
+            latestValue: lastPoint.value,
+            latestScore: null,
+          });
+        }
+      }
+    }
     const latest = anomalies[0];
     if (!latest) continue;
     const point = points[latest.index];
@@ -556,10 +696,17 @@ export async function generateKpiAnomalySignals(
           : "KPI aykırısı";
     const title = `${heading}: ${scope.label} (${
       latest.direction === "above" ? "üst" : "alt"
-    } yönde, skor ${latest.score})`;
+    } yönde, skor ${latest.score.toLocaleString("tr-TR", { maximumFractionDigits: 1 })})`;
     const sampleSize = Math.min(window, latest.index);
     const payload = {
       kind: categoryId,
+      titleKey: "signal.kpiAnomaly",
+      titleParams: {
+        label: scope.label,
+        classification: classified.classification,
+        direction: latest.direction,
+        score: latest.score,
+      },
       observationId: point.id,
       classification: classified.classification,
       classificationReason: classified.reason,
@@ -659,5 +806,6 @@ export async function generateKpiAnomalySignals(
     generated,
     existing,
     signals,
+    resolved,
   };
 }

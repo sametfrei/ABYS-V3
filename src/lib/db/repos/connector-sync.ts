@@ -9,7 +9,7 @@ import { CANONICAL_CONTRACT_VERSION, type MappingSuggestion } from "@/lib/connec
 import { checkReferenceIntegrity } from "./reference-integrity";
 import { quarantineIssue } from "./data-quality";
 import { promoteConnectorRecords, type ConnectorPromotionResult } from "./connector-promotion";
-import { finishSyncRun, upsertCanonicalRecords } from "./connectors";
+import { finishSyncRun, upsertCanonicalRecordsVersioned, type SourceVersionRejection } from "./connectors";
 
 /**
  * Bir connector çalıştırmasının kalıcı sonucunu tek transaction'da yazar.
@@ -38,6 +38,8 @@ export interface ConnectorSyncCommitInput {
 
 export interface ConnectorSyncCommitResult {
   written: number;
+  /** Kaynak sürüm politikası: değişmeyen tekrarlar ve reddedilen eski/çelişen sürümler. */
+  sourceVersion: { unchanged: number; rejected: SourceVersionRejection[] };
   promotion: ConnectorPromotionResult;
   warnings: string[];
 }
@@ -76,19 +78,23 @@ export async function commitConnectorSync(
       });
     }
 
-    const written = await upsertCanonicalRecords(
+    const upsert = await upsertCanonicalRecordsVersioned(
       input.orgId,
       input.configId,
       input.records,
       tx,
       { runId: input.runId }
     );
+    const written = upsert.written;
+    // KPI hesaplama ve bütünlük kontrolü yalnızca saklı güncel sürümleri görür:
+    // reddedilen eski sürüm, yeni veriyi KPI'da da ezemez.
+    const currentRecords = upsert.accepted;
     const promotion = await promoteConnectorRecords({
       orgId: input.orgId,
       configId: input.configId,
       configName: input.configName,
       config: input.config,
-      records: input.records,
+      records: currentRecords,
       runId: input.runId,
       tx,
     });
@@ -96,7 +102,7 @@ export async function commitConnectorSync(
       orgId: input.orgId,
       configId: input.configId,
       runId: input.runId,
-      records: input.records,
+      records: currentRecords,
     });
     const warnings = [...input.warnings, ...promotion.warnings];
     if (integrity.flagged > 0) {
@@ -111,6 +117,15 @@ export async function commitConnectorSync(
     if (input.rejected.length > 0) {
       warnings.push(`${input.rejected.length} kayıt kanonik sözleşme nedeniyle karantinaya alındı.`);
     }
+    if (upsert.rejected.length > 0) {
+      const byCode = new Map<string, number>();
+      for (const item of upsert.rejected) byCode.set(item.code, (byCode.get(item.code) ?? 0) + 1);
+      warnings.push(
+        `${upsert.rejected.length} kayıt kaynak sürüm politikası nedeniyle yazılmadı (` +
+          [...byCode].map(([code, count]) => `${code}: ${count}`).join(", ") +
+          "); saklı güncel sürüm korundu."
+      );
+    }
 
     await finishSyncRun({
       orgId: input.orgId,
@@ -120,7 +135,7 @@ export async function commitConnectorSync(
       readCount: input.readCount,
       writtenCount: written,
       skippedCount: input.skippedCount,
-      rejectedCount: input.rejected.length,
+      rejectedCount: input.rejected.length + upsert.rejected.length,
       checkpoint: input.checkpoint,
       warnings: warnings.slice(0, 50),
       sourceSchema: input.sourceSchema,
@@ -128,6 +143,6 @@ export async function commitConnectorSync(
       tx,
     });
 
-    return { written, promotion, warnings };
+    return { written, promotion, warnings, sourceVersion: { unchanged: upsert.unchanged, rejected: upsert.rejected } };
   });
 }

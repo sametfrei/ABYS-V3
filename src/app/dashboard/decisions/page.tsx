@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { DecisionIntelligencePanel } from "@/components/DecisionIntelligencePanel";
 import { useSession } from "@/lib/use-session";
@@ -26,6 +27,7 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -72,6 +74,14 @@ function severityText(locale: Locale, code: string): string {
   return label === key ? code : label;
 }
 
+/** Başarılı karar kaydının kullanıcıya geri bildirimi için özeti. */
+interface DecisionSaved {
+  title: string;
+  choice: DecisionChoice;
+  /** Sunucu gerçekten bir sorumlu aksiyon oluşturduysa true (yanıttaki actionId). */
+  actionCreated: boolean;
+}
+
 interface CalibrationSummary {
   status: "measured" | "partial" | "insufficient_evidence";
   totalWithOutcome: number;
@@ -97,12 +107,7 @@ export default function DecisionsPage() {
   const [analyzerOverride, setAnalyzerOverride] = useState<boolean | null>(null);
   // Decision records are always server-owned and tenant-scoped. No localStorage fallback.
   const session = useSession();
-  const isTais = session?.orgCode === "tais-ikf-demo";
   const sector = session ? getSector(session.sectorId) ?? getSector("other") ?? null : null;
-  const sessionSector = session
-    ? getSector(session.sectorId) ?? getSector("other") ?? null
-    : null;
-  const [showTaisAnalyzer, setShowTaisAnalyzer] = useState(false);
   const [serverCases, setServerCases] = useState<DecisionCase[] | null>(null);
   const [calibration, setCalibration] = useState<CalibrationSummary | null>(null);
   useEffect(() => {
@@ -119,6 +124,7 @@ export default function DecisionsPage() {
     };
   }, [session]);
   const [serverReloadKey, setServerReloadKey] = useState(0);
+  const [savedNotice, setSavedNotice] = useState<DecisionSaved | null>(null);
   useEffect(() => {
     if (!session || !sector) return;
     let cancelled = false;
@@ -144,84 +150,6 @@ export default function DecisionsPage() {
   const cases = session ? serverCases ?? [] : [];
   const showAnalyzer = analyzerOverride ?? cases.length === 0;
   const setShowAnalyzer = (v: boolean) => setAnalyzerOverride(v);
-
-  // Kurumsal oturum var ama yerel onboarding profili yok (ör. TAIS demo
-  // girişi) — sektöre bağlı analiz akışı yerine org'un TÜM sunucu vakaları
-  // (ör. TAIS'in 6 sabit kararı) salt-okunur olarak gösterilir.
-  const [taisCases, setTaisCases] = useState<DecisionCase[] | null>(null);
-  useEffect(() => {
-    if (!isTais) return;
-    let cancelled = false;
-    fetch("/api/decision-cases")
-      .then(async (r) => (r.ok ? (await r.json()).cases : []))
-      .then((rows: { id: string; decisionId?: string; status: string; case: AiDecisionCase }[]) => {
-        if (cancelled) return;
-        setTaisCases(
-          rows.map((row) => ({
-            ...toDecisionCase(session?.sectorId ?? "other", row.case),
-            id: row.id,
-            decisionId: row.decisionId,
-            status: row.status as DecisionCase["status"],
-          }))
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setTaisCases([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isTais, session, serverReloadKey]);
-
-  if (session === undefined || session === null) return null;
-
-  if (isTais) {
-    return (
-      <div>
-        <PageHeader
-          eyebrow={t(locale, "decisions.eyebrow")}
-          title={t(locale, "decisions.title")}
-          accent={t(locale, "decisions.titleAccent")}
-          desc={t(locale, "decisions.taisSubtitle")}
-        />
-        <div className="px-4 sm:px-6 lg:px-10 pb-16 space-y-3 max-w-4xl">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setShowTaisAnalyzer((value) => !value)}
-              className="text-sm rounded-lg bg-abys-navy text-white px-4 py-2.5 hover:opacity-90 transition-opacity"
-            >
-              {showTaisAnalyzer
-                ? t(locale, "decisions.closeAnalyzer")
-                : t(locale, "decisions.openAnalyzer")}
-            </button>
-          </div>
-          {showTaisAnalyzer && sessionSector && (
-            <Analyzer
-              sector={sessionSector}
-              onDone={() => {
-                setShowTaisAnalyzer(false);
-                setServerReloadKey((key) => key + 1);
-              }}
-            />
-          )}
-          {taisCases === null && (
-            <p className="text-sm text-abys-muted">{t(locale, "decisions.loading")}</p>
-          )}
-          {taisCases !== null && taisCases.length === 0 && (
-            <p className="text-sm text-abys-muted">{t(locale, "decisions.taisEmpty")}</p>
-          )}
-          {taisCases?.map((c) => (
-            <TaisDecisionCard
-              key={c.id}
-              c={c}
-              onChanged={() => setServerReloadKey((k) => k + 1)}
-              calibration={calibration}
-            />
-          ))}
-        </div>
-      </div>
-    );
-  }
 
   if (!sector) return null;
 
@@ -256,6 +184,44 @@ export default function DecisionsPage() {
           )}
         </div>
 
+        {savedNotice && (
+          <div
+            role="status"
+            data-testid="decision-saved-notice"
+            className="flex flex-wrap items-start gap-3 rounded-xl border border-abys-healthy/40 bg-abys-healthy-soft px-4 py-3"
+          >
+            <div className="flex-1 min-w-0 text-sm text-abys-ink">
+              <p className="font-medium">
+                {formatMessage(locale, "decisions.savedNotice", {
+                  title: localizeServerText(savedNotice.title, locale),
+                })}
+              </p>
+              <p className="text-abys-muted mt-0.5">
+                {t(
+                  locale,
+                  savedNotice.actionCreated
+                    ? "decisions.savedNoticeAction"
+                    : savedNotice.choice === "rejected"
+                      ? "decisions.savedNoticeRejected"
+                      : "decisions.savedNoticeRecorded"
+                )}
+              </p>
+            </div>
+            {savedNotice.actionCreated && (
+              <Link href="/dashboard/actions" className="text-sm text-abys-accent hover:underline shrink-0">
+                {t(locale, "decisions.savedNoticeActionsLink")}
+              </Link>
+            )}
+            <button
+              onClick={() => setSavedNotice(null)}
+              aria-label={t(locale, "decisions.savedNoticeDismiss")}
+              className="text-sm text-abys-muted hover:text-abys-ink shrink-0"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {showAnalyzer && (
           <Analyzer
             sector={sector}
@@ -281,9 +247,13 @@ export default function DecisionsPage() {
               expanded={selectedId === c.id}
               roleId={roleId}
               onToggle={() => setSelectedId(selectedId === c.id ? null : c.id)}
-              onDecided={() => {
+              onDecided={(result) => {
                 setServerReloadKey((k) => k + 1);
                 setSelectedId(null);
+                // Kart kapanınca sayfa boş bir alanda kalmasın: bildirim görünür
+                // yapılır ve kullanıcı oraya taşınır.
+                setSavedNotice(result);
+                window.scrollTo({ top: 0, behavior: "smooth" });
               }}
               serverMode={!!session}
               calibration={calibration}
@@ -302,7 +272,8 @@ export default function DecisionsPage() {
                 return (
                   <div
                     key={c.id}
-                    className="flex items-center gap-3 rounded-xl border border-abys-cream-border bg-abys-cream/50 px-5 py-3 opacity-70"
+                    data-testid="decided-case-row"
+                    className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 rounded-xl border border-abys-cream-border bg-abys-cream/50 px-4 sm:px-5 py-3 opacity-70"
                   >
                     <span
                       className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 shrink-0"
@@ -310,8 +281,10 @@ export default function DecisionsPage() {
                     >
                       {severityText(locale, c.severity)}
                     </span>
-                    <p className="text-sm text-abys-ink flex-1">{c.title}</p>
-                    <span className="text-xs text-abys-muted shrink-0">
+                    <p className="text-sm text-abys-ink order-last basis-full sm:order-none sm:basis-auto sm:flex-1 min-w-0">
+                      {localizeServerText(c.title, locale)}
+                    </p>
+                    <span className="text-xs text-abys-muted shrink-0 ml-auto sm:ml-0">
                       {t(locale, "decisions.decidedBadge")}
                     </span>
                   </div>
@@ -498,121 +471,6 @@ function toDecisionCase(sectorId: string, ai: AiDecisionCase): DecisionCase {
   };
 }
 
-/* ---------------- TAIS salt-okunur karar kartı ---------------- */
-
-/**
- * Sunucu-oturumlu (yerel onboarding profili olmayan) kurumlar için salt-okunur
- * karar kartı — TAIS'in sabit kararları zaten `decided` statüsünde geldiğinden
- * (bkz. seedTaisDecisions), OptionsPanel'in kabul/reddet akışı yerine
- * alternatifler düz liste olarak gösterilir; yeniden karar kaydı oluşturulmaz.
- */
-function TaisDecisionCard({
-  c,
-  onChanged,
-  calibration,
-}: {
-  c: DecisionCase;
-  onChanged: () => void;
-  calibration: CalibrationSummary | null;
-}) {
-  const locale = useLocale();
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const meta = SEVERITY_META[c.severity];
-  const recommended = c.options.find((o) => o.id === c.recommendedOptionId);
-  const recommendedTitle = recommended?.title.replace(/^Önerilen:\s*/u, "");
-
-  async function updateState(state: string) {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/decisions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decisionId: c.decisionId ?? c.id, state }),
-      });
-      if (!res.ok)
-        throw new Error(
-          (await res.json().catch(() => null))?.error ??
-            t(readLocale(), "decisions.stateUpdateFailed")
-        );
-      onChanged();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t(readLocale(), "decisions.stateUpdateFailed")
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="rounded-xl border border-abys-cream-border bg-abys-cream overflow-hidden">
-      <button onClick={() => setOpen((v) => !v)} className="w-full text-left px-5 py-4">
-        <div className="flex items-start gap-3">
-          <span
-            className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
-            style={{ color: meta.color, background: meta.soft }}
-          >
-            {severityText(locale, c.severity)}
-          </span>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-abys-ink">{c.title}</p>
-            <p className="text-xs text-abys-muted mt-1">{c.businessImpact}</p>
-            {recommended && (
-              <p className="text-xs mt-2">
-                <span className="text-abys-muted">{t(locale, "decisions.recommended")}{" "}</span>
-                <span className="text-abys-navy font-medium">{recommendedTitle}</span>
-              </p>
-            )}
-          </div>
-          <div className="shrink-0 text-right">
-            <ConfidenceBadge value={c.confidence} />
-            <p className="text-xs text-abys-muted mt-1">
-              {open ? t(locale, "decisions.collapse") : t(locale, "decisions.expand")}
-            </p>
-          </div>
-        </div>
-      </button>
-
-      {open && (
-        <div className="border-t border-abys-ink/10 px-5 py-5 space-y-6">
-          <ConfidencePanel c={c} calibration={calibration} />
-          <EvidencePanel c={c} defaultOpen={false} />
-          <CounterfactualPanel c={c} />
-           <div>
-            <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
-              {t(locale, "decisions.alternativesHeading")}
-            </p>
-            <div className="space-y-2">
-              {c.options.map((o) => (
-                <OptionRow
-                  key={o.id}
-                  o={o}
-                  recommended={o.id === c.recommendedOptionId}
-                  selectable={false}
-                  selected={false}
-                />
-              ))}
-            </div>
-           </div>
-           {error && <p className="text-xs text-abys-critical">{error}</p>}
-           <div className="flex flex-wrap gap-2">
-             <button onClick={() => updateState("approved")} disabled={busy} className="text-xs rounded-lg bg-abys-navy text-white px-3 py-1.5 disabled:opacity-50">{t(locale, "decisions.state.approve")}</button>
-             <button onClick={() => updateState("under_review")} disabled={busy} className="text-xs rounded-lg border border-abys-ink/15 px-3 py-1.5 disabled:opacity-50">{t(locale, "decisions.state.review")}</button>
-             <button onClick={() => updateState("rejected")} disabled={busy} className="text-xs rounded-lg border border-abys-ink/15 px-3 py-1.5 text-abys-critical disabled:opacity-50">{t(locale, "decisions.state.defer")}</button>
-           </div>
-           <p className="text-xs text-abys-muted">
-             {formatMessage(locale, "decisions.statusLine", { status: c.status })}
-           </p>
-         </div>
-      )}
-    </div>
-  );
-}
-
 /* ---------------- Vaka kartı ---------------- */
 
 function CaseCard({
@@ -628,7 +486,7 @@ function CaseCard({
   expanded: boolean;
   roleId: string;
   onToggle: () => void;
-  onDecided: () => void;
+  onDecided: (result: DecisionSaved) => void;
   serverMode: boolean;
   calibration: CalibrationSummary | null;
 }) {
@@ -643,24 +501,25 @@ function CaseCard({
     <div className="rounded-xl border border-abys-cream-border bg-abys-cream overflow-hidden">
       {/* 3 saniye ekranı */}
       <button onClick={onToggle} className="w-full text-left px-5 py-4">
-        <div className="flex items-start gap-3">
+        {/* Mobilde metin rozet/güven arasına sıkışmasın: kendi satırına iner. */}
+        <div className="flex flex-wrap sm:flex-nowrap items-start gap-3" data-testid="case-card-header">
           <span
             className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
             style={{ color: meta.color, background: meta.soft }}
           >
             {severityText(locale, c.severity)}
           </span>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-abys-ink">{c.title}</p>
-            <p className="text-xs text-abys-muted mt-1">{c.businessImpact}</p>
+          <div className="order-last basis-full sm:order-none sm:basis-auto sm:flex-1 min-w-0">
+            <p className="text-sm font-medium text-abys-ink">{localizeServerText(c.title, locale)}</p>
+            <p className="text-xs text-abys-muted mt-1">{localizeServerText(c.businessImpact, locale)}</p>
             {recommended && (
               <p className="text-xs mt-2">
                 <span className="text-abys-muted">{t(locale, "decisions.recommended")}{" "}</span>
-                <span className="text-abys-navy font-medium">{recommendedTitle}</span>
+                <span className="text-abys-navy font-medium">{localizeServerText(recommendedTitle, locale)}</span>
               </p>
             )}
           </div>
-          <div className="shrink-0 text-right">
+          <div className="ml-auto sm:ml-0 shrink-0 text-right">
             <ConfidenceBadge value={c.confidence} />
             <p className="text-xs text-abys-muted mt-1">
               {expanded ? t(locale, "decisions.collapse") : t(locale, "decisions.expand")}
@@ -723,7 +582,7 @@ function ConfidencePanel({
       <div className="flex items-center gap-3 mb-1.5">
         <ConfidenceBadge value={c.confidence} />
       </div>
-      <p className="text-sm text-abys-ink">{c.confidenceRationale}</p>
+      <p className="text-sm text-abys-ink">{localizeServerText(c.confidenceRationale, locale)}</p>
       {calibration && (
         <p className="mt-2 text-xs text-abys-muted" data-testid="calibration-hint">
           {bucket && bucket.status === "measured" && bucket.direction && bucket.improvedRate !== null ? (
@@ -791,9 +650,9 @@ function EvidencePanel({ c, defaultOpen }: { c: DecisionCase; defaultOpen: boole
                     {reliabilityText(locale, e.reliability ?? "unknown")}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-abys-ink">{e.fact}</p>
+                    <p className="text-abys-ink">{localizeServerText(e.fact, locale)}</p>
                     <p className="text-xs text-abys-muted mt-0.5">
-                      {formatMessage(locale, "decisions.evidenceSource", { source: e.source })}
+                      {formatMessage(locale, "decisions.evidenceSource", { source: localizeServerText(e.source, locale) })}
                     </p>
                   </div>
                 </div>
@@ -808,7 +667,7 @@ function EvidencePanel({ c, defaultOpen }: { c: DecisionCase; defaultOpen: boole
               </p>
               <ul className="text-sm text-abys-ink list-disc list-inside space-y-0.5">
                 {c.assumptions.map((a, i) => (
-                  <li key={i}>{a}</li>
+                  <li key={i}>{localizeServerText(a, locale)}</li>
                 ))}
               </ul>
             </div>
@@ -819,7 +678,7 @@ function EvidencePanel({ c, defaultOpen }: { c: DecisionCase; defaultOpen: boole
               <p className="text-xs text-abys-muted font-semibold mb-1">
                 {t(locale, "decisions.historicalHeading")}
               </p>
-              <p className="text-sm text-abys-ink">{c.historicalComparison}</p>
+              <p className="text-sm text-abys-ink">{localizeServerText(c.historicalComparison, locale)}</p>
             </div>
           )}
         </div>
@@ -835,15 +694,15 @@ function CounterfactualPanel({ c }: { c: DecisionCase }) {
       <p className="text-xs tracking-widest font-semibold mb-2" style={{ color: "var(--abys-critical)" }}>
         {t(locale, "decisions.counterfactualHeading")}
       </p>
-      <p className="text-sm text-abys-ink mb-2">{c.counterfactual.narrative}</p>
+      <p className="text-sm text-abys-ink mb-2">{localizeServerText(c.counterfactual.narrative, locale)}</p>
       <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-abys-muted">
         <span>
           <span className="font-semibold">{t(locale, "decisions.projectedImpact")}</span>{" "}
-          {c.counterfactual.projectedImpact}
+          {localizeServerText(c.counterfactual.projectedImpact, locale)}
         </span>
         <span>
           <span className="font-semibold">{t(locale, "decisions.timeHorizon")}</span>{" "}
-          {c.counterfactual.timeHorizon}
+          {localizeServerText(c.counterfactual.timeHorizon, locale)}
         </span>
       </div>
     </div>
@@ -1402,9 +1261,9 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
                             {reliabilityText(locale, e.reliability ?? "unknown")}
                           </span>
                           <div className="min-w-0">
-                            <p className="text-abys-ink">{e.fact}</p>
+                            <p className="text-abys-ink">{localizeServerText(e.fact, locale)}</p>
                             <p className="text-xs text-abys-muted mt-0.5">
-                              {formatMessage(locale, "decisions.evidenceSource", { source: e.source })}
+                              {formatMessage(locale, "decisions.evidenceSource", { source: localizeServerText(e.source, locale) })}
                             </p>
                           </div>
                         </div>
@@ -1443,7 +1302,7 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
                         {d.outcome && (
                           <p className="text-xs text-abys-ink mt-1">
                             {t(locale, "decisions.trace.outcome")} {d.outcome.result ?? "—"}
-                            {d.outcome.note ? ` — ${d.outcome.note}` : ""}
+                            {d.outcome.note ? ` — ${localizeServerText(d.outcome.note, locale)}` : ""}
                           </p>
                         )}
                       </div>
@@ -1502,9 +1361,10 @@ function OptionsPanel({
   onDecided,
 }: {
   c: DecisionCase;
-  onDecided: () => void;
+  onDecided: (result: DecisionSaved) => void;
 }) {
   const locale = useLocale();
+  const [saveError, setSaveError] = useState("");
   const [choosing, setChoosing] = useState<{ mode: DecisionChoice; option?: ActionOption } | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1565,6 +1425,8 @@ function OptionsPanel({
     }
 
     setBusy(true);
+    setSaveError("");
+    let actionCreated = false;
     try {
       const res = await fetch("/api/decisions", {
         method: "POST",
@@ -1579,12 +1441,16 @@ function OptionsPanel({
         }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? t(readLocale(), "decisions.options.saveFailed"));
-    } catch {
+      const saved = (await res.json().catch(() => null)) as { actionId?: string | null } | null;
+      actionCreated = Boolean(saved?.actionId);
+    } catch (err) {
+      // Kayıt başarısızsa kullanıcı sessiz kalmaz: hata formun yanında gösterilir.
+      setSaveError(err instanceof Error && err.message ? err.message : t(readLocale(), "decisions.options.saveFailed"));
       setBusy(false);
       return;
     }
     setBusy(false);
-    onDecided();
+    onDecided({ title: c.title, choice: choosing.mode, actionCreated });
   }
 
   return (
@@ -1656,13 +1522,13 @@ function OptionsPanel({
               {choosing.mode === "accepted" && (
                 <>
                   {t(locale, "decisions.options.willAccept")}{" "}
-                  <strong>{choosing.option?.title}</strong>
+                  <strong>{localizeServerText(choosing.option?.title, locale)}</strong>
                 </>
               )}
               {choosing.mode === "modified" && (
                 <>
                   {t(locale, "decisions.options.willApplyOther")}{" "}
-                  <strong>{choosing.option?.title}</strong>
+                  <strong>{localizeServerText(choosing.option?.title, locale)}</strong>
                 </>
               )}
               {choosing.mode === "rejected" && (
@@ -1723,6 +1589,11 @@ function OptionsPanel({
                 ) : null}
               </details>
             )}
+            {saveError ? (
+              <p role="alert" data-testid="decision-save-error" className="mb-2 text-xs text-abys-critical">
+                {saveError}
+              </p>
+            ) : null}
             <div className="flex gap-2">
               <button
                 onClick={commit}
@@ -1785,18 +1656,18 @@ function OptionRow({
         )}
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-abys-ink">
-            {o.title}
+            {localizeServerText(o.title, locale)}
             {recommended && (
               <span className="text-abys-accent text-xs ml-2">
                 {t(locale, "decisions.options.recommendedBadge")}
               </span>
             )}
           </p>
-          <p className="text-xs text-abys-muted mt-0.5">{o.detail}</p>
+          <p className="text-xs text-abys-muted mt-0.5">{localizeServerText(o.detail, locale)}</p>
           {!o.feasible && (
             <p className="text-xs mt-1.5" style={{ color: "var(--abys-critical)" }}>
               {formatMessage(locale, "decisions.options.constraint", {
-                note: o.feasibilityNote,
+                note: localizeServerText(o.feasibilityNote, locale),
               })}
             </p>
           )}
@@ -1807,20 +1678,20 @@ function OptionRow({
                   <span className="font-semibold text-abys-muted">
                     {t(locale, "decisions.options.feasibility")}{" "}
                   </span>
-                  {o.feasibilityNote}
+                  {localizeServerText(o.feasibilityNote, locale)}
                 </p>
               )}
               <p>
                 <span className="font-semibold text-abys-muted">
                   {t(locale, "decisions.options.tradeoff")}{" "}
                 </span>
-                {o.tradeoffs}
+                {localizeServerText(o.tradeoffs, locale)}
               </p>
               <p>
                 <span className="font-semibold text-abys-muted">
                   {t(locale, "decisions.options.expectedOutcome")}{" "}
                 </span>
-                {o.expectedOutcome}
+                {localizeServerText(o.expectedOutcome, locale)}
               </p>
             </div>
           )}

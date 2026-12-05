@@ -23,6 +23,16 @@ function record(overrides: Partial<ForecastSnapshotRecord> = {}): ForecastSnapsh
       absError: 5,
       rangeWidth: 20,
     },
+    sourceScope: {
+      seriesScope: "org",
+      resolution: "single",
+      sourceScopes: ["org"],
+      datasetId: null,
+      mergeContract: null,
+      check: "verified",
+      actualSource: null,
+      detail: null,
+    },
     ...overrides,
   };
 }
@@ -50,6 +60,31 @@ describe("tahmin anlık görüntüsü CSV üretimi", () => {
     expect(row[index("inside_range")]).toBe("");
     expect(row[index("abs_error")]).toBe("");
     expect(row[index("range_width")]).toBe("");
+  });
+
+  it("kaynak kapsamı ve uyuşmazlık sütunlarını yazar", () => {
+    const row = snapshotToRow(
+      record({
+        evaluation: { status: "scope_mismatch", actual: null, insideRange: null, absError: null, rangeWidth: 20 },
+        sourceScope: {
+          seriesScope: "connector:aaaa",
+          resolution: "explicit",
+          sourceScopes: ["connector:aaaa"],
+          datasetId: "aaaa",
+          mergeContract: null,
+          check: "actual_from_other_source",
+          actualSource: { scope: "connector:bbbb", sourceLabel: "ERP B" },
+          detail: "başka kaynak",
+        },
+      })
+    );
+    const index = (name: string) => SNAPSHOT_CSV_HEADER.indexOf(name as never);
+    expect(row[index("evaluation_status")]).toBe("scope_mismatch");
+    expect(row[index("actual")]).toBe("");
+    expect(row[index("series_scope")]).toBe("connector:aaaa");
+    expect(row[index("source_dataset_id")]).toBe("aaaa");
+    expect(row[index("source_check")]).toBe("actual_from_other_source");
+    expect(row[index("actual_source")]).toBe("ERP B");
   });
 
   it("etiket içindeki virgülü kaçırır", () => {

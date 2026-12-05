@@ -24,7 +24,19 @@ export interface CanonicalEntityContract {
   version: string;
   description: string;
   fields: Record<string, CanonicalFieldContract>;
+  /**
+   * Bu alan adlarından biri kayıtta bulunursa kayıt reddedilir (karantina).
+   * Anonim/toplulaştırılmış sözleşmeler (ör. sağlık) kişisel veri taşıyamaz.
+   */
+  forbiddenFieldPattern?: RegExp;
 }
+
+/**
+ * Hasta/kişi düzeyi tanımlayıcılar. "patients_served" gibi toplam sayımlar
+ * eşleşmez; yalnızca kimlik, ad, iletişim, doğum ve tanı alanları yakalanır.
+ */
+export const PERSONAL_HEALTH_FIELD_PATTERN =
+  /((^|_)(patient|hasta)_?(id|no|number|name|ad|adi|soyad)($|_))|tckn|tc_?kimlik|national_?id|(^|_)ssn($|_)|birth|dogum|diagnos|(^|_)tani($|_)|(^|_)icd|^name$|full_?name|ad_?soyad|phone|telefon|e_?mail|address|adres/i;
 
 export type ContractViolationCode =
   | "MISSING_EXTERNAL_ID"
@@ -34,7 +46,8 @@ export type ContractViolationCode =
   | "DUPLICATE_CANONICAL_FIELD"
   | "INVALID_FIELD_TYPE"
   | "INVALID_DATE"
-  | "INVALID_REFERENCE";
+  | "INVALID_REFERENCE"
+  | "PERSONAL_DATA_FIELD";
 
 export interface ContractViolation {
   code: ContractViolationCode;
@@ -180,6 +193,13 @@ export const CANONICAL_CONTRACTS: Record<CanonicalEntity, CanonicalEntityContrac
     delivered_date: { type: "date", aliases: ["deliveredDate"] },
     carrier: { type: "string", aliases: ["route"] },
     status: { type: "string" },
+    // Eklemeli alanlar (sürüm değişmez): sipariş karşılama, OTIF, hasar ve maliyet.
+    shipped_date: { type: "date", aliases: ["shippedDate", "dispatch_date"] },
+    quantity_ordered: { type: "number", aliases: ["quantityOrdered", "ordered_qty", "units_ordered"] },
+    quantity_delivered: { type: "number", aliases: ["quantityDelivered", "delivered_qty", "units_delivered"] },
+    damaged: { type: "boolean", aliases: ["is_damaged", "hasarli"] },
+    shipment_cost: { type: "number", aliases: ["shipmentCost", "freight_cost"] },
+    currency: { type: "string" },
   }),
   asset_failure: entity("asset_failure", "Ekipman arızası (başlangıç, onarım bitişi, neden)", {
     asset: { type: "string", aliases: ["equipment"] },
@@ -224,6 +244,111 @@ export const CANONICAL_CONTRACTS: Record<CanonicalEntity, CanonicalEntityContrac
     period: { type: "date" },
     unit_cost: { type: "number", aliases: ["unitCost"] },
     unit_price: { type: "number", aliases: ["unitPrice"] },
+    currency: { type: "string" },
+  }),
+  production_batch: entity("production_batch", "Gıda üretim partisi (hammadde, fire, çıktı, kalite, enerji, maliyet)", {
+    batch_date: { type: "date", required: true, aliases: ["batchDate", "production_date", "date"] },
+    production_order_id: { type: "string", aliases: ["production_order", "work_order"] },
+    product: { type: "string", aliases: ["product_code", "sku"] },
+    line: { type: "string", aliases: ["oven", "hat"] },
+    planned_units: { type: "number", aliases: ["plannedUnits", "batch_planned_units"] },
+    good_units: { type: "number", aliases: ["goodUnits", "batch_good_units"] },
+    output_units: { type: "number", aliases: ["outputUnits", "produced_units"] },
+    defective_units: { type: "number", aliases: ["defectiveUnits", "rejected_units"] },
+    unsold_units: { type: "number", aliases: ["unsoldUnits", "returned_units"] },
+    raw_material_input: { type: "number", description: "Kullanılan hammadde miktarı (weight_unit)", aliases: ["rawMaterialInput", "raw_material_input_kg"] },
+    raw_material_waste: { type: "number", description: "Fire hammadde (weight_unit)", aliases: ["rawMaterialWaste", "raw_material_waste_kg"] },
+    output_weight: { type: "number", description: "Çıktı ürün ağırlığı (weight_unit)", aliases: ["outputWeight", "output_weight_kg"] },
+    weight_unit: { type: "string", description: "kg | g | t (boşsa kg)", aliases: ["weightUnit"] },
+    energy_consumed: { type: "number", aliases: ["energyConsumed", "energy_kwh"] },
+    energy_unit: { type: "string", description: "kWh | Wh | MWh (boşsa kWh)", aliases: ["energyUnit"] },
+    production_cost: { type: "number", aliases: ["productionCost"] },
+    currency: { type: "string" },
+  }),
+  trip: entity("trip", "Sefer / rota (araç, mesafe, boş mesafe, yük, kapasite, yakıt, maliyet)", {
+    trip_date: { type: "date", required: true, aliases: ["tripDate", "departure_date", "date"] },
+    vehicle_id: { type: "string", aliases: ["vehicleId", "plate"] },
+    route: { type: "string" },
+    total_distance: { type: "number", aliases: ["totalDistance", "total_km"] },
+    empty_distance: { type: "number", aliases: ["emptyDistance", "empty_km"] },
+    distance_unit: { type: "string", description: "km | mi (boşsa km)", aliases: ["distanceUnit"] },
+    load_weight: { type: "number", aliases: ["loadWeight", "load_kg"] },
+    capacity_weight: { type: "number", aliases: ["capacityWeight", "capacity_kg"] },
+    weight_unit: { type: "string", description: "kg | g | t (boşsa kg)", aliases: ["weightUnit"] },
+    fuel_consumed: { type: "number", aliases: ["fuelConsumed"] },
+    fuel_unit: { type: "string", description: "l | kg", aliases: ["fuelUnit"] },
+    trip_cost: { type: "number", aliases: ["tripCost", "cost"] },
+    currency: { type: "string" },
+  }),
+  flight_leg: entity("flight_leg", "Uçuş bacağı (planlı/gerçekleşen kalkış-varış, durum, kapasite, yolcu, mesafe, yakıt, bagaj)", {
+    flight_number: { type: "string", aliases: ["flightNumber", "flight_no"] },
+    origin: { type: "string" },
+    destination: { type: "string" },
+    scheduled_departure: { type: "date", required: true, aliases: ["scheduledDeparture", "std"] },
+    actual_departure: { type: "date", aliases: ["actualDeparture", "atd"] },
+    scheduled_arrival: { type: "date", aliases: ["scheduledArrival", "sta"] },
+    actual_arrival: { type: "date", aliases: ["actualArrival", "ata"] },
+    status: { type: "string", required: true, description: "operated | cancelled | diverted | scheduled" },
+    seats_offered: { type: "number", aliases: ["seatsOffered", "seat_capacity"] },
+    passengers: { type: "number", aliases: ["pax", "passengers_boarded"] },
+    distance: { type: "number", aliases: ["distance_km", "stage_length"] },
+    distance_unit: { type: "string", description: "km | mi (boşsa km)", aliases: ["distanceUnit"] },
+    fuel_consumed: { type: "number", aliases: ["fuelConsumed", "fuel_kg"] },
+    fuel_unit: { type: "string", description: "kg | t | lb (boşsa kg); litre kabul edilmez", aliases: ["fuelUnit"] },
+    mishandled_bags: { type: "number", aliases: ["mishandledBags"] },
+  }),
+  aircraft_turnaround: entity("aircraft_turnaround", "Uçak yer dönüşü (on-block → off-block)", {
+    on_block_at: { type: "date", required: true, aliases: ["onBlockAt", "on_block"] },
+    off_block_at: { type: "date", aliases: ["offBlockAt", "off_block"] },
+    station: { type: "string", aliases: ["airport"] },
+    aircraft_type: { type: "string", aliases: ["aircraftType"] },
+  }),
+  care_unit_period: {
+    ...entity("care_unit_period", "Sağlık birimi dönem özeti — yalnızca toplulaştırılmış, anonim sayımlar", {
+      period_start: { type: "date", required: true, aliases: ["periodStart"] },
+      period_end: { type: "date", required: true, aliases: ["periodEnd"] },
+      department: { type: "string", required: true, aliases: ["unit", "ward", "clinic"] },
+      scheduled_appointments: { type: "number" },
+      no_show_appointments: { type: "number" },
+      cancelled_appointments: { type: "number" },
+      patients_served: { type: "number" },
+      total_wait_minutes: { type: "number" },
+      occupied_bed_days: { type: "number" },
+      available_bed_days: { type: "number" },
+      inpatient_bed_days: { type: "number" },
+      discharges: { type: "number" },
+      readmissions_30d: { type: "number" },
+      completed_care_processes: { type: "number" },
+      started_care_processes: { type: "number" },
+      satisfaction_score_sum: { type: "number" },
+      survey_responses: { type: "number" },
+    }),
+    forbiddenFieldPattern: PERSONAL_HEALTH_FIELD_PATTERN,
+  },
+  service_request: entity("service_request", "Kamu hizmet talebi / başvuru (açılış, çözüm, SLA son tarihi)", {
+    created_at: { type: "date", required: true, aliases: ["createdAt", "opened_at", "application_date"] },
+    resolved_at: { type: "date", aliases: ["resolvedAt", "closed_at", "completed_at"] },
+    sla_due_at: { type: "date", aliases: ["slaDueAt", "due_at"] },
+    status: { type: "string" },
+    channel: { type: "string" },
+    unit: { type: "string", aliases: ["department"] },
+    category: { type: "string", aliases: ["service_type"] },
+  }),
+  procurement_process: entity("procurement_process", "Satın alma / ihale süreci (başlangıç, tamamlanma)", {
+    started_at: { type: "date", required: true, aliases: ["startedAt", "requisition_date"] },
+    completed_at: { type: "date", aliases: ["completedAt", "contract_date"] },
+    status: { type: "string" },
+    procurement_method: { type: "string", aliases: ["method"] },
+    amount: { type: "number" },
+    currency: { type: "string" },
+  }),
+  budget_line: entity("budget_line", "Bütçe gerçekleşme satırı (dönem, kalem, ödenek, harcama)", {
+    period_start: { type: "date", required: true, aliases: ["periodStart"] },
+    period_end: { type: "date", required: true, aliases: ["periodEnd"] },
+    budget_item: { type: "string", aliases: ["budgetItem", "line_item"] },
+    unit: { type: "string", aliases: ["department"] },
+    approved_budget: { type: "number", aliases: ["approvedBudget", "appropriation"] },
+    actual_expenditure: { type: "number", aliases: ["actualExpenditure", "spent"] },
     currency: { type: "string" },
   }),
   event: entity("event", "Süreç veya iş olayı", {
@@ -327,6 +452,15 @@ export function validateCanonicalRecord(record: CanonicalRecord): ContractValida
   const canonicalKeys = new Set<string>();
   const contract = CANONICAL_CONTRACTS[record.entity];
   for (const [name, raw] of Object.entries(record.fields)) {
+    if (contract.forbiddenFieldPattern?.test(name)) {
+      // Değer kopyalanmaz; kayıt kişisel veri taşıdığı için reddedilir.
+      violations.push({
+        code: "PERSONAL_DATA_FIELD",
+        field: name,
+        message: `'${name}' kişisel veri alanı bu anonim sözleşmede kabul edilmez.`,
+      });
+      continue;
+    }
     const resolved = resolveContractField(record.entity, name);
     const targetName = resolved?.canonicalField ?? name;
     if (canonicalKeys.has(targetName)) {

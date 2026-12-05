@@ -293,7 +293,8 @@ describe("KPI değer girişi ve tahmin entegrasyonu", () => {
 
     const classified = await getDb().query<{ severity: string; category_id: string; payload: { classification: string; crossed: string | null } }>(
       `SELECT severity, category_id, payload FROM signals
-        WHERE org_id = $1 AND payload->>'label' = $2 AND payload->>'classification' = 'risk'`,
+        WHERE org_id = $1 AND payload->>'label' = $2 AND payload->>'classification' = 'risk'
+          AND category_id = 'kpi_anomaly'`,
       [ORG_A, label]
     );
     expect(classified.rows).toHaveLength(1);

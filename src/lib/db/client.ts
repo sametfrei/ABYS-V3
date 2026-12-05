@@ -1,3 +1,5 @@
+import { existsSync, realpathSync, statSync } from "node:fs";
+import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { Pool } from "pg";
 import { PostgresDatabaseAdapter } from "./postgres-adapter";
@@ -15,7 +17,128 @@ import { MIGRATIONS } from "./migrations";
  * yazılır (tenant kimliği asla yalnızca frontend'den gelmez).
  */
 
-const DB_DIR = process.env.ABYS_DB_DIR || ".data/abys-db";
+type EnvLike = Record<string, string | undefined>;
+
+/** Ana (kalıcı) PGlite dizini. Test/ajan modunda bu yol asla açılmaz. */
+export const PRIMARY_DB_DIR = ".data/abys-db";
+
+/**
+ * Yolu karşılaştırılabilir biçime getirir: var olan en yakın üst dizin gerçek yoluna
+ * (symlink ve büyük/küçük harf dahil, realpath.native) çözülür, kalan kısım eklenir.
+ */
+function canonicalDir(dir: string): string {
+  let current = path.resolve(/*turbopackIgnore: true*/ dir);
+  const rest: string[] = [];
+  while (!existsSync(current)) {
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    rest.unshift(path.basename(current));
+    current = parent;
+  }
+  let base = current;
+  try {
+    base = realpathSync.native(/*turbopackIgnore: true*/ current);
+  } catch {
+    // erişilemeyen yol: çözümlenmemiş haliyle karşılaştırılır
+  }
+  const joined = path.join(base, ...rest);
+  // macOS/Windows varsayılan dosya sistemleri büyük/küçük harf duyarsızdır.
+  return process.platform === "darwin" || process.platform === "win32" ? joined.toLowerCase() : joined;
+}
+
+function sameDirectory(a: string, b: string): boolean {
+  try {
+    if (existsSync(a) && existsSync(b)) {
+      const sa = statSync(a);
+      const sb = statSync(b);
+      if (sa.dev === sb.dev && sa.ino === sb.ino) return true;
+    }
+  } catch {
+    // stat başarısızsa yol karşılaştırmasına düşülür
+  }
+  return canonicalDir(a) === canonicalDir(b);
+}
+
+/** Test koşucusu veya otomasyon ajanı altında mı çalışıyoruz? */
+export function isIsolatedRuntime(env: EnvLike = process.env): boolean {
+  return Boolean(env.VITEST) || env.NODE_ENV === "test" || env.ABYS_AGENT_MODE === "1";
+}
+
+/**
+ * PGlite dizinini çözer. Test/ajan modunda ana veritabanına (.data/abys-db)
+ * işaret eden her yol — açık ayar, göreli yol veya symlink — reddedilir; böylece
+ * testler ve ajanlar ana kurumsal veriye asla yazamaz.
+ */
+export function resolveDbDir(env: EnvLike = process.env, cwd: string = process.cwd()): string {
+  const configured = env.ABYS_DB_DIR?.trim() || PRIMARY_DB_DIR;
+  if (isIsolatedRuntime(env)) {
+    if (sameDirectory(path.resolve(cwd, configured), path.resolve(cwd, PRIMARY_DB_DIR))) {
+      throw new Error(
+        "Ana veritabanı (.data/abys-db) test/ajan modunda açılamaz. " +
+          "ABYS_DB_DIR ile geçici, ayrı bir dizin verin."
+      );
+    }
+  }
+  return configured;
+}
+
+export type MigrationMode = "auto" | "startup" | "manual";
+
+/**
+ * auto    — (varsayılan, geriye uyumlu) ilk istek migration'ları uygular.
+ * startup — migration'lar yalnızca sunucu açılışında (instrumentation) uygulanır;
+ *           istek yolu şemayı salt okunur doğrular.
+ * manual  — migration'lar yalnızca açık `npm run db:migrate` ile uygulanır.
+ * Çalışan bir süreç yeni kod yükleyip istek sırasında migration koşturamaz
+ * (startup/manual), sağlık ucu ise hiçbir modda migration çalıştırmaz.
+ */
+export function migrationMode(env: EnvLike = process.env): MigrationMode {
+  const raw = env.ABYS_MIGRATION_MODE?.trim().toLowerCase();
+  return raw === "startup" || raw === "manual" ? raw : "auto";
+}
+
+export class SchemaNotReadyError extends Error {
+  constructor(public readonly missingMigrationIds: number[]) {
+    super(
+      `Veritabanı şeması hazır değil; uygulanmamış migration: ${missingMigrationIds.join(", ")}. ` +
+        "Migration'lar istek sırasında uygulanmaz (ABYS_MIGRATION_MODE); `npm run db:migrate` çalıştırılmalı."
+    );
+    this.name = "SchemaNotReadyError";
+  }
+}
+
+export interface SchemaStatus {
+  /** Uygulanmış en yüksek migration id'si (0: hiç yok). */
+  version: number;
+  /** Koddaki en yüksek migration id'si. */
+  expectedVersion: number;
+  appliedIds: number[];
+  /** Onay gerektirmeyen ama uygulanmamış migration'lar. */
+  missingMigrationIds: number[];
+  /** Açık onay bekleyen migration'lar (ör. 18). */
+  pendingApprovals: PendingMigrationApproval[];
+}
+
+/** Şema durumunu YALNIZCA okuyarak çıkarır; tablo oluşturmaz, yazmaz. */
+export async function inspectSchema(): Promise<SchemaStatus> {
+  const db = getDb();
+  const exists = await db.query<{ present: string | null }>(
+    "SELECT to_regclass('public._migrations')::text AS present"
+  );
+  const appliedIds = exists.rows[0]?.present
+    ? (await db.query<{ id: number }>("SELECT id FROM _migrations ORDER BY id")).rows.map((r) => Number(r.id))
+    : [];
+  const applied = new Set(appliedIds);
+  return {
+    version: appliedIds.length ? Math.max(...appliedIds) : 0,
+    expectedVersion: Math.max(...MIGRATIONS.map((m) => m.id)),
+    appliedIds,
+    missingMigrationIds: MIGRATIONS.filter((m) => !m.approvalEnv && !applied.has(m.id)).map((m) => m.id),
+    pendingApprovals: MIGRATIONS.filter((m) => m.approvalEnv && !applied.has(m.id)).map(
+      ({ id, name, approvalEnv }) => ({ id, name, approvalEnv: approvalEnv as string })
+    ),
+  };
+}
 
 declare global {
   // Next.js dev'de modül yeniden yüklenir; bağlantı global'de saklanır.
@@ -44,6 +167,10 @@ export function getDb(): PGlite {
     const connectionString = process.env.ABYS_DATABASE_URL || process.env.DATABASE_URL;
     if (backend === "postgres" || (!backend && connectionString)) {
       if (!connectionString) throw new Error("ABYS_DB_BACKEND=postgres requires ABYS_DATABASE_URL or DATABASE_URL.");
+      // P0.2: test/ajan modunda ortamdan sızan bir DATABASE_URL canlı Postgres'e bağlanamaz.
+      if (isIsolatedRuntime() && process.env.ABYS_ALLOW_TEST_POSTGRES !== "1") {
+        throw new Error("Test/ajan modunda Postgres bağlantısı reddedildi; bilinçli test için ABYS_ALLOW_TEST_POSTGRES=1.");
+      }
       const ssl = process.env.PGSSLMODE === "require"
         ? { rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED !== "false" }
         : undefined;
@@ -57,7 +184,7 @@ export function getDb(): PGlite {
       });
       globalThis.__abysDb = new PostgresDatabaseAdapter(pool) as unknown as PGlite;
     } else {
-      globalThis.__abysDb = new PGlite(DB_DIR);
+      globalThis.__abysDb = new PGlite(resolveDbDir());
     }
   }
   return globalThis.__abysDb;
@@ -80,8 +207,30 @@ export function getPendingMigrationApprovals(): PendingMigrationApproval[] {
   return [...(globalThis.__abysDbPendingMigrations ?? [])];
 }
 
-/** Migration'ları bir kez uygular; her API route'u await migrate() ile başlar. */
+/**
+ * Her API route'u await migrate() ile başlar. "auto" modda migration'ları bir kez
+ * uygular (geriye uyumlu). "startup"/"manual" modda istek yolunda hiçbir şey
+ * yazmaz: şemayı salt okunur doğrular, eksik migration varsa SchemaNotReadyError.
+ */
 export async function migrate(): Promise<void> {
+  if (migrationMode() !== "auto") return ensureSchemaReady();
+  return applyMigrations();
+}
+
+/** Salt okunur şema doğrulaması; başarılı sonuç süreç boyunca önbelleklenir. */
+export async function ensureSchemaReady(): Promise<void> {
+  if (globalThis.__abysDbReady && globalThis.__abysDbMigratedCount === MIGRATIONS.length) {
+    return globalThis.__abysDbReady;
+  }
+  const status = await inspectSchema();
+  if (status.missingMigrationIds.length > 0) throw new SchemaNotReadyError(status.missingMigrationIds);
+  globalThis.__abysDbPendingMigrations = status.pendingApprovals;
+  globalThis.__abysDbReady = Promise.resolve();
+  globalThis.__abysDbMigratedCount = MIGRATIONS.length;
+}
+
+/** Migration'ları açıkça uygular (auto mod, sunucu açılışı veya db:migrate). */
+export async function applyMigrations(): Promise<void> {
   // Statik import: dinamik import her istekte yeni bir modül çözümleme
   // promise'i üretiyordu; sıcak geliştirmede bu zincir birikim yapabiliyor.
   if (!globalThis.__abysDbReady || globalThis.__abysDbMigratedCount !== MIGRATIONS.length) {

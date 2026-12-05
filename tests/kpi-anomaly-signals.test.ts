@@ -37,6 +37,7 @@ const {
   generateKpiAnomalySignals,
   inferSignalDirection,
   classifyKpiAnomaly,
+  anomalyResolutionDecision,
 } = await import("../src/lib/db/repos/kpi-signals");
 const { computeKpiDefinitionHash } = await import("../src/lib/kpi-definition-provenance");
 
@@ -687,6 +688,90 @@ describe("KPI aykırılık sinyali üretimi", () => {
       definitionHash: null,
     });
     expect(result.signals[0]?.classificationReason).toContain("tanım");
+  });
+});
+
+describe("aykırılık sinyali yaşam döngüsü", () => {
+  const ORG_LIFE = "org-anom-life";
+  it("seri normale dönünce açık risk sinyalini çözer; kayıt ve gerekçe kalır, tekrar çalıştırma kopya üretmez", async () => {
+    await getDb().query("INSERT INTO organizations (id, name, sector_id) VALUES ($1, 'Life', 'other')", [ORG_LIFE]);
+    const def = await insertDefinition(ORG_LIFE, LABEL, {
+      formula: "ilk seferde hatasız birim / toplam birim",
+      source: "manual",
+      sourceRef: null,
+      warn: 85,
+      critical: 80,
+      target: 100,
+    });
+    await seedSeries(ORG_LIFE, DROP, { definition: def });
+    const first = await generateKpiAnomalySignals(ORG_LIFE);
+    expect(first.generated).toBe(1);
+    const sigId = first.signals[0].id;
+
+    // Henüz yeni gözlem yok: çözülmez.
+    expect((await generateKpiAnomalySignals(ORG_LIFE)).resolved).toEqual([]);
+
+    // Normal yeni gözlemler (eşik içinde, aykırı değil).
+    await getDb().query(
+      `INSERT INTO kpi_values (id, org_id, dataset_id, label, value, created_at, definition_id, definition_hash, entity, external_id)
+       VALUES ('kv-life-n1', $1, $2, $3, '91', '2026-01-12T00:00:00Z', $4, $5, 'product', $6),
+              ('kv-life-n2', $1, $2, $3, '90', '2026-01-13T00:00:00Z', $4, $5, 'product', $6)`,
+      [ORG_LIFE, `ds-${ORG_LIFE}`, LABEL, def.id, def.hash, `P-${ORG_LIFE}`]
+    );
+    const second = await generateKpiAnomalySignals(ORG_LIFE);
+    expect(second.resolved.map((r) => r.signalId)).toEqual([sigId]);
+    expect(second.generated).toBe(0);
+    const row = await getDb().query<{ status: string; payload: { resolution?: { reason: string; latestObservationId: string } } }>(
+      "SELECT status, payload FROM signals WHERE id = $1",
+      [sigId]
+    );
+    expect(row.rows[0].status).toBe("resolved");
+    expect(row.rows[0].payload.resolution).toMatchObject({
+      reason: "latest_observation_normal",
+      latestObservationId: "kv-life-n2",
+    });
+
+    const third = await generateKpiAnomalySignals(ORG_LIFE);
+    expect(third.generated).toBe(0);
+    expect(third.resolved).toEqual([]);
+    const count = await getDb().query<{ n: number }>("SELECT count(*)::int AS n FROM signals WHERE org_id = $1", [ORG_LIFE]);
+    expect(count.rows[0].n).toBe(1);
+  });
+
+  it("insan triage durumundaki sinyale dokunmaz", async () => {
+    const ORG_TRIAGE = "org-anom-triage";
+    await getDb().query("INSERT INTO organizations (id, name, sector_id) VALUES ($1, 'Tri', 'other')", [ORG_TRIAGE]);
+    await seedSeries(ORG_TRIAGE, [...DROP, 91, 90]);
+    // Aykırılık 20'de; son gözlem normal. Sinyali önce elle "acknowledged" yap.
+    const gen = await generateKpiAnomalySignals(ORG_TRIAGE);
+    const ids = gen.signals.map((s) => s.id);
+    expect(ids).toHaveLength(1);
+    await getDb().query("UPDATE signals SET status = 'acknowledged' WHERE org_id = $1", [ORG_TRIAGE]);
+    const again = await generateKpiAnomalySignals(ORG_TRIAGE);
+    expect(again.resolved).toEqual([]);
+    const st = await getDb().query<{ status: string }>("SELECT status FROM signals WHERE id = ANY($1::text[])", [ids]);
+    expect(st.rows.every((r) => r.status === "acknowledged")).toBe(true);
+  });
+
+  it("eşik ihlali süren risk sinyalini aykırı olmasa da açık tutar", () => {
+    const pts = [
+      { id: "a", value: 90, timestamp: "2026-01-01T00:00:00Z" },
+      { id: "b", value: 70, timestamp: "2026-01-02T00:00:00Z" },
+      { id: "c", value: 72, timestamp: "2026-01-03T00:00:00Z" },
+    ];
+    const base = {
+      signalObservationId: "b",
+      signalTimestamp: "2026-01-02T00:00:00Z",
+      points: pts,
+      latestIsAnomalous: false,
+      enoughHistory: true,
+      thresholds: { warn: 85, critical: 80, target: 100 },
+    };
+    expect(anomalyResolutionDecision({ ...base, classification: "risk" })).toBe(false);
+    expect(anomalyResolutionDecision({ ...base, classification: "risk", points: [...pts.slice(0, 2), { ...pts[2], value: 92 }] })).toBe(true);
+    expect(anomalyResolutionDecision({ ...base, classification: "risk", latestIsAnomalous: true, points: [...pts.slice(0, 2), { ...pts[2], value: 92 }] })).toBe(false);
+    expect(anomalyResolutionDecision({ ...base, classification: "unclassified", enoughHistory: false })).toBe(false);
+    expect(anomalyResolutionDecision({ ...base, classification: "unclassified", signalObservationId: "c" })).toBe(false);
   });
 });
 

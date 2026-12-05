@@ -74,7 +74,11 @@ vi.mock("@/lib/db/repos/decisions", () => ({
   buildServerMemory: async () => "sunucu hafızası",
 }));
 
-vi.mock("@/lib/db/repos/model-runs", () => ({ logModelRun: mocks.logModelRun }));
+vi.mock("@/lib/db/repos/model-runs", () => ({
+  logModelRun: mocks.logModelRun,
+  aiUsageLast24h: async () => ({ calls: 0, credits: 0 }),
+  aiUsageGlobalLast24h: async () => 0,
+}));
 
 vi.mock("@/lib/db/client", () => ({
   getDb: () => ({ query: async () => ({ rows: [] }) }),
@@ -180,7 +184,7 @@ describe("POST /api/analyze — girdi doğrulaması", () => {
       })
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(briefings);
+    expect(await res.json()).toMatchObject({ ...briefings, provenance: { source: "ai_unverified" } });
     expect(mocks.generateBriefing).toHaveBeenCalledWith({
       roleLabel: "CEO",
       roleFocus: expect.any(String),

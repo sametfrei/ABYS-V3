@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogoMark } from "@/components/Logo";
 import { SessionExpiryGuard } from "@/components/SessionExpiryGuard";
-import { clearProfile } from "@/lib/profile";
 import { clearSessionCache } from "@/lib/use-session";
 import { getRole } from "@/lib/roles";
 import { hasPermission } from "@/lib/auth/permissions";
 import type { SessionInfo } from "@/lib/auth/core";
-import { DASHBOARD_NAV } from "@/lib/navigation";
+import { DASHBOARD_NAV, resolveActiveNavHref } from "@/lib/navigation";
 import {
   DEFAULT_LOCALE,
   LOCALES,
@@ -39,6 +38,7 @@ const ICONS: Record<string, (props: { className?: string }) => React.ReactElemen
   "/dashboard/memory": MemoryIcon,
   "/dashboard/analysis": AnalysisIcon,
   "/dashboard/reports": ReportsIcon,
+  "/dashboard/risk": AlertsIcon,
   "/dashboard/alerts": AlertsIcon,
   "/dashboard/integrations": IntegrationsIcon,
   "/dashboard/connectors": IntegrationsIcon,
@@ -68,25 +68,6 @@ export function DashboardShell({
     persistLocale(next);
   };
 
-  const [taisSignalCount, setTaisSignalCount] = useState<number | null>(null);
-  useEffect(() => {
-    if (session.orgCode !== "tais-ikf-demo") return;
-    let cancelled = false;
-    fetch("/api/tais/risks")
-      .then(async (res) => (res.ok ? ((await res.json()).risks as unknown[]) : []))
-      .then((risks) => {
-        if (!cancelled) setTaisSignalCount(risks.length);
-      })
-      .catch(() => {
-        if (!cancelled) setTaisSignalCount(0);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session.orgCode]);
-
-  const openSignalCount = session.orgCode === "tais-ikf-demo" ? taisSignalCount ?? 0 : 0;
-
   const role = getRole(session.role);
   // Denetim günlüğü yalnızca view_audit izinli oturumlarda gösterilir;
   // gerçek yetki sunucuda uygulanır.
@@ -102,6 +83,7 @@ export function DashboardShell({
     }
     if (
       item.href === "/dashboard/sector-intel" ||
+      item.href === "/dashboard/risk" ||
       item.href === "/dashboard/decision-ledger" ||
       item.href === "/dashboard/forecast" ||
       item.href === "/dashboard/process" ||
@@ -116,10 +98,7 @@ export function DashboardShell({
     return true;
   });
 
-  const activeHref =
-    visibleNav.find((item) =>
-      item.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(item.href)
-    )?.href ?? "/dashboard";
+  const activeHref = resolveActiveNavHref(pathname, visibleNav.map((item) => item.href));
 
   return (
     <div className="min-h-screen">
@@ -150,10 +129,7 @@ export function DashboardShell({
 
         <nav className="flex-1 space-y-1">
           {visibleNav.map((item) => {
-            const active =
-              item.href === "/dashboard"
-                ? pathname === "/dashboard"
-                : pathname.startsWith(item.href);
+            const active = item.href === activeHref;
             const Icon = item.icon;
             return (
               <Link
@@ -169,11 +145,6 @@ export function DashboardShell({
                   <Icon className="w-4 h-4" />
                   {t(locale, item.labelKey)}
                 </span>
-                {item.href === "/dashboard/alerts" && openSignalCount > 0 && (
-                  <span className="text-[10px] font-semibold bg-abys-critical text-white rounded-full w-4 h-4 flex items-center justify-center">
-                    {openSignalCount}
-                  </span>
-                )}
               </Link>
             );
           })}
@@ -199,7 +170,6 @@ export function DashboardShell({
               // sırasında eski kullanıcı bilgisi yeni bileşenlere sızmasın.
               clearSessionCache();
               await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-              clearProfile();
               router.replace("/login");
               router.refresh();
             }}

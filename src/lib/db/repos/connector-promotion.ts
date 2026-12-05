@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { connectorDatasetId } from "./connector-dataset";
 import type { Transaction } from "@electric-sql/pglite";
 import { getDb, migrate } from "../client";
 import type { CanonicalRecord, ConnectorConfig } from "@/lib/connectors/types";
@@ -8,6 +9,7 @@ import { getPack, listKpiSpecCandidates, resolveKpiSpec } from "@/lib/industry/p
 import type { KpiSpec } from "@/lib/industry/types";
 import { getConfirmedBusinessProfile, getConfirmedBusinessProfileInTx } from "./business-context";
 import { listKpiDefinitionSnapshots } from "./kpi-definition-provenance";
+import { aggregateConnectorKpis } from "./kpi-aggregation";
 
 export interface ConnectorPromotionResult {
   kpiObservationCount: number;
@@ -20,6 +22,14 @@ export interface ConnectorPromotionResult {
   skippedKpiCount: number;
   skippedComputedKpiCount: number;
   skippedEventCount: number;
+  /** Ham kayıtlardan dönemsel toplulaştırma: tam (kpi_values'a yazılan) gözlemler. */
+  aggregatedObservationCount: number;
+  /** Kısmi veriyle hesaplanan (kpi_values'a yazılmayan, kökende görünen) gözlemler. */
+  aggregatedPartialCount: number;
+  /** Hesaplanamayan dönemler (gerekçesiyle kökende). */
+  aggregatedNotCalculableCount: number;
+  /** Artık tam olmadığı için seriden geri çekilen dönem değerleri. */
+  aggregatedRetractedCount: number;
   warnings: string[];
 }
 
@@ -67,6 +77,8 @@ export async function promoteConnectorRecords(params: {
   records: CanonicalRecord[];
   runId: string;
   tx?: Transaction;
+  /** Toplulaştırma hesaplama anı (açık dönem tespiti); verilmezse şimdi. */
+  asOf?: string;
 }): Promise<ConnectorPromotionResult> {
   if (!params.tx) await migrate();
   const db = params.tx ?? getDb();
@@ -80,6 +92,10 @@ export async function promoteConnectorRecords(params: {
   let skippedKpiCount = 0;
   let skippedComputedKpiCount = 0;
   let skippedEventCount = 0;
+  let aggregatedObservationCount = 0;
+  let aggregatedPartialCount = 0;
+  let aggregatedNotCalculableCount = 0;
+  let aggregatedRetractedCount = 0;
 
   if (params.records.length === 0) {
     return {
@@ -91,11 +107,15 @@ export async function promoteConnectorRecords(params: {
       skippedKpiCount,
       skippedComputedKpiCount,
       skippedEventCount,
+      aggregatedObservationCount,
+      aggregatedPartialCount,
+      aggregatedNotCalculableCount,
+      aggregatedRetractedCount,
       warnings,
     };
   }
 
-  const datasetId = stableId("connector-dataset", params.orgId, params.configId);
+  const datasetId = connectorDatasetId(params.orgId, params.configId);
   const org = await db.query<{ sector_id: string }>(
     "SELECT sector_id FROM organizations WHERE id = $1",
     [params.orgId]
@@ -192,6 +212,44 @@ export async function promoteConnectorRecords(params: {
         );
       }
 
+      // Ham kayıtlar → dönemsel KPI gözlemleri (ortak toplulaştırma motoru).
+      // Bir KPI bir varlık için toplulaştırma sözleşmesiyle hesaplanıyorsa
+      // aynı varlıkta kayıt başına otomatik değer üretilmez (seriler karışmaz).
+      const observedAtField = params.config.kpiObservedAtField;
+      const aggregation = await aggregateConnectorKpis(db, {
+        orgId: params.orgId,
+        configId: params.configId,
+        datasetId,
+        pack,
+        batch: params.records,
+        observedAt: (fields, sourceUpdatedAt) =>
+          asIso(
+            observedAtField
+              ? fields[canonicalFieldName(params.config.entity, observedAtField)] ?? null
+              : sourceUpdatedAt
+          ),
+        definitionSnapshots,
+        skipLabels: manualNames,
+        asOf: params.asOf ?? new Date().toISOString(),
+        runId: params.runId,
+      });
+      aggregatedObservationCount = aggregation.complete;
+      aggregatedPartialCount = aggregation.partial;
+      aggregatedNotCalculableCount = aggregation.notCalculable;
+      aggregatedRetractedCount = aggregation.retracted;
+      autoSelectedKpiCount += aggregation.contractsEvaluated;
+      computedKpiObservationCount += aggregation.complete;
+      autoComputedKpiObservationCount += aggregation.complete;
+      kpiObservationCount += aggregation.complete;
+      for (const message of aggregation.warnings) warn(warnings, message);
+      if (aggregation.contractsEvaluated > 0) {
+        warn(
+          warnings,
+          `Dönemsel toplulaştırma (${pack.id} v${pack.version}): ${aggregation.complete} tam, ` +
+            `${aggregation.partial} kısmi, ${aggregation.notCalculable} hesaplanamayan dönem.`
+        );
+      }
+
       const entityFields = new Map<string, Set<string>>();
       for (const record of params.records) {
         const fields = entityFields.get(record.entity) ?? new Set<string>();
@@ -203,6 +261,7 @@ export async function promoteConnectorRecords(params: {
           .filter((spec) => !manualNames.has(spec.name))
           .filter((spec) => hasKpiCalculator(spec.functionName))
           .filter((spec) => spec.requiredFields.every((field) => fields.has(field)))
+          .filter((spec) => !aggregation.coveredKeys.has(`${entity}|${pack.id}:${spec.id}`))
           .map((spec) => ({
             key: `${pack.id}:${spec.id}`,
             label: spec.name,
@@ -299,7 +358,11 @@ export async function promoteConnectorRecords(params: {
         const reason =
           calculation.missingFields.length > 0
             ? `eksik alanlar: ${calculation.missingFields.join(", ")}`
-            : "payda sıfır veya geçersiz girdi";
+            : calculation.rejectedReason === "negative_input"
+              ? "negatif girdi"
+              : calculation.rejectedReason === "share_out_of_range"
+                ? "pay paydayı aşıyor (dönem/kapsam uyuşmazlığı)"
+                : "payda sıfır veya geçersiz girdi";
         warn(warnings, `${record.entity}/${record.externalId}: '${entry.key}' hesaplanamadı (${reason}).`);
         continue;
       }
@@ -429,6 +492,10 @@ export async function promoteConnectorRecords(params: {
     skippedKpiCount,
     skippedComputedKpiCount,
     skippedEventCount,
+    aggregatedObservationCount,
+    aggregatedPartialCount,
+    aggregatedNotCalculableCount,
+    aggregatedRetractedCount,
     warnings,
   };
 }

@@ -1,9 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute } from "node:path";
 import { tmpdir } from "node:os";
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, getPendingMigrationApprovals, migrate } from "@/lib/db/client";
+import { getDb, inspectSchema, migrationMode, resolveDbDir } from "@/lib/db/client";
 import { MIGRATIONS } from "@/lib/db/migrations";
 
 function smokeDatabaseIdentity(req: NextRequest) {
@@ -33,6 +33,24 @@ function smokeDatabaseIdentity(req: NextRequest) {
 }
 
 /**
+ * PGlite dizini yoksa veya boşsa `new PGlite(dir)` initdb ile dizini oluştururdu.
+ * Sağlık ucu (anonim) hiçbir dosya oluşturmamalı: örnek açılmadıysa ve dizin
+ * yok/boşsa "missing" döner. Zaten açılmış bir bağlantı veya Postgres arka ucu etkilenmez.
+ */
+function pgliteDirectoryMissing(): boolean {
+  if (globalThis.__abysDb) return false;
+  const backend = process.env.ABYS_DB_BACKEND?.trim().toLowerCase();
+  const hasConnectionString = Boolean(process.env.ABYS_DATABASE_URL || process.env.DATABASE_URL);
+  if (backend === "postgres" || (!backend && hasConnectionString)) return false;
+  try {
+    const dir = resolveDbDir();
+    return !existsSync(/*turbopackIgnore: true*/ dir) || readdirSync(/*turbopackIgnore: true*/ dir).length === 0;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Sağlık kontrolü — konteyner/orchestrator probe'ları için.
  * Veritabanına hafif bir sorgu atar; hata ayrıntısı dışarı sızdırılmaz.
  * DB erişilemezse 503 döner ki dağıtım hazır olmayan örneğe trafik göndermesin.
@@ -41,6 +59,9 @@ function smokeDatabaseIdentity(req: NextRequest) {
  * çalıştırdığı `curl .../api/health` ile kanıtlanır, tahmin edilmez.
  */
 export async function GET(req: NextRequest) {
+  if (pgliteDirectoryMissing()) {
+    return NextResponse.json({ ok: false, service: "abys", db: "missing" }, { status: 503 });
+  }
   try {
     const smokeDatabase = smokeDatabaseIdentity(req);
     if (req.headers.has("x-abys-smoke-db-token") && !smokeDatabase) {
@@ -103,16 +124,23 @@ export async function GET(req: NextRequest) {
           : {}),
       });
     }
-    await migrate();
+    // Sağlık ucu kimlik doğrulamasızdır ve HİÇBİR modda migration çalıştırmaz:
+    // anonim bir probe veritabanına yazamaz. Şema yalnızca okunarak raporlanır.
     await getDb().query("SELECT 1");
-    const pendingMigrations = getPendingMigrationApprovals();
+    const schema = await inspectSchema();
     const memory = process.memoryUsage();
     return NextResponse.json({
       ok: true,
       service: "abys",
       db: "up",
-      schemaReady: pendingMigrations.length === 0,
-      pendingMigrations,
+      schemaReady: schema.missingMigrationIds.length === 0 && schema.pendingApprovals.length === 0,
+      pendingMigrations: schema.pendingApprovals,
+      schema: {
+        version: schema.version,
+        expectedVersion: schema.expectedVersion,
+        missingMigrationCount: schema.missingMigrationIds.length,
+        migrationMode: migrationMode(),
+      },
       build: {
         commit: process.env.BUILD_SHA || "unknown",
         builtAt: process.env.BUILD_TIME || "unknown",

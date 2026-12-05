@@ -3,7 +3,9 @@ import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { getDb, migrate } from "../client";
 import { discoverBusiness } from "@/lib/industry/classifier";
 import { getPack, INDUSTRY_PACKS } from "@/lib/industry/packs";
-import { hasKpiCalculator } from "@/lib/industry/kpi-calculators";
+import { getSectorFocus } from "./sector-intel";
+import { buildKpiDraftSpecs, type KpiDraftSourceKind } from "@/lib/understanding/kpi-drafts";
+import { persistKpiDraftsInTransaction } from "@/lib/understanding/kpi-draft-store";
 import type { DiscoveryInput, DiscoveryResult, IndustryPack } from "@/lib/industry/types";
 
 export interface ObservedFieldSchema {
@@ -115,10 +117,6 @@ export class BusinessProfileError extends Error {
   }
 }
 
-function stableId(...parts: string[]): string {
-  return createHash("sha256").update(parts.join("\u001f")).digest("hex").slice(0, 32);
-}
-
 function iso(value: string | Date): string {
   return value instanceof Date ? value.toISOString() : String(value);
 }
@@ -203,7 +201,7 @@ function fingerprint(input: DiscoveryInputSummary, schema: ObservedEntitySchema[
 export async function buildDiscovery(orgId: string): Promise<DiscoveryBuild> {
   await migrate();
   const db = getDb();
-  const [orgResult, schema, labelResult, definitionResult] = await Promise.all([
+  const [orgResult, schema, labelResult, definitionResult, focus] = await Promise.all([
     db.query<{ sector_id: string | null }>(
       "SELECT sector_id FROM organizations WHERE id = $1",
       [orgId]
@@ -217,6 +215,7 @@ export async function buildDiscovery(orgId: string): Promise<DiscoveryBuild> {
       "SELECT name FROM kpi_definitions WHERE org_id = $1 ORDER BY name",
       [orgId]
     ),
+    getSectorFocus(orgId),
   ]);
 
   const entityCounts: Record<string, number> = {};
@@ -243,6 +242,9 @@ export async function buildDiscovery(orgId: string): Promise<DiscoveryBuild> {
     kpiLabels,
     entityFields,
     entityFieldTypes,
+    // NACE odağı zayıf ipucudur; parmak izine girmez (onaylı profillerin
+    // idempotens kontrolü geriye uyumlu kalır).
+    naceCode: focus?.naceCode ?? null,
   };
   const inputs = { sectorId, entityCounts, fieldNames, kpiLabels };
 
@@ -450,67 +452,59 @@ export async function listBusinessProfileVersions(
 }
 
 /**
- * Paket KPI'larını kayıt defterine ekler. Aynı isimde elle yazılmış bir tanım
- * varsa korunur; sektör paketi operatörün sahibi olduğu tanımı ezmez.
+ * Paket KPI'larını kayıt defterine insan onayı bekleyen TASLAK olarak ekler.
+ * Aynı isimde elle yazılmış/düzenlenmiş/onaylı bir tanım varsa korunur;
+ * sektör paketi operatörün sahibi olduğu tanımı ezmez ve hiçbir taslağı
+ * onaylamaz. Taslak üretimi `understanding/kpi-drafts` eşlemesinden gelir.
  */
 export async function activateIndustryPack(
   orgId: string,
-  pack: IndustryPack
+  pack: IndustryPack,
+  options: { actor?: string } = {}
 ): Promise<KpiActivationResult> {
   await migrate();
-  return activateIndustryPackWith(getDb(), orgId, pack);
+  return getDb().transaction((tx) =>
+    activateIndustryPackWith(tx, orgId, pack, {
+      source: "industry_pack",
+      profileVersion: null,
+      actor: options.actor ?? "Sektör zekâ paketi",
+    })
+  );
 }
 
 async function activateIndustryPackWith(
-  db: QueryExecutor,
+  tx: Transaction,
   orgId: string,
-  pack: IndustryPack
+  pack: IndustryPack,
+  origin: { source: KpiDraftSourceKind; profileVersion: number | null; actor: string }
 ): Promise<KpiActivationResult> {
-  const sourceRef = `${pack.id}@${pack.version}`;
-  const definitions: ActivatedKpiDefinition[] = [];
-  let createdCount = 0;
-  let preservedCount = 0;
-
-  for (const spec of pack.kpis) {
-    if (!hasKpiCalculator(spec.functionName)) {
-      throw new Error(`Paket KPI '${spec.id}' için hesaplayıcı yok (${spec.functionName}).`);
-    }
-    const id = stableId("industry-kpi", orgId, pack.id, String(pack.version), spec.id);
-    const inserted = await db.query<{ id: string }>(
-      `INSERT INTO kpi_definitions
-         (id, org_id, name, description, unit, formula_text, owner, department,
-          update_frequency, source, source_ref)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'on-demand', 'industry-pack', $9)
-       ON CONFLICT (org_id, name) DO NOTHING
-       RETURNING id`,
-      [
-        id,
-        orgId,
-        spec.name,
-        `${pack.label} sektör paketi v${pack.version}; ${spec.formula}`,
-        spec.unit,
-        spec.formula,
-        "Sektör zekâ paketi",
-        spec.category,
-        sourceRef,
-      ]
-    );
-    if (inserted.rows[0]) {
-      createdCount++;
-      definitions.push({ id: inserted.rows[0].id, name: spec.name, sourceRef, created: true });
-    } else {
-      preservedCount++;
-      const existing = await db.query<{ id: string }>(
-        "SELECT id FROM kpi_definitions WHERE org_id = $1 AND name = $2",
-        [orgId, spec.name]
-      );
-      if (existing.rows[0]) {
-        definitions.push({ id: existing.rows[0].id, name: spec.name, sourceRef, created: false });
-      }
-    }
-  }
-
-  return { createdCount, preservedCount, definitions };
+  const specs = buildKpiDraftSpecs({
+    pack,
+    source: origin.source,
+    profileVersion: origin.profileVersion,
+  });
+  const result = await persistKpiDraftsInTransaction(tx, {
+    orgId,
+    pack,
+    specs,
+    provenance: {
+      source: origin.source,
+      packId: pack.id,
+      packVersion: pack.version,
+      profileVersion: origin.source === "business_profile" ? origin.profileVersion : null,
+    },
+    actor: origin.actor,
+  });
+  return {
+    createdCount: result.createdCount,
+    preservedCount: result.preservedCount,
+    definitions: result.definitions.map(({ id, name, sourceRef, created }) => ({
+      id,
+      name,
+      sourceRef,
+      created,
+    })),
+  };
 }
 
 export async function confirmBusinessProfile(params: {
@@ -533,7 +527,9 @@ export async function confirmBusinessProfile(params: {
 
   const build = await buildDiscovery(params.orgId);
   const ranking = build.result.rankings.find((candidate) => candidate.packId === pack.id);
-  if (!ranking) {
+  // Kayıtlı sektör/NACE ipucu tek başına yeterli değildir: paket KPI'ları
+  // yalnızca bağlı veride en az bir yapısal sinyal varsa etkinleştirilir.
+  if (!ranking || !ranking.evidence.some((item) => item.kind !== "sector")) {
     throw new BusinessProfileError(
       "NO_DISCOVERY_EVIDENCE",
       "Seçilen sektör paketini destekleyen yeterli yapısal veri sinyali yok."
@@ -573,7 +569,6 @@ export async function confirmBusinessProfile(params: {
       [params.orgId]
     );
 
-    const activation = await activateIndustryPackWith(tx, params.orgId, pack);
     const snapshot: BusinessProfileSnapshot = {
       schemaVersion: 1,
       discovery: build.result,
@@ -609,7 +604,15 @@ export async function confirmBusinessProfile(params: {
       ]
     );
 
-    return { profile: mapProfile(inserted.rows[0]), activation, idempotent: false };
+    const profile = mapProfile(inserted.rows[0]);
+    // Profil önce yazılır ki taslak kökeni gerçek profil sürümünü taşısın;
+    // ikisi de aynı transaction'dadır (birlikte commit/rollback).
+    const activation = await activateIndustryPackWith(tx, params.orgId, pack, {
+      source: "business_profile",
+      profileVersion: profile.version,
+      actor: params.actor,
+    });
+    return { profile, activation, idempotent: false };
   });
 }
 
@@ -617,7 +620,9 @@ export function listIndustryPackCatalog() {
   return INDUSTRY_PACKS.map((pack) => ({
     id: pack.id,
     label: pack.label,
+    labelEn: pack.labelEn ?? null,
     version: pack.version,
+    naceCodes: pack.naceCodes ?? [],
     subsectors: pack.subsectors,
     kpis: pack.kpis.length,
   }));

@@ -229,25 +229,50 @@ describe("Sektör paketi kapsamı", () => {
   it("ürün sektörlerinin paket kapsamı açıkça bilinir", () => {
     const covered = SECTORS.filter((sector) => packForSector(sector.id)).map((sector) => sector.id).sort();
     const uncovered = SECTORS.filter((sector) => !packForSector(sector.id)).map((sector) => sector.id).sort();
-    expect(covered).toEqual(["finance", "manufacturing", "retail"]);
-    expect(uncovered).toEqual(["agri", "aviation", "customerops", "energy", "health", "logistics", "other"]);
+    expect(covered).toEqual(["aviation", "finance", "health", "logistics", "manufacturing", "retail"]);
+    expect(uncovered).toEqual(["agri", "customerops", "energy", "other"]);
     expect(packForSector("finance")?.id).toBe("banking");
+    expect(packForSector("aviation")?.id).toBe("aviation");
+    expect(packForSector("logistics")?.id).toBe("logistics");
+    expect(packForSector("health")?.id).toBe("healthcare");
   });
 
   // Paketsiz sektörler için gerçekçi alan kümeleri: hiçbiri güvenle bir
   // pakete atanmamalı; keşif yönetici onayı/taslak ister.
-  const UNCOVERED: Record<string, { entities: Record<string, string[]>; labels: string[] }> = {
-    aviation: { entities: { flight: ["flight_number", "aircraft_type", "departure_delay_min", "gate", "seat_capacity", "passengers", "turnaround_min"] }, labels: ["On-time performance", "Load factor"] },
+  type Fixture = { entities: Record<string, string[]>; labels: string[] };
+  // Paketi artık olan sektörler için ham (kayıt düzeyi) alan kümeleri: doğru
+  // pakete yönelir ama paketin toplulaştırılmış KPI alanları olmadığından
+  // güvenle atanmaz ve hiçbir KPI "hesaplanabilir" sayılmaz.
+  const RAW_COVERED: Record<string, Fixture & { packId: string }> = {
+    aviation: { packId: "aviation", entities: { flight: ["flight_number", "aircraft_type", "departure_delay_min", "gate", "seat_capacity", "passengers", "turnaround_min"] }, labels: ["On-time performance", "Load factor"] },
+    logistics: { packId: "logistics", entities: { shipment: ["shipment_id", "carrier", "eta", "delivered_at", "vehicle_id", "load_kg", "empty_km", "fuel_cost"] }, labels: ["On-time delivery", "Empty km ratio"] },
+  };
+  for (const [sectorId, fixture] of Object.entries(RAW_COVERED)) {
+    it(`${sectorId}: ham alanlarla doğru pakete yönelir ama onay ister, KPI uydurmaz`, () => {
+      const r = discoverBusiness({
+        sectorId,
+        entityCounts: Object.fromEntries(Object.keys(fixture.entities).map((entity) => [entity, 100])),
+        fieldNames: [...new Set(Object.values(fixture.entities).flat())],
+        kpiLabels: fixture.labels,
+        entityFields: fixture.entities,
+      });
+      expect(r.primary?.packId).toBe(fixture.packId);
+      expect(r.requiresConfirmation).toBe(true);
+      expect(r.kpis.filter((kpi) => kpi.availability === "available")).toEqual([]);
+    });
+  }
+
+  const UNCOVERED: Record<string, Fixture> = {
     customerops: { entities: { ticket: ["ticket_id", "queue", "agent_id", "handle_time", "first_contact_resolution", "csat_score", "sla_breached"] }, labels: ["CSAT", "Average handle time"] },
     agri: { entities: { field_plot: ["parcel_id", "crop", "yield_kg", "irrigation_m3", "harvest_date", "fertilizer_cost"] }, labels: ["Yield per hectare"] },
-    logistics: { entities: { shipment: ["shipment_id", "carrier", "eta", "delivered_at", "vehicle_id", "load_kg", "empty_km", "fuel_cost"] }, labels: ["On-time delivery", "Empty km ratio"] },
+    // Hasta düzeyi alanlar: sağlık paketi bunları KPI girdisi olarak kullanmaz.
     health: { entities: { encounter: ["patient_id", "admission_date", "discharge_date", "bed_id", "diagnosis_code", "length_of_stay"] }, labels: ["Bed occupancy", "Readmission rate"] },
     energy: { entities: { meter_reading: ["meter_id", "kwh", "peak_demand_kw", "outage_minutes", "tariff", "substation"] }, labels: ["SAIDI", "Peak load"] },
     other: { entities: { task: ["task_id", "service_type", "team", "location_id", "due_at", "completed_at", "sla_hours"], contract: ["contract_id", "customer_id", "renewal_date", "contract_value"] }, labels: ["SLA compliance"] },
   };
 
   for (const [sectorId, fixture] of Object.entries(UNCOVERED)) {
-    it(`${sectorId}: paketi olmayan sektör yanlış pakete güvenle atanmaz`, () => {
+    it(`${sectorId}: paketi olmayan/eşleşmeyen veri yanlış pakete güvenle atanmaz`, () => {
       const r = discoverBusiness({
         sectorId,
         entityCounts: Object.fromEntries(Object.keys(fixture.entities).map((entity) => [entity, 100])),
@@ -261,7 +286,7 @@ describe("Sektör paketi kapsamı", () => {
   }
 
   it("lojistikte 'carrier' alanı ARR (SaaS) kanıtı üretmez", () => {
-    const fixture = UNCOVERED.logistics;
+    const fixture = RAW_COVERED.logistics;
     const r = discoverBusiness({
       sectorId: "logistics",
       entityCounts: { shipment: 100 },
@@ -270,7 +295,7 @@ describe("Sektör paketi kapsamı", () => {
       entityFields: fixture.entities,
     });
     expect(r.rankings.find((ranking) => ranking.packId === "technology")).toBeUndefined();
-    expect(r.primary).toBeNull();
+    expect(r.primary?.packId).toBe("logistics");
   });
 });
 

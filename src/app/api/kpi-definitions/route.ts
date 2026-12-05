@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { packDefinitionEnglish } from "@/lib/industry/packs";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
@@ -31,7 +32,11 @@ export async function GET() {
   }
 
   const definitions = await listDefinitions(session.orgId);
-  return NextResponse.json({ definitions });
+  // Yalnızca değiştirilmemiş paket kaynaklı tanımlara EN ad/formül eklenir;
+  // kullanıcının oluşturduğu veya düzenlediği tanımlara dokunulmaz.
+  return NextResponse.json({
+    definitions: definitions.map((definition) => ({ ...definition, ...packDefinitionEnglish(definition) })),
+  });
 }
 
 /**

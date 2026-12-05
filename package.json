@@ -18,9 +18,10 @@
     "smoke:login": "node scripts/login-smoke.mjs",
     "smoke:first-use": "node scripts/first-use-browser-smoke.mjs",
     "smoke:connected-outcome": "node scripts/connected-outcome-browser-smoke.mjs",
-    "verify:workflows": "node scripts/verify-workflows.mjs",
     "build": "next build",
     "start": "next start",
+    "db:migrate": "tsx scripts/db-migrate.ts",
+    "runtime:inventory": "node scripts/runtime-inventory.mjs",
     "lint": "eslint",
     "test": "vitest run",
     "verify": "bash scripts/agent-verify.sh",
@@ -47,7 +48,7 @@
     "pg": "^8.22.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-latest/xlsx-latest.tgz",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -76,13 +77,14 @@
   },
   "build": {
     "appId": "tr.com.tais.abys.demo",
-    "productName": "TAIS ABYS",
+    "productName": "ABYS",
     "asar": true,
     "directories": {
       "output": "dist-desktop"
     },
     "files": [
       "desktop/main.cjs",
+      "desktop/desktop-config.cjs",
       "desktop/assets/**/*",
       "package.json"
     ],
@@ -114,14 +116,14 @@
         }
       ],
       "icon": "desktop/assets/abys.ico",
-      "artifactName": "TAIS-ABYS-Desktop-Setup-${version}-${arch}.${ext}"
+      "artifactName": "ABYS-Desktop-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "TAIS ABYS",
+      "shortcutName": "ABYS",
       "deleteAppDataOnUninstall": false
     }
   }

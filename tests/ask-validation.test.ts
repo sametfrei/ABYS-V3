@@ -96,6 +96,12 @@ describe("POST /api/ask girdi doğrulaması", () => {
       [signalId, ORG]
     );
 
+    await db.query(
+      `INSERT INTO sector_focus (org_id, nace_code, scale, operating_model, priorities, updated_by)
+       VALUES ($1, 'firin-unlu-mamuller', 'small', 'b2b', $2::jsonb, 'test')`,
+      [ORG, JSON.stringify(["bakery-input-cost", "bakery-waste"])]
+    );
+
     const oldPolicy = process.env.AI_POLICY;
     const oldKey = process.env.EVREN_API_KEY;
     const oldBase = process.env.EVREN_BASE_URL;
@@ -109,13 +115,20 @@ describe("POST /api/ask girdi doğrulaması", () => {
     global.fetch = vi.fn(async (_input, init) => {
       const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
       expect(body.messages[1].content).toContain("Sevkiyat planı 2 gündür açık");
+      expect(body.messages[1].content).toContain("Fırın ve unlu mamuller");
+      expect(body.messages[1].content).toContain("Kurum sektör odağı");
+      expect(body.messages[1].content).toContain("kind\":\"sector_profile");
       const content = JSON.stringify({
         answer: "Açık risk: sevkiyat planı iki gündür tamamlanmamış.",
-        answerSourceRefs: ["E1"],
+        answerSourceRefs: ["E1", "E2"],
         statements: [{
           label: "fact",
           text: "Sevkiyat planı 2 gündür açık.",
           sourceRefs: ["E1"],
+        }, {
+          label: "fact",
+          text: "Kurumun kayıtlı sektör odağı Fırın ve unlu mamullerdir.",
+          sourceRefs: ["E2"],
         }],
       });
       const frames = [
@@ -149,13 +162,19 @@ describe("POST /api/ask girdi doğrulaması", () => {
       expect(body.synthesis).toBe("llm");
       expect(body.synthesisProvider).toBe("evren");
       expect(body.answer).toContain("sevkiyat planı");
-      expect(body.answerSources).toEqual(["sinyal:" + signalId.slice(0, 8)]);
+      expect(body.answerSources).toContain("sinyal:" + signalId.slice(0, 8));
+      expect(body.answerSources).toContain("Kurum sektör odağı · NACE firin-unlu-mamuller");
       expect(body.statements).toEqual([{
         label: "fact",
         text: "Sevkiyat planı 2 gündür açık.",
         source: "sinyal:" + signalId.slice(0, 8),
+      }, {
+        label: "fact",
+        text: "Kurumun kayıtlı sektör odağı Fırın ve unlu mamullerdir.",
+        source: "Kurum sektör odağı · NACE firin-unlu-mamuller",
       }]);
       expect(body.sources.some((source) => source.kind === "signal" && source.ref === signalId)).toBe(true);
+      expect(body.sources.some((source) => source.kind === "sector_profile")).toBe(true);
 
       const runs = await db.query<{ task_type: string; provider: string; output_valid: boolean; prompt_tokens: number; completion_tokens: number }>(
         "SELECT task_type, provider, output_valid, prompt_tokens, completion_tokens FROM model_runs WHERE org_id = $1 AND task_type = 'ask_grounded_answer' ORDER BY created_at DESC LIMIT 1",
@@ -174,6 +193,73 @@ describe("POST /api/ask girdi doğrulaması", () => {
       if (oldKey === undefined) delete process.env.EVREN_API_KEY; else process.env.EVREN_API_KEY = oldKey;
       if (oldBase === undefined) delete process.env.EVREN_BASE_URL; else process.env.EVREN_BASE_URL = oldBase;
       if (oldModel === undefined) delete process.env.EVREN_MODEL; else process.env.EVREN_MODEL = oldModel;
+    }
+  });
+
+  it("P0.5: ücretli çağrılar kapalıysa EVREN'e istek gitmez; sektör kaynakları korunur", async () => {
+    const db = getDb();
+    const org = "org-ask-gate";
+    await db.query("INSERT INTO organizations (id, name, sector_id) VALUES ($1, $2, 'other')", [org, "Gate Org"]);
+    await db.query(
+      "INSERT INTO users (id, org_id, email, display_name, role, password_hash) VALUES ($1, $2, $3, $4, $5, $6)",
+      ["ask-gate-user", org, "gate@test.local", "Gate", "ceo", hashPassword("parola-123456")]
+    );
+    await db.query(
+      `INSERT INTO sector_focus (org_id, nace_code, scale, operating_model, priorities, updated_by)
+       VALUES ($1, 'firin-unlu-mamuller', 'small', 'b2b', '[]'::jsonb, 'test')`,
+      [org]
+    );
+    const gateSession = await createSession("ask-gate-user", org);
+    nextHeaders.__setTestCookie(SESSION_COOKIE, gateSession);
+    const saved = { ...process.env };
+    const originalFetch = global.fetch;
+    const fetchSpy = vi.fn();
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    Object.assign(process.env, {
+      AI_POLICY: "EVREN_ONLY",
+      EVREN_API_KEY: "test-only-not-real",
+      EVREN_BASE_URL: "https://evren.example/v1",
+      ABYS_AI_PAID_CALLS: "disabled",
+    });
+    try {
+      const response = await ask(req({ question: "Sektörümüzde maliyet baskısı nedir?" }, gateSession));
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { synthesis: string; note?: string; sources: { kind: string; ref: string }[] };
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(body.synthesis).toBe("records");
+      expect(body.note).toMatch(/Ücretli AI çağrıları/);
+      expect(body.sources.some((source) => source.kind === "sector_profile" && /^S\d+$/.test(source.ref))).toBe(true);
+      const runs = await db.query("SELECT 1 FROM model_runs WHERE org_id = $1", [org]);
+      expect(runs.rows).toHaveLength(0);
+    } finally {
+      global.fetch = originalFetch;
+      for (const key of ["AI_POLICY", "EVREN_API_KEY", "EVREN_BASE_URL", "ABYS_AI_PAID_CALLS"]) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+    }
+  });
+
+  it("P0.5: Ask kurum başına dakikalık AI sınırına tabidir", async () => {
+    const db = getDb();
+    const org = "org-ask-rate";
+    await db.query("INSERT INTO organizations (id, name, sector_id) VALUES ($1, $2, 'other')", [org, "Rate Org"]);
+    await db.query(
+      "INSERT INTO users (id, org_id, email, display_name, role, password_hash) VALUES ($1, $2, $3, $4, $5, $6)",
+      ["ask-rate-user", org, "rate@test.local", "Rate", "ceo", hashPassword("parola-123456")]
+    );
+    const rateSession = await createSession("ask-rate-user", org);
+    nextHeaders.__setTestCookie(SESSION_COOKIE, rateSession);
+    const previous = process.env.ABYS_AI_RATE_PER_MINUTE;
+    process.env.ABYS_AI_RATE_PER_MINUTE = "2";
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i < 3; i++) statuses.push((await ask(req({ question: "risk var mı?" }, rateSession))).status);
+      expect(statuses.slice(0, 2).every((status) => status !== 429)).toBe(true);
+      expect(statuses[2]).toBe(429);
+    } finally {
+      if (previous === undefined) delete process.env.ABYS_AI_RATE_PER_MINUTE;
+      else process.env.ABYS_AI_RATE_PER_MINUTE = previous;
     }
   });
 

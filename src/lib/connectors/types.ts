@@ -30,31 +30,51 @@ export interface ConnectorDefinition {
   entities: CanonicalEntity[];
   docsUrl?: string;
   note: string;
+  /** EN arayüz için ad ve açıklama (TR alanlarla aynı anlam). */
+  labelEn?: string;
+  noteEn?: string;
 }
 
-/** Sistemden bağımsız kanonik varlık modeli (unified business context). */
-export type CanonicalEntity =
-  | "customer"
-  | "supplier"
-  | "employee"
-  | "product"
-  | "order"
-  | "invoice"
-  | "payment"
-  | "account"
-  | "project"
-  | "inventory"
-  | "order_line"
-  | "production_run"
-  | "resource_usage"
-  | "shipment"
-  | "asset_failure"
-  | "cash_movement"
-  | "shift"
-  | "measurement"
-  | "zone_balance"
-  | "price_history"
-  | "event";
+/**
+ * Sistemden bağımsız kanonik varlık modeli (unified business context).
+ * Tek kaynak: API şemaları ve adaptörler bu listeyi kullanır. Sektör
+ * varlıkları (production_batch … budget_line) eklemelidir; mevcut adlar
+ * değişmez.
+ */
+export const CANONICAL_ENTITY_NAMES = [
+  "customer",
+  "supplier",
+  "employee",
+  "product",
+  "order",
+  "invoice",
+  "payment",
+  "account",
+  "project",
+  "inventory",
+  "order_line",
+  "production_run",
+  "resource_usage",
+  "shipment",
+  "asset_failure",
+  "cash_movement",
+  "shift",
+  "measurement",
+  "zone_balance",
+  "price_history",
+  "event",
+  // Sektör kanonik modelleri (toplulaştırma motoru girdileri)
+  "production_batch",
+  "trip",
+  "flight_leg",
+  "aircraft_turnaround",
+  "care_unit_period",
+  "service_request",
+  "procurement_process",
+  "budget_line",
+] as const;
+
+export type CanonicalEntity = (typeof CANONICAL_ENTITY_NAMES)[number];
 
 export interface CanonicalRecord {
   entity: CanonicalEntity;

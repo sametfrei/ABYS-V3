@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EVREN_DEFAULT_MODEL, evrenProfile, evrenProvider } from "../src/lib/ai/providers/evren";
+import { EVREN_ALTERNATIVE_MODEL, EVREN_DEFAULT_MODEL, evrenProfile, evrenProvider } from "../src/lib/ai/providers/evren";
+import { modelForProvider } from "../src/lib/ai/instrumented";
 
 function sseResponse(frames: unknown[]): Response {
   const body =
@@ -18,10 +19,37 @@ function sseResponse(frames: unknown[]): Response {
 }
 
 describe("EVREN provider", () => {
-  it("uses the live-verified Qwen model when no model override is configured", () => {
-    delete process.env.EVREN_MODEL;
-    expect(EVREN_DEFAULT_MODEL).toBe("qwen3.8-flash-next");
-    expect(evrenProfile.model()).toBe("qwen3.8-flash-next");
+  it("varsayılan model DeepSeek'tir (EVREN_MODEL tanımlı değilse ya da boşsa)", () => {
+    const saved = process.env.EVREN_MODEL;
+    try {
+      delete process.env.EVREN_MODEL;
+      expect(EVREN_DEFAULT_MODEL).toBe("deepseek-v4.1-flash");
+      expect(evrenProfile.model()).toBe("deepseek-v4.1-flash");
+      expect(modelForProvider("evren")).toBe("deepseek-v4.1-flash");
+      process.env.EVREN_MODEL = "";
+      expect(evrenProfile.model()).toBe("deepseek-v4.1-flash");
+      process.env.EVREN_MODEL = "   ";
+      expect(evrenProfile.model()).toBe("deepseek-v4.1-flash");
+      expect(modelForProvider("evren")).toBe("deepseek-v4.1-flash");
+    } finally {
+      if (saved === undefined) delete process.env.EVREN_MODEL;
+      else process.env.EVREN_MODEL = saved;
+    }
+  });
+
+  it("EVREN_MODEL ortam değişkeni varsayılanı geçersiz kılar; Qwen alternatif olarak seçilebilir", () => {
+    const saved = process.env.EVREN_MODEL;
+    try {
+      expect(EVREN_ALTERNATIVE_MODEL).toBe("qwen3.8-flash-next");
+      process.env.EVREN_MODEL = EVREN_ALTERNATIVE_MODEL;
+      expect(evrenProfile.model()).toBe("qwen3.8-flash-next");
+      expect(modelForProvider("evren")).toBe("qwen3.8-flash-next");
+      process.env.EVREN_MODEL = "  deepseek-v4.1-flash  ";
+      expect(evrenProfile.model()).toBe("deepseek-v4.1-flash");
+    } finally {
+      if (saved === undefined) delete process.env.EVREN_MODEL;
+      else process.env.EVREN_MODEL = saved;
+    }
   });
 
   const originalFetch = global.fetch;
@@ -304,5 +332,18 @@ describe("EVREN provider", () => {
 
     expect(provider.id).toBe("evren");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("Ask çağrı bütçesi (askMaxTokens)", () => {
+  it("varsayılan 4096; geçersiz değer varsayılana döner; 4096–16384 aralığına sıkıştırılır", async () => {
+    const { askMaxTokens, ASK_DEFAULT_MAX_TOKENS } = await import("../src/lib/ai/providers/chat-completions");
+    expect(ASK_DEFAULT_MAX_TOKENS).toBe(4096);
+    expect(askMaxTokens({})).toBe(4096);
+    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "abc" })).toBe(4096);
+    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "-1" })).toBe(4096);
+    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "1024" })).toBe(4096);
+    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "8192" })).toBe(8192);
+    expect(askMaxTokens({ ABYS_ASK_MAX_TOKENS: "99999" })).toBe(16384);
   });
 });

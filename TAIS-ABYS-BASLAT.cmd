@@ -1,5 +1,4 @@
 @echo off
-setlocal
-set "SCRIPT_DIR=%~dp0"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%scripts\windows\start-tais.ps1"
+rem Uyumluluk kisayolu: yeni adi ABYS-BASLAT.cmd.
+call "%~dp0ABYS-BASLAT.cmd" %*
 exit /b %ERRORLEVEL%

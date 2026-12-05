@@ -13,11 +13,21 @@
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+// P0.9: smoke betikleri bilinen demo kimlik bilgilerine varsayılan olarak düşmez.
+function requiredSmokeEnv(name) {
+  const value = process.env[name];
+  if (!value) {
+    console.error(`${name} ortam değişkeni gerekli (bilinen demo kimlik bilgileri varsayılan olarak kullanılmaz).`);
+    process.exit(2);
+  }
+  return value;
+}
+
 
 const BASE = (process.env.BASE_URL ?? "http://127.0.0.1:3230").replace(/\/$/, "");
 const EMAIL = process.env.SMOKE_EMAIL ?? "veri.yoneticisi@tais.demo";
-const PASSWORD = process.env.SMOKE_PASSWORD ?? "abys-demo-2026";
-const CEO_EMAIL = process.env.SMOKE_CEO_EMAIL ?? "ceo@tais.demo";
+const PASSWORD = requiredSmokeEnv("SMOKE_PASSWORD");
+const CEO_EMAIL = requiredSmokeEnv("SMOKE_CEO_EMAIL");
 const CHANNEL = process.env.PW_CHANNEL ?? "chrome";
 
 const browser = await chromium.launch({ channel: CHANNEL, headless: true });

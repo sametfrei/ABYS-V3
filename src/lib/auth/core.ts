@@ -1,5 +1,6 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { getDb, migrate } from "@/lib/db/client";
+import { SESSION_COOKIE_NAME } from "./password-change-gate";
 
 /**
  * Kimlik doğrulama çekirdeği (Faz 2).
@@ -11,7 +12,7 @@ import { getDb, migrate } from "@/lib/db/client";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 saat
 
 /** Oturum çerez adı; route handler'lar ve sunucu kapıları aynı sabiti kullanır. */
-export const SESSION_COOKIE = "abys_session";
+export const SESSION_COOKIE = SESSION_COOKIE_NAME;
 
 /**
  * Local desktop runtime is served over loopback HTTP, so its session cookie
@@ -41,6 +42,35 @@ export function verifyPassword(password: string, stored: string): boolean {
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
+/**
+ * P0.9: oturum belirteci veritabanında yalnızca hash'i ile saklanır ("h:" + SHA-256).
+ * Çerez ham belirteci taşır. Hash öncesi oluşturulmuş (ham kimlikli) oturumlar
+ * süreleri dolana kadar geçerli kalır — migration gerekmez.
+ */
+const TOKEN_FORMAT = /^[0-9a-f]{64}$/;
+function tokenDigest(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+export function sessionStorageKey(token: string): string {
+  return "h:" + tokenDigest(token);
+}
+/**
+ * M8: parola değişikliği zorunlu oturumlar "p:" önekiyle saklanır (şema
+ * değişikliği/migration gerekmez, sunucu yeniden başlasa da korunur).
+ * `getSession` bu kayıtları döndürmez; yalnızca parola değiştirme, me ve
+ * çıkış uçları `getSessionAllowingPasswordChange` ile görür.
+ */
+const PASSWORD_CHANGE_PREFIX = "p:";
+export function passwordChangeStorageKey(token: string): string {
+  return PASSWORD_CHANGE_PREFIX + tokenDigest(token);
+}
+/** Oturum listesinde gösterilen kimlik: asla kullanılabilir belirteç değildir. */
+export function publicSessionId(storageId: string): string {
+  return storageId.startsWith("h:") || storageId.startsWith(PASSWORD_CHANGE_PREFIX)
+    ? storageId
+    : sessionStorageKey(storageId);
+}
+
 export interface SessionInfo {
   userId: string;
   orgId: string;
@@ -49,21 +79,42 @@ export interface SessionInfo {
   sectorId: string;
   role: string;
   displayName: string;
+  /** sessions.id değeri (hash'li veya eski ham kayıt); yalnızca sunucu içi kullanım. */
+  storageId?: string;
+  /** M8: true ise oturum yalnızca parola değiştirme/me/çıkış için kullanılabilir. */
+  passwordChangeRequired?: boolean;
 }
 
 export async function createSession(
   userId: string,
   orgId: string,
-  userAgent?: string | null
+  userAgent?: string | null,
+  options: { passwordChangeRequired?: boolean } = {}
 ): Promise<string> {
   await migrate();
   const id = randomBytes(32).toString("hex");
   const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+  const storageId = options.passwordChangeRequired
+    ? passwordChangeStorageKey(id)
+    : sessionStorageKey(id);
   await getDb().query(
     "INSERT INTO sessions (id, user_id, org_id, expires_at, user_agent) VALUES ($1, $2, $3, $4, $5)",
-    [id, userId, orgId, expires, normalizeUserAgent(userAgent)]
+    [storageId, userId, orgId, expires, normalizeUserAgent(userAgent)]
   );
   return id;
+}
+
+/**
+ * Zorunlu parola değişikliği tamamlanınca oturumu normale çevirir: "p:<hash>"
+ * kaydı aynı hash ile "h:<hash>" olur, böylece çerez değişmeden geçerli kalır.
+ */
+export async function clearPasswordChangeRequirement(storageId: string): Promise<void> {
+  if (!storageId.startsWith(PASSWORD_CHANGE_PREFIX)) return;
+  await migrate();
+  await getDb().query("UPDATE sessions SET id = $2 WHERE id = $1", [
+    storageId,
+    "h:" + storageId.slice(PASSWORD_CHANGE_PREFIX.length),
+  ]);
 }
 
 /** User-Agent yalnızca cihaz ayırt etmek için saklanır; sınırlı ve normalize. */
@@ -72,12 +123,30 @@ function normalizeUserAgent(value: string | null | undefined): string | null {
   return text ? text.slice(0, 300) : null;
 }
 
-/** Geçerli oturumu döner; süresi dolmuşsa null (ve kaydı temizler). */
+/**
+ * Geçerli oturumu döner; süresi dolmuşsa null (ve kaydı temizler).
+ * M8: parola değişikliği zorunlu oturumlar için de null döner; böylece bu
+ * yardımcıyı kullanan tüm korumalı uçlar varsayılan olarak erişimi reddeder.
+ */
 export async function getSession(sessionId: string | undefined): Promise<SessionInfo | null> {
-  if (!sessionId) return null;
+  const session = await getSessionAllowingPasswordChange(sessionId);
+  if (!session || session.passwordChangeRequired) return null;
+  return session;
+}
+
+/**
+ * Parola değişikliği bekleyen oturumları da döndürür (`passwordChangeRequired`
+ * işaretiyle). YALNIZCA parola değiştirme, me, çıkış ve sayfa kapıları kullanır.
+ */
+export async function getSessionAllowingPasswordChange(
+  sessionId: string | undefined
+): Promise<SessionInfo | null> {
+  // Yalnızca ham belirteç biçimi kabul edilir; listeden görülen "h:" kimlikleri çerez olamaz.
+  if (!sessionId || !TOKEN_FORMAT.test(sessionId)) return null;
   await migrate();
   const db = getDb();
   const r = await db.query<{
+    storage_id: string;
     user_id: string;
     org_id: string;
     org_code: string | null;
@@ -87,23 +156,24 @@ export async function getSession(sessionId: string | undefined): Promise<Session
     display_name: string;
     expires_at: string;
   }>(
-    `SELECT s.user_id, s.org_id, u.role, u.display_name, s.expires_at,
+    `SELECT s.id AS storage_id, s.user_id, s.org_id, u.role, u.display_name, s.expires_at,
             o.code AS org_code, o.name AS org_name, o.sector_id
      FROM sessions s JOIN users u ON u.id = s.user_id
      JOIN organizations o ON o.id = s.org_id
-     WHERE s.id = $1 AND u.status = 'active' AND u.org_id = s.org_id`,
-    [sessionId]
+     WHERE s.id IN ($1, $2, $3) AND u.status = 'active' AND u.org_id = s.org_id
+     ORDER BY (s.id = $1) DESC, (s.id = $2) DESC LIMIT 1`,
+    [sessionStorageKey(sessionId), passwordChangeStorageKey(sessionId), sessionId]
   );
   const row = r.rows[0];
   if (!row) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) {
-    await db.query("DELETE FROM sessions WHERE id = $1", [sessionId]);
+    await db.query("DELETE FROM sessions WHERE id = $1", [row.storage_id]);
     return null;
   }
   // Son görülme her istekte yazılmasın: yalnızca 5 dakikadan eskiyse güncelle.
   await db.query(
     "UPDATE sessions SET last_seen_at = now() WHERE id = $1 AND last_seen_at < now() - interval '5 minutes'",
-    [sessionId]
+    [row.storage_id]
   );
   return {
     userId: row.user_id,
@@ -113,10 +183,17 @@ export async function getSession(sessionId: string | undefined): Promise<Session
     sectorId: row.sector_id,
     role: row.role,
     displayName: row.display_name,
+    storageId: row.storage_id,
+    passwordChangeRequired: row.storage_id.startsWith(PASSWORD_CHANGE_PREFIX),
   };
 }
 
 export async function destroySession(sessionId: string): Promise<void> {
   await migrate();
-  await getDb().query("DELETE FROM sessions WHERE id = $1", [sessionId]);
+  if (!TOKEN_FORMAT.test(sessionId)) return;
+  await getDb().query("DELETE FROM sessions WHERE id IN ($1, $2, $3)", [
+    sessionStorageKey(sessionId),
+    passwordChangeStorageKey(sessionId),
+    sessionId,
+  ]);
 }

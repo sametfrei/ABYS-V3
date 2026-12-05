@@ -6,6 +6,7 @@ import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getDb, migrate } from "@/lib/db/client";
 import { getKpiSeries } from "@/lib/db/repos/forecast";
 import { forecastSeries } from "@/lib/forecasting";
+import { kpiLabelForCasePayload } from "@/lib/measurement-plan";
 import { detectAnomalies } from "@/lib/anomaly";
 import { buildDecisionBrief, type BriefCase } from "@/lib/decision-brief";
 import { listCaseSignals } from "@/lib/db/repos/decision-signals";
@@ -53,7 +54,15 @@ export async function GET(
   if (!row) return localizedError(_req, "api.cases.notFound", 404);
 
   const payload = row.payload;
-  const metricLabel = typeof payload.metricLabel === "string" ? payload.metricLabel : null;
+  // Açık metricLabel yoksa, KPI sinyalinden (anomali veya risk motoru) doğan vakalar
+  // KPI etiketini origin'de taşır; bu etiket doğrudan o serinin kendisidir.
+  const originKpi = kpiLabelForCasePayload(payload);
+  const metricLabel =
+    typeof payload.metricLabel === "string"
+      ? payload.metricLabel
+      : originKpi?.source === "kpi_signal"
+        ? originKpi.label
+        : null;
 
   const [caseSignals, contextSignalsResult, causalResult, outcomesResult, externalContext] = await Promise.all([
     listCaseSignals(session.orgId, id),

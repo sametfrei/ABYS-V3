@@ -34,6 +34,9 @@ vi.mock("@electric-sql/pglite", () => ({
 
 const { getDb } = await import("../src/lib/db/client");
 
+// pg mock'lanır; test modunda Postgres yalnızca bilinçli izinle açılır (P0.2).
+process.env.ABYS_ALLOW_TEST_POSTGRES = "1";
+
 afterEach(() => {
   globalThis.__abysDb = undefined;
   delete process.env.ABYS_DB_BACKEND;
@@ -66,11 +69,26 @@ describe("database backend selection", () => {
   it("prefers explicit PGlite mode even when DATABASE_URL exists", () => {
     process.env.ABYS_DB_BACKEND = "pglite";
     process.env.DATABASE_URL = "postgresql://ignored";
-    process.env.ABYS_DB_DIR = ".data/abys-db";
+    process.env.ABYS_DB_DIR = ".data/test-only-pglite";
     const db = getDb();
     expect(db.constructor.name).toBe("FakePGlite");
-    expect(state.pglitePath).toBe(".data/abys-db");
+    expect(state.pglitePath).toBe(".data/test-only-pglite");
     expect(state.poolOptions).toBeNull();
+  });
+
+  it("refuses the primary PGlite directory under the test runner", () => {
+    process.env.ABYS_DB_BACKEND = "pglite";
+    process.env.ABYS_DB_DIR = ".data/abys-db";
+    expect(() => getDb()).toThrow(/Ana veritabanı/);
+    expect(state.pglitePath).toBeNull();
+  });
+
+  it("refuses Postgres under the test runner without explicit opt-in", () => {
+    delete process.env.ABYS_ALLOW_TEST_POSTGRES;
+    process.env.ABYS_DATABASE_URL = "postgresql://abys:test@localhost:5432/abys";
+    expect(() => getDb()).toThrow(/Postgres bağlantısı reddedildi/);
+    expect(state.poolOptions).toBeNull();
+    process.env.ABYS_ALLOW_TEST_POSTGRES = "1";
   });
 
   it("fails closed when PostgreSQL mode has no connection URL", () => {

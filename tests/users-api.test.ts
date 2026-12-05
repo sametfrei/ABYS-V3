@@ -39,7 +39,7 @@ const nextHeaders = (await import("next/headers")) as unknown as {
 };
 
 const { migrate, getDb } = await import("../src/lib/db/client");
-const { createSession, hashPassword, verifyPassword } = await import(
+const { createSession, getSession, hashPassword, verifyPassword } = await import(
   "../src/lib/auth/core"
 );
 const { SESSION_COOKIE } = await import("../src/lib/auth/core");
@@ -210,17 +210,24 @@ describe("kullanıcı yönetimi API'si", () => {
     expect(roleRes.status).toBe(200);
     expect(((await roleRes.json()) as { user: { role: string } }).user.role).toBe("risk_manager");
 
+    const disabledTargetSession = await createSession("user-target", orgA);
     const statusRes = await userPATCH(
       jsonRequest("PATCH", "/api/users/user-target", { status: "disabled" }),
       { params: Promise.resolve({ id: "user-target" }) }
     );
     expect(statusRes.status).toBe(200);
+    // P0.9: devre dışı kullanıcının oturum satırı silinir (yeniden etkinleştirmede dirilmez).
+    const left = await getDb().query("SELECT 1 FROM sessions WHERE user_id = 'user-target'");
+    expect(left.rows).toHaveLength(0);
+    void disabledTargetSession;
     expect(((await statusRes.json()) as { user: { status: string } }).user.status).toBe(
       "disabled"
     );
   });
 
   it("yönetici parola sıfırlar; yeni parola geçerli olur ve audit'e parola yazılmaz", async () => {
+    // P0.9: hedefin açık oturumu sıfırlamadan sonra geçersiz olmalı.
+    const targetSession = await createSession("user-target", orgA);
     nextHeaders.__setTestCookie(SESSION_COOKIE, adminSession);
     const newPassword = "yeni-sifre-parola-123";
     const res = await userPATCH(
@@ -235,6 +242,9 @@ describe("kullanıcı yönetimi API'si", () => {
     );
     expect(verifyPassword(newPassword, r.rows[0].password_hash)).toBe(true);
     expect(verifyPassword("mevcut-parola-123", r.rows[0].password_hash)).toBe(false);
+    expect(await getSession(targetSession)).toBeNull();
+    // Yöneticinin kendi oturumu etkilenmez.
+    expect(await getSession(adminSession)).not.toBeNull();
 
     const audit = await getDb().query<{ summary: string; detail: string | null }>(
       "SELECT summary, detail FROM audit_events WHERE org_id = $1 AND type = 'user_updated'",

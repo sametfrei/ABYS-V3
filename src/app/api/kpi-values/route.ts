@@ -14,6 +14,7 @@ import { listKpiLabels } from "@/lib/db/repos/forecast";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedError } from "@/lib/api-i18n";
 import { runKpiIntelligenceSafely } from "@/lib/connectors/kpi-intelligence";
+import { runPostIngest } from "@/lib/learning/post-ingest";
 
 const labelSchema = z.string().trim().min(1).max(120);
 const observedAtSchema = z
@@ -92,7 +93,10 @@ export async function POST(req: NextRequest) {
   // KPI aykırılık sinyali → karar vakası taslağı. Hata kaydı bozmaz.
   const intelligence = await runKpiIntelligenceSafely(session.orgId, session.displayName, written);
 
-  return NextResponse.json({ label, written, intelligence });
+  // Tahmin anlık görüntüsü + vadesi gelen kararların KPI ile ölçümü (asla fırlatmaz).
+  const postIngest = await runPostIngest(session.orgId, { actor: session.displayName });
+
+  return NextResponse.json({ label, written, intelligence, postIngest });
 }
 
 export async function DELETE(req: NextRequest) {

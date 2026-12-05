@@ -19,6 +19,16 @@
 import fs from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+// P0.9: smoke betikleri bilinen demo kimlik bilgilerine varsayılan olarak düşmez.
+function requiredSmokeEnv(name) {
+  const value = process.env[name];
+  if (!value) {
+    console.error(`${name} ortam değişkeni gerekli (bilinen demo kimlik bilgileri varsayılan olarak kullanılmaz).`);
+    process.exit(2);
+  }
+  return value;
+}
+
 
 const rawBase = process.env.BASE_URL?.trim() || "http://127.0.0.1:3100";
 let baseUrl;
@@ -90,7 +100,7 @@ if (process.env.SMOKE_VALIDATE_ONLY === "1") {
 }
 
 const BASE = baseUrl.toString().replace(/\/$/, "");
-const EMAIL = process.env.SMOKE_EMAIL ?? "ceo@tais.demo";
+const EMAIL = requiredSmokeEnv("SMOKE_EMAIL");
 const CHANNEL = process.env.PW_CHANNEL ?? "chrome";
 const SHOTS = path.join(process.cwd(), ".data", "browser-smoke");
 

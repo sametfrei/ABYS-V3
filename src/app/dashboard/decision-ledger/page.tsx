@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { ExportLink } from "@/components/ExportLink";
 import { OutcomeHistory } from "@/components/OutcomeHistory";
@@ -12,6 +13,7 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
 interface LedgerOutcome {
   result: "improved" | "unchanged" | "worsened";
@@ -622,7 +624,7 @@ export default function DecisionLedgerPage() {
                       </tbody>
                     </table>
                   </div>
-                  <p className="mt-3 text-[11px] text-abys-muted">{summary.calibration.note}</p>
+                  <p className="mt-3 text-[11px] text-abys-muted">{localizeServerText(summary.calibration.note, locale)}</p>
                 </div>
               </>
             )}
@@ -635,7 +637,7 @@ export default function DecisionLedgerPage() {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-abys-ink">{entry.title}</p>
+                      <p className="text-sm font-medium text-abys-ink">{localizeServerText(entry.title, locale)}</p>
                       <p className="text-xs text-abys-muted mt-0.5">
                         {formatMessage(locale, "ledger.entryMeta", {
                           choice: localizedLabel(locale, CHOICE_LABEL, entry.choice),
@@ -664,7 +666,7 @@ export default function DecisionLedgerPage() {
                     <div className="mt-2 rounded-lg border border-abys-cream-border bg-white/60 px-3 py-2 text-xs">
                       <p className="text-abys-ink">
                         <span className="text-abys-muted">{t(locale, "ledger.executionLabel")} </span>
-                        {entry.execution.title} ·{" "}
+                        {localizeServerText(entry.execution.title, locale)} ·{" "}
                         {formatMessage(locale, "ledger.executionMeta", {
                           status: localizedLabel(locale, ACTION_STATUS_LABEL, entry.execution.status),
                           owner: entry.execution.owner,
@@ -708,7 +710,7 @@ export default function DecisionLedgerPage() {
                   {entry.businessImpact && (
                     <p className="mt-2 text-xs text-abys-ink">
                       <span className="text-abys-muted">{t(locale, "ledger.businessImpact")} </span>
-                      {entry.businessImpact}
+                      {localizeServerText(entry.businessImpact, locale)}
                     </p>
                   )}
                   {entry.expectedImpact && (
@@ -832,7 +834,7 @@ export default function DecisionLedgerPage() {
                     <div className="mt-2 text-xs text-abys-muted">
                       <p>
                         <span className="text-abys-ink">{t(locale, "ledger.outcome")} </span>
-                        {entry.outcome.note}
+                        {localizeServerText(entry.outcome.note, locale)}
                       </p>
                       {entry.outcome.lesson && (
                         <p className="mt-0.5">
@@ -845,6 +847,14 @@ export default function DecisionLedgerPage() {
                   {entry.outcome && (
                     <OutcomeHistory decisionId={entry.decisionId} className="mt-2" />
                   )}
+                  <p className="mt-2 text-[11px]">
+                    <Link
+                      href={`/dashboard/decision-ledger/${encodeURIComponent(entry.decisionId)}`}
+                      className="text-abys-ink underline"
+                    >
+                      {t(locale, "trace.link")}
+                    </Link>
+                  </p>
                 </li>
               ))}
             </ul>

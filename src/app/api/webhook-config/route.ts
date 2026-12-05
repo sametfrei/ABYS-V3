@@ -4,7 +4,7 @@ import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { ensureSecret, rotateSecret } from "@/lib/integrations/webhook";
+import { ensureSecret, rotateSecret, webhookSignatureUsage } from "@/lib/integrations/webhook";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedErrorFromCookies } from "@/lib/api-i18n";
 
@@ -29,15 +29,27 @@ export async function GET() {
     [session.orgId]
   );
 
+  const signatureUsage = await webhookSignatureUsage(session.orgId, 30);
+
   return NextResponse.json({
     url: `/api/webhook/${session.orgId}`,
     secret,
+    // Yeni kurulumlar v2 kullanır: idempotency anahtarı imzalıdır.
+    signatureVersion: 2,
     headers: {
+      "X-ABYS-Signature": "v2=<hex>; hex = HMAC-SHA256(secret, `v2.${timestamp}.${idempotencyKey}.${rawBody}`)",
+      "X-ABYS-Timestamp": "epoch ms, yalnızca rakam (±5 dk pencere)",
+      "X-ABYS-Idempotency-Key": "benzersiz teslimat anahtarı; 1–200 karakter, harf/rakam/_ : - (nokta yok)",
+    },
+    legacy: {
+      // v1 geçiş dönemince kabul edilir; aynı v1 imzasının başka anahtarla tekrarı işlenmez.
+      signatureVersion: 1,
+      status: "accepted_deprecated",
       "X-ABYS-Signature": "HMAC-SHA256(secret, `${timestamp}.${rawBody}`) hex",
-      "X-ABYS-Timestamp": "epoch ms (±5 dk pencere)",
-      "X-ABYS-Idempotency-Key": "benzersiz teslimat anahtarı",
     },
     deliveries: { total: stats.rows[0]?.n ?? 0, accepted: stats.rows[0]?.accepted ?? 0 },
+    // Son 30 gün kabul edilen teslimatların imza sürümü (unknown: sürüm kaydı öncesi teslimatlar).
+    signatureUsage,
   });
 }
 

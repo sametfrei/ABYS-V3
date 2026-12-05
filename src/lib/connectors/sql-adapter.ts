@@ -9,17 +9,53 @@ import {
   type SqlConnectorConfig,
   type SyncContext,
   type SyncOutcome,
+  CANONICAL_ENTITY_NAMES,
 } from "./types";
 import { canonicalFieldName, validateCanonicalRecord } from "./contracts";
 import { observeSourceSchema } from "./schema-discovery";
+import {
+  readOnlyQueryViolation,
+  normalizeSqlQuery,
+  checkSqlShape,
+  resolveMssqlTarget,
+  resolveMysqlTarget,
+  resolveSqlTarget,
+  scheduledSqlHostPolicy,
+  sqlRequiresTls,
+} from "./sql-target-policy";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const ENTITIES: CanonicalEntity[] = [
-  "customer", "supplier", "employee", "product", "order", "invoice",
-  "payment", "account", "project", "inventory", "order_line", "production_run", "resource_usage", "shipment", "asset_failure", "cash_movement", "shift", "measurement", "zone_balance", "price_history", "event",
-];
+const ENTITIES: readonly CanonicalEntity[] = CANONICAL_ENTITY_NAMES;
 const QUERY_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_ROWS = 5_000;
+/** Sonuç kümesi için yaklaşık bellek tavanı (JSON boyutu); aşılırsa senkron reddedilir. */
+const MAX_RESULT_BYTES = 32 * 1024 * 1024;
+
+type QueryOutput = { rows: SourceRow[]; rowCount: number; warnings: string[] };
+
+function assertResultSize(rows: unknown[]): void {
+  let size = 0;
+  try {
+    size = JSON.stringify(rows).length;
+  } catch {
+    size = Number.MAX_SAFE_INTEGER;
+  }
+  if (size > MAX_RESULT_BYTES) throw new Error("SQL sonucu boyut sınırını aştı (32MB); sorguyu daraltın.");
+}
+
+const TARGET_REASON: Record<string, string> = {
+  internal_host_not_allowlisted: "SQL hedefi iç/özel ağda; ABYS_SQL_CONNECTOR_ALLOWED_HOSTS ile açıkça izinlenmelidir.",
+  dns_failed: "SQL sunucusu adı çözümlenemedi.",
+  tls_required: "ABYS_SQL_CONNECTOR_REQUIRE_TLS=1: şifreli (TLS) bağlantı gerekli.",
+  tls_verification_required: "ABYS_SQL_CONNECTOR_REQUIRE_TLS=1: sertifika doğrulaması kapatılamaz.",
+};
+
+function targetError(reason: string): Error {
+  if (reason.startsWith("parameter_not_allowed:")) {
+    return new Error(`Bağlantı adresindeki '${reason.split(":")[1]}' parametresine izin verilmiyor.`);
+  }
+  return new Error(TARGET_REASON[reason] ?? `SQL hedefi reddedildi (${reason}).`);
+}
 
 type SourceRow = QueryResultRow & Record<string, unknown>;
 
@@ -65,14 +101,24 @@ export function validateSqlConfig(input: unknown): string[] {
   if (!config.connectionStringEnvVar || !ENV_NAME.test(config.connectionStringEnvVar)) {
     errors.push("connectionStringEnvVar geçerli bir ortam değişkeni adı olmalı.");
   }
-  const query = typeof config.query === "string" ? config.query.trim() : "";
+  const query = typeof config.query === "string" ? normalizeSqlQuery(config.query) : "";
   if (!query || query.length > 20_000) errors.push("SQL sorgusu 1–20000 karakter olmalı.");
   if (query && !/^SELECT\b/i.test(query)) {
     errors.push("Yalnızca SELECT sorguları kabul edilir.");
   }
-  if (query && query.includes(";")) errors.push("Tek bir SQL ifadesi kullanılmalı; noktalı virgül kabul edilmez.");
-  if (/\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY|CALL|DO|VACUUM|ANALYZE|SET|RESET|PREPARE|EXECUTE|INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|OPENROWSET|OPENQUERY|WAITFOR|XP_CMDSHELL|SLEEP|BENCHMARK)\b/i.test(query)) {
+  const driverKnown = ["postgres", "mssql", "mysql"].includes(config.driver ?? "");
+  const shape = query && driverKnown ? checkSqlShape(query, config.driver as SqlConnectorConfig["driver"]) : null;
+  // Kelime denetimi literal/tırnaklı tanımlayıcılardan arındırılmış metinde yapılır.
+  const codeOnly = shape?.ok ? shape.stripped : query;
+  if (query && (shape?.ok ? shape.stripped : query).includes(";")) errors.push("Tek bir SQL ifadesi kullanılmalı; noktalı virgül kabul edilmez.");
+  if (/\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY|CALL|DO|VACUUM|ANALYZE|SET|RESET|PREPARE|EXECUTE|INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|OPENROWSET|OPENQUERY|WAITFOR|XP_CMDSHELL|SLEEP|BENCHMARK)\b/i.test(codeOnly)) {
     errors.push("Yazma, dosya erişimi veya yönetim komutları içeren SQL sorguları kabul edilmez.");
+  }
+  if (query && ["postgres", "mssql", "mysql"].includes(config.driver ?? "")) {
+    const violation = readOnlyQueryViolation(config.driver as SqlConnectorConfig["driver"], query);
+    if (violation && violation !== "semicolon") {
+      errors.push(`SQL sorgusu salt-okunur güvenlik denetiminden geçemedi (${violation}).`);
+    }
   }
   if (config.driver === "mssql" && /^WITH\b/i.test(query)) {
     errors.push("SQL Server adaptörü şu anda doğrudan SELECT sorgusu bekliyor; CTE sorguları önce bir VIEW olarak tanımlanmalı.");
@@ -111,7 +157,7 @@ export function validateSqlConfig(input: unknown): string[] {
 }
 
 function sqlStatement(config: SqlConnectorConfig, maxRows: number): string {
-  const query = config.query.trim();
+  const query = normalizeSqlQuery(config.query);
   if (config.driver === "mssql") return `SELECT TOP (${maxRows}) * FROM (${query}) AS abys_source`;
   return `SELECT * FROM (${query}) AS abys_source LIMIT ${maxRows}`;
 }
@@ -121,9 +167,26 @@ async function queryPostgres(
   ctx: SyncContext,
   connectionString: string,
   statement: string
-): Promise<{ rows: SourceRow[]; rowCount: number }> {
+): Promise<QueryOutput> {
+  const resolved = await resolveSqlTarget(connectionString, ctx.resolveHost, process.env, scheduledSqlHostPolicy());
+  if (!resolved.ok) throw targetError(resolved.reason);
+  const target = resolved.target;
+  const warnings = [...(target.warnings ?? [])];
+  if (target.ssl === false) {
+    if (sqlRequiresTls()) throw targetError("tls_required");
+    warnings.push("PostgreSQL bağlantısı TLS kullanmıyor; sslmode=require ekleyin.");
+  } else if (!target.ssl.rejectUnauthorized) {
+    if (sqlRequiresTls()) throw targetError("tls_verification_required");
+    warnings.push("PostgreSQL TLS sertifika doğrulaması kapalı (sslmode=no-verify).");
+  }
+  // Bağlantı çözülen IP'ye sabitlenir (DNS rebinding); TLS doğrulaması özgün host adıyla yapılır.
   const client = new Client({
-    connectionString,
+    host: target.address,
+    port: target.port,
+    database: target.database,
+    user: target.user,
+    password: target.password,
+    ssl: target.ssl,
     connectionTimeoutMillis: QUERY_TIMEOUT_MS,
     query_timeout: QUERY_TIMEOUT_MS,
     statement_timeout: QUERY_TIMEOUT_MS,
@@ -136,11 +199,14 @@ async function queryPostgres(
     transactionStarted = true;
     await client.query(`SET LOCAL statement_timeout = '${QUERY_TIMEOUT_MS}'`);
     const result = await client.query(statement, config.checkpointParam ? [ctx.checkpoint] : []);
-    await client.query("COMMIT");
+    // Salt-okunur oturum: sonuç alındıktan sonra her zaman ROLLBACK.
+    await client.query("ROLLBACK");
     transactionStarted = false;
-    return { rows: result.rows as SourceRow[], rowCount: result.rowCount ?? result.rows.length };
-  } catch {
+    assertResultSize(result.rows);
+    return { rows: result.rows as SourceRow[], rowCount: result.rowCount ?? result.rows.length, warnings };
+  } catch (err) {
     if (transactionStarted) await client.query("ROLLBACK").catch(() => {});
+    if (err instanceof Error && err.message.includes("boyut sınırını")) throw err;
     throw new Error("PostgreSQL bağlantısı veya salt-okunur sorgu başarısız oldu. Sunucu günlüğünü kontrol edin.");
   } finally {
     await client.end().catch(() => {});
@@ -152,12 +218,24 @@ async function queryMysql(
   ctx: SyncContext,
   connectionString: string,
   statement: string
-): Promise<{ rows: SourceRow[]; rowCount: number }> {
+): Promise<QueryOutput> {
+  const resolved = await resolveMysqlTarget(connectionString, ctx.resolveHost, process.env, scheduledSqlHostPolicy());
+  if (!resolved.ok) throw targetError(resolved.reason);
+  const target = resolved.target;
   let connection: mysql.Connection | null = null;
   let transactionStarted = false;
   try {
-    connection = await mysql.createConnection(connectionString);
-    await connection.query("SET TRANSACTION READ ONLY");
+    connection = await mysql.createConnection({
+      host: target.address,
+      port: target.port,
+      user: target.user,
+      password: target.password,
+      database: target.database || undefined,
+      ssl: target.ssl,
+      connectTimeout: QUERY_TIMEOUT_MS,
+      multipleStatements: false,
+    });
+    await connection.query("SET SESSION TRANSACTION READ ONLY");
     await connection.beginTransaction();
     transactionStarted = true;
     const [rows] = await connection.query(
@@ -165,15 +243,36 @@ async function queryMysql(
       config.checkpointParam ? [ctx.checkpoint] : []
     );
     if (!Array.isArray(rows)) throw new Error("Beklenmeyen MySQL sorgu sonucu.");
-    await connection.commit();
+    await connection.rollback();
     transactionStarted = false;
-    return { rows: rows as SourceRow[], rowCount: rows.length };
-  } catch {
+    assertResultSize(rows);
+    return { rows: rows as SourceRow[], rowCount: rows.length, warnings: target.warnings };
+  } catch (err) {
     if (transactionStarted && connection) await connection.rollback().catch(() => {});
+    if (err instanceof Error && err.message.includes("boyut sınırını")) throw err;
     throw new Error("MySQL bağlantısı veya salt-okunur sorgu başarısız oldu. Sunucu günlüğünü kontrol edin.");
   } finally {
     if (connection) await connection.end().catch(() => {});
   }
+}
+
+/** mssql havuz yapılandırması; named instance varsa port verilmez (port ve instanceName birlikte kullanılamaz). */
+export function buildMssqlConfig(
+  parsedConfig: ReturnType<typeof mssql.ConnectionPool.parseConnectionString>,
+  target: { address: string; port: number | undefined },
+  options: Record<string, unknown>
+): mssql.config {
+  const { port: _parsedPort, ...rest } = parsedConfig;
+  void _parsedPort;
+  return {
+    ...rest,
+    server: target.address,
+    ...(target.port !== undefined ? { port: target.port } : {}),
+    options,
+    connectionTimeout: QUERY_TIMEOUT_MS,
+    requestTimeout: QUERY_TIMEOUT_MS,
+    pool: { ...parsedConfig.pool, max: 1, min: 0 },
+  } as mssql.config;
 }
 
 async function queryMssql(
@@ -181,27 +280,44 @@ async function queryMssql(
   ctx: SyncContext,
   connectionString: string,
   statement: string
-): Promise<{ rows: SourceRow[]; rowCount: number }> {
-  let pool: mssql.ConnectionPool | null = null;
+): Promise<QueryOutput> {
+  let parsedConfig: ReturnType<typeof mssql.ConnectionPool.parseConnectionString>;
   try {
-    const parsedConfig = mssql.ConnectionPool.parseConnectionString(connectionString);
-    pool = new mssql.ConnectionPool({
-      ...parsedConfig,
-      connectionTimeout: QUERY_TIMEOUT_MS,
-      requestTimeout: QUERY_TIMEOUT_MS,
-      pool: { ...parsedConfig.pool, max: 1, min: 0 },
-    });
+    parsedConfig = mssql.ConnectionPool.parseConnectionString(connectionString);
+  } catch {
+    throw new Error("SQL Server bağlantı dizesi ayrıştırılamadı.");
+  }
+  const resolved = await resolveMssqlTarget(parsedConfig, ctx.resolveHost, process.env, scheduledSqlHostPolicy());
+  if (!resolved.ok) throw targetError(resolved.reason);
+  const target = resolved.target;
+  let pool: mssql.ConnectionPool | null = null;
+  let transaction: mssql.Transaction | null = null;
+  let begun = false;
+  try {
+    const options = { ...(parsedConfig.options ?? {}) } as Record<string, unknown>;
+    // TLS sertifika doğrulaması özgün host adıyla yapılır; bağlantı çözülen IP'ye sabitlenir.
+    if (!/^[\d.:]+$/.test(target.host)) options.serverName = target.host;
+    if (target.instanceName) options.instanceName = target.instanceName;
+    pool = new mssql.ConnectionPool(buildMssqlConfig(parsedConfig, target, options));
     await pool.connect();
-    const request = pool.request();
+    // SQL Server işlem düzeyinde READ ONLY sunmaz: savunma = doğrulanmış tek SELECT
+    // (checkSqlShape + T-SQL yasak listesi), her zaman ROLLBACK ve SELECT-only kullanıcı.
+    transaction = new mssql.Transaction(pool);
+    await transaction.begin(mssql.ISOLATION_LEVEL.READ_COMMITTED);
+    begun = true;
+    const request = new mssql.Request(transaction);
     if (config.checkpointParam) {
       request.input("p1", mssql.DateTime2, ctx.checkpoint ? new Date(ctx.checkpoint) : null);
     }
     const result = await request.query(statement);
     const rows = (result.recordset ?? []) as SourceRow[];
-    return { rows, rowCount: rows.length };
-  } catch {
-    // SQL Server, PostgreSQL/MySQL gibi işlem düzeyinde READ ONLY bayrağı sunmaz.
-    // Erişim denetimi yalnızca SELECT yetkili bir veritabanı kullanıcısıyla sağlanır.
+    await transaction.rollback();
+    begun = false;
+    assertResultSize(rows);
+    return { rows, rowCount: rows.length, warnings: target.warnings };
+  } catch (err) {
+    if (begun && transaction) await transaction.rollback().catch(() => {});
+    if (err instanceof Error && err.message.includes("boyut sınırını")) throw err;
     throw new Error("SQL Server bağlantısı veya salt-okunur sorgu başarısız oldu. Sunucu günlüğünü kontrol edin.");
   } finally {
     if (pool) await pool.close().catch(() => {});
@@ -212,34 +328,31 @@ async function queryRows(
   config: SqlConnectorConfig,
   ctx: SyncContext,
   sample = false
-): Promise<{ rows: SourceRow[]; rowCount: number }> {
+): Promise<QueryOutput> {
   const connectionString = ctx.resolveSecret(config.connectionStringEnvVar);
   if (!connectionString) {
     throw new Error(`Veritabanı bağlantısı için ${config.connectionStringEnvVar} ayarlanmamış.`);
   }
+  // Çalışma anı doğrulaması: kayıt sonrası değişen/elle düzenlenen konfigürasyona karşı.
+  const violation = readOnlyQueryViolation(config.driver, config.query);
+  if (violation) throw new Error(`SQL sorgusu salt-okunur güvenlik denetiminden geçemedi (${violation}).`);
 
-  if (config.driver === "postgres") {
-    let parsed: URL;
+  if (config.driver === "mysql") {
+    // Hedef/TLS denetimi queryMysql içinde yapılır.
+  } else if (config.driver === "mssql") {
+    if (connectionString.length > 4_000 || !/^(Server|Data Source|Address|Addr|Network Address)\s*=/i.test(connectionString.trim())) {
+      throw new Error("SQL Server bağlantısı geçerli bir Server= veya Data Source= bağlantı dizesi olmalı.");
+    }
+  } else {
     try {
-      parsed = new URL(connectionString);
-    } catch {
+      const parsed = new URL(connectionString);
+      if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
+        throw new Error("Bağlantı adresi postgres:// veya postgresql:// ile başlamalı.");
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("Bağlantı adresi")) throw err;
       throw new Error("PostgreSQL bağlantı adresi geçerli bir URL değil.");
     }
-    if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
-      throw new Error("Bağlantı adresi postgres:// veya postgresql:// ile başlamalı.");
-    }
-  } else if (config.driver === "mysql") {
-    let parsed: URL;
-    try {
-      parsed = new URL(connectionString);
-    } catch {
-      throw new Error("MySQL bağlantı adresi geçerli bir URL değil.");
-    }
-    if (parsed.protocol !== "mysql:") {
-      throw new Error("MySQL bağlantı adresi mysql:// ile başlamalı.");
-    }
-  } else if (connectionString.length > 4_000 || !/^(Server|Data Source|Address|Addr|Network Address)\s*=/i.test(connectionString.trim())) {
-    throw new Error("SQL Server bağlantısı geçerli bir Server= veya Data Source= bağlantı dizesi olmalı.");
   }
 
   const maxRows = sample
@@ -382,7 +495,7 @@ function createSqlAdapter(id: string, driver: SqlConnectorConfig["driver"]): Con
           recordsSeen: result.rows.length,
           observedFields,
           missingMappedFields,
-          warnings,
+          warnings: [...warnings, ...result.warnings],
           error: null,
         };
       } catch (err) {
@@ -425,6 +538,7 @@ function createSqlAdapter(id: string, driver: SqlConnectorConfig["driver"]): Con
         readCount: result.rows.length,
         warnings: [
           readonlyWarning,
+          ...result.warnings,
           ...(reachedLimit
             ? [`Sorgu ${maxRows} satır sınırına ulaştı; eksik kayıtları atlamamak için checkpoint ilerletilmedi. Veriyi daha küçük tarih aralıklarıyla içe aktarın.`]
             : []),

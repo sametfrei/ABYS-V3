@@ -10,6 +10,7 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { localizeServerText } from "@/lib/server-text-i18n";
 
 /**
  * Ask ABYS (Faz 5): yönetici asistanı arayüzü.
@@ -23,7 +24,8 @@ type Label = "fact" | "inference" | "recommendation";
 interface AskResponse {
   answer: string;
   evidenceAvailable: boolean;
-  statements: { label: Label; text: string; source: string }[];
+  /** `derived`: sunucunun deterministik hesabı; kaynak kaydından ayrı gösterilir. */
+  statements: { label: Label; text: string; source: string; derived?: boolean }[];
   sources: { kind: string; ref: string; title: string }[];
   note?: string;
   synthesis?: "llm" | "records";
@@ -41,16 +43,8 @@ const LABEL_META: Record<Label, { key: ShellKey; color: string }> = {
  * Örnek sorular Türkçe metniyle gönderilir; sunucu niyeti Türkçe anahtar
  * sözcüklerle çözer. Görünen etiket yerelleştirilir, gönderilen istem değişmez.
  */
-const ORNEK_SORULAR: { key: ShellKey; prompt: string }[] = [
-  { key: "ask.example.risk", prompt: "Bugün en kritik operasyonel risk nedir?" },
-  { key: "ask.example.delayedTasks", prompt: "Hangi hizmet görevleri gecikiyor?" },
-  { key: "ask.example.capacity", prompt: "Hangi ekipte kapasite problemi var?" },
-  { key: "ask.example.renewals", prompt: "Yenileme tarihi yaklaşan müşteriler hangileri?" },
-  { key: "ask.example.pest", prompt: "Hangi pest-control görevleri gecikti?" },
-  { key: "ask.example.catering", prompt: "Catering operasyonunda bugün risk var mı?" },
-  { key: "ask.example.decision", prompt: "Yönetimin bugün vermesi gereken karar nedir?" },
-  { key: "ask.example.taisHealth", prompt: "TAIS'in genel operasyon sağlığı nedir?" },
-];
+const ORNEK_SORULAR = ["risk", "openRisks", "overdue", "pending", "kpi", "cash", "dataQuality", "decision"] as const;
+
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -135,11 +129,12 @@ export default function AskPage() {
         <div className="flex flex-wrap gap-2 mb-6">
           {ORNEK_SORULAR.map((s) => (
             <button
-              key={s.key}
-              onClick={() => ask(s.prompt)}
+              key={s}
+              // Sunucu niyet çözümü Türkçe anahtar sözcüklerle çalışır; istem Türkçe gider.
+              onClick={() => ask(t("tr", `ask.example.${s}` as ShellKey))}
               className="text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-muted hover:bg-white/60 hover:text-abys-ink"
             >
-              {t(locale, s.key)}
+              {t(locale, `ask.example.${s}` as ShellKey)}
             </button>
           ))}
         </div>
@@ -153,10 +148,14 @@ export default function AskPage() {
                 {locale === "tr" ? (res.synthesisProvider || "LLM") + " ile kanıta dayalı sentez" : "Evidence-grounded synthesis · " + (res.synthesisProvider || "LLM")}
               </p>
             )}
-            {res.synthesis === "records" && res.note && (
-              <p className="text-[10px] text-abys-muted mb-2">{res.note}</p>
+            {/* Kayıt tabanlı metinler Türkçe üretilir; EN arayüzde deterministik
+                kalıp çevirisi uygulanır, kalıba uymayan metin olduğu gibi kalır. */}
+            {res.evidenceAvailable && res.note && (
+              <p className="text-[10px] text-abys-muted mb-2">{localizeServerText(res.note, locale)}</p>
             )}
-            <p className="text-abys-navy font-medium mb-1">{res.answer}</p>
+            <p className="text-abys-navy font-medium mb-1" data-testid="ask-answer">
+              {res.synthesis === "llm" ? res.answer : localizeServerText(res.answer, locale)}
+            </p>
             {res.answerSources && res.answerSources.length > 0 && (
               <p className="text-[11px] text-abys-muted mb-2">
                 {locale === "tr" ? "Cevap dayanakları: " : "Answer evidence: "}
@@ -164,13 +163,15 @@ export default function AskPage() {
               </p>
             )}
             {!res.evidenceAvailable && res.note && (
-              <p className="text-xs text-abys-muted mb-2">{res.note}</p>
+              <p className="text-xs text-abys-muted mb-2">{localizeServerText(res.note, locale)}</p>
             )}
 
             {res.statements.length > 0 && (
               <ul className="space-y-2.5 mt-4">
                 {res.statements.map((s, i) => {
-                  const meta = LABEL_META[s.label] ?? LABEL_META.fact;
+                  const meta = s.derived
+                    ? { key: "ask.label.derived" as ShellKey, color: "var(--abys-navy)" }
+                    : (LABEL_META[s.label] ?? LABEL_META.fact);
                   return (
                     <li key={i} className="text-sm">
                       <span
@@ -179,7 +180,7 @@ export default function AskPage() {
                       >
                         {t(locale, meta.key)}
                       </span>
-                      <span className="text-abys-ink">{s.text}</span>
+                      <span className="text-abys-ink">{localizeServerText(s.text, locale)}</span>
                       <span className="block text-[11px] text-abys-muted mt-0.5 ml-1">
                         {formatMessage(locale, "ask.statementSource", { source: s.source })}
                       </span>
@@ -197,7 +198,7 @@ export default function AskPage() {
                 <ul className="text-xs text-abys-muted space-y-0.5">
                   {res.sources.map((s, i) => (
                     <li key={i}>
-                      <span className="font-mono text-[10px] mr-1">{s.kind}</span> {s.title}
+                      <span className="font-mono text-[10px] mr-1">{s.kind}</span> {localizeServerText(s.title, locale)}
                     </li>
                   ))}
                 </ul>

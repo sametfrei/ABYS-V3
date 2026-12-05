@@ -437,8 +437,13 @@ export async function getLedgerEntries(
  */
 export async function getConfidenceCalibration(orgId: string): Promise<DecisionCalibration> {
   await migrate();
+  // Kova ataması HAM güvenle yapılır: kalibre edilmiş vakalar kendi
+  // düzeltmelerini yeniden beslemesin (geri besleme döngüsü/sürüklenme olmaz).
   const r = await getDb().query<{ confidence: number; result: string | null }>(
-    `SELECT c.confidence, o.result
+    `SELECT CASE WHEN jsonb_typeof(c.payload->'rawConfidence') = 'number'
+                 THEN (c.payload->>'rawConfidence')::numeric
+                 ELSE c.confidence END AS confidence,
+            o.result
        FROM decision_records r
        JOIN decision_cases c ON c.id = r.case_id AND c.org_id = r.org_id
        LEFT JOIN LATERAL (

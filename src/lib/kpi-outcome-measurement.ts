@@ -10,6 +10,11 @@
 import type { KpiDirection } from "./kpi-direction";
 
 export type { KpiDirection };
+
+/** Ölçüm yöntemi metni (TR, kayıtlarda saklanır); arayüz bunu `trace.method.kpiBeforeAfter` ile çevirir. */
+export const KPI_OUTCOME_METHOD_TR =
+  "Eylem oluşturulmadan önceki ve eylem tamamlandıktan sonraki son KPI gözlemleri karşılaştırıldı; yön kayıtlı KPI eşiklerinden türetildi. Bu, gözlenen değişimdir; eylemin nedensel etkisi kanıtlanmamıştır.";
+export const KPI_OUTCOME_METHOD_KEY = "kpi_before_after_v1";
 export { inferKpiDirection } from "./kpi-direction";
 
 export type KpiMeasurementInsufficientReason =
@@ -31,7 +36,21 @@ export type KpiMeasurementInsufficientReason =
   | "no_follow_up_observation"
   | "source_mismatch"
   | "scope_mismatch"
-  | "invalid_measurement_end";
+  /** Etiket birden fazla kaynaktan geliyor (sözleşme yok ya da birleşik seri): ölçüm kapsamı belirlenemez. */
+  | "source_ambiguous"
+  /** Ölçüm kapsamında sonraki gözlem yok; sonraki değer başka bir kaynaktan geliyor. */
+  | "source_scope_changed"
+  | "invalid_measurement_end"
+  /** Resmî ölçüm vadesi (ölçüm planı measureAfter) henüz gelmedi. */
+  | "measurement_not_due"
+  /** Vade geldi ama vadeden sonra yeni gözlem yok. */
+  | "no_observation_after_due";
+
+/**
+ * interim: vadeden önceki veriyle ara değerlendirme — kaydedilmez, kalibrasyona girmez.
+ * official: vade (measureAfter) sonrası gözlemle resmî ölçüm — kaydedilir.
+ */
+export type KpiMeasurementPhase = "interim" | "official";
 
 export interface KpiObservation {
   value: number;
@@ -43,6 +62,11 @@ export interface KpiObservation {
 
 export interface KpiOutcomeMeasurement {
   kpiLabel: string;
+  /**
+   * Karşılaştırmanın yapıldığı kaynak kapsamı ("org" | "connector:<id>";
+   * null: tek kaynaklı etiketin tamamı). Eski kayıtlarda yoktur.
+   */
+  seriesScope?: { scope: string | null; basis: string; sourceLabel: string | null } | null;
   direction: KpiDirection;
   before: KpiObservation;
   after: KpiObservation;
@@ -54,6 +78,11 @@ export interface KpiOutcomeMeasurement {
   baselineCutoff: string;
   measurementAt: string;
   method: string;
+  /** Ölçüm türü; eski kayıtlarda yoktur (resmî kabul edilir). */
+  phase?: KpiMeasurementPhase;
+  /** Resmî ölçüm vadesi (ölçüm planından veya onay + varsayılan gün). */
+  measureAfter?: string | null;
+  measureAfterSource?: "plan" | "default";
   definition: {
     id: string;
     name: string;

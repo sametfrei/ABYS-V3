@@ -10,6 +10,8 @@ import { localizedErrorFromCookies } from "@/lib/api-i18n";
 import { describeAiProviderConfig, withAiReachability } from "@/lib/operations/status";
 import type { DataStatus, SignalItem } from "@/lib/command-center/model";
 import { kpiTitleParts } from "@/lib/signal-title";
+import { loadRiskScoreInputs } from "@/lib/db/repos/forecast-signals";
+import { buildRiskResponse } from "@/lib/risk/response";
 
 type SignalRow = {
   id: string;
@@ -182,6 +184,8 @@ export async function GET() {
     Object.fromEntries(rows.map((r) => [r[key], Number(r.n)]));
 
   const calibration = await getConfidenceCalibration(org);
+  // Birleşik risk skoru: /api/risk ile aynı saf motor; ilk 5 KPI riski.
+  const riskResponse = buildRiskResponse(org, await loadRiskScoreInputs(org), 5);
 
   // Veri durumu — yönetici boş/bayat/başarısız veriyi ekranda dürüstçe görür.
   const [lastObservation, syncState, pendingQuality, undefinedKpis, sectorFocus] = await Promise.all([
@@ -289,5 +293,10 @@ export async function GET() {
     outcomesNonWorsenedTotal: nonWorsenedTotal,
     lastActivityAt: lastAudit.rows[0]?.created_at ?? null,
     dataStatus,
+    riskRanking: {
+      items: riskResponse.items,
+      areas: riskResponse.areas,
+      total: riskResponse.total,
+    },
   });
 }

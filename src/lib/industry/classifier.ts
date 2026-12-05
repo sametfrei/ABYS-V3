@@ -1,5 +1,8 @@
 import { INDUSTRY_PACKS } from "./packs";
 import { detectBusinessConcepts, inferBusinessModelHints } from "./concepts";
+import { packsForNaceCode, type NacePackMatch } from "./nace-mapping";
+import { getKpiAggregation } from "@/lib/aggregation/kpi-contracts";
+import { isAggregationContract } from "@/lib/aggregation/types";
 import type {
   DiscoveryEvidence,
   DiscoveryInput,
@@ -70,8 +73,9 @@ export function matchKeywords(values: string[], keywords: string[]): string[] {
   });
 }
 
-function maxPossible(pack: IndustryPack): number {
+function maxPossible(pack: IndustryPack, withNace: boolean): number {
   return (
+    (withNace ? FEATURE_WEIGHTS.sector : 0) +
     pack.signals.fieldKeywords.length * FEATURE_WEIGHTS.field +
     pack.signals.labelKeywords.length * FEATURE_WEIGHTS.kpi +
     pack.signals.entityHints.length * FEATURE_WEIGHTS.entity +
@@ -80,7 +84,7 @@ function maxPossible(pack: IndustryPack): number {
   );
 }
 
-function scorePack(pack: IndustryPack, input: DiscoveryInput): {
+function scorePack(pack: IndustryPack, input: DiscoveryInput, nace: NacePackMatch): {
   score: number;
   evidence: DiscoveryEvidence[];
   subsector: { id: string; label: string } | null;
@@ -126,7 +130,18 @@ function scorePack(pack: IndustryPack, input: DiscoveryInput): {
     evidence.push({ signal: `Kayıtlı sektör alanı: ${input.sectorId}`, kind: "sector" });
   }
 
-  const score = Math.round((points / Math.max(1, maxPossible(pack))) * 100);
+  // Kayıtlı NACE odağı: zayıf ipucu (sektör alanıyla aynı ağırlık). Tek
+  // başına KPI aktivasyonu sağlamaz; onay akışı veri kanıtı ister.
+  if (nace.packIds.includes(pack.id)) {
+    points += FEATURE_WEIGHTS.sector;
+    evidence.push({
+      signal: `Kayıtlı NACE odağı: ${input.naceCode} (${nace.level === "section" ? "bölüm" : "kod"} ${nace.matchedCode})`,
+      kind: "sector",
+    });
+  }
+
+  const withNace = Boolean(input.naceCode && input.naceCode.trim());
+  const score = Math.round((points / Math.max(1, maxPossible(pack, withNace))) * 100);
   return { score, evidence, subsector: bestSub };
 }
 
@@ -165,6 +180,30 @@ function availabilityFor(
 
   return pack.kpis
     .map((kpi) => {
+      // Ham sektör varlığından toplulaştırma sözleşmesiyle hesaplanabilen KPI:
+      // sözleşmenin kaynak alanları o varlıkta birlikte varsa kullanılabilir.
+      const aggregation = getKpiAggregation(pack.id, kpi.id);
+      if (
+        entities.length > 0 &&
+        aggregation &&
+        isAggregationContract(aggregation) &&
+        aggregation.entity !== "*" &&
+        aggregation.sourceFields
+      ) {
+        const source = entities.find((candidate) => candidate.entity === aggregation.entity);
+        if (source && aggregation.sourceFields.every((field) => source.fields.has(field))) {
+          return {
+            kpi,
+            availability: "available" as const,
+            matchedFields: [...aggregation.sourceFields],
+            missingFields: [],
+            entity: source.entity,
+            partialEntities: [source.entity],
+            nonNumericFields: [] as string[],
+            scope: "entity" as const,
+          };
+        }
+      }
       if (entities.length > 0) {
         let completeAll: { entity: string; matched: string[] } | null = null;
         let bestCoLocated: { entity: string; numericFields: string[]; nonNumeric: string[] } | null = null;
@@ -254,8 +293,9 @@ function availabilityFor(
 
 export function discoverBusiness(input: DiscoveryInput): DiscoveryResult {
   const fieldSet = new Set(input.fieldNames.map((f) => f.toLowerCase()));
+  const nace = packsForNaceCode(input.naceCode);
   const rankings: PackRanking[] = INDUSTRY_PACKS.map((pack) => {
-    const scored = scorePack(pack, input);
+    const scored = scorePack(pack, input, nace);
     return {
       packId: pack.id,
       label: pack.label,
@@ -272,7 +312,14 @@ export function discoverBusiness(input: DiscoveryInput): DiscoveryResult {
   const margin = primary && runnerUp ? primary.score - runnerUp.score : primary?.score ?? 0;
   // Güven: birincil skorun %60'ı + ikinciyle farkın %40'ı (0–100).
   const confidence = primary ? Math.max(0, Math.min(100, Math.round(primary.score * 0.6 + margin * 0.4))) : 0;
-  const requiresConfirmation = !primary || confidence < 65 || margin < 10;
+  // Yalnızca sektör/NACE ipucuna dayanan birincil sonuç veri kanıtı değildir.
+  const primaryHasData = Boolean(primary?.evidence.some((item) => item.kind !== "sector"));
+  // NACE odağı veriyle çelişiyorsa (NACE başka pakete işaret ediyor) onay iste.
+  const naceConflict = Boolean(
+    primary && nace.packIds.length > 0 && !nace.packIds.includes(primary.packId)
+  );
+  const requiresConfirmation =
+    !primary || confidence < 65 || margin < 10 || !primaryHasData || naceConflict || nace.ambiguous;
   const diversified = Boolean(primary && runnerUp && primary.score >= 40 && margin < 15);
 
   const primaryPack = primary ? INDUSTRY_PACKS.find((p) => p.id === primary.packId) : undefined;
@@ -311,6 +358,14 @@ export function discoverBusiness(input: DiscoveryInput): DiscoveryResult {
   });
   const businessModelHints = inferBusinessModelHints(concepts);
 
+  if (naceConflict && primary) {
+    missingInformation.push(
+      `Kayıtlı NACE odağı (${input.naceCode}) veriden çıkan sektörle (${primary.label}) uyuşmuyor; yönetici onayı gerekir.`
+    );
+  }
+  if (nace.ambiguous) {
+    missingInformation.push(`NACE odağı (${input.naceCode}) birden çok sektör paketine eşleniyor; yönetici onayı gerekir.`);
+  }
   if (input.fieldNames.length === 0) missingInformation.push("Bağlı sistemden eşlenmiş alan yok.");
   if (input.kpiLabels.length === 0) missingInformation.push("Mevcut KPI serisi yok.");
   if (input.fieldNames.length > 0 && concepts.length === 0) {

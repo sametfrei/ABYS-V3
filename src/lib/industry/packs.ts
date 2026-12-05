@@ -1,4 +1,6 @@
 import type { IndustryPack, KpiSpec } from "./types";
+import { SECTOR_PACKS } from "./packs-sectors";
+import { withEnglishContent } from "./packs-en";
 
 /**
  * Sektör zekâ paketleri (v1). Her KPI'nın formülü ve gerekli kanonik alanları
@@ -9,12 +11,14 @@ import type { IndustryPack, KpiSpec } from "./types";
 const MANUFACTURING: IndustryPack = {
   id: "manufacturing",
   label: "Üretim ve sanayi",
+  labelEn: "Manufacturing and industry",
+  naceCodes: ["C"],
   version: 2,
   note: "Kesikli/süreç üretimi, otomotiv tedarikçileri ve elektronik için ortak çekirdek.",
   subsectors: [
-    { id: "discrete", label: "Kesikli üretim", keywords: ["work_order", "bom", "assembly"] },
-    { id: "process", label: "Süreç üretimi", keywords: ["batch", "reactor", "formula"] },
-    { id: "automotive_supplier", label: "Otomotiv tedarikçisi", keywords: ["ppap", "oem", "line_side"] },
+    { id: "discrete", label: "Kesikli üretim", labelEn: "Discrete manufacturing", keywords: ["work_order", "bom", "assembly"] },
+    { id: "process", label: "Süreç üretimi", labelEn: "Process manufacturing", keywords: ["batch", "reactor", "formula"] },
+    { id: "automotive_supplier", label: "Otomotiv tedarikçisi", labelEn: "Automotive supplier", keywords: ["ppap", "oem", "line_side"] },
   ],
   sectorHints: ["manufacturing", "industrial"],
   signals: {
@@ -128,13 +132,15 @@ const MANUFACTURING: IndustryPack = {
 const RETAIL: IndustryPack = {
   id: "retail",
   label: "Perakende ve e-ticaret",
+  labelEn: "Retail and e-commerce",
+  naceCodes: ["G", "47", "eticaret"],
   version: 1,
   note: "Market, moda, elektronik, indirim perakendesi ve pazar yerleri için ortak çekirdek.",
   subsectors: [
-    { id: "grocery", label: "Market", keywords: ["basket", "fresh", "store"] },
-    { id: "fashion", label: "Moda", keywords: ["sku", "season", "size"] },
-    { id: "electronics", label: "Elektronik", keywords: ["warranty", "serial"] },
-    { id: "marketplace", label: "Pazar yeri", keywords: ["seller", "listing", "gmv"] },
+    { id: "grocery", label: "Market", labelEn: "Grocery", keywords: ["basket", "fresh", "store"] },
+    { id: "fashion", label: "Moda", labelEn: "Fashion", keywords: ["sku", "season", "size"] },
+    { id: "electronics", label: "Elektronik", labelEn: "Electronics", keywords: ["warranty", "serial"] },
+    { id: "marketplace", label: "Pazar yeri", labelEn: "Marketplace", keywords: ["seller", "listing", "gmv"] },
   ],
   sectorHints: ["retail", "ecommerce", "commerce"],
   signals: {
@@ -241,12 +247,14 @@ const RETAIL: IndustryPack = {
 const BANKING: IndustryPack = {
   id: "banking",
   label: "Bankacılık ve finansal hizmetler",
+  labelEn: "Banking and financial services",
+  naceCodes: ["K", "64"],
   version: 1,
   note: "Ticari bankacılık, ödeme ve varlık yönetimi için ortak çekirdek.",
   subsectors: [
-    { id: "commercial_banking", label: "Ticari bankacılık", keywords: ["loan", "deposit", "branch"] },
-    { id: "payments", label: "Ödemeler", keywords: ["transaction", "merchant", "settlement"] },
-    { id: "asset_management", label: "Varlık yönetimi", keywords: ["aum", "portfolio", "fund"] },
+    { id: "commercial_banking", label: "Ticari bankacılık", labelEn: "Commercial banking", keywords: ["loan", "deposit", "branch"] },
+    { id: "payments", label: "Ödemeler", labelEn: "Payments", keywords: ["transaction", "merchant", "settlement"] },
+    { id: "asset_management", label: "Varlık yönetimi", labelEn: "Asset management", keywords: ["aum", "portfolio", "fund"] },
   ],
   sectorHints: ["banking", "finance", "financial"],
   signals: {
@@ -333,12 +341,14 @@ const BANKING: IndustryPack = {
 const TECHNOLOGY: IndustryPack = {
   id: "technology",
   label: "Teknoloji ve SaaS",
+  labelEn: "Technology and SaaS",
+  naceCodes: ["J", "62", "63"],
   version: 1,
   note: "Abonelik, lisans, bulut altyapısı ve pazar yeri iş modelleri için ortak çekirdek.",
   subsectors: [
-    { id: "saas", label: "SaaS", keywords: ["subscription", "seat", "arr"] },
-    { id: "cloud_infra", label: "Bulut altyapısı", keywords: ["compute", "usage", "cloud_cost"] },
-    { id: "marketplace", label: "Pazar yeri", keywords: ["gmv", "take_rate", "seller"] },
+    { id: "saas", label: "SaaS", labelEn: "SaaS", keywords: ["subscription", "seat", "arr"] },
+    { id: "cloud_infra", label: "Bulut altyapısı", labelEn: "Cloud infrastructure", keywords: ["compute", "usage", "cloud_cost"] },
+    { id: "marketplace", label: "Pazar yeri", labelEn: "Marketplace", keywords: ["gmv", "take_rate", "seller"] },
   ],
   sectorHints: ["technology", "software", "saas"],
   signals: {
@@ -421,7 +431,44 @@ const TECHNOLOGY: IndustryPack = {
   ],
 };
 
-export const INDUSTRY_PACKS: IndustryPack[] = [MANUFACTURING, RETAIL, BANKING, TECHNOLOGY];
+/**
+ * Sıra keşifte eşit skorlarda belirleyici değildir (packId ile kırılır).
+ * Yeni sektör paketleri packs-sectors.ts içindedir; mevcut dört paketin
+ * KPI tanımları ve sürümleri değiştirilmedi.
+ */
+export const INDUSTRY_PACKS: IndustryPack[] = [MANUFACTURING, RETAIL, BANKING, TECHNOLOGY, ...SECTOR_PACKS].map(
+  withEnglishContent
+);
+
+/**
+ * Paket kaynaklı bir KPI tanımının İngilizce adı ve formülü. Yalnızca şu
+ * koşulların hepsi sağlanırsa döner:
+ * - tanım sektör paketinden oluşturulmuş (`source === "industry-pack"`),
+ * - `sourceRef` ("<packId>@<sürüm>") mevcut bir paketin GÜNCEL sürümünü gösteriyor,
+ * - saklı ad o paketteki bir KPI'nın TR adıyla birebir aynı.
+ * Formül ayrıca saklı metin paket formülüyle birebir aynıysa çevrilir.
+ * Kullanıcının oluşturduğu (`manual`) ya da adını/formülünü değiştirdiği
+ * tanımlar asla çevrilmez; kullanıcı düzenlemesi kaynağı `manual` yapar.
+ */
+export function packDefinitionEnglish(definition: {
+  source: string;
+  sourceRef: string | null;
+  name: string;
+  formulaText: string | null;
+}): { nameEn?: string; formulaTextEn?: string } {
+  if (definition.source !== "industry-pack" || !definition.sourceRef) return {};
+  // Kimlik VE sürüm birebir eşleşmeli: paket güncellenince eski sürümden
+  // oluşturulmuş tanımlar yeni sürümün metinleriyle eşleştirilmez.
+  const [packId, version, ...rest] = definition.sourceRef.split("@");
+  const pack = getPack(packId);
+  if (!pack || rest.length > 0 || version !== String(pack.version)) return {};
+  const kpi = pack.kpis.find((item) => item.name === definition.name);
+  if (!kpi) return {};
+  return {
+    ...(kpi.nameEn ? { nameEn: kpi.nameEn } : {}),
+    ...(kpi.formulaEn && definition.formulaText?.trim() === kpi.formula.trim() ? { formulaTextEn: kpi.formulaEn } : {}),
+  };
+}
 
 export function getPack(id: string): IndustryPack | undefined {
   return INDUSTRY_PACKS.find((p) => p.id === id);

@@ -31,7 +31,9 @@ const nextHeaders = (await import("next/headers")) as unknown as {
   __setTestCookie: (name: string, value: string | undefined) => void;
 };
 const { migrate, getDb } = await import("../src/lib/db/client");
-const { createSession, getSession, hashPassword } = await import("../src/lib/auth/core");
+const { createSession, getSession, hashPassword, sessionStorageKey } = await import("../src/lib/auth/core");
+/** Listede/DB'de görülen kimlik: belirtecin hash'i (P0.9). */
+const pid = (token: string) => sessionStorageKey(token);
 const { SESSION_COOKIE } = await import("../src/lib/auth/core");
 const { GET: listSessions, DELETE: revokeSession } = await import(
   "../src/app/api/auth/sessions/route"
@@ -107,11 +109,13 @@ describe("oturum yönetimi API'si", () => {
       sessions: Array<{ id: string; current: boolean; createdAt: string; expiresAt: string }>;
     };
     const ids = body.sessions.map((s) => s.id).sort();
-    expect(ids).toEqual([current, otherA].sort());
-    expect(body.sessions.find((s) => s.id === current)?.current).toBe(true);
-    expect(body.sessions.find((s) => s.id === otherA)?.current).toBe(false);
+    expect(ids).toEqual([pid(current), pid(otherA)].sort());
+    // Ham belirteç asla listelenmez.
+    expect(JSON.stringify(body)).not.toContain(current);
+    expect(body.sessions.find((s) => s.id === pid(current))?.current).toBe(true);
+    expect(body.sessions.find((s) => s.id === pid(otherA))?.current).toBe(false);
     // Başka kullanıcının oturumu listing'de yok.
-    expect(ids).not.toContain(otherB);
+    expect(ids).not.toContain(pid(otherB));
     expect(JSON.stringify(body)).not.toContain("password");
   });
 
@@ -120,23 +124,23 @@ describe("oturum yönetimi API'si", () => {
     const body = (await (await listSessions(new NextRequest("http://localhost/api/auth/sessions"))).json()) as {
       sessions: Array<{ id: string; userAgent: string | null; lastSeenAt: string }>;
     };
-    const mine = body.sessions.find((s) => s.id === current);
+    const mine = body.sessions.find((s) => s.id === pid(current));
     expect(mine?.userAgent).toContain("Macintosh");
     expect(typeof mine?.lastSeenAt).toBe("string");
     // Diğer kullanıcının satırı hâlâ listede değil.
-    expect(body.sessions.some((s) => s.id === otherB)).toBe(false);
+    expect(body.sessions.some((s) => s.id === pid(otherB))).toBe(false);
   });
 
   it("son görülme beş dakikadan eskiyse güncellenir", async () => {
     const db = getDb();
     await db.query(
       "UPDATE sessions SET last_seen_at = now() - interval '1 hour' WHERE id = $1",
-      [current]
+      [pid(current)]
     );
     expect(await getSession(current)).not.toBeNull();
     const r = await db.query<{ last_seen_at: Date | string }>(
       "SELECT last_seen_at FROM sessions WHERE id = $1",
-      [current]
+      [pid(current)]
     );
     const value = r.rows[0]?.last_seen_at;
     const seenAt = value instanceof Date ? value.getTime() : new Date(String(value)).getTime();
@@ -145,14 +149,14 @@ describe("oturum yönetimi API'si", () => {
 
   it("başka kullanıcının oturumu iptal edilemez (404)", async () => {
     nextHeaders.__setTestCookie(SESSION_COOKIE, current);
-    const res = await revokeSession(delReq({ id: otherB }));
+    const res = await revokeSession(delReq({ id: pid(otherB) }));
     expect(res.status).toBe(404);
     expect(await getSession(otherB)).not.toBeNull();
   });
 
   it("tek oturum iptal edilir", async () => {
     nextHeaders.__setTestCookie(SESSION_COOKIE, current);
-    const res = await revokeSession(delReq({ id: otherA }));
+    const res = await revokeSession(delReq({ id: pid(otherA) }));
     expect(res.status).toBe(200);
     expect(((await res.json()) as { revoked: number }).revoked).toBe(1);
     expect(await getSession(otherA)).toBeNull();
@@ -175,5 +179,28 @@ describe("oturum yönetimi API'si", () => {
     nextHeaders.__setTestCookie(SESSION_COOKIE, current);
     expect((await revokeSession(delReq({}))).status).toBe(400);
     expect((await revokeSession(delReq({ id: current, allOthers: true }))).status).toBe(400);
+  });
+
+  it("P0.9 DB ham belirteci içermez; listeden alınan 'h:' kimliği çerez olarak kullanılamaz", async () => {
+    const token = await createSession("sess-user-a", ORG);
+    const raw = await getDb().query("SELECT 1 FROM sessions WHERE id = $1", [token]);
+    expect(raw.rows).toHaveLength(0);
+    expect(await getSession(token)).not.toBeNull();
+    expect(await getSession(pid(token))).toBeNull();
+  });
+
+  it("P0.9 hash öncesi oluşturulmuş (ham kimlikli) oturum geçerli kalır ve iptal edilebilir", async () => {
+    const legacy = "ab".repeat(32);
+    await getDb().query(
+      "INSERT INTO sessions (id, user_id, org_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 hour')",
+      [legacy, "sess-user-a", ORG]
+    );
+    expect(await getSession(legacy)).not.toBeNull();
+    nextHeaders.__setTestCookie(SESSION_COOKIE, legacy);
+    const body = (await (await listSessions(new NextRequest("http://localhost/api/auth/sessions"))).json()) as {
+      sessions: Array<{ id: string; current: boolean }>;
+    };
+    expect(JSON.stringify(body)).not.toContain(legacy);
+    expect(body.sessions.find((x) => x.id === pid(legacy))?.current).toBe(true);
   });
 });

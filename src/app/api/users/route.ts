@@ -6,7 +6,7 @@ import { hasPermission, permissionError } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { parseBody } from "@/lib/validation";
 import { roleSchema } from "@/lib/data/route-schemas";
-import { passwordSchema } from "@/lib/password-policy";
+import { serverPasswordSchema as passwordSchema } from "@/lib/auth/server-password-schema";
 import { createUser, findUserByEmail, listUsers } from "@/lib/db/repos/users";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedError } from "@/lib/api-i18n";

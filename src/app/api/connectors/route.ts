@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { CANONICAL_ENTITY_NAMES } from "@/lib/connectors/types";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
@@ -9,6 +10,7 @@ import { getAdapter, getDefinition, listDefinitions } from "@/lib/connectors/reg
 import { createConnectorConfig, listConnectorConfigs } from "@/lib/db/repos/connectors";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { connectorConfigSecretErrors } from "@/lib/connectors/secret-policy";
 
 const restConfigSchema = z.object({
   kind: z.literal("rest"),
@@ -24,29 +26,7 @@ const restConfigSchema = z.object({
   oauth2Audience: z.string().trim().max(1000).optional(),
   oauth2Resource: z.string().trim().max(1000).optional(),
   apiKeyHeader: z.string().trim().max(200).optional(),
-  entity: z.enum([
-    "customer",
-    "supplier",
-    "employee",
-    "product",
-    "order",
-    "invoice",
-    "payment",
-    "account",
-    "project",
-    "inventory",
-    "order_line",
-    "production_run",
-    "resource_usage",
-    "shipment",
-    "asset_failure",
-    "cash_movement",
-    "shift",
-    "measurement",
-    "zone_balance",
-    "price_history",
-    "event",
-  ]),
+  entity: z.enum(CANONICAL_ENTITY_NAMES),
   recordsPath: z.string().trim().max(300).optional(),
   idField: z.string().trim().min(1).max(300),
   updatedAtField: z.string().trim().max(300).optional(),
@@ -87,10 +67,7 @@ const sqlConfigSchema = z.object({
   connectionStringEnvVar: z.string().trim().min(1).max(200),
   query: z.string().trim().min(1).max(20_000),
   checkpointParam: z.boolean().optional(),
-  entity: z.enum([
-    "customer", "supplier", "employee", "product", "order", "invoice",
-    "payment", "account", "project", "inventory", "order_line", "production_run", "resource_usage", "shipment", "asset_failure", "cash_movement", "shift", "measurement", "zone_balance", "price_history", "event",
-  ]),
+  entity: z.enum(CANONICAL_ENTITY_NAMES),
   idField: z.string().trim().min(1).max(300),
   updatedAtField: z.string().trim().max(300).optional(),
   fieldMap: z.record(z.string().max(100), z.string().max(300)),
@@ -105,10 +82,7 @@ const sqlConfigSchema = z.object({
 
 const fileConfigSchema = z.object({
   kind: z.literal("file"),
-  entity: z.enum([
-    "customer", "supplier", "employee", "product", "order", "invoice",
-    "payment", "account", "project", "inventory", "order_line", "production_run", "resource_usage", "shipment", "asset_failure", "cash_movement", "shift", "measurement", "zone_balance", "price_history", "event",
-  ]),
+  entity: z.enum(CANONICAL_ENTITY_NAMES),
   idField: z.string().trim().min(1).max(300),
   updatedAtField: z.string().trim().max(300).optional(),
   fieldMap: z.record(z.string().max(100), z.string().max(300)),
@@ -176,7 +150,7 @@ export async function POST(req: NextRequest) {
   const adapter = getAdapter(definition.id);
   if (!adapter) return localizedError(req, "api.connectors.adapterNotFound", 400);
 
-  const errors = adapter.validate(parsed.data.config);
+  const errors = [...adapter.validate(parsed.data.config), ...connectorConfigSecretErrors(parsed.data.config, session.orgId)];
   if (errors.length > 0) {
     return localizedErrorWith(req, "api.connectors.invalidConfig", 400, {
       details: errors.join("; "),

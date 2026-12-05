@@ -192,3 +192,171 @@ export async function retrieveChunks(params: {
       return rest;
     });
 }
+
+// ---------------------------------------------------------------------------
+// Soruda adı geçen belgeler
+// ---------------------------------------------------------------------------
+
+/**
+ * Belge türü bildiren isimler (gövde öneki). "Güçlü" isimler bir belgeyi
+ * açıkça adlandırır (rapor, tutanak, not, özet, taslak…); "zayıf" isimler
+ * (plan, politika, prosedür…) belge olmadan da kavram olarak kullanılır:
+ * eşleşen belge varsa getirilir ama bulunamazsa "belge yok" denmez.
+ */
+const STRONG_DOCUMENT_NOUNS = [
+  "rapor", "belge", "notu", "notla", "özet", "tasla", "tutana", "sözleşme",
+  "report", "document", "memo", "minutes", "summary", "draft", "contract", "notes",
+];
+const WEAK_DOCUMENT_NOUNS = ["plan", "politika", "prosedür", "talimat", "policy", "procedure"];
+const DOCUMENT_NOUNS = [...STRONG_DOCUMENT_NOUNS, ...WEAK_DOCUMENT_NOUNS];
+const MENTION_STOPWORDS = new Set([
+  "ve", "ile", "için", "göre", "nasıl", "ne", "neler", "hangi", "bu", "şu", "da", "de", "mi", "mı", "mu", "mü",
+  "hakkında", "gibi", "olan", "son", "tüm", "en", "ya", "veya", "ayrıca", "the", "and", "of", "in", "on", "for",
+  "what", "how", "does", "our", "my", "from", "about", "with", "say", "says", "latest", "last", "this", "that",
+]);
+
+function words(text: string): string[] {
+  return text
+    .toLocaleLowerCase("tr-TR")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+function nounOf(stems: readonly string[], token: string): boolean {
+  return stems.some((stem) => token.startsWith(stem) && token.length <= stem.length + 4);
+}
+
+function isDocumentNoun(token: string): boolean {
+  return nounOf(DOCUMENT_NOUNS, token);
+}
+
+function sameWord(a: string, b: string): boolean {
+  const n = Math.min(a.length, b.length, 5);
+  return n >= 3 && a.slice(0, n) === b.slice(0, n);
+}
+
+export interface DocumentMention {
+  /** Soruda geçen ifade, ör. "pazarlama planı taslağı". */
+  text: string;
+  /** Belge adını niteleyen, isimden hemen önceki kelime. */
+  qualifier: string;
+  nouns: string[];
+  /** Belge türü açıkça adlandırılmış mı (bulunamazsa "belge yok" denebilir). */
+  explicit: boolean;
+}
+
+/**
+ * Sorudaki belge adlandırmalarını bulur: bir belge ismi zinciri ("planı
+ * taslağı", "raporu") ve önündeki en fazla iki içerik kelimesi. Nitelikçi
+ * kelimesi olmayan genel kullanımlar ("raporda") adlandırma sayılmaz.
+ */
+export function documentMentions(question: string): DocumentMention[] {
+  const tokens = words(question);
+  const mentions: DocumentMention[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    if (!isDocumentNoun(tokens[i])) {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end + 1 < tokens.length && isDocumentNoun(tokens[end + 1])) end++;
+    const before: string[] = [];
+    for (let j = i - 1; j >= 0 && before.length < 2; j--) {
+      if (MENTION_STOPWORDS.has(tokens[j]) || tokens[j].length < 3 || isDocumentNoun(tokens[j])) break;
+      before.unshift(tokens[j]);
+    }
+    if (before.length > 0) {
+      const nouns = tokens.slice(i, end + 1);
+      mentions.push({
+        text: [...before, ...nouns].join(" "),
+        qualifier: before[before.length - 1],
+        nouns,
+        explicit: nouns.some((noun) => nounOf(STRONG_DOCUMENT_NOUNS, noun)),
+      });
+    }
+    i = end + 1;
+  }
+  return mentions;
+}
+
+function titleMatches(title: string, mention: DocumentMention): boolean {
+  const titleWords = words(title);
+  const has = (word: string) => titleWords.some((candidate) => sameWord(word, candidate));
+  return has(mention.qualifier) && mention.nouns.some(has);
+}
+
+/**
+ * Soruda adı açıkça geçen belgelerin parçaları (yalnızca aynı kurum ve rolün
+ * erişebildiği belgeler). Eşleşmeyen açık adlandırmalar `missing`, aynı türden
+ * olup sorudaki kelimelerle daha zayıf eşleşen adaylar `rejected` olarak döner
+ * (genel aramada da kullanılmaz);
+ * erişim izni olmayan belge de "bulunamadı" sayılır (varlığı sızdırılmaz).
+ */
+export async function retrieveNamedDocumentChunks(params: {
+  orgId: string;
+  role: string;
+  question: string;
+  maxDocuments?: number;
+  chunksPerDocument?: number;
+}): Promise<{ chunks: RetrievedChunk[]; missing: string[]; rejected: string[] }> {
+  const mentions = documentMentions(params.question);
+  if (mentions.length === 0) return { chunks: [], missing: [], rejected: [] };
+  await migrate();
+  const docs = await getDb().query<{ id: string; title: string }>(
+    `SELECT id, title FROM documents
+      WHERE org_id = $1 AND (allowed_roles IS NULL OR $2 = ANY(allowed_roles))
+      ORDER BY created_at DESC, id`,
+    [params.orgId, params.role]
+  );
+  const named: { id: string; title: string }[] = [];
+  const missing: string[] = [];
+  const rejected = new Set<string>();
+  // Sorudaki içerik kelimeleri (ay, yıl, birim adı…) aynı türden birden çok
+  // belgeyi ayırt eder: yalnızca en çok kelimesi eşleşen başlık(lar) seçilir.
+  const questionWords = words(params.question).filter((word) => word.length >= 3 && !MENTION_STOPWORDS.has(word));
+  const score = (title: string) => {
+    const titleWords = words(title);
+    return questionWords.filter((word) => titleWords.some((candidate) => sameWord(word, candidate))).length;
+  };
+  for (const mention of mentions) {
+    const hits = docs.rows.filter((doc) => titleMatches(doc.title, mention));
+    if (hits.length === 0) {
+      if (mention.explicit) missing.push(mention.text);
+      continue;
+    }
+    const scored = hits.map((doc) => ({ doc, score: score(doc.title) }));
+    const best = Math.max(...scored.map((item) => item.score));
+    for (const { doc, score: value } of scored) {
+      if (value !== best) rejected.add(doc.id);
+      else if (!named.some((n) => n.id === doc.id)) named.push(doc);
+    }
+  }
+  for (const doc of named) rejected.delete(doc.id);
+  const selected = named.slice(0, params.maxDocuments ?? 3);
+  if (selected.length === 0) return { chunks: [], missing, rejected: [...rejected] };
+
+  const rows = await getDb().query<{ document_id: string; chunk_index: number; text: string }>(
+    `SELECT document_id, chunk_index, text FROM document_chunks
+      WHERE org_id = $1 AND document_id = ANY($2::text[])
+      ORDER BY document_id, chunk_index`,
+    [params.orgId, selected.map((doc) => doc.id)]
+  );
+  const queryTerms = terms(params.question);
+  const perDocument = params.chunksPerDocument ?? 2;
+  const chunks: RetrievedChunk[] = [];
+  for (const doc of selected) {
+    const scored = rows.rows
+      .filter((row) => row.document_id === doc.id)
+      .map((row) => {
+        const lower = row.text.toLocaleLowerCase("tr-TR");
+        return { row, hits: queryTerms.reduce((sum, term) => sum + lower.split(term).length - 1, 0) };
+      })
+      .sort((a, b) => b.hits - a.hits || a.row.chunk_index - b.row.chunk_index)
+      .slice(0, perDocument);
+    for (const { row, hits } of scored) {
+      chunks.push({ documentId: doc.id, documentTitle: doc.title, chunkIndex: row.chunk_index, text: row.text, score: hits });
+    }
+  }
+  return { chunks, missing, rejected: [...rejected] };
+}

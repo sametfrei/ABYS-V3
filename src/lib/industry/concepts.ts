@@ -22,6 +22,7 @@ export type ConceptKind =
 export interface ConceptDefinition {
   id: string;
   label: string;
+  labelEn: string;
   kind: ConceptKind;
   keywords: string[];
 }
@@ -37,6 +38,7 @@ export interface ConceptFieldEvidence {
 export interface DetectedConcept {
   id: string;
   label: string;
+  labelEn: string;
   kind: ConceptKind;
   confidence: number;
   entityCount: number;
@@ -47,10 +49,13 @@ export interface DetectedConcept {
 export interface BusinessModelHint {
   id: string;
   label: string;
+  labelEn: string;
   confidence: number;
   requiredConceptIds: string[];
   supportingConceptIds: string[];
   evidence: string[];
+  /** `evidence` ile aynı sırada kavramların İngilizce etiketleri. */
+  evidenceEn: string[];
   note: string;
 }
 
@@ -61,46 +66,47 @@ export interface ConceptDetectionInput {
 }
 
 export const BUSINESS_CONCEPTS: ConceptDefinition[] = [
-  { id: "revenue", label: "Gelir / ciro", kind: "financial", keywords: ["revenue", "sales", "sale", "income", "turnover", "gmv", "ciro", "gelir"] },
-  { id: "cost", label: "Maliyet / gider", kind: "financial", keywords: ["cost", "cogs", "expense", "maliyet", "gider"] },
-  { id: "profit", label: "Kâr / marj", kind: "financial", keywords: ["profit", "margin", "ebitda", "ebit", "kar"] },
-  { id: "price", label: "Fiyat", kind: "commercial", keywords: ["price", "fiyat"] },
-  { id: "quantity", label: "Miktar / adet", kind: "volume", keywords: ["quantity", "qty", "units", "adet", "miktar"] },
-  { id: "currency", label: "Para birimi", kind: "financial", keywords: ["currency", "doviz"] },
-  { id: "customer", label: "Müşteri", kind: "party", keywords: ["customer", "client", "buyer", "musteri"] },
-  { id: "supplier", label: "Tedarikçi", kind: "party", keywords: ["supplier", "vendor", "tedarikci"] },
-  { id: "product", label: "Ürün / hizmet kalemi", kind: "commercial", keywords: ["product", "sku", "item", "urun"] },
-  { id: "inventory", label: "Stok / envanter", kind: "operational", keywords: ["inventory", "stock", "warehouse", "stok", "depo"] },
-  { id: "order", label: "Sipariş / işlem", kind: "commercial", keywords: ["order", "siparis", "purchase", "transaction"] },
-  { id: "employee", label: "Çalışan / personel", kind: "party", keywords: ["employee", "staff", "personel", "calisan"] },
-  { id: "time", label: "Zaman / tarih", kind: "temporal", keywords: ["date", "time", "timestamp", "tarih", "zaman"] },
-  { id: "production", label: "Üretim", kind: "operational", keywords: ["production", "produced", "manufacturing", "uretim", "output", "batch"] },
-  { id: "machine", label: "Makine / ekipman", kind: "operational", keywords: ["machine", "equipment", "makine", "tezgah"] },
-  { id: "quality", label: "Kalite / hata", kind: "operational", keywords: ["quality", "defect", "scrap", "rework", "kalite", "hata"] },
-  { id: "delivery", label: "Teslimat / sevkiyat", kind: "operational", keywords: ["delivery", "shipment", "shipping", "carrier", "teslimat", "sevkiyat"] },
-  { id: "subscription", label: "Abonelik / yinelenen gelir", kind: "commercial", keywords: ["subscription", "subscriber", "mrr", "arr", "churn", "abonelik"] },
-  { id: "marketing", label: "Pazarlama / talep", kind: "commercial", keywords: ["marketing", "campaign", "lead", "pazarlama", "reklam"] },
-  { id: "service", label: "Hizmet / destek", kind: "operational", keywords: ["service", "ticket", "support", "billable", "hizmet", "sla"] },
-  { id: "project", label: "Proje", kind: "operational", keywords: ["project", "proje", "milestone"] },
-  { id: "finance", label: "Kredi / mevduat / faiz", kind: "financial", keywords: ["loan", "deposit", "interest", "credit", "npl", "equity", "kredi", "mevduat", "faiz"] },
-  { id: "livestock", label: "Hayvan / süt / yem", kind: "operational", keywords: ["animal", "cattle", "cow", "herd", "livestock", "milk", "feed", "lactation", "veterinary", "hayvan", "inek", "sut", "yem"] },
-  { id: "location", label: "Konum / bölge", kind: "operational", keywords: ["location", "city", "country", "region", "address", "route", "lokasyon", "sehir", "bolge"] },
+  { id: "revenue", label: "Gelir / ciro", labelEn: "Revenue / turnover", kind: "financial", keywords: ["revenue", "sales", "sale", "income", "turnover", "gmv", "ciro", "gelir"] },
+  { id: "cost", label: "Maliyet / gider", labelEn: "Cost / expense", kind: "financial", keywords: ["cost", "cogs", "expense", "maliyet", "gider"] },
+  { id: "profit", label: "Kâr / marj", labelEn: "Profit / margin", kind: "financial", keywords: ["profit", "margin", "ebitda", "ebit", "kar"] },
+  { id: "price", label: "Fiyat", labelEn: "Price", kind: "commercial", keywords: ["price", "fiyat"] },
+  { id: "quantity", label: "Miktar / adet", labelEn: "Quantity / units", kind: "volume", keywords: ["quantity", "qty", "units", "adet", "miktar"] },
+  { id: "currency", label: "Para birimi", labelEn: "Currency", kind: "financial", keywords: ["currency", "doviz"] },
+  { id: "customer", label: "Müşteri", labelEn: "Customer", kind: "party", keywords: ["customer", "client", "buyer", "musteri"] },
+  { id: "supplier", label: "Tedarikçi", labelEn: "Supplier", kind: "party", keywords: ["supplier", "vendor", "tedarikci"] },
+  { id: "product", label: "Ürün / hizmet kalemi", labelEn: "Product / service item", kind: "commercial", keywords: ["product", "sku", "item", "urun"] },
+  { id: "inventory", label: "Stok / envanter", labelEn: "Inventory / stock", kind: "operational", keywords: ["inventory", "stock", "warehouse", "stok", "depo"] },
+  { id: "order", label: "Sipariş / işlem", labelEn: "Order / transaction", kind: "commercial", keywords: ["order", "siparis", "purchase", "transaction"] },
+  { id: "employee", label: "Çalışan / personel", labelEn: "Employee / staff", kind: "party", keywords: ["employee", "staff", "personel", "calisan"] },
+  { id: "time", label: "Zaman / tarih", labelEn: "Time / date", kind: "temporal", keywords: ["date", "time", "timestamp", "tarih", "zaman"] },
+  { id: "production", label: "Üretim", labelEn: "Production", kind: "operational", keywords: ["production", "produced", "manufacturing", "uretim", "output", "batch"] },
+  { id: "machine", label: "Makine / ekipman", labelEn: "Machine / equipment", kind: "operational", keywords: ["machine", "equipment", "makine", "tezgah"] },
+  { id: "quality", label: "Kalite / hata", labelEn: "Quality / defect", kind: "operational", keywords: ["quality", "defect", "scrap", "rework", "kalite", "hata"] },
+  { id: "delivery", label: "Teslimat / sevkiyat", labelEn: "Delivery / shipment", kind: "operational", keywords: ["delivery", "shipment", "shipping", "carrier", "teslimat", "sevkiyat"] },
+  { id: "subscription", label: "Abonelik / yinelenen gelir", labelEn: "Subscription / recurring revenue", kind: "commercial", keywords: ["subscription", "subscriber", "mrr", "arr", "churn", "abonelik"] },
+  { id: "marketing", label: "Pazarlama / talep", labelEn: "Marketing / demand", kind: "commercial", keywords: ["marketing", "campaign", "lead", "pazarlama", "reklam"] },
+  { id: "service", label: "Hizmet / destek", labelEn: "Service / support", kind: "operational", keywords: ["service", "ticket", "support", "billable", "hizmet", "sla"] },
+  { id: "project", label: "Proje", labelEn: "Project", kind: "operational", keywords: ["project", "proje", "milestone"] },
+  { id: "finance", label: "Kredi / mevduat / faiz", labelEn: "Loans / deposits / interest", kind: "financial", keywords: ["loan", "deposit", "interest", "credit", "npl", "equity", "kredi", "mevduat", "faiz"] },
+  { id: "livestock", label: "Hayvan / süt / yem", labelEn: "Animals / milk / feed", kind: "operational", keywords: ["animal", "cattle", "cow", "herd", "livestock", "milk", "feed", "lactation", "veterinary", "hayvan", "inek", "sut", "yem"] },
+  { id: "location", label: "Konum / bölge", labelEn: "Location / region", kind: "operational", keywords: ["location", "city", "country", "region", "address", "route", "lokasyon", "sehir", "bolge"] },
 ];
 
 export const BUSINESS_MODEL_RULES: Array<{
   id: string;
   label: string;
+  labelEn: string;
   required: string[];
   supporting: string[];
 }> = [
-  { id: "livestock_dairy", label: "Hayvancılık / süt üretimi", required: ["livestock"], supporting: ["production", "cost", "quality"] },
-  { id: "manufacturing", label: "Üretim / imalat", required: ["production"], supporting: ["machine", "quality", "inventory"] },
-  { id: "retail", label: "Perakende / stoktan satış", required: ["inventory", "order"], supporting: ["product", "revenue", "price"] },
-  { id: "logistics", label: "Lojistik / teslimat", required: ["delivery"], supporting: ["order", "location", "cost"] },
-  { id: "subscription", label: "Abonelik / yinelenen gelir", required: ["subscription"], supporting: ["revenue", "customer", "price"] },
-  { id: "service", label: "Hizmet / proje", required: ["service"], supporting: ["project", "employee", "customer"] },
-  { id: "banking", label: "Finans / kredi", required: ["finance"], supporting: ["customer", "quantity"] },
-  { id: "commerce", label: "Gelir / ticaret modeli", required: ["revenue"], supporting: ["customer", "product", "order"] },
+  { id: "livestock_dairy", label: "Hayvancılık / süt üretimi", labelEn: "Livestock / dairy production", required: ["livestock"], supporting: ["production", "cost", "quality"] },
+  { id: "manufacturing", label: "Üretim / imalat", labelEn: "Production / manufacturing", required: ["production"], supporting: ["machine", "quality", "inventory"] },
+  { id: "retail", label: "Perakende / stoktan satış", labelEn: "Retail / sales from stock", required: ["inventory", "order"], supporting: ["product", "revenue", "price"] },
+  { id: "logistics", label: "Lojistik / teslimat", labelEn: "Logistics / delivery", required: ["delivery"], supporting: ["order", "location", "cost"] },
+  { id: "subscription", label: "Abonelik / yinelenen gelir", labelEn: "Subscription / recurring revenue", required: ["subscription"], supporting: ["revenue", "customer", "price"] },
+  { id: "service", label: "Hizmet / proje", labelEn: "Service / project", required: ["service"], supporting: ["project", "employee", "customer"] },
+  { id: "banking", label: "Finans / kredi", labelEn: "Finance / lending", required: ["finance"], supporting: ["customer", "quantity"] },
+  { id: "commerce", label: "Gelir / ticaret modeli", labelEn: "Revenue / trading model", required: ["revenue"], supporting: ["customer", "product", "order"] },
 ];
 
 /** camelCase / snake_case / boşluk ayrımını tek tip token'lara indirger. */
@@ -180,6 +186,7 @@ export function detectBusinessConcepts(input: ConceptDetectionInput): DetectedCo
     detected.push({
       id: definition.id,
       label: definition.label,
+      labelEn: definition.labelEn,
       kind: definition.kind,
       confidence,
       entityCount,
@@ -211,10 +218,12 @@ export function inferBusinessModelHints(concepts: DetectedConcept[]): BusinessMo
     hints.push({
       id: rule.id,
       label: rule.label,
+      labelEn: rule.labelEn,
       confidence,
       requiredConceptIds: rule.required,
       supportingConceptIds: supporting.map((concept) => concept.id),
       evidence: [...required, ...supporting].map((concept) => concept!.label),
+      evidenceEn: [...required, ...supporting].map((concept) => concept!.labelEn),
       note: "Kavram kombinasyonuna dayalı öneridir; doğrulanmış sektör değildir.",
     });
   }

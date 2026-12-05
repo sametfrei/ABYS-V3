@@ -2,10 +2,12 @@ import { lookup } from "dns/promises";
 import { fetchPinned, fetchPinnedTokenRequest } from "@/lib/net/pinned-fetch";
 import type { ConnectorConfigRow } from "@/lib/db/repos/connectors";
 import type { SyncContext } from "./types";
+import { createPolicySecretResolver } from "./secret-policy";
 
 /**
  * Senkron ve bağlantı testi aynı yürütme bağlamını kullanır: sabitlenmiş DNS
- * (SSRF koruması), sırlar yalnızca ortam değişkeninden okunur.
+ * (SSRF koruması), sırlar yalnızca ortam değişkeninden ve connector sır
+ * politikasından geçerek okunur (çekirdek sırlar reddedilir; bkz. secret-policy).
  */
 export function createConnectorSyncContext(
   configRow: ConnectorConfigRow,
@@ -22,7 +24,7 @@ export function createConnectorSyncContext(
     fetchTokenImpl: (input, init) =>
       fetchPinnedTokenRequest(input instanceof Request ? input.url : input, init, resolveHost),
     resolveHost,
-    resolveSecret: (envVarName: string) => process.env[envVarName],
+    resolveSecret: createPolicySecretResolver(configRow.orgId),
     now: () => new Date(),
     sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
   };

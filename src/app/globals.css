@@ -53,6 +53,11 @@ body {
       var(--abys-bg-start) 45%,
       var(--abys-bg-end) 100%
     );
+  /* Kök öğe h-full (görünüm yüksekliği) olduğundan degrade her görünüm
+     yüksekliğinde tekrar ediyor ve uzun sayfalarda yatay bir dikiş çiziyordu. */
+  background-color: var(--abys-bg-end);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
   min-height: 100vh;
 }
 

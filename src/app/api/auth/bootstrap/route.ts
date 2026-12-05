@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, getPendingMigrationApprovals, migrate } from "@/lib/db/client";
 import { hashPassword } from "@/lib/auth/core";
-import { passwordSchema } from "@/lib/password-policy";
+import { serverPasswordSchema as passwordSchema } from "@/lib/auth/server-password-schema";
 import { SECTORS, type SectorId } from "@/lib/sectors";
 import { parseBody } from "@/lib/validation";
 import {

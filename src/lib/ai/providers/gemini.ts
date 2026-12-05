@@ -16,6 +16,13 @@ import type {
 } from "../provider";
 import { buildDecisionCasesPrompt } from "../decision-prompt";
 import { buildGroundedAnswerPrompt, validateGroundedQuestionAnswer } from "../grounded-answer";
+import {
+  BRIEFING_SLOTS,
+  buildExecutiveBriefingPrompt,
+  validateExecutiveBriefingDraft,
+  type ExecutiveBriefingDraft,
+  type ExecutiveBriefingParams,
+} from "../executive-briefing";
 
 let client: GoogleGenAI | null = null;
 
@@ -368,6 +375,39 @@ async function answerGroundedQuestion(params: GroundedQuestionParams): Promise<G
   return validateGroundedQuestionAnswer(JSON.parse(result.text) as unknown, params.evidence);
 }
 
+const executiveBriefingSchema = {
+  type: Type.OBJECT,
+  properties: {
+    statements: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          slot: { type: Type.STRING, enum: [...BRIEFING_SLOTS] },
+          label: { type: Type.STRING, enum: ["fact", "inference", "hypothesis", "recommendation"] },
+          text: { type: Type.STRING },
+          sourceRefs: { type: Type.ARRAY, items: { type: Type.STRING } },
+        },
+        required: ["slot", "label", "text", "sourceRefs"],
+      },
+    },
+  },
+  required: ["statements"],
+};
+
+async function generateExecutiveBriefing(params: ExecutiveBriefingParams): Promise<ExecutiveBriefingDraft> {
+  if (params.evidence.length === 0) {
+    throw new Error("Yönetici brifingi için kanıt bulunamadı.");
+  }
+  const result = await generateContentSafe(getClient(), {
+    model: "gemini-flash-latest",
+    contents: buildExecutiveBriefingPrompt(params),
+    config: { responseMimeType: "application/json", responseSchema: executiveBriefingSchema },
+  });
+  if (!result.text) throw new Error("Gemini boş brifing yanıtı döndürdü.");
+  return validateExecutiveBriefingDraft(JSON.parse(result.text) as unknown, params);
+}
+
 export const geminiProvider: AiProvider = {
   id: "gemini",
   generateBriefing,
@@ -376,4 +416,5 @@ export const geminiProvider: AiProvider = {
   assessRisk,
   analyzeDecisionCases,
   answerGroundedQuestion,
+  generateExecutiveBriefing,
 };
