@@ -38,7 +38,8 @@ const buildTime = process.env.BUILD_TIME || new Date().toISOString();
 
 const nextConfig: NextConfig = {
   ...(process.env.BUILD_STANDALONE === "1" ? { output: "standalone" as const } : {}),
-  serverExternalPackages: ["@electric-sql/pglite"],
+  // MSSQL/tedious pulls in OS-specific PowerShell helpers; load it at Node runtime, not in Turbopack instrumentation chunks.
+  serverExternalPackages: ["@electric-sql/pglite", "mssql"],
   env: { BUILD_SHA: buildSha, BUILD_TIME: buildTime },
   experimental: {
     // Dev kararlılığı: Turbopack dosya sistemi cache'i (Next 16.1'de dev'de
