@@ -21,6 +21,7 @@ function useLocale(): Locale {
 
 const KIND_TONE: Record<PriorityKind, string> = {
   action_overdue: "bg-abys-critical-soft text-abys-critical",
+  action_blocked: "bg-abys-critical-soft text-abys-critical",
   review_overdue: "bg-abys-critical-soft text-abys-critical",
   decision_case: "bg-abys-warning-soft text-abys-warning",
   signal: "bg-abys-warning-soft text-abys-warning",
@@ -31,7 +32,7 @@ const KIND_TONE: Record<PriorityKind, string> = {
 };
 
 const SUMMARY: Array<{ key: ShellKey; kinds: PriorityKind[] }> = [
-  { key: "priorities.sum.actions", kinds: ["action_overdue", "action_due_soon"] },
+  { key: "priorities.sum.actions", kinds: ["action_overdue", "action_due_soon", "action_blocked"] },
   { key: "priorities.sum.cases", kinds: ["decision_case"] },
   { key: "priorities.sum.signals", kinds: ["signal"] },
   { key: "priorities.sum.reviews", kinds: ["review_overdue", "review_due_soon"] },
@@ -40,6 +41,7 @@ const SUMMARY: Array<{ key: ShellKey; kinds: PriorityKind[] }> = [
 
 const RULES: ShellKey[] = [
   "priorities.rule.actions",
+  "priorities.rule.blocked",
   "priorities.rule.cases",
   "priorities.rule.ownership",
   "priorities.rule.signals",

@@ -1918,5 +1918,29 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS decision_cases_assignee ON decision_cases(org_id, assignee_id) WHERE assignee_id IS NOT NULL;
     `,
   },
+  {
+    id: 64,
+    name: "aksiyon engelleri: engel bildirimi ve cozum gecmisi",
+    sql: `
+      -- Yıkıcı değil: yalnızca yeni tablo. Bir aksiyonun ilerlemesini durduran engel, neye
+      -- ihtiyaç olduğu, kim bildirdi/çözdü ve nasıl çözüldü; aksiyon başına en fazla bir açık engel.
+      CREATE TABLE action_blockers (
+        id               TEXT PRIMARY KEY,
+        org_id           TEXT NOT NULL REFERENCES organizations(id),
+        action_id        TEXT NOT NULL REFERENCES actions(id),
+        reason           TEXT NOT NULL,
+        needs            TEXT,
+        raised_by_id     TEXT NOT NULL,
+        raised_by_name   TEXT NOT NULL,
+        raised_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+        resolution       TEXT,
+        resolved_by_id   TEXT,
+        resolved_by_name TEXT,
+        resolved_at      TIMESTAMPTZ
+      );
+      CREATE UNIQUE INDEX action_blockers_one_open ON action_blockers(org_id, action_id) WHERE resolved_at IS NULL;
+      CREATE INDEX action_blockers_org ON action_blockers(org_id, raised_at DESC);
+    `,
+  },
 
 ];

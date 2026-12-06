@@ -8,13 +8,14 @@ import type { KpiTitleParts } from "@/lib/signal-title";
  * (`PRIORITY_METHOD`) ve arayüzde aynen gösterilir.
  */
 
-export const PRIORITY_METHOD = "rules_v2";
+export const PRIORITY_METHOD = "rules_v3";
 export const PRIORITY_DUE_SOON_DAYS = 3;
 export const PRIORITY_MAX_ITEMS = 25;
 
 export type PriorityKind =
   | "action_overdue"
   | "action_due_soon"
+  | "action_blocked"
   | "decision_case"
   | "signal"
   | "review_overdue"
@@ -41,7 +42,9 @@ export type FactorCode =
   | "confidence"
   | "assigned_to_you"
   | "decide_by_overdue"
-  | "decide_by_soon";
+  | "decide_by_soon"
+  | "action_blocked"
+  | "blocked_days";
 
 export interface PriorityFactor {
   code: FactorCode;
@@ -172,32 +175,37 @@ export function scoreSignal(
 }
 
 export function scoreAction(
-  row: { id: string; title: string; owner: string; dueAt: Date | null; createdAt: Date },
+  row: { id: string; title: string; owner: string; dueAt: Date | null; createdAt: Date; blockedSince?: Date | null },
   now: Date
 ): PriorityItem | null {
-  if (!row.dueAt) return null;
-  const diff = row.dueAt.getTime() - now.getTime();
-  const common = { ...base("action_overdue", row.id, row.title, "/dashboard/actions", row.createdAt), dueAt: row.dueAt.toISOString(), owner: row.owner };
-  if (diff < 0) {
-    const days = Math.max(1, Math.floor(-diff / DAY));
-    return finish([
-      {
-        ...common,
-        factors: [
-          { code: "action_overdue", points: 60 },
-          { code: "action_overdue_days", points: Math.min(30, 3 * days), value: days },
-        ],
-      },
-    ])[0];
+  const factors: PriorityFactor[] = [];
+  let kind: PriorityKind | null = null;
+  if (row.dueAt) {
+    const diff = row.dueAt.getTime() - now.getTime();
+    if (diff < 0) {
+      const days = Math.max(1, Math.floor(-diff / DAY));
+      kind = "action_overdue";
+      factors.push({ code: "action_overdue", points: 60 }, { code: "action_overdue_days", points: Math.min(30, 3 * days), value: days });
+    } else {
+      const daysLeft = Math.floor(diff / DAY);
+      if (daysLeft <= PRIORITY_DUE_SOON_DAYS) {
+        kind = "action_due_soon";
+        factors.push({ code: "action_due_soon", points: 35 + (PRIORITY_DUE_SOON_DAYS - daysLeft) * 5, value: daysLeft });
+      }
+    }
   }
-  const daysLeft = Math.floor(diff / DAY);
-  if (daysLeft > PRIORITY_DUE_SOON_DAYS) return null;
+  if (row.blockedSince) {
+    const blocked = wholeDaysSince(row.blockedSince, now);
+    kind ??= "action_blocked";
+    factors.push({ code: "action_blocked", points: 40 }, { code: "blocked_days", points: Math.min(15, blocked), value: blocked });
+  }
+  if (!kind) return null;
   return finish([
     {
-      ...common,
-      id: `action_due_soon:${row.id}`,
-      kind: "action_due_soon",
-      factors: [{ code: "action_due_soon", points: 35 + (PRIORITY_DUE_SOON_DAYS - daysLeft) * 5, value: daysLeft }],
+      ...base(kind, row.id, row.title, "/dashboard/actions", row.createdAt),
+      dueAt: row.dueAt ? row.dueAt.toISOString() : null,
+      owner: row.owner,
+      factors,
     },
   ])[0];
 }

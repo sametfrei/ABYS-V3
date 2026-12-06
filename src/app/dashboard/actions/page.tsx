@@ -20,6 +20,7 @@ import {
 import { useSession } from "@/lib/use-session";
 import { localizeServerText } from "@/lib/server-text-i18n";
 import { isOwnBlockedByFourEyes } from "@/lib/four-eyes";
+import { ActionBlockerPanel, type ActionBlockerView } from "@/components/ActionBlockerPanel";
 
 /**
  * Aksiyon Merkezi (Faz 3): kararlardan doğan hesap verebilir aksiyonlar.
@@ -168,6 +169,9 @@ export default function ActionsPage() {
   const [error, setError] = useState<ShellKey | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState<ActionFilter>("all");
+  const [blockedOnly, setBlockedOnly] = useState(false);
+  const [blockers, setBlockers] = useState<Record<string, ActionBlockerView>>({});
+  const [canEditBlockers, setCanEditBlockers] = useState(false);
   const load = useCallback(() => setReloadKey((k) => k + 1), []);
 
   useEffect(() => {
@@ -200,8 +204,28 @@ export default function ActionsPage() {
     };
   }, [session, reloadKey]);
 
+  // Açık engeller ayrı uçtan; hata durumunda aksiyon listesi etkilenmez (engel bilgisi gösterilmez).
+  useEffect(() => {
+    if (session === undefined) return;
+    let cancelled = false;
+    fetch("/api/actions/blockers", { cache: "no-store" })
+      .then(async (res) => {
+        if (cancelled || !res.ok) return;
+        const body = (await res.json()) as { blockers: ActionBlockerView[]; canEdit: boolean };
+        if (cancelled) return;
+        setBlockers(Object.fromEntries(body.blockers.map((b) => [b.actionId, b])));
+        setCanEditBlockers(body.canEdit === true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [session, reloadKey]);
+
   const summary = actions === null ? null : summarizeActions(actions);
-  const visibleActions = actions === null ? [] : filterActions(actions, filter);
+  const blockedCount = actions === null ? 0 : actions.filter((a) => blockers[a.id]).length;
+  const visibleActions =
+    actions === null ? [] : blockedOnly ? actions.filter((a) => blockers[a.id]) : filterActions(actions, filter);
 
   return (
     <div>
@@ -231,14 +255,17 @@ export default function ActionsPage() {
             className="mb-3 flex flex-wrap gap-2"
           >
             {ACTION_FILTERS.map((option) => {
-              const active = filter === option.key;
+              const active = !blockedOnly && filter === option.key;
               const count = filterActions(actions, option.key).length;
               return (
                 <button
                   key={option.key}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setFilter(option.key)}
+                  onClick={() => {
+                    setBlockedOnly(false);
+                    setFilter(option.key);
+                  }}
                   className={
                     active
                       ? "text-xs rounded-full bg-abys-navy text-white px-3 py-1.5"
@@ -249,6 +276,18 @@ export default function ActionsPage() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              aria-pressed={blockedOnly}
+              onClick={() => setBlockedOnly(true)}
+              className={
+                blockedOnly
+                  ? "text-xs rounded-full bg-abys-critical text-white px-3 py-1.5"
+                  : "text-xs rounded-full border border-abys-critical/40 text-abys-critical px-3 py-1.5 hover:bg-abys-critical-soft"
+              }
+            >
+              {t(locale, "blocker.filter")} ({blockedCount})
+            </button>
           </div>
         )}
         {actions !== null && actions.length === 0 && !error && (
@@ -265,7 +304,7 @@ export default function ActionsPage() {
         )}
         <div className="space-y-3">
           {visibleActions.map((a) => (
-            <ActionCard key={a.id + ":" + a.owner + ":" + (a.due_at ?? "")} action={a} onChanged={load} />
+            <ActionCard key={a.id + ":" + a.owner + ":" + (a.due_at ?? "")} action={a} onChanged={load} blocker={blockers[a.id] ?? null} canEditBlockers={canEditBlockers} />
           ))}
         </div>
       </div>
@@ -333,7 +372,17 @@ function ActionSummary({ counts }: { counts: ActionSummaryCounts }) {
   );
 }
 
-function ActionCard({ action, onChanged }: { action: ActionRow; onChanged: () => void }) {
+function ActionCard({
+  action,
+  onChanged,
+  blocker,
+  canEditBlockers,
+}: {
+  action: ActionRow;
+  onChanged: () => void;
+  blocker: ActionBlockerView | null;
+  canEditBlockers: boolean;
+}) {
   const locale = useLocale();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -485,6 +534,7 @@ function ActionCard({ action, onChanged }: { action: ActionRow; onChanged: () =>
       )}
       {action.latest_outcome && <LatestOutcome outcome={action.latest_outcome} />}
       {action.latest_outcome && <OutcomeHistory decisionId={action.decision_id} />}
+      <ActionBlockerPanel actionId={action.id} status={action.status} blocker={blocker} canEdit={canEditBlockers} onChanged={onChanged} />
       {error && <p className="text-xs text-abys-critical mb-3">{error}</p>}
 
       <textarea

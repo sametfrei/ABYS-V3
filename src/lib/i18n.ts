@@ -124,6 +124,29 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "priorities.kind.action_blocked"
+  | "priorities.factor.action_blocked"
+  | "priorities.factor.blocked_days"
+  | "priorities.rule.blocked"
+  | "api.err.actionNotFound"
+  | "api.err.blockerActionNotActive"
+  | "api.err.blockerAlreadyOpen"
+  | "api.err.blockerNotOpen"
+  | "blocker.raise"
+  | "blocker.reason"
+  | "blocker.needs"
+  | "blocker.submit"
+  | "blocker.cancel"
+  | "blocker.saving"
+  | "blocker.blocked"
+  | "blocker.reasonLabel"
+  | "blocker.needsLabel"
+  | "blocker.raisedBy"
+  | "blocker.resolution"
+  | "blocker.resolve"
+  | "blocker.filter"
+  | "blocker.failed"
+  | "blocker.network"
   | "priorities.scaled"
   | "api.err.caseNotFound"
   | "api.err.caseNotOpen"
@@ -2962,6 +2985,29 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "priorities.kind.action_blocked": { tr: "Engellenmiş aksiyon", en: "Blocked action" },
+  "priorities.factor.action_blocked": { tr: "Engellendi", en: "Blocked" },
+  "priorities.factor.blocked_days": { tr: "{value} gündür engelli", en: "Blocked {value} days" },
+  "priorities.rule.blocked": { tr: "Engellenmiş aksiyon: açık engel +40 + engelli gün (en fazla 15); vadesi geçmiş/yaklaşan aksiyonda bu puanlar vade puanına eklenir.", en: "Blocked action: open blocker +40 + days blocked (max 15); for overdue or due-soon actions these points are added to the due-date points." },
+  "api.err.actionNotFound": { tr: "Aksiyon bulunamadı.", en: "Action not found." },
+  "api.err.blockerActionNotActive": { tr: "Yalnızca açık veya yürütülen aksiyonlar için engel bildirilebilir.", en: "A blocker can only be raised for open or in-progress actions." },
+  "api.err.blockerAlreadyOpen": { tr: "Bu aksiyonun zaten açık bir engeli var; önce onu çözün.", en: "This action already has an open blocker; resolve it first." },
+  "api.err.blockerNotOpen": { tr: "Bu aksiyonun açık bir engeli yok.", en: "This action has no open blocker." },
+  "blocker.raise": { tr: "Engel bildir", en: "Report a blocker" },
+  "blocker.reason": { tr: "Ne ilerlemeyi durduruyor?", en: "What is stopping progress?" },
+  "blocker.needs": { tr: "Çözmek için ne/kim gerekli? (isteğe bağlı)", en: "What or who is needed to resolve it? (optional)" },
+  "blocker.submit": { tr: "Engeli kaydet", en: "Save blocker" },
+  "blocker.cancel": { tr: "Vazgeç", en: "Cancel" },
+  "blocker.saving": { tr: "Kaydediliyor…", en: "Saving\u2026" },
+  "blocker.blocked": { tr: "Engellendi · {days} gündür", en: "Blocked \u00b7 {days} days" },
+  "blocker.reasonLabel": { tr: "Neden:", en: "Reason:" },
+  "blocker.needsLabel": { tr: "Gerekli:", en: "Needed:" },
+  "blocker.raisedBy": { tr: "Bildiren: {name} · {date}", en: "Reported by {name} \u00b7 {date}" },
+  "blocker.resolution": { tr: "Nasıl çözüldü?", en: "How was it resolved?" },
+  "blocker.resolve": { tr: "Engeli kaldır", en: "Resolve blocker" },
+  "blocker.filter": { tr: "Engelli", en: "Blocked" },
+  "blocker.failed": { tr: "İşlem başarısız (HTTP {status}).", en: "Request failed (HTTP {status})." },
+  "blocker.network": { tr: "Bağlantı hatası; tekrar deneyin.", en: "Connection error; please try again." },
   "priorities.scaled": { tr: "Ham toplam {raw}; faktörler 100 üst sınırına orantılı ölçeklendi (toplam {score}).", en: "Raw total {raw}; factors were scaled proportionally to the 100 cap (total {score})." },
   "api.err.caseNotFound": { tr: "Vaka bulunamadı.", en: "Case not found." },
   "api.err.caseNotOpen": { tr: "Yalnızca açık vakalara karar sahibi atanabilir.", en: "An owner can only be assigned to open cases." },
@@ -2998,7 +3044,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "priorities.title": { tr: "Şimdi neye", en: "What needs my" },
   "priorities.titleAccent": { tr: "bakmalıyım?", en: "attention now?" },
   "priorities.subtitle": { tr: "Açık vakalar, sinyaller, vadesi geçen aksiyonlar, gözden geçirmeler ve onayınızı bekleyen kalemler tek sırada; her puanın nedeni görünür.", en: "Open cases, signals, overdue actions, reviews and items awaiting your approval in one ranked list; every score shows its reasons." },
-  "priorities.method": { tr: "Kural tabanlı sıralama (rules_v2): yapay zekâ kullanılmaz; puan yalnızca kayıtlı verilerden ve aşağıdaki kurallardan hesaplanır.", en: "Rule-based ranking (rules_v2): no AI is used; the score is computed only from recorded data and the rules below." },
+  "priorities.method": { tr: "Kural tabanlı sıralama (rules_v3): yapay zekâ kullanılmaz; puan yalnızca kayıtlı verilerden ve aşağıdaki kurallardan hesaplanır.", en: "Rule-based ranking (rules_v3): no AI is used; the score is computed only from recorded data and the rules below." },
   "priorities.loading": { tr: "Öncelikler hesaplanıyor…", en: "Calculating priorities\u2026" },
   "priorities.error.unauthorized": { tr: "Oturum gerekli.", en: "Sign-in required." },
   "priorities.error.forbidden": { tr: "Öncelikleri görme yetkiniz yok.", en: "You are not allowed to view priorities." },

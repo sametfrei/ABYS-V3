@@ -59,11 +59,13 @@ export async function buildPriorityQueue(params: {
         ORDER BY s.created_at ASC LIMIT 300`,
       [org]
     ),
-    db.query<{ id: string; title: string; owner: string; due_at: string | Date; created_at: string | Date }>(
-      `SELECT id, title, owner, due_at, created_at FROM actions
-        WHERE org_id = $1 AND status IN ('open', 'in_progress') AND due_at IS NOT NULL
-          AND due_at < $2::timestamptz + interval '4 days'
-        ORDER BY due_at ASC LIMIT 300`,
+    db.query<{ id: string; title: string; owner: string; due_at: string | Date | null; created_at: string | Date; blocked_since: string | Date | null }>(
+      `SELECT a.id, a.title, a.owner, a.due_at, a.created_at, b.raised_at AS blocked_since
+         FROM actions a
+         LEFT JOIN action_blockers b ON b.org_id = a.org_id AND b.action_id = a.id AND b.resolved_at IS NULL
+        WHERE a.org_id = $1 AND a.status IN ('open', 'in_progress')
+          AND ((a.due_at IS NOT NULL AND a.due_at < $2::timestamptz + interval '4 days') OR b.id IS NOT NULL)
+        ORDER BY a.due_at ASC NULLS LAST LIMIT 300`,
       [org, now.toISOString()]
     ),
     listDecisionReviews(org, now),
@@ -83,7 +85,10 @@ export async function buildPriorityQueue(params: {
     if (item) items.push(item);
   }
   for (const row of actions.rows) {
-    const item = scoreAction({ id: row.id, title: row.title, owner: row.owner, dueAt: d(row.due_at), createdAt: d(row.created_at) }, now);
+    const item = scoreAction(
+      { id: row.id, title: row.title, owner: row.owner, dueAt: row.due_at ? d(row.due_at) : null, createdAt: d(row.created_at), blockedSince: row.blocked_since ? d(row.blocked_since) : null },
+      now
+    );
     if (item) items.push(item);
   }
   for (const review of reviews.reviews) {
