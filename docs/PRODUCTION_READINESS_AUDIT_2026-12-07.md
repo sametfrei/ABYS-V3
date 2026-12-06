@@ -105,6 +105,9 @@ Etiketler: **DONE** (kod + test kanıtı var) · **PARTIAL** (çalışıyor, kan
 |---|---|---|
 | `a693f01` | success | success |
 | `f164401` | success | success |
+| `fbdc4a6` (bu turun 6 commit'i; yeni lock ve override'lar) | success — run 47712881203 (`pull_request`), adım 13 "Full dependency audit" dahil tüm adımlar başarılı | success — run 47712881120 (`pull_request`) ve 47712874852 (`push`); kurulum, NSIS derleme, SHA-256 doğrulama ve yükleme adımları başarılı |
+
+`fbdc4a6` için "Publish versioned image to GHCR" işi **atlandı** (yalnız main'e push'ta koşuyor). Docker imajı bu yüzden CI'da derlenmedi; yalnız `docker compose config` doğrulandı.
 
 ## 7. Son doğrulama (bu turun commit'lerinin içeriği; commit öncesi çalışma ağacında koşuldu)
 
@@ -125,7 +128,8 @@ Tam paketler, temiz `npm ci` ile kurulmuş izole bir kopyada (`final-x/repo`) ko
 ABYS kodu `AI_AGENT`'ı okumuyor (yalnız Vitest'in `std-env`'i); iki tam koşunun sayıları aynı.
 
 **Doğrulanmamış olanlar**
-- **Yeni override'lar ve lock ile Windows NSIS paketlemesi:** push yapılmadığı için yeni `desktop-windows.yml` CI koşusu yok. Önceki başarılı NSIS kanıtları (`a693f01`, `f164401`) eski lock'a ait.
-- **Docker imaj derlemesi:** Dockerfile'daki stub `COPY` satırı dahil. Yerelde Docker yok, çalıştırılmadı; CI'daki imaj işi yalnız main push'ta koşuyor.
+- **Docker imaj derlemesi:** Dockerfile'daki stub `COPY` satırı dahil. Yerelde Docker yok; `fbdc4a6` için GHCR işi atlandı (yalnız main push'ta koşuyor). Main'e birleştirmeden önce imaj derlemesi ayrıca doğrulanmalı.
+
+Yeni override'lar ve lock ile Windows NSIS paketlemesi push'tan sonra doğrulandı (§6, `fbdc4a6`).
 
 Bu bölüm üretim sürümü onayı değildir. §5'teki dış engeller açık.
