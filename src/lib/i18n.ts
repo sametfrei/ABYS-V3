@@ -168,6 +168,23 @@ export type ShellKey =
   | "api.connectors.remoteError"
   | "api.connectors.emptyResponse"
   | "api.connectors.invalidConfig"
+  | "api.connectors.wsdl.rate_limited"
+  | "api.connectors.wsdl.invalid_request"
+  | "api.connectors.wsdl.invalid_url"
+  | "api.connectors.wsdl.host_not_allowed"
+  | "api.connectors.wsdl.fetch_failed"
+  | "api.connectors.wsdl.redirect_rejected"
+  | "api.connectors.wsdl.invalid_content_type"
+  | "api.connectors.wsdl.too_large"
+  | "api.connectors.wsdl.invalid_xml"
+  | "api.connectors.wsdl.not_wsdl11"
+  | "api.connectors.wsdl.unsupported_construct"
+  | "api.connectors.wsdl.endpoint_rejected"
+  | "api.connectors.wsdl.ambiguous_endpoint"
+  | "api.connectors.wsdl.selection_not_found"
+  | "api.connectors.wsdl.no_compatible_operation"
+  | "api.connectors.wsdl.duplicate_definition"
+  | "api.connectors.wsdl.invalid_definition"
   | "api.connectors.invalidMapping"
   | "api.connectors.mappingUnchanged"
   | "api.connectors.configChanged"
@@ -468,6 +485,38 @@ export type ShellKey =
   | "connectors.soapParametersLabel"
   | "connectors.soapParametersJsonInvalid"
   | "connectors.soapMaxRecordsInvalid"
+  | "connectors.soapPaginationLabel"
+  | "connectors.soapPaginationNone"
+  | "connectors.soapPaginationPage"
+  | "connectors.soapPaginationCursor"
+  | "connectors.soapPageParamLabel"
+  | "connectors.soapPageSizeParamLabel"
+  | "connectors.soapPageSizeLabel"
+  | "connectors.soapCursorParamLabel"
+  | "connectors.soapCursorPathLabel"
+  | "connectors.soapMaxPagesLabel"
+  | "connectors.soapPageSizeInvalid"
+  | "connectors.soapMaxPagesInvalid"
+  | "connectors.wsdlUrlLabel"
+  | "connectors.wsdlDiscover"
+  | "connectors.wsdlDiscovering"
+  | "connectors.wsdlEndpointChoiceLabel"
+  | "connectors.wsdlEndpointChoicePlaceholder"
+  | "connectors.wsdlOperationLabel"
+  | "connectors.wsdlOperationPlaceholder"
+  | "connectors.wsdlNote"
+  | "connectors.wsdlFilled"
+  | "connectors.wsdlRecordsPathManual"
+  | "connectors.wsdlUnqualified"
+  | "connectors.wsdlSkipped"
+  | "connectors.wsdlUrlRequired"
+  | "connectors.soapWsseLabel"
+  | "connectors.soapWsseNone"
+  | "connectors.soapWsseDigest"
+  | "connectors.soapWsseUsernameEnvLabel"
+  | "connectors.soapWssePasswordEnvLabel"
+  | "connectors.soapWsseNote"
+  | "connectors.soapWsseAuthConflict"
   | "connectors.updatedAtFieldPlaceholder"
   | "connectors.paginationPage"
   | "connectors.paginationNone"
@@ -2785,6 +2834,23 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Geçersiz konfigürasyon: {details}",
     en: "Invalid configuration: {details}",
   },
+  "api.connectors.wsdl.rate_limited": { tr: "WSDL keşfi istek sınırı aşıldı; bir dakika sonra tekrar deneyin.", en: "WSDL discovery rate limit exceeded; try again in a minute." },
+  "api.connectors.wsdl.invalid_request": { tr: "Geçersiz WSDL keşif isteği.", en: "Invalid WSDL discovery request." },
+  "api.connectors.wsdl.invalid_url": { tr: "WSDL adresi HTTPS olmalı; kimlik bilgisi veya parça (#) içeremez.", en: "The WSDL URL must be HTTPS and must not contain credentials or a fragment (#)." },
+  "api.connectors.wsdl.host_not_allowed": { tr: "WSDL hostu ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS içinde tam host:port olarak izinli değil veya ağ politikasınca reddedildi.", en: "The WSDL host is not allowed as an exact host:port in ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS or was rejected by network policy." },
+  "api.connectors.wsdl.fetch_failed": { tr: "WSDL alınamadı.", en: "The WSDL could not be retrieved." },
+  "api.connectors.wsdl.redirect_rejected": { tr: "WSDL adresi yönlendirme döndürdü; güvenlik nedeniyle izlenmedi.", en: "The WSDL URL returned a redirect; it was not followed for security reasons." },
+  "api.connectors.wsdl.invalid_content_type": { tr: "WSDL yanıtı UTF-8 XML içerik türünde değil.", en: "The WSDL response is not a UTF-8 XML content type." },
+  "api.connectors.wsdl.too_large": { tr: "WSDL 2MB sınırını aşıyor.", en: "The WSDL exceeds the 2MB limit." },
+  "api.connectors.wsdl.invalid_xml": { tr: "WSDL güvenli XML kurallarını karşılamıyor (DTD, varlık, yorum, CDATA, işleme talimatı kabul edilmez; yalnızca UTF-8).", en: "The WSDL does not meet the safe XML rules (no DTD, entities, comments, CDATA or processing instructions; UTF-8 only)." },
+  "api.connectors.wsdl.not_wsdl11": { tr: "Belge desteklenen bir WSDL 1.1 tanımı değil.", en: "The document is not a supported WSDL 1.1 definition." },
+  "api.connectors.wsdl.unsupported_construct": { tr: "Desteklenmeyen WSDL yapısı: {construct}. Yalnızca SOAP 1.1/1.2 document/literal wrapped alt kümesi desteklenir.", en: "Unsupported WSDL construct: {construct}. Only the SOAP 1.1/1.2 document/literal wrapped subset is supported." },
+  "api.connectors.wsdl.endpoint_rejected": { tr: "WSDL servis adresi reddedildi: HTTPS olmalı, kimlik/parça içermemeli ve WSDL adresiyle aynı kökende olmalı.", en: "The WSDL service address was rejected: it must be HTTPS, contain no credentials/fragment and share the WSDL URL's origin." },
+  "api.connectors.wsdl.ambiguous_endpoint": { tr: "WSDL birden fazla uyumlu servis/port içeriyor; birini açıkça seçin.", en: "The WSDL contains more than one compatible service/port; select one explicitly." },
+  "api.connectors.wsdl.selection_not_found": { tr: "Seçilen servis/port WSDL'de uyumlu değil.", en: "The selected service/port is not compatible in the WSDL." },
+  "api.connectors.wsdl.no_compatible_operation": { tr: "Uyumlu (document/literal wrapped, salt-okunur) SOAP operasyonu bulunamadı.", en: "No compatible (document/literal wrapped, read-only) SOAP operation was found." },
+  "api.connectors.wsdl.duplicate_definition": { tr: "WSDL veya XSD aynı adı birden fazla kez tanımlıyor; belirsiz tanım güvenlik nedeniyle reddedildi.", en: "The WSDL or XSD defines the same name more than once; the ambiguous definition was rejected for safety." },
+  "api.connectors.wsdl.invalid_definition": { tr: "WSDL'de eksik/geçersiz ad, bozuk QName referansı veya tanımsız bağlama var.", en: "The WSDL has a missing/invalid name, a malformed QName reference or an undefined binding." },
   "api.connectors.invalidMapping": {
     tr: "Geçersiz eşleme: {details}",
     en: "Invalid mapping: {details}",
@@ -3334,7 +3400,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "connectors.sqlQueryLabel": { tr: "Salt-okunur SQL sorgusu", en: "Read-only SQL query" },
   "connectors.sqlCheckpointHelp": { tr: "Artımlı senkron: PostgreSQL $1, SQL Server @p1, MySQL ? parametresi. Sorgu şablonunu buna göre yaz.", en: "Incremental sync: PostgreSQL $1, SQL Server @p1, MySQL ? parameter. Write the query template accordingly." },
   "connectors.sqlSecurityHelp": { tr: "Bağlantı bilgisi ABYS veritabanına kaydedilmez; yalnızca ortam değişkeni adı saklanır. SQL Server için SELECT-only kullanıcı zorunlu; diğerlerinde de SELECT-only hesap kullanın. En fazla 5.000 satır okunur.", en: "Connection details are not stored in the ABYS database; only the environment variable name is saved. A SELECT-only user is required for SQL Server; use a SELECT-only account for the others too. At most 5,000 rows are read." },
-  "connectors.soapNote": { tr: "Yalnızca HTTPS. Uç noktanın tam host:port değeri ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS içinde izinli olmalı. Operasyon salt-okunur olmalı (Get/List/Query… ile başlar, yazma fiili içermez). WSDL içe aktarma, sayfalama ve WS-Security desteklenmez. Kimlik bilgisi girilmez; yalnızca ortam değişkeni adı saklanır.", en: "HTTPS only. The endpoint's exact host:port must be allowed in ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS. The operation must be read-only (starts with Get/List/Query…, no write verb). WSDL import, pagination and WS-Security are not supported. No credential is entered; only the environment variable name is stored." },
+  "connectors.soapNote": { tr: "Yalnızca HTTPS. Uç noktanın tam host:port değeri ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS içinde izinli olmalı. Operasyon salt-okunur olmalı (Get/List/Query… ile başlar, yazma fiili içermez). Tam WSDL içe aktarma yoktur; yalnızca alan ön doldurma için sınırlı WSDL 1.1 keşfi (document/literal wrapped) vardır. WS-Security'den yalnızca UsernameToken PasswordDigest desteklenir (XML Signature, şifreleme, SAML yok). Sayfalama isteğe bağlıdır (sayfa numarası veya imleç; en fazla 100 sayfa); bağlantı testi yalnızca ilk sayfayı okur. Kimlik bilgisi girilmez; yalnızca ortam değişkeni adı saklanır.", en: "HTTPS only. The endpoint's exact host:port must be allowed in ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS. The operation must be read-only (starts with Get/List/Query…, no write verb). There is no full WSDL import; only a bounded WSDL 1.1 discovery (document/literal wrapped) prefills fields. Of WS-Security only UsernameToken PasswordDigest is supported (no XML Signature, encryption or SAML). Pagination is optional (page number or cursor; at most 100 pages); the connection test reads only the first page. No credential is entered; only the environment variable name is stored." },
   "connectors.soapEndpointLabel": { tr: "SOAP uç noktası (HTTPS)", en: "SOAP endpoint (HTTPS)" },
   "connectors.soapVersionLabel": { tr: "SOAP sürümü", en: "SOAP version" },
   "connectors.soapActionLabel": { tr: "SOAPAction", en: "SOAPAction" },
@@ -3358,6 +3424,38 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "connectors.soapParametersLabel": { tr: "Sabit operasyon parametreleri (JSON: ad → metin)", en: "Fixed operation parameters (JSON: name → text)" },
   "connectors.soapParametersJsonInvalid": { tr: "SOAP parametreleri geçerli bir JSON nesnesi olmalı ve tüm değerler metin olmalı.", en: "SOAP parameters must be a valid JSON object with text values only." },
   "connectors.soapMaxRecordsInvalid": { tr: "En fazla kayıt pozitif bir tam sayı olmalı.", en: "Maximum records must be a positive integer." },
+  "connectors.soapPaginationLabel": { tr: "Sayfalama", en: "Pagination" },
+  "connectors.soapPaginationNone": { tr: "Sayfalama yok", en: "No pagination" },
+  "connectors.soapPaginationPage": { tr: "Sayfa numarası", en: "Page number" },
+  "connectors.soapPaginationCursor": { tr: "İmleç (cursor)", en: "Cursor" },
+  "connectors.soapPageParamLabel": { tr: "Sayfa parametresi", en: "Page parameter" },
+  "connectors.soapPageSizeParamLabel": { tr: "Sayfa boyutu parametresi (isteğe bağlı)", en: "Page size parameter (optional)" },
+  "connectors.soapPageSizeLabel": { tr: "Sayfa boyutu", en: "Page size" },
+  "connectors.soapCursorParamLabel": { tr: "İmleç parametresi", en: "Cursor parameter" },
+  "connectors.soapCursorPathLabel": { tr: "Yanıttaki imleç yolu", en: "Cursor path in response" },
+  "connectors.soapMaxPagesLabel": { tr: "En fazla sayfa", en: "Maximum pages" },
+  "connectors.soapPageSizeInvalid": { tr: "Sayfa boyutu 1–1000 arasında tam sayı olmalı.", en: "Page size must be an integer between 1 and 1000." },
+  "connectors.soapMaxPagesInvalid": { tr: "En fazla sayfa 1–100 arasında tam sayı olmalı.", en: "Maximum pages must be an integer between 1 and 100." },
+  "connectors.wsdlUrlLabel": { tr: "WSDL adresi (HTTPS)", en: "WSDL URL (HTTPS)" },
+  "connectors.wsdlDiscover": { tr: "WSDL'den keşfet", en: "Discover from WSDL" },
+  "connectors.wsdlDiscovering": { tr: "WSDL okunuyor…", en: "Reading WSDL…" },
+  "connectors.wsdlEndpointChoiceLabel": { tr: "Servis / port", en: "Service / port" },
+  "connectors.wsdlEndpointChoicePlaceholder": { tr: "Servis/port seçin", en: "Select a service/port" },
+  "connectors.wsdlOperationLabel": { tr: "Keşfedilen okuma operasyonu", en: "Discovered read operation" },
+  "connectors.wsdlOperationPlaceholder": { tr: "Operasyon seçin", en: "Select an operation" },
+  "connectors.wsdlNote": { tr: "Yalnızca WSDL 1.1, SOAP 1.1/1.2, document/literal wrapped ve salt-okunur operasyonlar. wsdl:import, xsd:import/include, WS-Policy, SOAP başlıkları, rpc/encoded, MTOM ve WSDL 2.0 reddedilir. WSDL adresi ve içeriği saklanmaz; varlık, kimlik alanı ve alan eşlemesi elle girilir.", en: "WSDL 1.1, SOAP 1.1/1.2, document/literal wrapped and read-only operations only. wsdl:import, xsd:import/include, WS-Policy, SOAP headers, rpc/encoded, MTOM and WSDL 2.0 are rejected. The WSDL URL and content are not stored; entity, ID field and field mapping are entered manually." },
+  "connectors.wsdlFilled": { tr: "Alanlar WSDL'den dolduruldu: {operation}.", en: "Fields filled from WSDL: {operation}." },
+  "connectors.wsdlRecordsPathManual": { tr: "Kayıt yolu şemadan güvenle çıkarılamadı; kayıt yolunu elle girin.", en: "The records path could not be inferred safely from the schema; enter the records path manually." },
+  "connectors.wsdlUnqualified": { tr: "Şema elementFormDefault=qualified değil; sabit parametreler bu servisle uyumsuz olabilir.", en: "The schema is not elementFormDefault=qualified; fixed parameters may be incompatible with this service." },
+  "connectors.wsdlSkipped": { tr: "{count} operasyon atlandı (yazma, wrapped olmayan veya desteklenmeyen).", en: "{count} operations skipped (write, not wrapped or unsupported)." },
+  "connectors.wsdlUrlRequired": { tr: "WSDL adresi gerekli.", en: "WSDL URL is required." },
+  "connectors.soapWsseLabel": { tr: "WS-Security", en: "WS-Security" },
+  "connectors.soapWsseNone": { tr: "WS-Security yok", en: "No WS-Security" },
+  "connectors.soapWsseDigest": { tr: "UsernameToken PasswordDigest", en: "UsernameToken PasswordDigest" },
+  "connectors.soapWsseUsernameEnvLabel": { tr: "WS-Security kullanıcı adı ortam değişkeni adı", en: "WS-Security username environment variable name" },
+  "connectors.soapWssePasswordEnvLabel": { tr: "WS-Security parola ortam değişkeni adı", en: "WS-Security password environment variable name" },
+  "connectors.soapWsseNote": { tr: "Yalnızca OASIS UsernameToken PasswordDigest (her istekte taze Nonce + Created). PasswordText, XML Signature, şifreleme ve SAML desteklenmez. Kimlik Authorization başlığıyla taşınmaz: kimlik doğrulama 'Kimlik yok' veya 'API anahtarı' (ağ geçidi) olmalı.", en: "OASIS UsernameToken PasswordDigest only (fresh Nonce + Created on every request). PasswordText, XML Signature, encryption and SAML are not supported. The identity is not sent in the Authorization header: authentication must be 'None' or 'API key' (gateway)." },
+  "connectors.soapWsseAuthConflict": { tr: "WS-Security UsernameToken, Basic veya Bearer kimlik doğrulamasıyla birlikte kullanılamaz; 'Kimlik yok' veya 'API anahtarı' seçin.", en: "WS-Security UsernameToken cannot be combined with Basic or Bearer authentication; choose 'None' or 'API key'." },
   "connectors.updatedAtFieldPlaceholder": {
     tr: "Güncelleme zamanı alanı",
     en: "Updated-at field",

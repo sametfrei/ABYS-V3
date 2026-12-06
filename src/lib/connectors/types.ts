@@ -192,7 +192,17 @@ export interface FileConnectorConfig {
  * Genel SOAP RPC okuma konnektörü (WSDL içe aktarma YOK). Tek bir okuma
  * operasyonu, sabit parametrelerle POST edilir; yanıt zarfından `recordsPath`
  * ile seçilen öğeler yalnızca açık `fieldMap` üzerinden kanonik kayda dönüşür.
- * Sayfalama yoktur: tek istek, `maxRecords` üst sınırı.
+ *
+ * - Sayfalama isteğe bağlıdır (varsayılan `none` = tek istek): `page` (sayfa
+ *   numarası parametresi; veri sonu yalnızca boş sayfa) veya `cursor` (yanıttaki
+ *   `cursorPath` yaprağı her yanıtta bulunmalı; yalnızca açıkça boş/`xsi:nil`
+ *   imleç bitirir). En fazla `maxPages` istek (varsayılan 10, üst sınır 100) ve
+ *   tüm sayfalarda toplam `maxRecords` kayıt; sınıra takılan senkronda checkpoint
+ *   ilerlemez.
+ * - İsteğe bağlı `wsSecurity`: YALNIZCA OASIS UsernameToken PasswordDigest
+ *   (her iletimde taze Nonce + wsu:Created); yalnızca ortam değişkeni adları
+ *   saklanır. PasswordText, XML Signature/Encryption, SAML ve diğer WS-Security
+ *   mekanizmaları desteklenmez.
  */
 export interface SoapConnectorConfig {
   kind: "soap";
@@ -228,8 +238,37 @@ export interface SoapConnectorConfig {
   eventTimeField?: string;
   /** Artımlı senkron: checkpoint değeri bu ada sahip parametre öğesiyle gönderilir. */
   updatedSinceParam?: string;
+  /** Tüm sayfalar boyunca toplam kayıt sınırı. */
   maxRecords?: number;
+  /**
+   * Sayfalama (varsayılan `none`). `page`: sayfa numarası (+isteğe bağlı sayfa
+   * boyutu, `pageSizeParam` verilirse `pageSize` değeriyle) parametre öğesi
+   * olarak gönderilir; veri sonu yalnızca kayıtsız (boş) sayfadır. `cursor`:
+   * yanıt öğesi altındaki `cursorPath` yaprağı bir sonraki istekte
+   * `cursorParam` ile gönderilir; öğe her yanıtta bulunmalıdır, son sayfa
+   * açıkça boş veya `xsi:nil` imleçle bildirilir (eksik öğe hatadır).
+   */
+  pagination?: SoapPagination;
+  /** En fazla istek (sayfa) sayısı; varsayılan 10, üst sınır 100. */
+  maxPages?: number;
+  /**
+   * İsteğe bağlı mesaj düzeyi kimlik: YALNIZCA OASIS UsernameToken PasswordDigest
+   * (nonce + wsu:Created). Yalnızca ortam değişkeni ADLARI saklanır; değerler
+   * çağrı anında çözülür. PasswordText, XML Signature/Encryption, SAML vb. yok.
+   * Kimliği Authorization başlığında taşıyan `basic`/`bearer_token` ile birlikte
+   * kullanılamaz (iki rakip kimlik); `none` veya ağ geçidi anahtarı `api_key` ile kullanılır.
+   */
+  wsSecurity?: {
+    type: "username_token_digest";
+    usernameEnvVar: string;
+    passwordEnvVar: string;
+  };
 }
+
+export type SoapPagination =
+  | { type: "none" }
+  | { type: "page"; pageParam: string; pageSizeParam?: string; pageSize: number; startPage?: number }
+  | { type: "cursor"; cursorParam: string; cursorPath: string };
 
 export type ConnectorConfig = RestConnectorConfig | SqlConnectorConfig | FileConnectorConfig | SoapConnectorConfig;
 

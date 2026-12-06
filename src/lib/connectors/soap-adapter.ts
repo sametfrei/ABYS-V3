@@ -22,14 +22,22 @@ import {
   parseSoapDocument,
   readSoapBody,
   selectSoapRecords,
+  selectSoapLeaf,
 } from "./soap-xml";
+import { buildUsernameTokenHeader, resolveUsernameTokenCredentials } from "./soap-wsse";
 
 /**
  * Genel SOAP RPC okuma adaptörü (WSDL içe aktarma yok).
  *
- * - Tek okuma operasyonu, sabit parametreler; sayfalama YOK. En fazla
- *   `maxRecords` kayıt; fazlası gelirse kırpılır, uyarı verilir ve checkpoint
- *   ilerletilmez (görülmeyen kayıt atlanmaz).
+ * - Tek okuma operasyonu, sabit parametreler. İsteğe bağlı sayfalama:
+ *   `page` (sayfa numarası/boyutu parametre öğesi; veri sonu yalnızca BOŞ
+ *   sayfadır, çünkü sunucu sayfa boyutunu sessizce düşürebilir) veya `cursor`
+ *   (yanıttaki imleç yaprağı sonraki istekte parametre; imleç öğesi her
+ *   yanıtta bulunmalı, son sayfa boş/`xsi:nil` imleçle bildirilir). Tüm sayfalarda en fazla
+ *   `maxRecords` kayıt ve `maxPages` istek; sınıra takılan veya kırpılan
+ *   senkronda uyarı verilir ve checkpoint ilerletilmez (görülmeyen kayıt
+ *   atlanmaz). Bir sayfa başarısızsa senkron bütünüyle başarısız olur; kısmi
+ *   sayfalar yazılmaz.
  * - Uç nokta: yalnızca HTTPS, kimliksiz URL, operatör allowlist'i
  *   (`ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS`) + SSRF/özel ağ denetimi; istek
  *   sabitlenmiş DNS ile, yönlendirme izlenmeden gönderilir.
@@ -37,6 +45,13 @@ import {
  *   başarısız kılar ve yeniden denenmez.
  * - Sırlar yalnızca ortam değişkeninden okunur; hata metinlerine başlık veya
  *   kimlik değeri yazılmaz.
+ * - İsteğe bağlı WS-Security: YALNIZCA OASIS UsernameToken PasswordDigest
+ *   (`soap-wsse.ts`); her iletim (yeniden deneme ve sayfa dahil) taze
+ *   Nonce/Created alır; kimlik değerleri çağrı anında ortam değişkeni adından
+ *   çözülür ve maskelenir. `authType` none veya ağ geçidi `api_key` ile
+ *   birlikte kullanılır; basic/bearer_token ile reddedilir. PasswordText,
+ *   XML Signature, şifreleme, SAML ve diğer WS-Security mekanizmaları
+ *   desteklenmez.
  */
 
 const FETCH_TIMEOUT_MS = 15_000;
@@ -44,6 +59,11 @@ const MAX_ATTEMPTS = 3;
 const DEFAULT_MAX_RECORDS = 5_000;
 const HARD_MAX_RECORDS = 20_000;
 const MAX_PARAMETERS = 20;
+const DEFAULT_MAX_PAGES = 10;
+const HARD_MAX_PAGES = 100;
+const MAX_PAGE_SIZE = 1_000;
+const MAX_START_PAGE = 1_000_000;
+const MAX_CURSOR_LENGTH = 2_000;
 const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const NCNAME = /^[A-Za-z_][A-Za-z0-9._-]{0,127}$/;
 const READ_OPERATION = /^(Get|List|Read|Query|Search|Find|Fetch|Retrieve|Select|Export)/i;
@@ -238,6 +258,99 @@ export function validateSoapConfig(input: unknown, env: Record<string, string | 
   if (c.maxRecords !== undefined && (!Number.isInteger(c.maxRecords) || c.maxRecords < 1 || c.maxRecords > HARD_MAX_RECORDS)) {
     errors.push(`maxRecords 1–${HARD_MAX_RECORDS} arasında tam sayı olmalı.`);
   }
+  errors.push(...validateSoapPagination(c));
+  errors.push(...validateSoapWsSecurity(c));
+  return errors;
+}
+
+const WS_SECURITY_KEYS = new Set(["type", "usernameEnvVar", "passwordEnvVar"]);
+
+/**
+ * WS-Security yapılandırması fail-closed: yalnızca `username_token_digest`,
+ * yalnızca bilinen anahtarlar (ör. `passwordType: "PasswordText"` sızdırılamaz),
+ * geçerli ve birbirinden/HTTP sır adından farklı ortam değişkeni adları.
+ * Hata metinleri değer değil yalnızca ad içerir.
+ */
+function validateSoapWsSecurity(c: Partial<SoapConnectorConfig>): string[] {
+  const ws = c.wsSecurity as unknown;
+  if (ws === undefined) return [];
+  if (ws === null || typeof ws !== "object" || Array.isArray(ws)) return ["wsSecurity nesne olmalı."];
+  const record = ws as Record<string, unknown>;
+  const errors: string[] = [];
+  const unknown = Object.keys(record).filter((key) => !WS_SECURITY_KEYS.has(key));
+  if (unknown.length > 0) errors.push(`wsSecurity içinde desteklenmeyen alan: ${unknown.map((key) => key.slice(0, 40)).join(", ")}.`);
+  if (record.type !== "username_token_digest") {
+    errors.push("wsSecurity.type yalnızca 'username_token_digest' olabilir (PasswordText ve diğer WS-Security mekanizmaları desteklenmez).");
+  }
+  for (const field of ["usernameEnvVar", "passwordEnvVar"] as const) {
+    const value = record[field];
+    if (typeof value !== "string" || !ENV_VAR_NAME.test(value) || value.length > 200) {
+      errors.push(`wsSecurity.${field} geçerli bir ortam değişkeni adı olmalı.`);
+    }
+  }
+  if (typeof record.usernameEnvVar === "string" && record.usernameEnvVar === record.passwordEnvVar) {
+    errors.push("wsSecurity kullanıcı adı ve parola ortam değişkenleri farklı olmalı.");
+  }
+  if (c.secretEnvVar && (c.secretEnvVar === record.usernameEnvVar || c.secretEnvVar === record.passwordEnvVar)) {
+    errors.push("wsSecurity ortam değişkenleri HTTP kimlik ortam değişkeniyle (secretEnvVar) aynı olamaz.");
+  }
+  if (c.authType === "basic" || c.authType === "bearer_token") {
+    errors.push(
+      "WS-Security UsernameToken, kimliği Authorization başlığında taşıyan basic/bearer_token ile birlikte kullanılamaz; authType none veya api_key (ağ geçidi anahtarı) olmalı."
+    );
+  }
+  return errors;
+}
+
+function isDotPath(value: unknown): value is string {
+  return typeof value === "string" && value.split(".").length <= 10 && value.split(".").every((part) => NCNAME.test(part));
+}
+
+function validateSoapPagination(c: Partial<SoapConnectorConfig>): string[] {
+  const errors: string[] = [];
+  if (c.maxPages !== undefined && (!Number.isInteger(c.maxPages) || c.maxPages < 1 || c.maxPages > HARD_MAX_PAGES)) {
+    errors.push(`maxPages 1–${HARD_MAX_PAGES} arasında tam sayı olmalı.`);
+  }
+  const pagination = c.pagination;
+  if (pagination === undefined) return errors;
+  if (pagination === null || typeof pagination !== "object") return [...errors, "pagination nesne olmalı."];
+  const pagingNames: string[] = [];
+  if (pagination.type === "none") {
+    return errors;
+  } else if (pagination.type === "page") {
+    if (typeof pagination.pageParam !== "string" || !NCNAME.test(pagination.pageParam)) {
+      errors.push("pagination.pageParam geçerli bir XML yerel adı olmalı.");
+    } else pagingNames.push(pagination.pageParam);
+    if (pagination.pageSizeParam !== undefined) {
+      if (typeof pagination.pageSizeParam !== "string" || !NCNAME.test(pagination.pageSizeParam)) {
+        errors.push("pagination.pageSizeParam geçerli bir XML yerel adı olmalı.");
+      } else pagingNames.push(pagination.pageSizeParam);
+    }
+    if (!Number.isInteger(pagination.pageSize) || pagination.pageSize < 1 || pagination.pageSize > MAX_PAGE_SIZE) {
+      errors.push(`pagination.pageSize 1–${MAX_PAGE_SIZE} arasında tam sayı olmalı.`);
+    }
+    if (
+      pagination.startPage !== undefined &&
+      (!Number.isInteger(pagination.startPage) || pagination.startPage < 0 || pagination.startPage > MAX_START_PAGE)
+    ) {
+      errors.push(`pagination.startPage 0–${MAX_START_PAGE} arasında tam sayı olmalı.`);
+    }
+  } else if (pagination.type === "cursor") {
+    if (typeof pagination.cursorParam !== "string" || !NCNAME.test(pagination.cursorParam)) {
+      errors.push("pagination.cursorParam geçerli bir XML yerel adı olmalı.");
+    } else pagingNames.push(pagination.cursorParam);
+    if (!isDotPath(pagination.cursorPath)) {
+      errors.push("pagination.cursorPath nokta ile ayrılmış XML yerel adları olmalı (en fazla 10 seviye).");
+    }
+  } else {
+    return [...errors, "pagination.type none, page veya cursor olmalı."];
+  }
+  const reserved = new Set<string>(Object.keys(c.parameters && typeof c.parameters === "object" ? c.parameters : {}));
+  if (typeof c.updatedSinceParam === "string") reserved.add(c.updatedSinceParam);
+  for (const name of pagingNames) {
+    if (reserved.has(name)) errors.push(`Sayfalama parametresi '${name}' sabit parametre veya updatedSinceParam ile aynı olamaz.`);
+    reserved.add(name);
+  }
   return errors;
 }
 
@@ -251,14 +364,21 @@ function escapeXml(value: string): string {
 }
 
 /** İstek zarfı: yalnızca doğrulanmış yerel adlar ve kaçışlı metin değerleri. */
-export function buildSoapEnvelope(config: SoapConnectorConfig, checkpoint: string | null): string {
+export function buildSoapEnvelope(
+  config: SoapConnectorConfig,
+  checkpoint: string | null,
+  pagingParameters: readonly (readonly [string, string])[] = [],
+  /** Önceden üretilmiş `<soap:Header>` (yalnızca WS-Security UsernameToken). */
+  headerXml = ""
+): string {
   const envelopeNs = config.soapVersion === "1.1" ? SOAP11_ENVELOPE_NS : SOAP12_ENVELOPE_NS;
-  const parameters: [string, string][] = Object.entries(config.parameters ?? {});
+  const parameters: (readonly [string, string])[] = Object.entries(config.parameters ?? {});
   if (config.updatedSinceParam && checkpoint) parameters.push([config.updatedSinceParam, checkpoint]);
+  parameters.push(...pagingParameters);
   const body = parameters.map(([name, value]) => `<m:${name}>${escapeXml(value)}</m:${name}>`).join("");
   return (
     `<?xml version="1.0" encoding="utf-8"?>` +
-    `<soap:Envelope xmlns:soap="${envelopeNs}"><soap:Body>` +
+    `<soap:Envelope xmlns:soap="${envelopeNs}">${headerXml}<soap:Body>` +
     `<m:${config.operation} xmlns:m="${escapeXml(config.operationNamespace)}">${body}</m:${config.operation}>` +
     `</soap:Body></soap:Envelope>`
   );
@@ -299,9 +419,18 @@ function basicCredential(secret: string): string {
   return Buffer.from(secret, "utf-8").toString("base64");
 }
 
-/** Hata/Fault metninde sır veya Authorization değeri yankılanırsa maskeler. */
-function redactSecrets(message: string, headers: Record<string, string>, config: SoapConnectorConfig): string {
-  const sensitive = new Set<string>();
+/**
+ * Hata/Fault metninde sır veya Authorization değeri yankılanırsa maskeler.
+ * `extra`: çağrı boyunca üretilen/çözülen ek gizli değerler (WS-Security
+ * kullanıcı adı, parola ve her denemenin nonce/digest değeri).
+ */
+function redactSecrets(
+  message: string,
+  headers: Record<string, string>,
+  config: SoapConnectorConfig,
+  extra: readonly string[] = []
+): string {
+  const sensitive = new Set<string>(extra);
   const auth = headers.Authorization;
   if (auth) {
     sensitive.add(auth);
@@ -364,8 +493,9 @@ class NonRetryableError extends Error {}
 async function callSoap(
   config: SoapConnectorConfig,
   ctx: SyncContext,
-  warnings: string[]
-): Promise<{ status: number; rows: Record<string, unknown>[] }> {
+  warnings: string[],
+  pagingParameters: readonly (readonly [string, string])[] = []
+): Promise<{ status: number; rows: Record<string, unknown>[]; nextCursor: string | null }> {
   if (!soapHostAllowed(new URL(config.endpointUrl))) {
     throw new Error(`SOAP uç nokta hostu ${SOAP_ALLOWED_HOSTS_ENV} içinde izinli değil.`);
   }
@@ -373,17 +503,29 @@ async function callSoap(
   if (url.protocol !== "https:") throw new Error("SOAP uç noktası HTTPS olmalı.");
   if (!ctx.fetchSoapImpl) throw new Error("SOAP istemcisi yapılandırılmadı.");
   const headers = buildSoapHeaders(config, ctx);
-  const body = buildSoapEnvelope(config, ctx.checkpoint);
+  const wsseCredentials = config.wsSecurity ? resolveUsernameTokenCredentials(config.wsSecurity, ctx.resolveSecret) : null;
+  // Maskeleme listesi çağrı boyunca büyür: her denemenin taze nonce/digest değeri eklenir.
+  const extraSecrets: string[] = wsseCredentials ? [wsseCredentials.username, wsseCredentials.password] : [];
+  const buildBody = (): string => {
+    if (!wsseCredentials) return buildSoapEnvelope(config, ctx.checkpoint, pagingParameters);
+    // Her iletim için yeni nonce + yeni Created; başlık denemeler arasında yeniden kullanılmaz.
+    const token = buildUsernameTokenHeader(config.soapVersion, wsseCredentials, ctx.now());
+    extraSecrets.push(token.nonce, token.digest);
+    return buildSoapEnvelope(config, ctx.checkpoint, pagingParameters, token.xml);
+  };
   const firstWarning = warnings.length;
   try {
-    const { status, root } = await callSoapWithRetry(config, ctx, warnings, url, headers, body);
-    return { status, rows: readRows(config, root) };
+    const { status, root } = await callSoapWithRetry(config, ctx, warnings, url, headers, buildBody);
+    return { status, ...readRows(config, root) };
   } catch (err) {
     if (err instanceof SoapFaultError) {
-      throw new SoapFaultError(redactSecrets(err.faultCode, headers, config), redactSecrets(err.faultString, headers, config));
+      throw new SoapFaultError(
+        redactSecrets(err.faultCode, headers, config, extraSecrets),
+        redactSecrets(err.faultString, headers, config, extraSecrets)
+      );
     }
     if (err instanceof Error) {
-      const redacted = redactSecrets(err.message, headers, config);
+      const redacted = redactSecrets(err.message, headers, config, extraSecrets);
       if (redacted !== err.message) {
         const safe = err instanceof SoapXmlError ? new SoapXmlError(redacted) : new Error(redacted);
         safe.name = err.name;
@@ -393,7 +535,7 @@ async function callSoap(
     throw err;
   } finally {
     // Yeniden deneme uyarıları da sonuç/çalıştırma kaydına girer; sır yankısı maskelenir.
-    for (let i = firstWarning; i < warnings.length; i++) warnings[i] = redactSecrets(warnings[i], headers, config);
+    for (let i = firstWarning; i < warnings.length; i++) warnings[i] = redactSecrets(warnings[i], headers, config, extraSecrets);
   }
 }
 
@@ -403,7 +545,7 @@ async function callSoapWithRetry(
   warnings: string[],
   url: URL,
   headers: Record<string, string>,
-  body: string
+  buildBody: () => string
 ): Promise<{ status: number; root: Element }> {
   if (!ctx.fetchSoapImpl) throw new Error("SOAP istemcisi yapılandırılmadı.");
   let lastError: Error | null = null;
@@ -412,7 +554,7 @@ async function callSoapWithRetry(
       const res = await ctx.fetchSoapImpl(url, {
         method: "POST",
         headers,
-        body,
+        body: buildBody(),
         redirect: "manual",
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
@@ -455,14 +597,113 @@ async function callSoapWithRetry(
   throw lastError ?? new Error("İstek başarısız oldu.");
 }
 
-function readRows(config: SoapConnectorConfig, root: Element): Record<string, unknown>[] {
+function readRows(
+  config: SoapConnectorConfig,
+  root: Element
+): { rows: Record<string, unknown>[]; nextCursor: string | null } {
   const result = readSoapBody(root, config.soapVersion);
   if (result.kind === "fault") throw result.fault;
   const elements = selectSoapRecords(result.response, config.responseElement ?? `${config.operation}Response`, config.recordsPath);
-  return elements.map((element) => {
+  const rows = elements.map((element) => {
     const plain = elementToPlain(element);
     return plain !== null && typeof plain === "object" ? (plain as Record<string, unknown>) : { "#text": plain };
   });
+  let nextCursor: string | null = null;
+  if (config.pagination?.type === "cursor") {
+    const leaf = selectSoapLeaf(result.response, config.pagination.cursorPath);
+    if (!leaf.found) {
+      // Eksik öğe son sayfa sayılmaz: yanlış cursorPath veya değişen şema veri kaybını sessizce gizlerdi.
+      throw new SoapXmlError(
+        `SOAP yanıtında yapılandırılmış imleç öğesi '${config.pagination.cursorPath}' bulunamadı; son sayfa boş veya xsi:nil imleç öğesiyle bildirilmelidir.`
+      );
+    }
+    nextCursor = leaf.text;
+    if (nextCursor !== null && nextCursor.length > MAX_CURSOR_LENGTH) {
+      throw new SoapXmlError(`SOAP sayfalama imleci ${MAX_CURSOR_LENGTH} karakter sınırını aşıyor.`);
+    }
+  }
+  return { rows, nextCursor };
+}
+
+/** Bir sayfa isteği için sayfalama parametre öğeleri (ilk sayfa: index 0). */
+function pagingParametersFor(
+  config: SoapConnectorConfig,
+  pageIndex: number,
+  cursor: string | null
+): [string, string][] {
+  const pagination = config.pagination;
+  if (!pagination || pagination.type === "none") return [];
+  if (pagination.type === "page") {
+    const params: [string, string][] = [[pagination.pageParam, String((pagination.startPage ?? 1) + pageIndex)]];
+    if (pagination.pageSizeParam) params.push([pagination.pageSizeParam, String(pagination.pageSize)]);
+    return params;
+  }
+  return cursor === null ? [] : [[pagination.cursorParam, cursor]];
+}
+
+/**
+ * Tüm sayfaları okur. Durma koşulları: `page` için kayıtsız (boş) sayfa —
+ * `pageSize`'dan kısa sayfa son sayfa SAYILMAZ, çünkü sunucu istenen boyutu
+ * kendi üst sınırına düşürebilir; `cursor` için açıkça boş/`xsi:nil` imleç
+ * (eksik imleç öğesi hata). `maxPages` veya `maxRecords` sınırına takılıp
+ * devamı olabilecekse `truncated` döner (checkpoint ilerletilmez). Tekrarlanan
+ * imleç veya art arda birebir aynı dolu sayfa (sayfa parametresi yok sayılıyor)
+ * sonsuz döngü sayılır ve senkron fail-closed başarısız olur.
+ */
+async function readAllPages(
+  config: SoapConnectorConfig,
+  ctx: SyncContext,
+  warnings: string[],
+  maxRecords: number
+): Promise<{ rows: Record<string, unknown>[]; pages: number; truncated: boolean }> {
+  const pagination = config.pagination ?? { type: "none" as const };
+  const maxPages = pagination.type === "none" ? 1 : Math.min(config.maxPages ?? DEFAULT_MAX_PAGES, HARD_MAX_PAGES);
+  const rows: Record<string, unknown>[] = [];
+  const seenCursors = new Set<string>();
+  let cursor: string | null = null;
+  let previousPage: string | null = null;
+  let pages = 0;
+  while (pages < maxPages) {
+    const page = await callSoap(config, ctx, warnings, pagingParametersFor(config, pages, cursor));
+    pages++;
+    rows.push(...page.rows);
+    let hasMore = false;
+    if (pagination.type === "page") {
+      hasMore = page.rows.length > 0;
+      if (hasMore) {
+        const signature = JSON.stringify(page.rows);
+        if (signature === previousPage) {
+          throw new Error("SOAP sayfası bir öncekiyle birebir aynı; sunucu sayfa parametresini yok sayıyor olabilir, senkron durduruldu.");
+        }
+        previousPage = signature;
+      }
+    } else if (pagination.type === "cursor") {
+      if (page.nextCursor !== null && seenCursors.has(page.nextCursor)) {
+        throw new Error("SOAP sayfalama imleci tekrarlandı; sonsuz döngüyü önlemek için senkron durduruldu.");
+      }
+      if (page.nextCursor !== null) seenCursors.add(page.nextCursor);
+      cursor = page.nextCursor;
+      hasMore = cursor !== null;
+    }
+    if (rows.length > maxRecords) return { rows, pages, truncated: true };
+    if (!hasMore) return { rows, pages, truncated: false };
+    if (rows.length >= maxRecords) {
+      warnings.push(`maxRecords (${maxRecords}) sınırına ulaşıldı; kalan sayfalar okunmadı ve checkpoint ilerletilmedi.`);
+      return { rows, pages, truncated: true };
+    }
+  }
+  warnings.push(`maxPages (${maxPages}) sınırına ulaşıldı; kalan sayfalar okunmadı ve checkpoint ilerletilmedi.`);
+  return { rows, pages, truncated: true };
+}
+
+/** Sayfalar arası aynı dış kimlik tekrarında son görülen kayıt kalır. */
+function dedupeRecords<T extends { externalId: string }>(records: T[]): { records: T[]; duplicates: number } {
+  const byId = new Map<string, T>();
+  for (const record of records) {
+    byId.delete(record.externalId);
+    byId.set(record.externalId, record);
+  }
+  return { records: [...byId.values()], duplicates: records.length - byId.size };
 }
 
 function assertSoap(config: ConnectorConfig): SoapConnectorConfig {
@@ -484,7 +725,10 @@ export const soapAdapter: ConnectorAdapter = {
     const warnings: string[] = [];
     try {
       const config = assertSoap(rawConfig);
-      const { status, rows } = await callSoap(config, { ...ctx, checkpoint: null }, warnings);
+      const { status, rows } = await callSoap(config, { ...ctx, checkpoint: null }, warnings, pagingParametersFor(config, 0, null));
+      if (config.pagination && config.pagination.type !== "none") {
+        warnings.push("Bağlantı testi yalnızca ilk sayfayı okur.");
+      }
       const observedFields = observeSourceSchema(rows.slice(0, 50));
       const paths = new Set(observedFields.map((field) => field.path.replace(/\[\]$/, "")));
       return {
@@ -516,21 +760,29 @@ export const soapAdapter: ConnectorAdapter = {
   async sync(rawConfig: ConnectorConfig, ctx: SyncContext): Promise<SyncOutcome> {
     const config = assertSoap(rawConfig);
     const warnings: string[] = [];
-    const { rows: allRows } = await callSoap(config, ctx, warnings);
     const maxRecords = Math.min(config.maxRecords ?? DEFAULT_MAX_RECORDS, HARD_MAX_RECORDS);
-    const truncated = allRows.length > maxRecords;
-    const rows = truncated ? allRows.slice(0, maxRecords) : allRows;
-    if (truncated) {
+    const { rows: allRows, pages, truncated } = await readAllPages(config, ctx, warnings, maxRecords);
+    const overflow = allRows.length > maxRecords;
+    const rows = overflow ? allRows.slice(0, maxRecords) : allRows;
+    if (overflow) {
       warnings.push(
         `Yanıt ${allRows.length} kayıt içeriyor; maxRecords (${maxRecords}) sınırında kırpıldı ve checkpoint ilerletilmedi.`
       );
     }
     const mapped = mapRows(config, rows);
+    let records = mapped.records;
+    if (pages > 1) {
+      const deduped = dedupeRecords(records);
+      records = deduped.records;
+      if (deduped.duplicates > 0) {
+        warnings.push(`Sayfalar arasında ${deduped.duplicates} tekrarlanan dış kimlik birleştirildi (son görülen kayıt tutuldu).`);
+      }
+    }
     let checkpoint = ctx.checkpoint;
     if (!truncated && mapped.checkpoint && (!checkpoint || mapped.checkpoint > checkpoint)) checkpoint = mapped.checkpoint;
     return {
-      records: mapped.records,
-      pages: 1,
+      records,
+      pages,
       readCount: allRows.length,
       skipped: mapped.skipped,
       warnings,

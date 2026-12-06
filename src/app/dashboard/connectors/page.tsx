@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
-import { buildSoapConfigPayload } from "@/lib/connectors/soap-form";
+import { buildSoapConfigPayload, soapFieldsFromWsdl, type WsdlDiscoveryView } from "@/lib/connectors/soap-form";
 import {
   classifyConnectorError,
   retryAdvice,
@@ -310,6 +310,25 @@ export default function ConnectorsPage() {
   const [soapRecordsPath, setSoapRecordsPath] = useState("");
   const [soapUpdatedSinceParam, setSoapUpdatedSinceParam] = useState("");
   const [soapMaxRecords, setSoapMaxRecords] = useState("");
+  const [soapPaginationType, setSoapPaginationType] = useState("none");
+  const [soapPageParam, setSoapPageParam] = useState("");
+  const [soapPageSizeParam, setSoapPageSizeParam] = useState("");
+  const [soapPageSize, setSoapPageSize] = useState("100");
+  const [soapCursorParam, setSoapCursorParam] = useState("");
+  const [soapCursorPath, setSoapCursorPath] = useState("");
+  const [soapMaxPages, setSoapMaxPages] = useState("");
+  const [soapWsseType, setSoapWsseType] = useState("none");
+  // WSDL keşfi: yalnızca formu doldurur; URL/XML konnektör yapılandırmasına girmez.
+  const [wsdlUrl, setWsdlUrl] = useState("");
+  const [wsdlBusy, setWsdlBusy] = useState(false);
+  const [wsdlError, setWsdlError] = useState("");
+  const [wsdlChoices, setWsdlChoices] = useState<{ service: string; port: string; soapVersion: string }[]>([]);
+  const [wsdlChoice, setWsdlChoice] = useState("");
+  const [wsdlResult, setWsdlResult] = useState<WsdlDiscoveryView | null>(null);
+  const [wsdlOperation, setWsdlOperation] = useState("");
+  const [wsdlNotice, setWsdlNotice] = useState<string[]>([]);
+  const [soapWsseUsernameEnvVar, setSoapWsseUsernameEnvVar] = useState("");
+  const [soapWssePasswordEnvVar, setSoapWssePasswordEnvVar] = useState("");
   const [busy, setBusy] = useState(false);
   const [schedulerBusy, setSchedulerBusy] = useState(false);
   const [health, setHealth] = useState<SchedulerHealth | null>(null);
@@ -373,6 +392,63 @@ export default function ConnectorsPage() {
   const isSqlSelected = ["postgresql", "sqlserver", "mysql"].includes(selectedId ?? "");
   const isFileSelected = selectedId === "file-import";
   const isSoapSelected = selectedId === "soap-generic";
+
+  async function discoverWsdl(choiceKey?: string) {
+    setWsdlError("");
+    setWsdlNotice([]);
+    setWsdlResult(null);
+    setWsdlOperation("");
+    if (!wsdlUrl.trim()) {
+      setWsdlError(t(locale, "connectors.wsdlUrlRequired"));
+      return;
+    }
+    const choice = choiceKey ? wsdlChoices.find((c) => `${c.service}/${c.port}` === choiceKey) : undefined;
+    setWsdlBusy(true);
+    try {
+      const res = await fetch("/api/connectors/wsdl", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ wsdlUrl: wsdlUrl.trim(), ...(choice ? { service: choice.service, port: choice.port } : {}) }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        code?: string;
+        choices?: { service: string; port: string; soapVersion: string }[];
+      } & Partial<WsdlDiscoveryView>;
+      if (!res.ok) {
+        if (body.choices && (body.code === "ambiguous_endpoint" || body.code === "selection_not_found")) setWsdlChoices(body.choices);
+        setWsdlError(body.error ?? t(locale, "api.connectors.wsdl.fetch_failed"));
+        return;
+      }
+      const discovery = body as WsdlDiscoveryView;
+      setWsdlResult(discovery);
+      if (discovery.skippedOperations.length > 0) setWsdlNotice([t(locale, "connectors.wsdlSkipped", { count: discovery.skippedOperations.length })]);
+    } catch {
+      setWsdlError(t(locale, "api.connectors.wsdl.fetch_failed"));
+    } finally {
+      setWsdlBusy(false);
+    }
+  }
+
+  function applyWsdlOperation(name: string) {
+    setWsdlOperation(name);
+    if (!wsdlResult) return;
+    const fields = soapFieldsFromWsdl(wsdlResult, name);
+    if (!fields) return;
+    setSoapEndpointUrl(fields.endpointUrl);
+    setSoapVersion(fields.soapVersion);
+    setSoapAction(fields.soapAction);
+    setSoapOperation(fields.operation);
+    setSoapOperationNamespace(fields.operationNamespace);
+    setSoapResponseElement(fields.responseElement);
+    const notices = [t(locale, "connectors.wsdlFilled", { operation: fields.operation })];
+    // Çıkarılamayan yol önceki seçimden kalan değeri taşımamalı: alan temizlenir, elle giriş notu gösterilir.
+    setSoapRecordsPath(fields.recordsPath ?? "");
+    if (fields.recordsPath === null) notices.push(t(locale, "connectors.wsdlRecordsPathManual"));
+    if (fields.unqualifiedChildren) notices.push(t(locale, "connectors.wsdlUnqualified"));
+    if (wsdlResult.skippedOperations.length > 0) notices.push(t(locale, "connectors.wsdlSkipped", { count: wsdlResult.skippedOperations.length }));
+    setWsdlNotice(notices);
+  }
   // REST formu yalnızca genel REST adaptörünü kullanan sağlayıcılarda açılır (açık liste).
   const isRestSelected = REST_PROVIDER_IDS.has(selectedId ?? "");
 
@@ -424,6 +500,16 @@ export default function ConnectorsPage() {
           updatedAtField,
           updatedSinceParam: soapUpdatedSinceParam,
           maxRecords: soapMaxRecords,
+          paginationType: soapPaginationType,
+          pageParam: soapPageParam,
+          pageSizeParam: soapPageSizeParam,
+          pageSize: soapPageSize,
+          cursorParam: soapCursorParam,
+          cursorPath: soapCursorPath,
+          maxPages: soapMaxPages,
+          wsseType: soapWsseType,
+          wsseUsernameEnvVar: soapWsseUsernameEnvVar,
+          wssePasswordEnvVar: soapWssePasswordEnvVar,
           fieldMap,
           kpiFieldMap,
           kpiObservedAtField,
@@ -952,6 +1038,35 @@ export default function ConnectorsPage() {
                   <p data-testid="soap-form-note" className="sm:col-span-2 rounded-lg border border-abys-cream-border bg-white/60 px-3 py-2 text-[11px] text-abys-muted">
                     {t(locale, "connectors.soapNote")}
                   </p>
+                  <div data-testid="soap-wsdl-import" className="sm:col-span-2 min-w-0 grid gap-2 grid-cols-[minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_auto] rounded-lg border border-abys-cream-border bg-white/40 px-3 py-2">
+                    <p className="sm:col-span-2 text-[11px] text-abys-muted">{t(locale, "connectors.wsdlNote")}</p>
+                    <input aria-label={t(locale, "connectors.wsdlUrlLabel")} value={wsdlUrl} onChange={(e) => setWsdlUrl(e.target.value)} placeholder="https://erp.example.com/services/Customer.asmx?wsdl" autoComplete="off" className="min-w-0 w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                    <button type="button" onClick={() => discoverWsdl()} disabled={wsdlBusy} className="text-sm rounded-lg border border-abys-cream-border bg-white px-3 py-2 disabled:opacity-60">
+                      {wsdlBusy ? t(locale, "connectors.wsdlDiscovering") : t(locale, "connectors.wsdlDiscover")}
+                    </button>
+                    {wsdlError && <p data-testid="soap-wsdl-error" className="sm:col-span-2 min-w-0 break-words text-xs text-abys-critical">{wsdlError}</p>}
+                    {wsdlChoices.length > 0 && !wsdlResult && (
+                      <select aria-label={t(locale, "connectors.wsdlEndpointChoiceLabel")} value={wsdlChoice} onChange={(e) => { setWsdlChoice(e.target.value); if (e.target.value) void discoverWsdl(e.target.value); }} className="min-w-0 w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
+                        <option value="">{t(locale, "connectors.wsdlEndpointChoicePlaceholder")}</option>
+                        {wsdlChoices.map((c) => (
+                          <option key={`${c.service}/${c.port}`} value={`${c.service}/${c.port}`}>{`${c.service} / ${c.port} · SOAP ${c.soapVersion}`}</option>
+                        ))}
+                      </select>
+                    )}
+                    {wsdlResult && (
+                      <select aria-label={t(locale, "connectors.wsdlOperationLabel")} value={wsdlOperation} onChange={(e) => applyWsdlOperation(e.target.value)} className="min-w-0 w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
+                        <option value="">{t(locale, "connectors.wsdlOperationPlaceholder")}</option>
+                        {wsdlResult.operations.map((op) => (
+                          <option key={op.operation} value={op.operation}>{op.operation}</option>
+                        ))}
+                      </select>
+                    )}
+                    {wsdlNotice.length > 0 && (
+                      <ul data-testid="soap-wsdl-notice" className="sm:col-span-2 min-w-0 break-words list-disc pl-4 text-[11px] text-abys-muted">
+                        {wsdlNotice.map((notice) => <li key={notice}>{notice}</li>)}
+                      </ul>
+                    )}
+                  </div>
                   <input aria-label={t(locale, "connectors.soapEndpointLabel")} value={soapEndpointUrl} onChange={(e) => setSoapEndpointUrl(e.target.value)} placeholder="https://erp.example.com/services/Customer.asmx" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 sm:col-span-2" />
                   <select aria-label={t(locale, "connectors.soapVersionLabel")} value={soapVersion} onChange={(e) => setSoapVersion(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
                     <option value="1.1">SOAP 1.1</option>
@@ -974,8 +1089,40 @@ export default function ConnectorsPage() {
                   {soapAuthType === "api_key" && (
                     <input aria-label={t(locale, "connectors.soapApiKeyHeaderLabel")} value={soapApiKeyHeader} onChange={(e) => setSoapApiKeyHeader(e.target.value)} placeholder="X-Api-Key" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
                   )}
+                  <select aria-label={t(locale, "connectors.soapWsseLabel")} value={soapWsseType} onChange={(e) => setSoapWsseType(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
+                    <option value="none">{t(locale, "connectors.soapWsseNone")}</option>
+                    <option value="username_token_digest">{t(locale, "connectors.soapWsseDigest")}</option>
+                  </select>
+                  {soapWsseType === "username_token_digest" && (
+                    <>
+                      <input aria-label={t(locale, "connectors.soapWsseUsernameEnvLabel")} value={soapWsseUsernameEnvVar} onChange={(e) => setSoapWsseUsernameEnvVar(e.target.value)} placeholder="ABYS_CONN_ERP_WSSE_USER" autoComplete="off" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                      <input aria-label={t(locale, "connectors.soapWssePasswordEnvLabel")} value={soapWssePasswordEnvVar} onChange={(e) => setSoapWssePasswordEnvVar(e.target.value)} placeholder="ABYS_CONN_ERP_WSSE_PASSWORD" autoComplete="off" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                      <p data-testid="soap-wsse-note" className="sm:col-span-2 text-[11px] text-abys-muted">{t(locale, "connectors.soapWsseNote")}</p>
+                    </>
+                  )}
                   <input aria-label={t(locale, "connectors.soapUpdatedSinceLabel")} value={soapUpdatedSinceParam} onChange={(e) => setSoapUpdatedSinceParam(e.target.value)} placeholder={t(locale, "connectors.soapUpdatedSincePlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
                   <input aria-label={t(locale, "connectors.soapMaxRecordsLabel")} value={soapMaxRecords} onChange={(e) => setSoapMaxRecords(e.target.value)} inputMode="numeric" placeholder={t(locale, "connectors.soapMaxRecordsPlaceholder")} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  <select aria-label={t(locale, "connectors.soapPaginationLabel")} value={soapPaginationType} onChange={(e) => setSoapPaginationType(e.target.value)} className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
+                    <option value="none">{t(locale, "connectors.soapPaginationNone")}</option>
+                    <option value="page">{t(locale, "connectors.soapPaginationPage")}</option>
+                    <option value="cursor">{t(locale, "connectors.soapPaginationCursor")}</option>
+                  </select>
+                  {soapPaginationType !== "none" && (
+                    <input aria-label={t(locale, "connectors.soapMaxPagesLabel")} value={soapMaxPages} onChange={(e) => setSoapMaxPages(e.target.value)} inputMode="numeric" placeholder="10" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                  )}
+                  {soapPaginationType === "page" && (
+                    <>
+                      <input aria-label={t(locale, "connectors.soapPageParamLabel")} value={soapPageParam} onChange={(e) => setSoapPageParam(e.target.value)} placeholder="PageNumber" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                      <input aria-label={t(locale, "connectors.soapPageSizeParamLabel")} value={soapPageSizeParam} onChange={(e) => setSoapPageSizeParam(e.target.value)} placeholder="PageSize" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                      <input aria-label={t(locale, "connectors.soapPageSizeLabel")} value={soapPageSize} onChange={(e) => setSoapPageSize(e.target.value)} inputMode="numeric" placeholder="100" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                    </>
+                  )}
+                  {soapPaginationType === "cursor" && (
+                    <>
+                      <input aria-label={t(locale, "connectors.soapCursorParamLabel")} value={soapCursorParam} onChange={(e) => setSoapCursorParam(e.target.value)} placeholder="Cursor" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                      <input aria-label={t(locale, "connectors.soapCursorPathLabel")} value={soapCursorPath} onChange={(e) => setSoapCursorPath(e.target.value)} placeholder="Paging.NextCursor" className="text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
+                    </>
+                  )}
                   <label className="sm:col-span-2 block text-xs text-abys-muted">
                     {t(locale, "connectors.soapParametersLabel")}
                     <textarea value={soapParametersText} onChange={(e) => setSoapParametersText(e.target.value)} rows={2} className="mt-1 w-full text-sm font-mono rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2" />
@@ -1180,9 +1327,9 @@ export default function ConnectorsPage() {
                 return (
                   <li key={c.id} className="rounded-lg border border-abys-cream-border bg-white/60 px-4 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="text-sm text-abys-ink">{c.name}</p>
-                        <p className="text-[11px] text-abys-muted">
+                      <div className="min-w-0 max-w-full">
+                        <p className="text-sm text-abys-ink wrap-anywhere">{c.name}</p>
+                        <p className="text-[11px] text-abys-muted wrap-anywhere">
                           {c.connectorId} · v{c.configVersion} · {c.config.entity} · {c.config.kind === "file" ? t(locale, "connectors.fileKindLabel") : c.config.kind === "sql" ? (c.config.driver || "SQL") : c.config.kind === "soap" ? `SOAP · ${c.config.operation ?? ""} · ${c.config.endpointUrl ?? ""}` : `${c.config.baseUrl || "REST/OData"}${c.config.path || ""}`}
                         </p>
                       </div>

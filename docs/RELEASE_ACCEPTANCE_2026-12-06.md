@@ -81,3 +81,12 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | GitHub PR CI | Başarılı | [Run 47584260733](https://github.com/sametfrei/ABYS-V3/actions/runs/47584260733), merge commit `749a0810f0fcadaac356921bfce8546ad6fd60d7`; Vitest 3.180 passed / 16 skipped / 0 failed (244 files passed, 2 skipped, 508.91 s); `tests/market-pulse-auth.test.ts` worker timeout warning sonrası ayrı retry 10/10 passed; Migration 18 isolated 10/10; `npm audit --omit=dev` 0 vulnerabilities; Next standalone production build 134/134 routes |
 
 | Sonraki kabul kapıları | Açık | Yönetilen PostgreSQL/staging ve backup/restore/rollback kabulü; gerçek veride Migration 18 için operatör kararı; EVREN canlı R2 (8192 token için ayrı bütçe/onay), gerçek ERP/vendor kimlik bilgileri ve least-privilege bağlantı kabulü; dış istihbarat lisans/atıf onayı; Windows gerçek kurulum smoke ve code-signing sertifikası; SSO/domain/TLS/monitoring/pentest; dört-göz onay politikasının insan kararı ve implementation; SaaS provisioning/entitlement/billing kararı |
+
+## SOAP sayfalama / WS-Security / WSDL keşfi (2026-12-06, akşam)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Tam Vitest | PASS — 3.387 geçti, 16 atlandı | 251 dosya geçti / 2 atlandı; `tsc`, ESLint, `npm audit --omit=dev`, `git diff --check` exit 0 |
+| İzole production build | PASS | Next.js 16.4.6, BUILD_EXIT=0, 158 rota satırı (`/api/connectors/wsdl` dahil); yerel build, deploy değil |
+| SOAP form Chrome kabulü | PASS — 72/72 | Atılabilir PGlite, sentetik data_admin, dinamik loopback port; sayfalama, WSSE oluşturma, WSDL seçim/null `recordsPath` geçişi, TR/EN, 390px, sayfa hatası 0, dış istek 0. **Olumlu WSDL yanıtı `page.route` ile taklit edildi (MOCKED)** |
+| Gerçek SOAP/WSS/WSDL sunucusu | NOT RUN / BLOCKED | Uç nokta ve kimlik sağlanmadı; canlı çağrı yapılmadı |

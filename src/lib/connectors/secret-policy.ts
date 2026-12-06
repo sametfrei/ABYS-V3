@@ -147,8 +147,14 @@ const SECRET_NAME_FIELDS = ["secretEnvVar", "oauth2ClientIdEnvVar", "connectionS
 export function connectorConfigSecretErrors(config: unknown, orgId: string, env: EnvLike = process.env): string[] {
   if (!config || typeof config !== "object") return [];
   const record = config as Record<string, unknown>;
-  return SECRET_NAME_FIELDS.flatMap((field) => {
-    const value = record[field];
+  const names: unknown[] = SECRET_NAME_FIELDS.map((field) => record[field]);
+  // SOAP WS-Security UsernameToken: iç içe ortam değişkeni adları da aynı politikadan geçer.
+  const wsSecurity = record.wsSecurity;
+  if (wsSecurity && typeof wsSecurity === "object") {
+    const nested = wsSecurity as Record<string, unknown>;
+    names.push(nested.usernameEnvVar, nested.passwordEnvVar);
+  }
+  return names.flatMap((value) => {
     if (typeof value !== "string" || !value) return [];
     const error = connectorSecretPolicyError(value, orgId, env);
     return error ? [error] : [];

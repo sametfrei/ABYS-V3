@@ -44,12 +44,18 @@ async function requestPinned(
   init: RequestInit
 ): Promise<{ status: number; headers: Headers; body: Buffer }> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     const transport = url.protocol === "https:" ? https : http;
     const headers = new Headers(init.headers);
     headers.set("Host", url.host);
     const method = (init.method ?? "GET").toUpperCase();
     if (init.body !== undefined && typeof init.body !== "string") {
-      reject(new Error("Sabitlenmiş HTTP istemcisi yalnızca metin gövdesi destekler."));
+      fail(new Error("Sabitlenmiş HTTP istemcisi yalnızca metin gövdesi destekler."));
       return;
     }
     const request = transport.request(
@@ -69,18 +75,35 @@ async function requestPinned(
         }) as never,
       } as http.RequestOptions,
       (response) => {
+        // Sınır, Content-Length'e güvenilmeden akış sırasında uygulanır (başlık yok/yanlış olabilir);
+        // aşımda okuma bırakılır, yanıt ve istek (soket) iptal edilir, söz bir kez reddedilir.
+        const overflow = () => {
+          fail(new Error("Yanıt gövdesi 2MB sınırını aşıyor."));
+          response.removeAllListeners("data");
+          response.destroy();
+          request.destroy();
+        };
+        const declared = response.headers["content-length"];
+        if (declared !== undefined && /^[0-9]+$/.test(declared.trim()) && Number(declared) > MAX_RESPONSE_BYTES) {
+          overflow();
+          return;
+        }
         const chunks: Buffer[] = [];
         let total = 0;
         response.on("data", (chunk: Buffer) => {
+          if (settled) return;
           total += chunk.byteLength;
           if (total > MAX_RESPONSE_BYTES) {
-            response.destroy(new Error("Yanıt gövdesi 2MB sınırını aşıyor."));
+            overflow();
             return;
           }
           chunks.push(Buffer.from(chunk));
         });
-        response.on("error", reject);
+        response.on("error", fail);
+        response.on("aborted", () => fail(new Error("Yanıt gövdesi eksik kesildi.")));
         response.on("end", () => {
+          if (settled) return;
+          settled = true;
           resolve({
             status: response.statusCode ?? 0,
             headers: responseHeaders(response.headers),
@@ -90,7 +113,7 @@ async function requestPinned(
       }
     );
     request.setTimeout(FETCH_TIMEOUT_MS, () => request.destroy(new Error("İstek zaman aşımına uğradı.")));
-    request.on("error", reject);
+    request.on("error", fail);
     request.end(init.body ?? undefined);
   });
 }
@@ -211,4 +234,29 @@ export async function fetchPinnedSoapRequest(
     status: response.status,
     headers: response.headers,
   });
+}
+
+/**
+ * WSDL keşfi için dar kapsamlı GET istemcisi: yalnızca HTTPS, aynı SSRF/özel
+ * ağ denetimi ve DNS sabitleme, 15 sn / 2MB sınırı. Yönlendirme İZLENMEZ
+ * (3xx hata); kimlik bilgisi veya çerez gönderilmez.
+ */
+export async function fetchPinnedWsdlRequest(input: string | URL, resolveHost?: ResolveHost): Promise<Response> {
+  const pinned = await resolvePinnedAddress(String(input), resolveHost);
+  if (pinned.url.protocol !== "https:") throw new Error("WSDL adresi HTTPS olmalı.");
+  const response = await requestPinned(pinned.url, pinned.address, pinned.family, {
+    method: "GET",
+    headers: { Accept: "text/xml, application/xml, application/wsdl+xml" },
+  });
+  if (REDIRECT_STATUSES.has(response.status)) {
+    throw new WsdlRedirectError("WSDL adresi yönlendirme döndürdü; güvenlik nedeniyle izlenmedi.");
+  }
+  return new Response(new Uint8Array(response.body), { status: response.status, headers: response.headers });
+}
+
+export class WsdlRedirectError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WsdlRedirectError";
+  }
 }

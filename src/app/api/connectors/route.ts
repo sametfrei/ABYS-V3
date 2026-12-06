@@ -101,6 +101,32 @@ const soapConfigSchema = z.object({
   kpiObservedAtField: z.string().trim().max(100).optional(),
   updatedSinceParam: z.string().trim().max(128).optional(),
   maxRecords: z.number().int().positive().max(20_000).optional(),
+  pagination: z
+    .discriminatedUnion("type", [
+      z.object({ type: z.literal("none") }),
+      z.object({
+        type: z.literal("page"),
+        pageParam: z.string().trim().min(1).max(128),
+        pageSizeParam: z.string().trim().min(1).max(128).optional(),
+        pageSize: z.number().int().positive().max(1_000),
+        startPage: z.number().int().min(0).max(1_000_000).optional(),
+      }),
+      z.object({
+        type: z.literal("cursor"),
+        cursorParam: z.string().trim().min(1).max(128),
+        cursorPath: z.string().trim().min(1).max(300),
+      }),
+    ])
+    .optional(),
+  maxPages: z.number().int().positive().max(100).optional(),
+  // Yalnızca UsernameToken PasswordDigest; bilinmeyen anahtar (ör. passwordType) reddedilir.
+  wsSecurity: z
+    .strictObject({
+      type: z.literal("username_token_digest"),
+      usernameEnvVar: z.string().trim().min(1).max(200),
+      passwordEnvVar: z.string().trim().min(1).max(200),
+    })
+    .optional(),
 });
 
 const fileConfigSchema = z.object({

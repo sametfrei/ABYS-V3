@@ -67,7 +67,7 @@ const BASE_DEFINITIONS: ConnectorDefinition[] = [
     authType: "basic",
     entities: [...VENDOR_ENTITIES, "account", "event"],
     note:
-      "SOAP 1.1/1.2 tek okuma operasyonu; WSDL içe aktarma ve sayfalama yoktur. Uç nokta HTTPS olmalı ve " +
+      "SOAP 1.1/1.2 tek okuma operasyonu; WSDL içe aktarma yoktur, yalnızca alan ön doldurma için sınırlı WSDL 1.1 keşfi vardır (document/literal wrapped; import, policy, SOAP başlığı, rpc/encoded, MTOM ve WSDL 2.0 reddedilir). Sayfalama (page/cursor) yalnızca API yapılandırmasıyla, maxPages/maxRecords sınırlarıyla desteklenir. WS-Security'den yalnızca UsernameToken PasswordDigest (taze Nonce + Created) desteklenir; PasswordText, XML Signature, şifreleme ve SAML yoktur. Uç nokta HTTPS olmalı ve " +
       "ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS içinde tam host:port olarak izinlenmelidir; yanıt DTD/varlık/CDATA içermeyen katı XML olmalıdır. " +
       "Yerel sahte sunucu testleriyle doğrulandı; canlı SOAP servisinde doğrulanmadı.",
   },
@@ -214,7 +214,7 @@ const DEFINITIONS_EN: Record<string, { labelEn?: string; noteEn: string }> = {
   "soap-generic": {
     labelEn: "Generic SOAP (read operation)",
     noteEn:
-      "Single SOAP 1.1/1.2 read operation; no WSDL import and no pagination. The endpoint must be HTTPS and allowed as an exact host:port in " +
+      "Single SOAP 1.1/1.2 read operation; no WSDL import, only a bounded WSDL 1.1 discovery to prefill fields (document/literal wrapped; imports, policy, SOAP headers, rpc/encoded, MTOM and WSDL 2.0 are rejected). Pagination (page/cursor) is supported via API configuration only, bounded by maxPages/maxRecords. Of WS-Security only UsernameToken PasswordDigest (fresh Nonce + Created) is supported; no PasswordText, XML Signature, encryption or SAML. The endpoint must be HTTPS and allowed as an exact host:port in " +
       "ABYS_SOAP_CONNECTOR_ALLOWED_HOSTS; responses must be strict XML without DTD/entities/CDATA. Verified with local mock " +
       "server tests; not verified against a live SOAP service.",
   },

@@ -119,8 +119,8 @@ describe("SOAP konnektörü API ve senkron entegrasyonu", () => {
   it("kayıt defterinde hazır adaptör olarak durur; WSDL iddia etmez", () => {
     const definition = getDefinition("soap-generic");
     expect(definition?.status).toBe("ready");
-    expect(definition?.note).toMatch(/WSDL içe aktarma ve sayfalama yoktur/);
-    expect(definition?.noteEn).toMatch(/no WSDL import and no pagination/);
+    expect(definition?.note).toMatch(/WSDL içe aktarma yoktur, yalnızca alan ön doldurma için sınırlı WSDL 1\.1 keşfi vardır/);
+    expect(definition?.noteEn).toMatch(/no WSDL import, only a bounded WSDL 1\.1 discovery to prefill fields/);
     expect(getAdapter("soap-generic")?.id).toBe("soap-generic");
   });
 
@@ -280,5 +280,86 @@ describe("SOAP konnektörü API ve senkron entegrasyonu", () => {
     for (const leaked of [SECRET, encoded, "Pa55-word-x", "Authorization"]) expect(auditText).not.toContain(leaked);
     const runRows = JSON.stringify((await getDb().query("SELECT * FROM connector_sync_runs WHERE org_id = $1", [ORG_A])).rows);
     for (const leaked of [SECRET, encoded, "Pa55-word-x"]) expect(runRows).not.toContain(leaked);
+  });
+
+  it("sayfalama: API cursor yapılandırmasını saklar; test ilk sayfa, senkron tüm sayfalar; çalıştırma/checkpoint kalıcı; ara sayfa hatası kısmi yazmaz", async () => {
+    nextHeaders.__setTestCookie(SESSION_COOKIE, adminA);
+    const paged = {
+      ...CONFIG,
+      updatedSinceParam: "ChangedSince",
+      pagination: { type: "cursor", cursorParam: "Cursor", cursorPath: "Paging.NextCursor" },
+      maxPages: 5,
+    };
+    for (const bad of [
+      { pagination: { type: "offset" } },
+      { pagination: { type: "page", pageParam: "Page", pageSize: 5000 } },
+      { pagination: { type: "cursor", cursorParam: "ChangedSince", cursorPath: "Paging.NextCursor" } },
+      { maxPages: 101 },
+    ]) {
+      const res = await post({ connectorId: "soap-generic", name: "x", config: { ...paged, ...bad } });
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+    }
+    const created = await post({ connectorId: "soap-generic", name: "ERP hesaplar sayfalı", config: paged });
+    expect(created.status).toBe(200);
+    const pagedId = ((await created.json()) as { id: string }).id;
+    const stored = await getDb().query<{ config: Record<string, unknown> }>("SELECT config FROM connector_configs WHERE id = $1", [pagedId]);
+    expect(stored.rows[0].config).toMatchObject({ pagination: paged.pagination, maxPages: 5 });
+
+    const accountsPage = (ids: [string, string][], cursor?: string) =>
+      xml(
+        `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="${SOAP11_ENVELOPE_NS}"><soap:Body>` +
+          `<m:GetAccountsResponse xmlns:m="urn:erp:accounts"><m:Accounts>` +
+          ids.map(([id, at]) => `<m:Account id="${id}"><m:Name>Hesap ${id}</m:Name><m:Balance>1</m:Balance><m:ChangedAt>${at}</m:ChangedAt></m:Account>`).join("") +
+          `</m:Accounts><m:Paging><m:NextCursor>${cursor ?? ""}</m:NextCursor></m:Paging></m:GetAccountsResponse></soap:Body></soap:Envelope>`
+      );
+    const bodyOf = (i: number) => String((soapFetch.mock.calls[i] as [URL, RequestInit])[1].body);
+
+    soapFetch.mockImplementationOnce(async () => accountsPage([["600.01", "2026-12-03T09:00:00Z"]], "c2"));
+    const probe = await testRoute.POST(new Request("http://localhost", { method: "POST" }), { params: Promise.resolve({ id: pagedId }) });
+    const probeBody = (await probe.json()) as { ok: boolean; recordsSeen: number; warnings: string[] };
+    expect(probeBody).toMatchObject({ ok: true, recordsSeen: 1 });
+    expect(probeBody.warnings).toContain("Bağlantı testi yalnızca ilk sayfayı okur.");
+    expect(soapFetch).toHaveBeenCalledTimes(1);
+    soapFetch.mockReset();
+
+    soapFetch
+      .mockImplementationOnce(async () => accountsPage([["600.01", "2026-12-03T09:00:00Z"], ["600.02", "2026-12-04T09:00:00Z"]], "c2"))
+      .mockImplementationOnce(async () => accountsPage([["600.03", "2026-12-05T09:00:00Z"]]));
+    const res = await sync(pagedId);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ status: "success", writtenCount: 3, checkpoint: "2026-12-05T09:00:00.000Z" });
+    expect(soapFetch).toHaveBeenCalledTimes(2);
+    expect(bodyOf(0)).not.toContain("<m:Cursor>");
+    expect(bodyOf(1)).toContain("<m:Cursor>c2</m:Cursor>");
+    const run = await getDb().query<{ status: string; pages: number; read_count: number; checkpoint: string }>(
+      "SELECT status, pages, read_count, checkpoint FROM connector_sync_runs WHERE config_id = $1 ORDER BY started_at DESC LIMIT 1",
+      [pagedId]
+    );
+    expect(run.rows[0]).toMatchObject({ status: "success", pages: 2, read_count: 3, checkpoint: "2026-12-05T09:00:00.000Z" });
+    soapFetch.mockReset();
+
+    // İkinci senkron: checkpoint her sayfada gider; ikinci sayfa Fault → çalıştırma failed, yeni kayıt yok, checkpoint korunur.
+    soapFetch
+      .mockImplementationOnce(async () => accountsPage([["600.04", "2026-12-06T09:00:00Z"]], "c9"))
+      .mockImplementationOnce(async () =>
+        xml(
+          `<soap:Envelope xmlns:soap="${SOAP11_ENVELOPE_NS}"><soap:Body><soap:Fault><faultcode>soap:Server</faultcode><faultstring>Geçici hata ${SECRET}</faultstring></soap:Fault></soap:Body></soap:Envelope>`,
+          500
+        )
+      );
+    const failed = await sync(pagedId);
+    expect(failed.status).toBe(502);
+    expect(JSON.stringify(await failed.json())).not.toContain(SECRET);
+    expect(bodyOf(0)).toContain("<m:ChangedSince>2026-12-05T09:00:00.000Z</m:ChangedSince>");
+    expect(bodyOf(1)).toContain("<m:ChangedSince>2026-12-05T09:00:00.000Z</m:ChangedSince>");
+    const count = await getDb().query<{ n: number }>("SELECT COUNT(*)::int AS n FROM connector_records WHERE config_id = $1", [pagedId]);
+    expect(count.rows[0].n).toBe(3);
+    const runs = await getDb().query<{ status: string; checkpoint: string | null; error: string | null }>(
+      "SELECT status, checkpoint, error FROM connector_sync_runs WHERE config_id = $1 ORDER BY started_at DESC",
+      [pagedId]
+    );
+    expect(runs.rows[0].status).toBe("failed");
+    expect(runs.rows[0].error ?? "").not.toContain("Pa55-word-x");
+    expect(runs.rows.find((row) => row.status === "success")?.checkpoint).toBe("2026-12-05T09:00:00.000Z");
   });
 });

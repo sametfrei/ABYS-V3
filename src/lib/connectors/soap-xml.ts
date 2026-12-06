@@ -315,3 +315,33 @@ export function selectSoapRecords(response: Element, responseElement: string, re
   const last = segments[segments.length - 1];
   return elementChildren(current).filter((child) => child.localName === last);
 }
+
+/**
+ * Yanıt öğesinin altındaki tek bir yaprak öğeyi okur (ör. sayfalama imleci
+ * `Paging.NextCursor`). Öğe veya ara öğelerden biri yoksa `{ found: false }`
+ * döner; çağıran bunu "son sayfa" ile karıştırmamalıdır. Öğe var ama boş veya
+ * `xsi:nil` ise `{ found: true, text: null }`. Aynı adlı birden fazla öğe veya
+ * yaprak yerine yapı fail-closed reddedilir.
+ */
+export type SoapLeaf = { found: false } | { found: true; text: string | null };
+
+export function selectSoapLeaf(response: Element, path: string): SoapLeaf {
+  let current = response;
+  for (const segment of path.split(".")) {
+    const matches = elementChildren(current).filter((child) => child.localName === segment);
+    if (matches.length === 0) return { found: false };
+    if (matches.length > 1) throw new SoapXmlError(`SOAP yanıtında '${sanitize(segment, 80)}' öğesi birden fazla; yapı belirsiz.`);
+    current = matches[0];
+  }
+  if (elementChildren(current).length > 0) {
+    throw new SoapXmlError(`SOAP yanıtında '${sanitize(path, 120)}' metin değil, yapı içeriyor.`);
+  }
+  for (let i = 0; i < current.attributes.length; i++) {
+    const attribute = current.attributes.item(i)!;
+    if (attribute.namespaceURI === XSI_NS && attribute.localName === "nil" && (attribute.value === "true" || attribute.value === "1")) {
+      return { found: true, text: null };
+    }
+  }
+  const text = leafText(current);
+  return { found: true, text: text.length > 0 ? text : null };
+}
