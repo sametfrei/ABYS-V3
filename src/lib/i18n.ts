@@ -124,6 +124,11 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "decisions.mineFilter"
+  | "decisions.mineEmpty"
+  | "decisions.ownerMe"
+  | "decisions.ownerName"
+  | "decisions.ownerDecideBy"
   | "priorities.kind.action_blocked"
   | "priorities.factor.action_blocked"
   | "priorities.factor.blocked_days"
@@ -2985,6 +2990,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "decisions.mineFilter": { tr: "Bana atananlar ({count})", en: "Assigned to me ({count})" },
+  "decisions.mineEmpty": { tr: "Size atanmış açık vaka yok.", en: "No open cases are assigned to you." },
+  "decisions.ownerMe": { tr: "Karar sahibi: siz", en: "Decision owner: you" },
+  "decisions.ownerName": { tr: "Karar sahibi: {name}", en: "Decision owner: {name}" },
+  "decisions.ownerDecideBy": { tr: "son tarih {date}", en: "decide by {date}" },
   "priorities.kind.action_blocked": { tr: "Engellenmiş aksiyon", en: "Blocked action" },
   "priorities.factor.action_blocked": { tr: "Engellendi", en: "Blocked" },
   "priorities.factor.blocked_days": { tr: "{value} gündür engelli", en: "Blocked {value} days" },

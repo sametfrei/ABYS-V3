@@ -38,6 +38,8 @@ const { assignCase, getCaseAssignment, listAssignableUsers } = await import("../
 const { buildPriorityQueue } = await import("../src/lib/db/repos/priorities");
 const { scoreCase } = await import("../src/lib/priorities");
 const { GET, PUT } = await import("../src/app/api/decision-cases/[id]/assignment/route");
+const { GET: listCasesGET } = await import("../src/app/api/decision-cases/route");
+const { casesAssignedToMe } = await import("../src/lib/decisions");
 
 const ORG_A = "org-assign-a";
 const ORG_B = "org-assign-b";
@@ -229,5 +231,47 @@ describe("öncelik kuyruğu entegrasyonu", () => {
     expect(c.factors.map((f) => f.code)).not.toContain("assigned_to_you");
     expect(m.score - c.score).toBe(10);
     expect(m).toMatchObject({ owner: "Mehmet Müdür", dueAt: `${dayOffset(1)}T00:00:00.000Z` });
+  });
+});
+
+describe("vaka listesi: karar sahibi özeti ve 'bana atananlar'", () => {
+  type Row = { id: string; owner: { name: string; decideBy: string | null; assignedToMe: boolean } | null };
+  const list = async () => ((await (await listCasesGET(new NextRequest("http://x/api/decision-cases"))).json()) as { cases: Row[] }).cases;
+
+  it("liste yanıtı sahip adı/son tarih/bana-atandı taşır; kullanıcı kimliği sızdırmaz; kurum izolasyonu", async () => {
+    const mine = await seedCase(ORG_A, "Liste: müdüre atanan");
+    const other = await seedCase(ORG_A, "Liste: CEO'ya atanan");
+    const none = await seedCase(ORG_A, "Liste: atanmamış");
+    const bCase = await seedCase(ORG_B, "Liste: B kurumu");
+    await assignCase({ orgId: ORG_A, caseId: mine, assigneeId: "u-as-mgr", decideBy: dayOffset(2), actorId: "u-as-ceo", actorName: "Ayşe CEO" });
+    await assignCase({ orgId: ORG_A, caseId: other, assigneeId: "u-as-ceo", decideBy: null, actorId: "u-as-ceo", actorName: "Ayşe CEO" });
+    await assignCase({ orgId: ORG_B, caseId: bCase, assigneeId: "u-as-b", decideBy: null, actorId: "u-as-b", actorName: "Bora CEO" });
+
+    await signIn("u-as-mgr", ORG_A);
+    const rows = await list();
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    expect(byId.get(mine)?.owner).toEqual({ name: "Mehmet Müdür", decideBy: dayOffset(2), assignedToMe: true });
+    expect(byId.get(other)?.owner).toEqual({ name: "Ayşe CEO", decideBy: null, assignedToMe: false });
+    expect(byId.get(none)?.owner).toBeNull();
+    expect(byId.has(bCase)).toBe(false);
+    expect(JSON.stringify(rows)).not.toContain("u-as-ceo");
+    expect(casesAssignedToMe(rows).map((r) => r.id)).toContain(mine);
+    expect(casesAssignedToMe(rows).some((r) => r.id === other || r.id === none)).toBe(false);
+
+    await signIn("u-as-ceo", ORG_A);
+    const ceoRows = new Map((await list()).map((r) => [r.id, r]));
+    expect(ceoRows.get(mine)?.owner?.assignedToMe).toBe(false);
+    expect(ceoRows.get(other)?.owner?.assignedToMe).toBe(true);
+  });
+
+  it("casesAssignedToMe: sahipsiz ve başkasına atanmış vakaları dışlar", () => {
+    expect(
+      casesAssignedToMe([
+        { id: "a", owner: { name: "x", decideBy: null, assignedToMe: true } },
+        { id: "b", owner: { name: "y", decideBy: null, assignedToMe: false } },
+        { id: "c", owner: null },
+        { id: "d" },
+      ]).map((c) => c.id)
+    ).toEqual(["a"]);
   });
 });

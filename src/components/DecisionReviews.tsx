@@ -110,10 +110,11 @@ export function DecisionReviews() {
         return;
       }
       const body = (await res.json()) as { changed: boolean };
-      setNotice(t(locale, !body.changed ? "reviews.unchanged" : reviewDate === null ? "reviews.cleared" : "reviews.saved"));
       setEditing(null);
       setForm({ decisionId: "", date: "" });
+      // Bildirim, liste yeni veriyle yenilendikten sonra gösterilir (eski kovalarla çelişmesin).
       await load();
+      setNotice(t(locale, !body.changed ? "reviews.unchanged" : reviewDate === null ? "reviews.cleared" : "reviews.saved"));
     } catch {
       setError(t(locale, "reviews.network"));
     } finally {

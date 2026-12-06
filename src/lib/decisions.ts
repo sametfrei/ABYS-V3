@@ -56,6 +56,19 @@ export interface DecisionCase extends Entity {
   options: ActionOption[];
   recommendedOptionId: string;
   status: "open" | "decided";
+  /** Sunucu: karar sahibi özeti (yalnız ad, son tarih, oturum sahibine atanmış mı). */
+  owner?: CaseOwnerSummary | null;
+}
+
+export interface CaseOwnerSummary {
+  name: string;
+  decideBy: string | null;
+  assignedToMe: boolean;
+}
+
+/** "Bana atananlar" filtresi: yalnız oturum sahibine atanmış vakalar. */
+export function casesAssignedToMe<T extends { owner?: CaseOwnerSummary | null }>(cases: T[]): T[] {
+  return cases.filter((c) => c.owner?.assignedToMe === true);
 }
 
 export type DecisionChoice = "accepted" | "rejected" | "modified";

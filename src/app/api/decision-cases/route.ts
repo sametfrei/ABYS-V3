@@ -38,13 +38,29 @@ export async function GET(req: NextRequest) {
     getConfidenceCalibration(session.orgId),
   ]);
   const db = getDb();
+  // Karar sahibi özeti: yalnız ad, son tarih ve oturum sahibine atanıp atanmadığı (başka kullanıcı kimliği verilmez).
+  const owners = new Map(
+    (
+      await db.query<{ id: string; assignee_id: string | null; assignee_name: string | null; decide_by: string | Date | null }>(
+        "SELECT id, assignee_id, assignee_name, decide_by FROM decision_cases WHERE org_id = $1 AND id = ANY($2) AND assignee_id IS NOT NULL",
+        [session.orgId, cases.map((c) => c.id)]
+      )
+    ).rows.map((row) => [
+      row.id,
+      {
+        name: row.assignee_name ?? "",
+        decideBy: row.decide_by ? new Date(row.decide_by).toISOString().slice(0, 10) : null,
+        assignedToMe: row.assignee_id === session.userId,
+      },
+    ])
+  );
   const enriched = await Promise.all(
     cases.map(async (storedCase) => {
       const record = await db.query<{ id: string }>(
         "SELECT id FROM decision_records WHERE org_id = $1 AND case_id = $2 ORDER BY created_at ASC LIMIT 1",
         [session.orgId, storedCase.id]
       );
-      return { ...storedCase, decisionId: record.rows[0]?.id };
+      return { ...storedCase, decisionId: record.rows[0]?.id, owner: owners.get(storedCase.id) ?? null };
     })
   );
   return NextResponse.json({ cases: enriched, calibration });

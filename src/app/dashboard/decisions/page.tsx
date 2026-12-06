@@ -14,6 +14,8 @@ import {
   type DecisionCase,
   type ActionOption,
   type DecisionChoice,
+  type CaseOwnerSummary,
+  casesAssignedToMe,
   RELIABILITY_META,
 } from "@/lib/decisions";
 import { constraintsToPrompt, type Constraint } from "@/lib/constraints";
@@ -105,6 +107,7 @@ interface CalibrationSummary {
 export default function DecisionsPage() {
   const locale = useLocale();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mineOnly, setMineOnly] = useState(false);
   const [analyzerOverride, setAnalyzerOverride] = useState<boolean | null>(null);
   // Decision records are always server-owned and tenant-scoped. No localStorage fallback.
   const session = useSession();
@@ -134,7 +137,7 @@ export default function DecisionsPage() {
     // açıldığı sektörü korur.
     fetch("/api/decision-cases")
       .then(async (r) => (r.ok ? (await r.json()).cases : []))
-      .then((rows: { id: string; sectorId?: string; decisionId?: string; status: string; case: AiDecisionCase }[]) => {
+      .then((rows: { id: string; sectorId?: string; decisionId?: string; status: string; case: AiDecisionCase; owner?: CaseOwnerSummary | null }[]) => {
         if (cancelled) return;
         setServerCases(
           rows.map((row) => ({
@@ -142,6 +145,7 @@ export default function DecisionsPage() {
             id: row.id,
             decisionId: row.decisionId,
             status: row.status as DecisionCase["status"],
+            owner: row.owner ?? null,
           }))
         );
       })
@@ -159,6 +163,8 @@ export default function DecisionsPage() {
 
   const roleId = session?.role ?? "ceo";
   const openCases = cases.filter((c) => c.status === "open");
+  const mineCases = casesAssignedToMe(openCases);
+  const listedOpenCases = mineOnly ? mineCases : openCases;
   const decidedCases = cases.filter((c) => c.status === "decided");
 
   return (
@@ -185,6 +191,21 @@ export default function DecisionsPage() {
                 decided: decidedCases.length,
               })}
             </span>
+          )}
+          {session && openCases.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={mineOnly}
+              onClick={() => setMineOnly(!mineOnly)}
+              data-testid="mine-filter"
+              className={
+                mineOnly
+                  ? "ml-auto text-xs rounded-full bg-abys-navy text-white px-3 py-1.5"
+                  : "ml-auto text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 hover:bg-white/60"
+              }
+            >
+              {formatMessage(locale, "decisions.mineFilter", { count: mineCases.length })}
+            </button>
           )}
         </div>
 
@@ -242,9 +263,12 @@ export default function DecisionsPage() {
             {t(locale, "decisions.noOpenCases")}
           </p>
         )}
+        {mineOnly && openCases.length > 0 && mineCases.length === 0 && (
+          <p className="text-sm text-abys-muted" data-testid="mine-empty">{t(locale, "decisions.mineEmpty")}</p>
+        )}
 
         <div className="space-y-3">
-          {openCases.map((c) => (
+          {listedOpenCases.map((c) => (
             <CaseCard
               key={c.id}
               c={c}
@@ -261,6 +285,7 @@ export default function DecisionsPage() {
               }}
               serverMode={!!session}
               calibration={calibration}
+              onAssignmentChanged={() => setServerReloadKey((k) => k + 1)}
             />
           ))}
         </div>
@@ -272,7 +297,7 @@ export default function DecisionsPage() {
             </p>
             <div className="space-y-2">
               {decidedCases.map((c) => {
-                const meta = SEVERITY_META[c.severity];
+                const meta = SEVERITY_META[c.severity] ?? SEVERITY_META.info;
                 return (
                   <div
                     key={c.id}
@@ -468,7 +493,8 @@ function toDecisionCase(sectorId: string, ai: AiDecisionCase): DecisionCase {
     evidence: ai.evidence ?? [],
     assumptions: ai.assumptions ?? [],
     historicalComparison: ai.historicalComparison,
-    counterfactual: ai.counterfactual,
+    // Eski/eksik kayıt sayfayı çökertmesin: boş karşı-olgu.
+    counterfactual: ai.counterfactual ?? { narrative: "", projectedImpact: "", timeHorizon: "" },
     options,
     recommendedOptionId: recommended?.id ?? "",
     status: "open",
@@ -485,6 +511,7 @@ function CaseCard({
   onDecided,
   serverMode,
   calibration,
+  onAssignmentChanged,
 }: {
   c: DecisionCase;
   expanded: boolean;
@@ -493,9 +520,10 @@ function CaseCard({
   onDecided: (result: DecisionSaved) => void;
   serverMode: boolean;
   calibration: CalibrationSummary | null;
+  onAssignmentChanged?: () => void;
 }) {
   const locale = useLocale();
-  const meta = SEVERITY_META[c.severity];
+  const meta = SEVERITY_META[c.severity] ?? SEVERITY_META.info;
   const recommended = c.options.find((o) => o.id === c.recommendedOptionId);
   const recommendedTitle = recommended?.title.replace(/^Önerilen:\s*/u, "");
   // CEO ilk ekranda sadece özet görür; operasyon rolleri kanıtı açık görür.
@@ -516,6 +544,21 @@ function CaseCard({
           <div className="order-last basis-full sm:order-none sm:basis-auto sm:flex-1 min-w-0">
             <p className="text-sm font-medium text-abys-ink">{localizeServerText(c.title, locale)}</p>
             <p className="text-xs text-abys-muted mt-1">{localizeServerText(c.businessImpact, locale)}</p>
+            {c.owner && (
+              <p className="text-xs mt-1" data-testid="case-owner">
+                <span className={c.owner.assignedToMe ? "font-medium text-abys-navy" : "text-abys-muted"}>
+                  {c.owner.assignedToMe
+                    ? t(locale, "decisions.ownerMe")
+                    : formatMessage(locale, "decisions.ownerName", { name: c.owner.name })}
+                </span>
+                {c.owner.decideBy && (
+                  <span className="text-abys-muted">
+                    {" · "}
+                    {formatMessage(locale, "decisions.ownerDecideBy", { date: c.owner.decideBy })}
+                  </span>
+                )}
+              </p>
+            )}
             {recommended && (
               <p className="text-xs mt-2">
                 <span className="text-abys-muted">{t(locale, "decisions.recommended")}{" "}</span>
@@ -534,7 +577,7 @@ function CaseCard({
 
       {expanded && (
         <div className="border-t border-abys-ink/10 px-5 py-5 space-y-6">
-          {serverMode && <CaseAssignmentPanel caseId={c.id} />}
+          {serverMode && <CaseAssignmentPanel caseId={c.id} onSaved={onAssignmentChanged} />}
           {serverMode && (
             <div className="flex justify-end -mb-2">
               <TraceButton caseId={c.id} />

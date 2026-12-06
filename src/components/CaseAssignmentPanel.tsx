@@ -34,7 +34,7 @@ async function readError(res: Response, locale: Locale): Promise<string> {
 }
 
 /** Açık vakanın karar sahibi ve karar son tarihi (görüntüleme + yetkiliye düzenleme). */
-export function CaseAssignmentPanel({ caseId }: { caseId: string }) {
+export function CaseAssignmentPanel({ caseId, onSaved }: { caseId: string; onSaved?: () => void }) {
   const locale = useLocale();
   const [data, setData] = useState<AssignmentResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,8 +89,10 @@ export function CaseAssignmentPanel({ caseId }: { caseId: string }) {
         return;
       }
       const body = (await res.json()) as { changed: boolean; assignment: Assignment | null };
-      setNotice(t(locale, !body.changed ? "assignment.unchanged" : body.assignment ? "assignment.saved" : "assignment.cleared"));
+      // Bildirim, panel yeni veriyle yenilendikten sonra gösterilir (eski durumla çelişmesin).
       await load();
+      setNotice(t(locale, !body.changed ? "assignment.unchanged" : body.assignment ? "assignment.saved" : "assignment.cleared"));
+      if (body.changed) onSaved?.();
     } catch {
       setError(t(locale, "assignment.network"));
     } finally {
