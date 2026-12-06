@@ -30,7 +30,7 @@ describe("jsx-a11y kuralları", () => {
     const code = `export function M({ onClose }: { onClose: () => void }) {
   return (
     <div role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="t"><p id="t">T</p><button type="button" onClick={onClose}>x</button></div>
+      <div role="dialog" aria-modal="true" aria-labelledby="t" tabIndex={-1}><p id="t">T</p><button type="button" onClick={onClose}>x</button></div>
     </div>
   );
 }\n`;

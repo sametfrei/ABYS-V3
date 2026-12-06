@@ -1,7 +1,8 @@
 "use client";
 
 import { CaseAssignmentPanel } from "@/components/CaseAssignmentPanel";
-import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { DecisionIntelligencePanel } from "@/components/DecisionIntelligencePanel";
@@ -1207,15 +1208,9 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
   const [error, setError] = useState<string | null>(null);
   const loading = !data && !error;
   const titleId = useId();
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Odak yönetimi: açılışta içeri, Tab tuzağı, Escape ile kapatma, kapanışta açan öğeye dönüş.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef, onClose);
 
   useEffect(() => {
     let cancelled = false;
@@ -1249,9 +1244,11 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         className="w-full max-w-2xl max-h-full overflow-y-auto rounded-xl bg-white shadow-xl"
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-abys-cream-border sticky top-0 bg-white">

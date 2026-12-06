@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { PageHeader } from "@/components/PageHeader";
 import { useSession } from "@/lib/use-session";
 import {
@@ -271,18 +272,9 @@ function TimelineModal({
 }) {
   const locale = useLocale();
   const titleId = useId();
-  // Escape ile kapatma (kararlar sayfasındaki iz penceresiyle aynı davranış).
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  });
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onCloseRef.current();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // Odak yönetimi: açılışta içeri, Tab tuzağı, Escape ile kapatma, kapanışta açan öğeye dönüş.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef, onClose);
   return (
     // Arka plan yalnız fareyle kapatma kolaylığıdır; klavyede Escape ve kapat düğmesi aynı işi görür.
     <div
@@ -293,9 +285,11 @@ function TimelineModal({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         className="bg-white rounded-2xl max-w-lg w-full max-h-[80vh] overflow-y-auto p-6"
       >
         <div className="flex items-center justify-between mb-4">

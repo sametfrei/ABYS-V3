@@ -133,6 +133,16 @@ export default function ExternalSourcesPage() {
 
   useEffect(() => {
     let cancelled = false;
+    // Ana yükleme (durum/sinyaller) başarısızsa eski sonuçlar hata kutusunun yanında
+    // güncelmiş gibi gösterilmez.
+    const clearMain = () => {
+      setProviders([]);
+      setRuns([]);
+      setHighlights([]);
+      setSignals([]);
+      setFacets({});
+      setOrgSectors([]);
+    };
     (async () => {
       // Her yeniden yüklemede (yenile, kaydet, filtre) önceki sonuç ve hata
       // geçerliliğini yitirir: eski "gelişme yok" yeni istek sürerken görünmez.
@@ -147,7 +157,7 @@ export default function ExternalSourcesPage() {
         fetch("/api/external-intel/exposure", { cache: "no-store" }),
       ]);
       if (cancelled) return;
-      if (!st.ok || !sg.ok) { setLoadError(L.errLoad); return; }
+      if (!st.ok || !sg.ok) { clearMain(); setLoadError(L.errLoad); return; }
       const status = (await st.json()) as { providers: ProviderStatus[]; runs: RunRow[] };
       const sig = (await sg.json()) as { highlights: SignalView[]; signals: SignalView[]; facets: typeof facets; orgSectors: { id: string; label: string }[] };
       if (cancelled) return;
@@ -180,7 +190,7 @@ export default function ExternalSourcesPage() {
         }
         return next;
       });
-    })().catch(() => { if (!cancelled) setLoadError(L.errLoad); });
+    })().catch(() => { if (!cancelled) { clearMain(); setLoadError(L.errLoad); } });
     return () => { cancelled = true; };
   }, [tick, applied, L.errLoad]);
 
