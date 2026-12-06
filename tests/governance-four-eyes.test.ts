@@ -45,7 +45,8 @@ const { upsertDefinition, validateDefinition, approveDefinition } = await import
 const { GET: policyGET, PUT: policyPUT } = await import("../src/app/api/governance/policy/route");
 const { GET: intentsGET, PATCH: intentsPATCH } = await import("../src/app/api/actions/execution-intents/route");
 const { POST: kpiApprovePOST } = await import("../src/app/api/kpi-definitions/[id]/approve/route");
-const { isOwnBlockedByFourEyes } = await import("../src/lib/four-eyes");
+const { isOwnBlockedByFourEyes, kpiApprovalControl } = await import("../src/lib/four-eyes");
+const { GET: kpiDefinitionsGET } = await import("../src/app/api/kpi-definitions/route");
 
 const ORG_A = "org-4eyes-a";
 const ORG_B = "org-4eyes-b";
@@ -335,5 +336,75 @@ describe("yürütme hazırlığı API'si", () => {
     };
     expect(off.fourEyesRequired).toBe(false);
     expect(isOwnBlockedByFourEyes(false, { prepared_by_current_user: true })).toBe(false);
+  });
+});
+
+describe("KPI ekranı dört göz bilgilendirmesi", () => {
+  type ListBody = {
+    definitions: Array<{ id: string; governanceState: string; latestRevisionByCurrentUser: boolean } & Record<string, unknown>>;
+    capabilities: { canValidate: boolean; canApprove: boolean; fourEyesKpiApproval: boolean };
+  };
+  async function list(): Promise<ListBody> {
+    const res = await kpiDefinitionsGET();
+    expect(res.status).toBe(200);
+    return (await res.json()) as ListBody;
+  }
+  async function validated(orgId: string, authorId: string) {
+    const id = await upsertDefinition({
+      orgId, name: `Ekran KPI ${++seq}`, unit: "%", target: 1, warnThreshold: 2, criticalThreshold: 3,
+      formulaText: "a / b", updateFrequency: "monthly", owner: "ceo", actorId: authorId, actorName: NAME[authorId],
+    });
+    const validator = orgId === ORG_A ? "u-a-data" : "u-b-ceo";
+    await validateDefinition({ orgId, id, userId: validator, displayName: NAME[validator], role: orgId === ORG_A ? "data_admin" : "ceo" });
+    return id;
+  }
+
+  it("açık + yazar: işaret true ve düğme yerine açıklama; açık + başka onaylayıcı: düğme; kapalı + yazar: düğme", async () => {
+    const id = await validated(ORG_A, "u-a-ceo");
+    await setPolicy(ORG_A, false, true);
+
+    await signIn("u-a-ceo", ORG_A);
+    const self = await list();
+    const mine = self.definitions.find((d) => d.id === id)!;
+    expect(self.capabilities).toMatchObject({ canApprove: true, fourEyesKpiApproval: true });
+    expect(mine.latestRevisionByCurrentUser).toBe(true);
+    expect(kpiApprovalControl(self.capabilities, mine)).toBe("blocked_own_revision");
+    // Başka kullanıcı kimliği yanıta girmez.
+    expect(JSON.stringify(self)).not.toMatch(/u-a-risk|u-a-data|actor_id|actorId/);
+
+    await signIn("u-a-risk", ORG_A);
+    const other = await list();
+    const theirs = other.definitions.find((d) => d.id === id)!;
+    expect(theirs.latestRevisionByCurrentUser).toBe(false);
+    expect(kpiApprovalControl(other.capabilities, theirs)).toBe("available");
+
+    await setPolicy(ORG_A, false, false);
+    await signIn("u-a-ceo", ORG_A);
+    const off = await list();
+    expect(off.capabilities.fourEyesKpiApproval).toBe(false);
+    expect(kpiApprovalControl(off.capabilities, off.definitions.find((d) => d.id === id)!)).toBe("available");
+    // Yetkili engel transaction'da kalır: kural açıkken yazar API ile de onaylayamaz.
+    await setPolicy(ORG_A, false, true);
+    expect((await kpiApprovePOST(new Request("http://x/"), { params: Promise.resolve({ id }) })).status).toBe(409);
+  });
+
+  it("kiracı izolasyonu: B kurumunun tanımları/politikası A yanıtına girmez", async () => {
+    const bId = await validated(ORG_B, "u-b-ceo");
+    await saveGovernancePolicy({ orgId: ORG_B, actorId: "u-b-admin", actorName: "B Yönetici", fourEyesExecution: false, fourEyesKpiApproval: true });
+    await setPolicy(ORG_A, false, false);
+    await signIn("u-a-ceo", ORG_A);
+    const a = await list();
+    expect(a.capabilities.fourEyesKpiApproval).toBe(false);
+    expect(a.definitions.some((d) => d.id === bId)).toBe(false);
+    await signIn("u-b-ceo", ORG_B);
+    const b = await list();
+    expect(b.capabilities.fourEyesKpiApproval).toBe(true);
+    expect(b.definitions.find((d) => d.id === bId)?.latestRevisionByCurrentUser).toBe(true);
+  });
+
+  it("yardımcı: izin yok veya validated değil → gizli", () => {
+    expect(kpiApprovalControl({ canApprove: false, fourEyesKpiApproval: true }, { governanceState: "validated", latestRevisionByCurrentUser: false })).toBe("hidden");
+    expect(kpiApprovalControl({ canApprove: true, fourEyesKpiApproval: true }, { governanceState: "approved", latestRevisionByCurrentUser: true })).toBe("hidden");
+    expect(kpiApprovalControl({ canApprove: true }, { governanceState: "validated" })).toBe("available");
   });
 });

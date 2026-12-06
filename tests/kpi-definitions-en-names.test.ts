@@ -141,12 +141,12 @@ describe("KPI ekranı — paket kaynaklı tanımların İngilizce adı (dokuz se
 describe("KPI definition governance UI capabilities", () => {
   it("returns independent validator and approver capabilities from the signed-in tenant role", async () => {
     const ceo = await readAs(sessions.get("food_bakery")!);
-    expect(ceo.capabilities).toEqual({ canValidate: true, canApprove: true });
+    expect(ceo.capabilities).toEqual({ canValidate: true, canApprove: true, fourEyesKpiApproval: false });
 
     const dataAdmin = await readAs(dataAdminSession);
-    expect(dataAdmin.capabilities).toEqual({ canValidate: true, canApprove: false });
+    expect(dataAdmin.capabilities).toEqual({ canValidate: true, canApprove: false, fourEyesKpiApproval: false });
 
     const board = await readAs(boardSession);
-    expect(board.capabilities).toEqual({ canValidate: false, canApprove: false });
+    expect(board.capabilities).toEqual({ canValidate: false, canApprove: false, fourEyesKpiApproval: false });
   });
 });
