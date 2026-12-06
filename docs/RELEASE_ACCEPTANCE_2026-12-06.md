@@ -131,3 +131,19 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | Tam `npm audit` | FAIL — 11 moderate | Geliştirme `electron-builder` zinciri; değişmedi |
 | İzole production build | PASS | BUILD_EXIT=0, 158 rota satırı; yerel build, deploy değil |
 | Kalan istisnalar | AÇIK (gerekçeli) | İmzalı webhook `verdict.message` + 2 tekrar mesajı, Bitrix24 olay webhook'u, konnektör çalıştırma teşhisi ×2 (maskeli), yönetici AI testi teşhisi (maskeli), integration events `reason` ×4, Ask `synthesisNote` |
+
+## Güvenlik takibi: hata teşhisi sızıntıları (2026-12-06, gece — dördüncü artım)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| `8b214ce` CI | PASS | PR CI 47669154840 Validate success (GHCR skipped); Windows NSIS 47669154858 + 47669151088 success |
+| Güvenli günlük | PASS | 9 günlük noktası `logSafeServerError`: yalnızca sınıf/kod/kapsam/yedek anahtar/korelasyon kimliği; ham mesaj/yığın/nesne yok (statik tarama `src/app/api` + `src/lib`) |
+| Bitrix24 metinleri | PASS | Kaynakta katalog metni/doğrulanmış kod/"bilinmeyen hata"; status `lastError`, test ve sync yanıtları TR/EN; eski ham kayıt → sabit yedek; alan biçimleri korunur |
+| Konnektör çalıştırma geçmişi | PASS | Yazım + okumada maskeleme (300 karakter, yığın yok); metin yalnız `ingest_data`, diğer rollerde `null`; `failureKind` korunur |
+| Yönetici AI testi | PASS | Teşhis yalnız `manage_users` (maskeli, 240); diğer rollere sabit metin |
+| Statik envanter | PASS | Yanıt özellikleri (`error`/`lastError`/`reason`/`detail`/`message`/`issue`) + 7 kanıtlı istisna (ölü istisna yok) |
+| Hedefli test | PASS — 70/70 | `api-error-safe-diagnostics` 9, `api-error-public-text` 18, `api-error-i18n` 16, `require-session-i18n` 5, `decision-cases-validation` 22 |
+| Tam Vitest | PASS — 3.435 geçti, 16 atlandı | 255 dosya geçti / 2 atlandı; `tsc` 0, ESLint 0 hata/0 uyarı, diff-check 0 |
+| `npm audit --omit=dev` | PASS — 0 | |
+| Tam `npm audit` | FAIL — 11 moderate | Geliştirme `electron-builder` zinciri; değişmedi |
+| İzole production build | PASS | BUILD_EXIT=0, 158 rota satırı; yerel build, deploy değil |
