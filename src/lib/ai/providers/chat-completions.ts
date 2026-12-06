@@ -30,6 +30,7 @@ import {
   type ExecutiveBriefingParams,
 } from "../executive-briefing";
 import { ProviderCapacityError } from "../gate";
+import { redactSecrets } from "../../external/http";
 
 /**
  * OpenAI uyumlu `POST {baseUrl}/chat/completions` sağlayıcı çekirdeği.
@@ -331,6 +332,12 @@ async function complete(profile: ChatCompletionsProfile, {
     } catch {
       // Yanıt JSON değilse maskelenmiş kısa gövdeyi kullan.
     }
+    // Sağlayıcı gövdesi gönderilen anahtarı geri yansıtabilir ("Incorrect API key provided: …"):
+    // yapılandırılmış anahtar ve yaygın anahtar biçimleri mesaja/günlüğe girmeden maskelenir.
+    detail = redactSecrets(detail, [key ?? undefined])
+      .replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}/g, "[gizli]")
+      .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[gizli]")
+      .slice(0, 700);
 
     if (response.status === 401 || response.status === 403) {
       throw new Error(`${profile.label} erişim reddetti (HTTP ${response.status}). API anahtarını ve kullanım şartları onayını kontrol edin: ${detail}`);

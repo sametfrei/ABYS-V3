@@ -49,7 +49,7 @@ const { POST: ask } = await import("../src/app/api/ask/route");
 
 const ORG = "org-ask-gaps";
 const OTHER = "org-ask-gaps-other";
-const ENV_KEYS = ["AI_POLICY", "EVREN_API_KEY", "EVREN_BASE_URL", "EVREN_MODEL", "EVREN_REASONING_EFFORT", "EVREN_MAX_TOKENS", "ABYS_ASK_MAX_TOKENS"] as const;
+const ENV_KEYS = ["AI_POLICY", "EVREN_API_KEY", "EVREN_BASE_URL", "EVREN_MODEL", "EVREN_REASONING_EFFORT", "EVREN_MAX_TOKENS", "ABYS_ASK_MAX_TOKENS", "ABYS_AI_PAID_CALLS"] as const;
 const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 const originalFetch = global.fetch;
 
@@ -418,5 +418,23 @@ describe("R2 canlı bulgusu (2026-12-05) — düşünme bütçesi tükenmesi", (
     expect(seen.bodies[0].max_tokens).toBe(4096);
     delete process.env.ABYS_ASK_MAX_TOKENS;
     delete process.env.EVREN_MAX_TOKENS;
+  });
+});
+
+describe("AI kapısı reddi notu isteğin dilinde", () => {
+  it("ücretli çağrılar kapalı: model çağrılmaz; not EN'de İngilizce, TR'de Türkçe; kayıt tabanlı cevap korunur", async () => {
+    const seen = mockModel(() => ({ answer: "x", answerSourceRefs: [], statements: [] }));
+    process.env.ABYS_AI_PAID_CALLS = "disabled";
+    try {
+      const en = (await (await ask(req("Satış hedefin neresinde?", "en"))).json()) as AskBody;
+      expect(seen.calls).toBe(0);
+      expect(en.answer.length).toBeGreaterThan(0);
+      expect(en.note).toMatch(/^Paid AI calls are disabled on this installation.* Showing a records-based answer\.$/);
+      expect(en.note).not.toMatch(/[ğışçöü]|Kayıt tabanlı/i);
+      const tr = (await (await ask(req("Satış hedefin neresinde?", "tr"))).json()) as AskBody;
+      expect(tr.note).toMatch(/^Ücretli AI çağrıları bu kurulumda kapalı.* Kayıt tabanlı cevap gösteriliyor\.$/);
+    } finally {
+      delete process.env.ABYS_AI_PAID_CALLS;
+    }
   });
 });

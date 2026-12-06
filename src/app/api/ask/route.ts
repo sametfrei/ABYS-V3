@@ -15,6 +15,7 @@ import { buildAskSectorEvidence } from "@/lib/ai/ask-sector-context";
 import { buildAskKpiEvidence } from "@/lib/ai/ask-kpi-evidence";
 import { enforceAiRate } from "@/lib/ai/rate";
 import { AiGateError } from "@/lib/ai/gate";
+import { localizeServerMessage } from "@/lib/server-messages";
 
 /**
  * Ask ABYS (master plan md.15): yetki-farkındalıklı yönetici asistanı.
@@ -321,10 +322,12 @@ export async function POST(req: NextRequest) {
       }
     } catch (err) {
       // LLM arızası veya AI kapısı reddi, kanıtlı deterministic retrieval cevabını bozmaz.
-      synthesisNote =
-        err instanceof AiGateError
-          ? `${err.message} Kayıt tabanlı cevap gösteriliyor.`
-          : "LLM sentezi kullanılamadı; kayıt tabanlı cevap gösteriliyor.";
+      // Kapı reddi notu isteğin dilinde; bilinmeyen kapı metni ham gösterilmez (genel yedek).
+      const noteLocale = requestLocale(req);
+      const gateText = err instanceof AiGateError ? localizeServerMessage(err.message, noteLocale) : null;
+      synthesisNote = gateText
+        ? `${gateText} ${noteLocale === "en" ? "Showing a records-based answer." : "Kayıt tabanlı cevap gösteriliyor."}`
+        : "LLM sentezi kullanılamadı; kayıt tabanlı cevap gösteriliyor.";
       // Sanitize teşhis: yalnızca hata türü ve taşıma sayaçları; prompt/içerik loglanmaz.
       const failure = err as { name?: unknown; kind?: unknown; diagnostic?: Record<string, unknown> } | null;
       const diag = failure && typeof failure === "object" ? failure.diagnostic : undefined;

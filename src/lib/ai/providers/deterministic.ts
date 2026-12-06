@@ -26,16 +26,11 @@ import type {
 // Girdideki ilk birkaç "cümle/satır" — kanıt olarak kullanılır.
 function facts(data: string, n: number): string[] {
   return data
-    .split(/[\n.]+/)
+    // Ondalık/binlik noktası ("4.8", "12.500") cümle sonu sayılmaz; yalnız satır sonu veya boşlukla biten nokta.
+    .split(/\n+|\.(?=\s|$)/)
     .map((s) => s.trim())
     .filter((s) => s.length > 12)
     .slice(0, n);
-}
-
-// Girdideki en büyük sayı (dakika/yüzde gibi) — kaba kritiklik göstergesi.
-function maxNumber(data: string): number {
-  const nums = (data.match(/\d[\d.,]*/g) ?? []).map((x) => Number(x.replace(/\./g, "").replace(",", ".")));
-  return nums.filter((n) => Number.isFinite(n)).reduce((a, b) => Math.max(a, b), 0);
 }
 
 function severityFrom(data: string): AiDecisionCase["severity"] {
@@ -50,7 +45,6 @@ async function analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecis
   const ev = facts(data, 4);
   const cat = riskCategories[0] ?? { id: "genel", label: "Genel Operasyon", sources: [] };
   const sev = severityFrom(data);
-  const big = maxNumber(data);
 
   return [
     {
@@ -68,7 +62,8 @@ async function analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecis
       historicalComparison: "Geçmiş veri demo modunda karşılaştırılmadı.",
       counterfactual: {
         narrative: "Aksiyon alınmazsa mevcut sinyallerin operasyona yayılması beklenir.",
-        projectedImpact: big > 0 ? `Girdideki en yüksek değer (${big}) mertebesinde bir sapma büyüyebilir.` : "Sapma büyüyebilir.",
+        // Demo modu sayısal etki üretmez: kanıtla desteklenmeyen sayı yazılmaz.
+        projectedImpact: "Sapma büyüyebilir; sayısal etki için gerçek model ve veri gerekir.",
         timeHorizon: "yakın vade",
       },
       options: [
