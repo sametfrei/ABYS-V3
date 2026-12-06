@@ -238,3 +238,17 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | CI `2aafa12` | PASS | Validate 47674629460; NSIS ×2 |
 | CI `1d20142` | Kısmi | NSIS ×2 success; Validate kayıt anında in_progress |
 | Bu dilimin CI'ı | Bekliyor | Push sonrası doğrulanacak |
+
+## Dar takip: öncelik açıklaması faktör toplamı = puan (2026-12-06)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Faktör toplamı = puan, puan ≤ 100 | PASS | En büyük kalan yöntemiyle orantılı ölçekleme; sıra korunur; `rawScore` ve arayüz notu |
+| Ham 110 regresyon testi | PASS | Puan 100, faktörler [50,14,9,9,18] = 100 |
+| ≤100 kalemler değişmez | PASS | Tüm türlerde toplam = puan |
+| Hedefli test | PASS — 18/18 | `priorities` 11 + `case-assignment` 7 |
+| i18n testleri | PASS — 119/119 | 17 dosya |
+| `tsc` / ESLint / diff-check | PASS | 0 / 0 hata, 0 uyarı / 0 |
+| Tam Vitest / build / E2E | Bilinçli olarak koşulmadı | Dar, saf puanlama değişikliği; önceki sonuçlar `8c172e3` için |
+| CI `1d20142` | PASS | Validate 47675873644; NSIS ×2 |
+| CI `8c172e3` | Bekliyor | Kayıt anında sonuç yok |
