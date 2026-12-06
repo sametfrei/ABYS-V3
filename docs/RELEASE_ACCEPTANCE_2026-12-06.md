@@ -217,3 +217,24 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | İzole tarayıcı E2E | PASS — 9/9 | Sentetik PGlite, loopback dinamik port, production `next start`, Chrome, TR/EN, analist rolü |
 | CI `2aafa12` | Kısmi | NSIS ×2 success; Validate kayıt anında in_progress |
 | Bu dilimin CI'ı | Bekliyor | Push sonrası doğrulanacak |
+
+## Ürün dilimi: karar vakası sahipliği ve karar son tarihi (2026-12-06)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Atama + kalıcılık + denetim | PASS | Migration 63 (ekleme); `decision_case_assigned/unassigned` önce/sonra |
+| İş kuralları | PASS | Sahip: aktif, karar yetkili, aynı kurum; yalnız açık vaka; sahipsiz son tarih yok |
+| Yetki ve kiracı izolasyonu | PASS | GET `view_decisions`, PUT `record_decision`; başka kurum 404 |
+| Doğrulama TR/EN | PASS | 400 (8 durum), 409 kapalı vaka |
+| Öncelikler entegrasyonu | PASS | `rules_v2`: size atandı +10, son tarih geçti +20 / yaklaşıyor +10 |
+| Hedefli test | PASS — 15/15 | `case-assignment` 7 + `priorities` 8 |
+| Tam Vitest | PASS — 3.468 geçti, 16 atlandı | 259 dosya / 2 atlandı; `organizations.test.ts` fork sonlandırma uyarısı (başarısız test yok) |
+| Yerleşim düzeltmesi sonrası ilgili testler | PASS — 513/513 | 36 dosya |
+| `tsc` / ESLint / diff-check | PASS | 0 / 0 hata, 0 uyarı / 0 |
+| `npm audit --omit=dev` | PASS — 0 | |
+| Tam `npm audit` | FAIL — 11 moderate | Değişmedi |
+| İzole production build | PASS | BUILD_EXIT=0, 163 rota satırı |
+| İzole tarayıcı E2E | PASS — 9/9 | Sentetik PGlite, loopback dinamik port, Chrome; CEO/müdür/analist, TR/EN |
+| CI `2aafa12` | PASS | Validate 47674629460; NSIS ×2 |
+| CI `1d20142` | Kısmi | NSIS ×2 success; Validate kayıt anında in_progress |
+| Bu dilimin CI'ı | Bekliyor | Push sonrası doğrulanacak |
