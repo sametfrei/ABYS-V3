@@ -329,12 +329,35 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | `npm run verify` / `npm run lint` | PASS — 0 / 0 |
 | Tam Vitest (`--maxWorkers=2`) | PASS — 3.490 geçti, 16 atlandı, 0 başarısız |
 | Hedefli: migration aracı, Migration 18 kapısı, health, runtime guard, EVREN/sağlayıcı/kapı | PASS — 59 geçti, 1 atlandı |
-| Migration 18 — canlı DB | Çalıştırılmadı: canlı/gerçek veri; yedekte zaten uygulanmış (sürüm 56, 18 mevcut) |
+| Migration 18 — canlı DB | Önceden uygulanmış; tekrar çalıştırılmadı |
 | Migration 18 — izole prova | PASS — onaysız bekler, onaylı uygulanır, geri dönüş doğrulandı |
 | Canlı yedek kopyasında 57–64 provası | PASS — 56→64, 70/70 tablo satırı korundu, geri yükleme checksum eşleşti |
-| Canlı DB'ye 57–64 | BLOCKED — sunucu durdurma/bakım penceresi onayı |
+| Canlı DB'ye 57–64 | PASS — 2026-12-07 kullanıcı onayıyla uygulandı (P11), 64/64 |
 | `npm audit --omit=dev` | PASS — 0 |
 | Tam `npm audit` | BLOCKED — 11 moderate (değişmedi) |
 | İzole production build | PASS |
 | Global `ABYS_MIGRATION_18_APPROVED=true` tam paket | Başarılı sayılmadı — exit 143, 3 ortama bağlı kapı testi |
 | Gerçek ERP/EVREN/MKK kimlik bilgileri, canlı kullanıcı kabulü | BLOCKED — dış erişim |
+
+## P11 — yerel canlı 3100 geçişi (2026-12-07, kullanıcı onaylı)
+
+| Kapı | Sonuç |
+|---|---:|
+| Hedef | Yerel PGlite `.data/abys-db`; uzak/üretim DB yok |
+| `zsh -n` / kuru çalıştırma | PASS — 0 / 0 |
+| Soğuk yedek + manifest + geri yükleme provası | PASS — 1.368 dosya, 60.670.047 bayt, manifest eşleşti |
+| `.next` geri dönüş kopyası | PASS — 2.639 dosya |
+| `a693f01` build (SHA gömülü) | PASS — BUILD_ID `lvbFtBFjcPp2_WAL7IuDa` |
+| Migration 57–64 | PASS — 56 → 64/64; 70/70 tablo satırı korundu |
+| Migration 60 UPDATE etkilenen satır | 0 |
+| Health | PASS — ok, db up, 64/64, commit `a693f01` |
+| Korumalı uç noktalar oturumsuz | PASS — 7/7 → 401 |
+| Canlı oturumsuz tarayıcı smoke | PASS — 10/10 |
+| Kesinti | 24 sn (geçiş) + ~52 sn (araç çağrısı kesildi, DB değişmeden eski build geri başlatıldı) |
+| Canlı oturumlu ekranlar | Doğrulanmadı — gerçek kullanıcı parolası yok (izole E2E 48/48) |
+| `schema_migrations` yeni satır / yeni tablo | 8 (57–64) / 5 |
+| İzole canlı-kopya E2E (3197, canlı DB'ye yazmadan; QA kullanıcıları yalnız kopyada, rastgele parola) | PASS — tarayıcı 48/48: engeller 8/8, bana atananlar 7/7, dört göz 7/7, öncelikler 9/9, sahip ataması 9/9, incelemeler 8/8, login 14/14, smoke:e2e 86/86, smoke:browser 77/77 |
+| verify / lint / audit prod / audit full | 0 / 0 / 0 / 1 (BLOCKED — electron-builder dev zinciri) |
+| CI `a693f01` | Bekliyor/bilinmiyor — izleyici sonuç alınmadan durduruldu; geçti sayılmaz |
+
+Dış engeller ayrıdır ve değişmedi: gerçek ERP SOAP/WSDL erişimi, EVREN gerçek kimlik bilgisi, gerçek kullanıcı kabulü, üretim dağıtımı.
