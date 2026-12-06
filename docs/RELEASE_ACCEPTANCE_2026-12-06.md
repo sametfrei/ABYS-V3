@@ -90,3 +90,16 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | İzole production build | PASS | Next.js 16.4.6, BUILD_EXIT=0, 158 rota satırı (`/api/connectors/wsdl` dahil); yerel build, deploy değil |
 | SOAP form Chrome kabulü | PASS — 72/72 | Atılabilir PGlite, sentetik data_admin, dinamik loopback port; sayfalama, WSSE oluşturma, WSDL seçim/null `recordsPath` geçişi, TR/EN, 390px, sayfa hatası 0, dış istek 0. **Olumlu WSDL yanıtı `page.route` ile taklit edildi (MOCKED)** |
 | Gerçek SOAP/WSS/WSDL sunucusu | NOT RUN / BLOCKED | Uç nokta ve kimlik sağlanmadı; canlı çağrı yapılmadı |
+
+## V1 boşluk denetimi + requireSession i18n (2026-12-06, gece)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| API yetki taraması | PASS (kod okuma) | 125 rota: 119 oturum+izin, 6 bilinçli açık rota; imzalı webhook uçları; OIDC state/PKCE/nonce |
+| Kiracı SQL taraması | PASS (kod okuma) | 66 org_id tablosu; filtresiz 3 sorgu bilinçli (kurulum tavanı, zamanlayıcı, org_id ile başlayan dinamik WHERE) |
+| Tam Vitest | PASS — 3.392 geçti, 16 atlandı | 252 dosya geçti / 2 atlandı; `tsc`, ESLint, diff-check exit 0 |
+| `npm audit --omit=dev` | PASS — 0 | Üretim bağımlılıkları |
+| Tam `npm audit` | FAIL — 11 moderate (exit 1) | Yalnız geliştirme `electron-builder` 26.x zinciri (`glob`/`minimatch`); güvenli uyumlu düzeltme yok (npm önerisi major düşürme). Kabul kararı gerekli |
+| İzole production build | PASS | BUILD_EXIT=0, 158 rota satırı; yerel build, deploy değil |
+| API hata i18n | Kısmi | `requireSession` düzeltildi; 53 sabit Türkçe `error:` satırı ve yalnızca-Türkçe `permissionError` çağrıları açık |
+

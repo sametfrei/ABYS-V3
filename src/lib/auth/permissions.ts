@@ -71,3 +71,25 @@ export function permissionError(permission: Permission): string {
   };
   return `Bu işlem için yetkiniz yok (${labels[permission]}). Rolünüz bu izni içermiyor.`;
 }
+
+const EN_PERMISSION_LABELS: Record<Permission, string> = {
+  view_decisions: "view decision history",
+  run_analysis: "run analysis",
+  record_decision: "record decisions",
+  ingest_data: "ingest data",
+  edit_kpi: "save KPI series",
+  validate_kpi_definition: "validate KPI definitions",
+  approve_kpi_definition: "approve KPI definitions",
+  approve_external_context: "review external context",
+  triage_signals: "triage signals and war-room notes",
+  manage_reports: "manage reports",
+  confirm_business_profile: "confirm business context",
+  view_audit: "view the audit log",
+  manage_users: "manage users",
+};
+
+/** Dil çerezine göre yetki hatası; TR çıktısı `permissionError` ile birebir aynıdır. */
+export function localizedPermissionError(permission: Permission, locale: "tr" | "en"): string {
+  if (locale !== "en") return permissionError(permission);
+  return `You do not have permission for this action (${EN_PERMISSION_LABELS[permission]}). Your role does not include this permission.`;
+}
