@@ -274,3 +274,67 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | İzole tarayıcı E2E | PASS — 8/8 | Sentetik PGlite, loopback dinamik port, Chrome; CEO/analist, TR/EN |
 | CI `6bab5ac` | PASS | Validate 47678169900; NSIS 47678169955 + 47678164062 |
 | CI `3a8b96a` | Cancelled (yerini `6bab5ac` aldı) | NSIS 47677639114 success |
+
+## Karar Merkezi sahiplik filtresi + engel kapanışı + bozuk kayıt sertleştirmesi (2026-12-06, commit edilmedi)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Hedefli + ilgili testler | PASS — 382 test / 27 dosya | aksiyon, engel, öncelik, vaka atama |
+| Tam Vitest | PASS — 3.480 geçti, 16 atlandı | 260 dosya / 2 atlandı |
+| `tsc` / ESLint / diff-check | PASS | 0 / 0 / 0 |
+| İzole tarayıcı E2E | PASS — 7/7 | Sahip rozeti, "Bana atananlar", EN, engel otomatik kapanışı, `{}` payload dayanıklılığı |
+| CI | Koşmadı | Commit/push yapılmadı |
+
+## Dört göz kabulü, Ask/deterministik düzeltmeleri, eval ve son kapılar (2026-12-06, commit edilmedi)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| `npm run verify` (tsc + ESLint) | PASS — 0 | |
+| Tam Vitest | PASS — 3.483 geçti, 16 atlandı | 261 dosya / 2 atlandı |
+| `npm audit --omit=dev` | PASS — 0 | |
+| Tam `npm audit` | FAIL — 11 moderate → BLOCKED (gerekçeli) | Geliştirme paketleme zinciri; yayınlanmış düzeltme yok, override major kırılma, npm önerisi major düşürme |
+| İzole production build | PASS | BUILD_EXIT=0 |
+| Eval (deterministik, izole, oturumlu) | PASS — 176/176 | 11 senaryo; gerçek LLM kalitesi ölçülmedi |
+| Tarayıcı kabulü | PASS — 48/48 | Engel, sahiplik, dört göz, öncelikler, atama, gözden geçirme |
+| SOAP form tarayıcı kabulü | PASS — 72/72 | Yerel sahte WSDL; canlı SOAP BLOCKED |
+| `release:check` smoke / sürüm parmak izi | BLOCKED | Üretim `BASE_URL`/`DEPLOY_EXPECT` yok |
+| Gerçek kullanıcı kabulü, EVREN üretim, gerçek ERP | BLOCKED | Dış erişim gerekli |
+| CI | Koşmadı | Commit/push yapılmadı |
+
+## Son kapanış — yerel release adayı (RC) (2026-12-07, commit edilmedi)
+
+**Durum:** yerel olarak doğrulanabilir tüm kriterler geçti → release candidate. Üretim release'i değildir.
+
+| Kapı | Sonuç |
+|---|---:|
+| `npm run verify` (tsc + ESLint) | PASS — 0 |
+| `npm run lint` | PASS — 0 |
+| Tam Vitest | PASS — 3.483 geçti, 16 atlandı, 0 başarısız |
+| İzole production build | PASS — BUILD_EXIT=0, 164 rota |
+| `npm audit --omit=dev` | PASS — 0 bulgu |
+| Tam `npm audit` | BLOCKED — 11 moderate, `electron-builder@26.18.1` geliştirme zinciri; güvenli kırılmayan düzeltme yok |
+| Eval (deterministik) | PASS — 176/176 |
+| SOAP form tarayıcı kabulü | PASS — 72/72 |
+| Tarayıcı E2E | PASS — engel 8/8, sahiplik 7/7, dört göz 7/7, öncelikler 9/9, atama 9/9, gözden geçirme 8/8 |
+| `git diff --check` | PASS — 0 |
+| Migration 18 | BLOCKED — açık insan onayı gerekli |
+| Gerçek ERP SOAP/WSDL, EVREN üretim kimlik bilgisi | BLOCKED — dış erişim |
+| Canlı kullanıcı kabulü | BLOCKED — gerçek kullanıcı gerekli |
+| Üretim smoke / sürüm parmak izi / dağıtım / CI | BLOCKED — üretim hedefi yok; commit/push yapılmadı |
+
+## Migration 18 provası, `db:migrate` onarımı, EVREN sır maskeleme (2026-12-07)
+
+| Kapı | Sonuç |
+|---|---:|
+| `npm run verify` / `npm run lint` | PASS — 0 / 0 |
+| Tam Vitest (`--maxWorkers=2`) | PASS — 3.490 geçti, 16 atlandı, 0 başarısız |
+| Hedefli: migration aracı, Migration 18 kapısı, health, runtime guard, EVREN/sağlayıcı/kapı | PASS — 59 geçti, 1 atlandı |
+| Migration 18 — canlı DB | Çalıştırılmadı: canlı/gerçek veri; yedekte zaten uygulanmış (sürüm 56, 18 mevcut) |
+| Migration 18 — izole prova | PASS — onaysız bekler, onaylı uygulanır, geri dönüş doğrulandı |
+| Canlı yedek kopyasında 57–64 provası | PASS — 56→64, 70/70 tablo satırı korundu, geri yükleme checksum eşleşti |
+| Canlı DB'ye 57–64 | BLOCKED — sunucu durdurma/bakım penceresi onayı |
+| `npm audit --omit=dev` | PASS — 0 |
+| Tam `npm audit` | BLOCKED — 11 moderate (değişmedi) |
+| İzole production build | PASS |
+| Global `ABYS_MIGRATION_18_APPROVED=true` tam paket | Başarılı sayılmadı — exit 143, 3 ortama bağlı kapı testi |
+| Gerçek ERP/EVREN/MKK kimlik bilgileri, canlı kullanıcı kabulü | BLOCKED — dış erişim |
