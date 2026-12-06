@@ -47,7 +47,7 @@ describe("GET /api/health", () => {
       db: "up",
       schemaReady: false,
       pendingMigrations: [expect.objectContaining({ id: 18 })],
-      schema: expect.objectContaining({ missingMigrationCount: 0, version: 62, expectedVersion: 62, migrationMode: "auto" }),
+      schema: expect.objectContaining({ missingMigrationCount: 0, version: 63, expectedVersion: 63, migrationMode: "auto" }),
     });
   });
 
