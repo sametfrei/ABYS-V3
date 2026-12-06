@@ -224,7 +224,7 @@ describe("öncelik kuyruğu entegrasyonu", () => {
     const ceo = await buildPriorityQueue({ orgId: ORG_A, userId: "u-as-ceo", role: "ceo" });
     const m = mgr.items.find((i) => i.refId === id)!;
     const c = ceo.items.find((i) => i.refId === id)!;
-    expect(mgr.method).toBe("rules_v2");
+    expect(mgr.method).toBe("rules_v3");
     expect(m.factors.map((f) => f.code)).toEqual(expect.arrayContaining(["assigned_to_you", "decide_by_soon"]));
     expect(c.factors.map((f) => f.code)).not.toContain("assigned_to_you");
     expect(m.score - c.score).toBe(10);

@@ -239,7 +239,7 @@ afterAll(async () => {
 describe("kalıcı veriden kuyruk", () => {
   it("CEO (dört göz kapalı): doğru kalemler, hariç tutulanlar yok, puan sırası ve açıklamalar", async () => {
     const q = await buildPriorityQueue({ orgId: ORG_A, userId: "u-pr-ceo", role: "ceo", now: NOW });
-    expect(q.method).toBe("rules_v2");
+    expect(q.method).toBe("rules_v3");
     const titles = q.items.map((i) => i.title);
     expect(titles).toEqual(expect.arrayContaining(["Kritik stok riski", "Bilgi vakası", "Bağlanmamış kritik sinyal", "Gecikmiş tedarikçi görüşmesi", "Gözden geçirilecek fiyat kararı", "Brüt marj"]));
     for (const excluded of ["Vakaya bağlı sinyal", "Bilgi sinyali", "Uzak vadeli aksiyon", "Tamamlanmış gecikmiş aksiyon"]) expect(titles).not.toContain(excluded);
@@ -291,7 +291,7 @@ describe("API", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = (await res.json()) as { method: string; items: Array<{ title: string; kind: string }> };
-    expect(body.method).toBe("rules_v2");
+    expect(body.method).toBe("rules_v3");
     expect(body.items.some((i) => i.title === "Kritik stok riski")).toBe(true);
     expect(body.items.some((i) => i.title.startsWith("B "))).toBe(false);
     expect(body.items.some((i) => i.kind === "execution_approval")).toBe(false);
