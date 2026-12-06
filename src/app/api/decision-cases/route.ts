@@ -7,6 +7,8 @@ import { streamedJsonResponse } from "@/lib/ai/stream-route";
 import { buildKnowledgeBlock } from "@/lib/domain-knowledge";
 import { verifyDecisionCases } from "@/lib/ai/verify-cases";
 import { listDefinitions } from "@/lib/db/repos/kpi-registry";
+import { kpiLabelsForDefinitions } from "@/lib/ai/definition-labels";
+import type { KpiLabel } from "@/lib/ai/number-claims";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
@@ -84,10 +86,13 @@ const decisionCasesBodySchema = z.object({
 });
 
 
-/** Sayı doğrulamasında KPI bağı ve birimi için kurumun KPI tanımları (oturumsuzsa yok). */
-async function kpiLabels(orgId: string | undefined): Promise<{ name: string; unit: string | null }[]> {
+/**
+ * Sayı doğrulamasında KPI bağı ve birimi için kurumun KPI tanımları (oturumsuzsa yok).
+ * Güncel sektör paketi KPI'larının İngilizce adı aynı KPI'nın takma adıdır.
+ */
+async function kpiLabels(orgId: string | undefined): Promise<KpiLabel[]> {
   if (!orgId) return [];
-  return (await listDefinitions(orgId).catch(() => [])).map((definition) => ({ name: definition.name, unit: definition.unit }));
+  return kpiLabelsForDefinitions(await listDefinitions(orgId).catch(() => []));
 }
 
 export async function POST(req: NextRequest) {

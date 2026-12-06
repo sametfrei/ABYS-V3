@@ -8,6 +8,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { retrieveChunks, retrieveNamedDocumentChunks } from "@/lib/db/repos/documents";
 import { listDefinitions } from "@/lib/db/repos/kpi-registry";
+import { kpiLabelsForDefinitions } from "@/lib/ai/definition-labels";
 import { localizedError, requestLocale, permissionDenied } from "@/lib/api-i18n";
 import { enforceGroundedNumbers } from "@/lib/ai/grounded-answer";
 import { getLoggedProvider } from "@/lib/ai/instrumented";
@@ -283,7 +284,7 @@ export async function POST(req: NextRequest) {
           evidence,
           question,
           requestLocale(req),
-          (await listDefinitions(org).catch(() => [])).map((definition) => ({ name: definition.name, unit: definition.unit }))
+          kpiLabelsForDefinitions(await listDefinitions(org).catch(() => []))
         );
         if (grounded.droppedForNumbers > 0) {
           synthesisNote = `Kanıtta bulunmayan sayı içeren ${grounded.droppedForNumbers} ifade gösterilmedi.`;

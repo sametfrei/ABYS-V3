@@ -448,29 +448,40 @@ export const INDUSTRY_PACKS: IndustryPack[] = [
   withEnglishContent
 );
 
-/**
- * Paket kaynaklı bir KPI tanımının İngilizce adı ve formülü. Yalnızca şu
- * koşulların hepsi sağlanırsa döner:
- * - tanım sektör paketinden oluşturulmuş (`source === "industry-pack"`),
- * - `sourceRef` ("<packId>@<sürüm>") mevcut bir paketin GÜNCEL sürümünü gösteriyor,
- * - saklı ad o paketteki bir KPI'nın TR adıyla birebir aynı.
- * Formül ayrıca saklı metin paket formülüyle birebir aynıysa çevrilir.
- * Kullanıcının oluşturduğu (`manual`) ya da adını/formülünü değiştirdiği
- * tanımlar asla çevrilmez; kullanıcı düzenlemesi kaynağı `manual` yapar.
- */
-export function packDefinitionEnglish(definition: {
+type PackDefinitionRef = {
   source: string;
   sourceRef: string | null;
   name: string;
-  formulaText: string | null;
-}): { nameEn?: string; formulaTextEn?: string } {
-  if (definition.source !== "industry-pack" || !definition.sourceRef) return {};
+};
+
+/**
+ * Paket kaynaklı bir KPI tanımının dayandığı paket KPI'ı. Yalnızca şu koşulların
+ * hepsi sağlanırsa döner:
+ * - tanım sektör paketinden oluşturulmuş (`source === "industry-pack"`),
+ * - `sourceRef` ("<packId>@<sürüm>") mevcut bir paketin GÜNCEL sürümünü gösteriyor,
+ * - saklı ad o paketteki bir KPI'nın TR adıyla birebir aynı.
+ * Kullanıcının oluşturduğu (`manual`) ya da adını değiştirdiği tanımlar eşleşmez;
+ * kullanıcı düzenlemesi kaynağı `manual` yapar. Paket metinlerinden türeyen her
+ * davranış (çeviri, yön) bu tek sözleşmeyi kullanır.
+ */
+export function packKpiForDefinition(definition: PackDefinitionRef): KpiSpec | undefined {
+  if (definition.source !== "industry-pack" || !definition.sourceRef) return undefined;
   // Kimlik VE sürüm birebir eşleşmeli: paket güncellenince eski sürümden
   // oluşturulmuş tanımlar yeni sürümün metinleriyle eşleştirilmez.
   const [packId, version, ...rest] = definition.sourceRef.split("@");
   const pack = getPack(packId);
-  if (!pack || rest.length > 0 || version !== String(pack.version)) return {};
-  const kpi = pack.kpis.find((item) => item.name === definition.name);
+  if (!pack || rest.length > 0 || version !== String(pack.version)) return undefined;
+  return pack.kpis.find((item) => item.name === definition.name);
+}
+
+/**
+ * Paket kaynaklı bir KPI tanımının İngilizce adı ve formülü (`packKpiForDefinition`
+ * sözleşmesiyle). Formül ayrıca saklı metin paket formülüyle birebir aynıysa çevrilir.
+ */
+export function packDefinitionEnglish(definition: PackDefinitionRef & {
+  formulaText: string | null;
+}): { nameEn?: string; formulaTextEn?: string } {
+  const kpi = packKpiForDefinition(definition);
   if (!kpi) return {};
   return {
     ...(kpi.nameEn ? { nameEn: kpi.nameEn } : {}),

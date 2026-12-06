@@ -335,3 +335,60 @@ describe("Sıkılaştırma (94f6c60 incelemesi): soru, birim ve KPI eşleşmesi"
     expect(unsupportedClaims("Teslimat 3 gün gecikti.", free, "tr").map((c) => c.raw)).toEqual(["3"]);
   });
 });
+
+describe("Doğrulanmış KPI takma adları (sektör paketi İngilizce adı)", () => {
+  const ctx = (labels: Parameters<typeof buildNumberContext>[0]["labels"], text: string) =>
+    buildNumberContext({ labels, sources: [{ text, locale: "tr" }] });
+  const badEn = (claim: string, context: ReturnType<typeof buildNumberContext>) =>
+    unsupportedClaims(claim, context, "en").map((c) => c.raw);
+  const SRC = "İlk geçiş verimi: %92\nHurda oranı: %4";
+
+  it("takma ad İngilizce iddiayı TR kaynak değerine bağlar; takma ad yoksa bağlanmaz", () => {
+    const aliased = ctx([{ name: "İlk geçiş verimi", unit: "%", aliases: ["First pass yield"] }, { name: "Hurda oranı", unit: "%" }], SRC);
+    const plain = ctx([{ name: "İlk geçiş verimi", unit: "%" }, { name: "Hurda oranı", unit: "%" }], SRC);
+    expect(badEn("First pass yield was 92%.", aliased)).toEqual([]);
+    expect(badEn("First pass yield was 92%.", plain)).toEqual(["92"]);
+    // TR adı ve birimi aynen geçerli.
+    expect(unsupportedClaims("İlk geçiş verimi %92 oldu.", aliased, "tr")).toEqual([]);
+  });
+
+  it("çapraz KPI koruması: takma adlı KPI başka KPI'nın değerini sahiplenmez", () => {
+    const aliased = ctx([{ name: "İlk geçiş verimi", unit: "%", aliases: ["First pass yield"] }, { name: "Hurda oranı", unit: "%" }], SRC);
+    expect(badEn("First pass yield was 4%.", aliased)).toEqual(["4"]);
+    expect(badEn("First pass yield was 92 days.", aliased)).toEqual(["92"]);
+  });
+
+  it("başka KPI'nın küratörlü eş anlamlısıyla çakışan takma ad ifadeyi bu bağlamda devre dışı bırakır", () => {
+    // "sales" küratörlü olarak "Satış"a, takma ad olarak "Net ciro"ya düşer: belirsiz.
+    const conflict = ctx([{ name: "Satış", unit: "TL" }, { name: "Net ciro", unit: "TL", aliases: ["Sales"] }], "Satış: 100000 TL\nNet ciro: 80000 TL");
+    expect(badEn("Sales were 80,000 TL.", conflict)).toEqual(["80,000"]);
+    expect(badEn("Sales were 100,000 TL.", conflict)).toEqual(["100,000"]);
+    // Doğrudan TR adlar yetkili kalır.
+    expect(unsupportedClaims("Satış 100.000 TL oldu.", conflict, "tr")).toEqual([]);
+    expect(unsupportedClaims("Net ciro 80.000 TL oldu.", conflict, "tr")).toEqual([]);
+    // Aynı KPI'ya ait eş anlamlı ve takma ad çakışması sorun değildir.
+    const same = ctx([{ name: "Satış", unit: "TL", aliases: ["Sales"] }], "Satış: 100000 TL");
+    expect(badEn("Sales were 100,000 TL.", same)).toEqual([]);
+  });
+
+  it("başka KPI'nın doğrudan adıyla çakışan takma ad yok sayılır; ad sahibinde kalır", () => {
+    const canonical = ctx(
+      [{ name: "Fire oranı", unit: "%" }, { name: "İlk geçiş verimi", unit: "%", aliases: ["Fire oranı"] }],
+      "Fire oranı: %3\nİlk geçiş verimi: %92"
+    );
+    expect(unsupportedClaims("Fire oranı %92 oldu.", canonical, "tr").map((c) => c.raw)).toEqual(["92"]);
+    expect(unsupportedClaims("Fire oranı %3 oldu.", canonical, "tr")).toEqual([]);
+  });
+
+  it("iki farklı KPI'ya düşen takma ad belirsizdir ve atılır", () => {
+    const ambiguous = ctx(
+      [
+        { name: "Brüt satış", unit: "TL", aliases: ["Gross sales"] },
+        { name: "Toplam satış", unit: "TL", aliases: ["Gross sales"] },
+      ],
+      "Brüt satış: 50 TL\nToplam satış: 70 TL"
+    );
+    expect(badEn("Gross sales were 70 TL.", ambiguous)).toEqual(["70"]);
+    expect(badEn("Gross sales were 50 TL.", ambiguous)).toEqual(["50"]);
+  });
+});

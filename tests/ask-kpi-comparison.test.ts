@@ -3,10 +3,14 @@ import {
   comparisonStatements,
   computeKpiComparison,
   parsePeriodLabel,
+  definitionDirection,
   resolveObservationPeriod,
 } from "../src/lib/ai/ask-kpi-evidence";
 import { extractInlineCitations, validateGroundedQuestionAnswer } from "../src/lib/ai/grounded-answer";
 import type { GroundedEvidenceItem } from "../src/lib/ai/provider";
+import type { KpiDefinition } from "../src/lib/db/repos/kpi-registry";
+import { kpiSpecDirection } from "../src/lib/industry/kpi-directions";
+import { INDUSTRY_PACKS, packDefinitionEnglish } from "../src/lib/industry/packs";
 import { localizeServerText } from "../src/lib/server-text-i18n";
 
 /**
@@ -308,5 +312,49 @@ describe("6–7. iç ref etiketleri gösterilmez; kaynak izlenebilirliği korunu
         evidence
       )
     ).toThrow(/yalnızca ref/);
+  });
+});
+
+describe("definitionDirection — paket eşleştirmesi packDefinitionEnglish ile aynı sözleşme", () => {
+  const pack = INDUSTRY_PACKS.find((p) => p.kpis.some((k) => kpiSpecDirection(k)))!;
+  const spec = pack.kpis.find((k) => kpiSpecDirection(k))!;
+  const base: KpiDefinition = {
+    id: "d1",
+    orgId: "o1",
+    name: spec.name,
+    description: null,
+    unit: null,
+    formulaText: spec.formula,
+    owner: null,
+    department: null,
+    target: null,
+    warnThreshold: null,
+    criticalThreshold: null,
+    updateFrequency: null,
+    source: "industry-pack",
+    sourceRef: `${pack.id}@${pack.version}`,
+    createdAt: "2026-12-07T00:00:00.000Z",
+    governanceState: "discovered",
+    approvedRevision: null,
+  };
+
+  it("güncel paket sürümüyle eşleşen değiştirilmemiş tanımın yönünü paketten alır", () => {
+    expect(definitionDirection(base)).toBe(kpiSpecDirection(spec));
+    expect(packDefinitionEnglish(base).nameEn).toBe(spec.nameEn);
+  });
+
+  it("eski sürüm, bilinmeyen paket, fazladan @, değiştirilmiş ad veya manual kaynakta paket yönü kullanılmaz", () => {
+    for (const variant of [
+      { sourceRef: `${pack.id}@${pack.version - 1}` },
+      { sourceRef: `yok@${pack.version}` },
+      { sourceRef: `${pack.id}@${pack.version}@x` },
+      { name: `${spec.name} (bizim)` },
+      { source: "manual" },
+      { sourceRef: null },
+    ]) {
+      const definition = { ...base, ...variant };
+      expect(definitionDirection(definition), JSON.stringify(variant)).toBeNull();
+      expect(packDefinitionEnglish(definition), JSON.stringify(variant)).toEqual({});
+    }
   });
 });

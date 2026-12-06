@@ -8,7 +8,7 @@ import { listDefinitions, type KpiDefinition } from "@/lib/db/repos/kpi-registry
 import { mergeContractsByLabel } from "@/lib/db/repos/kpi-series-merge";
 import { classifyLabelScope } from "@/lib/db/repos/kpi-series-scope";
 import { kpiSpecDirection } from "@/lib/industry/kpi-directions";
-import { getPack } from "@/lib/industry/packs";
+import { packKpiForDefinition } from "@/lib/industry/packs";
 import { inferKpiDirection, type KpiDirection } from "@/lib/kpi-direction";
 import { matchKpiLabels } from "./kpi-label-match";
 
@@ -305,11 +305,8 @@ export function definitionDirection(definition: KpiDefinition | undefined): KpiD
   if (!definition) return null;
   const inferred = inferKpiDirection(definition.warnThreshold, definition.criticalThreshold, definition.target);
   if (inferred) return inferred;
-  if (definition.source !== "industry-pack" || !definition.sourceRef) return null;
-  const [packId, version, ...rest] = definition.sourceRef.split("@");
-  const pack = getPack(packId);
-  if (!pack || rest.length > 0 || version !== String(pack.version)) return null;
-  const spec = pack.kpis.find((kpi) => kpi.name === definition.name);
+  // Paket eşleştirmesi (kaynak + güncel sürüm + TR ad) çeviriyle aynı sözleşmedir.
+  const spec = packKpiForDefinition(definition);
   return spec ? kpiSpecDirection(spec) : null;
 }
 

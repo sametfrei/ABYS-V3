@@ -151,7 +151,11 @@ const KPI_ALIASES: readonly string[][] = [
   ["stok seviyesi", "inventory level", "stock level"],
 ];
 
-export type KpiLabel = string | { name: string; unit?: string | null };
+/**
+ * KPI etiketi. `aliases`, aynı KPI'nın doğrulanmış başka adlarıdır (ör. güncel sektör
+ * paketinden İngilizce ad); kanonik `name` anahtarına bağlanır, ayrı KPI sayılmaz.
+ */
+export type KpiLabel = string | { name: string; unit?: string | null; aliases?: readonly string[] };
 
 const GENERIC_LABELS = new Set(["kpi", "not", "note", "kaynak", "source", "toplam", "total", "hesaplanan"]);
 
@@ -181,18 +185,52 @@ export function labelsFromSourceRefs(refs: readonly string[]): string[] {
   return labels;
 }
 
-function buildPatterns(labels: readonly string[]): LabelPattern[] {
+function buildPatterns(labels: readonly string[], aliasLabels: readonly { name: string; aliases: readonly string[] }[] = []): LabelPattern[] {
   const byPhrase = new Map<string, LabelPattern>();
+  // Doğrudan KPI adları yetkilidir; küratörlü eş anlamlılar onları asla ezmez.
+  const canonical = new Set<string>();
   for (const label of labels) {
     const pattern = toPattern(label);
     if (!pattern || GENERIC_LABELS.has(pattern.key)) continue;
-    if (!byPhrase.has(pattern.key)) byPhrase.set(pattern.key, pattern);
+    canonical.add(pattern.key);
+    byPhrase.set(pattern.key, pattern);
+  }
+  for (const key of canonical) {
     // Eş anlamlılar aynı KPI anahtarına bağlanır (ör. "return rate" → "iade oranı").
-    const group = KPI_ALIASES.find((names) => names.some((name) => toPattern(name)?.key === pattern.key));
+    const group = KPI_ALIASES.find((names) => names.some((name) => toPattern(name)?.key === key));
     for (const alias of group ?? []) {
       const aliasPattern = toPattern(alias);
-      if (aliasPattern && !byPhrase.has(aliasPattern.key)) byPhrase.set(aliasPattern.key, { key: pattern.key, words: aliasPattern.words });
+      if (aliasPattern && !byPhrase.has(aliasPattern.key)) byPhrase.set(aliasPattern.key, { key, words: aliasPattern.words });
     }
+  }
+  // Tanımdan gelen doğrulanmış takma adlar (ör. güncel paket İngilizce adı) kanonik ada
+  // bağlanır. Kurallar (çapraz KPI sayı eşleşmesi koruması):
+  // - doğrudan KPI adıyla çakışırsa takma ad yok sayılır, ad sahibinde kalır;
+  // - başka KPI'ya ait küratörlü eş anlamlıyla ya da başka KPI'nın takma adıyla
+  //   çakışırsa ifade bu bağlamda belirsizdir: hiçbir KPI'ya bağlanmaz;
+  // - aynı KPI'ya aitse korunur.
+  const aliasOwners = new Map<string, { keys: Set<string>; words: string[] }>();
+  for (const { name, aliases } of aliasLabels) {
+    const owner = toPattern(name);
+    if (!owner || GENERIC_LABELS.has(owner.key)) continue;
+    for (const alias of aliases) {
+      const aliasPattern = toPattern(alias);
+      if (!aliasPattern || GENERIC_LABELS.has(aliasPattern.key) || aliasPattern.key === owner.key) continue;
+      const entry = aliasOwners.get(aliasPattern.key) ?? { keys: new Set<string>(), words: aliasPattern.words };
+      entry.keys.add(owner.key);
+      aliasOwners.set(aliasPattern.key, entry);
+    }
+  }
+  for (const [phrase, { keys, words }] of aliasOwners) {
+    if (canonical.has(phrase)) continue;
+    const existing = byPhrase.get(phrase);
+    if (keys.size !== 1) {
+      byPhrase.delete(phrase);
+      continue;
+    }
+    const [key] = keys;
+    if (existing && existing.key !== key) byPhrase.delete(phrase);
+    else byPhrase.set(phrase, { key, words });
   }
   // Uzun adlar önce: "iade oranı" "oranı"ndan önce eşleşsin.
   return [...byPhrase.values()].sort((a, b) => b.words.length - a.words.length);
@@ -433,7 +471,10 @@ export function buildNumberContext(params: {
 }): NumberContext {
   const labels = params.labels ?? [];
   const names = labels.map((label) => (typeof label === "string" ? label : label.name));
-  const patterns = buildPatterns([...names, ...params.sources.flatMap((s) => labelsFromText(s.text))]);
+  const aliasLabels = labels.flatMap((label) =>
+    typeof label !== "string" && label.aliases?.length ? [{ name: label.name, aliases: label.aliases }] : []
+  );
+  const patterns = buildPatterns([...names, ...params.sources.flatMap((s) => labelsFromText(s.text))], aliasLabels);
   const facts: NumberOccurrence[] = [];
   const years = new Set<number>();
   for (const source of params.sources) {

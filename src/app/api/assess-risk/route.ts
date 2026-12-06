@@ -14,14 +14,19 @@ import { localizedError, permissionDenied, rateLimitText } from "@/lib/api-i18n"
 import { markUnverifiedAssessment } from "@/lib/ai/provenance";
 import { verifyRiskAssessments } from "@/lib/ai/verify-risk";
 import { listDefinitions } from "@/lib/db/repos/kpi-registry";
+import { kpiLabelsForDefinitions } from "@/lib/ai/definition-labels";
+import type { KpiLabel } from "@/lib/ai/number-claims";
 
 export const maxDuration = 600;
 
 
-/** Sayı doğrulamasında KPI bağı ve birimi için kurumun KPI tanımları (oturumsuzsa yok). */
-async function kpiLabels(orgId: string | undefined): Promise<{ name: string; unit: string | null }[]> {
+/**
+ * Sayı doğrulamasında KPI bağı ve birimi için kurumun KPI tanımları (oturumsuzsa yok).
+ * Güncel sektör paketi KPI'larının İngilizce adı aynı KPI'nın takma adıdır.
+ */
+async function kpiLabels(orgId: string | undefined): Promise<KpiLabel[]> {
   if (!orgId) return [];
-  return (await listDefinitions(orgId).catch(() => [])).map((definition) => ({ name: definition.name, unit: definition.unit }));
+  return kpiLabelsForDefinitions(await listDefinitions(orgId).catch(() => []));
 }
 
 export async function POST(req: NextRequest) {
