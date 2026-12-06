@@ -180,3 +180,22 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | İzole production build | PASS | BUILD_EXIT=0, 159 rota satırı |
 | CI `261540b` | PASS | Validate 47670748247 success; NSIS 47670748263 + 47670741464 success |
 | CI `7623804` | Bekliyor | Kayıt anında in_progress |
+
+## Ürün dilimi: karar sonrası gözden geçirme takvimi (2026-12-06)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Planlama + kalıcılık + denetim | PASS | Migration 62 (ekleme); `decision_review_scheduled/cleared` önce/sonra; değişmeyen kayıtta denetim yok |
+| Kovalar ve tamamlanma | PASS | Gecikmiş / 7 gün içinde / ileride; planlama sonrası sonuç kaydı tamamlar |
+| Yetki ve kiracı izolasyonu | PASS | GET `view_decisions`, PUT `record_decision`; başka kurum kararı 404; `orgId` alanı reddi |
+| Doğrulama TR/EN | PASS | Geçersiz gün / geçmiş / >5 yıl / şema hataları 400 |
+| Hedefli test | PASS — 6/6 | `tests/decision-reviews.test.ts`; ayrıca LA ve Tokyo saat dilimlerinde 6/6 |
+| Tam Vitest | PASS — 3.453 geçti, 16 atlandı | 257 dosya / 2 atlandı (bu dilimin çalışma ağacında) |
+| `tsc` / ESLint / diff-check | PASS | 0 / 0 hata, 0 uyarı / 0 |
+| `npm audit --omit=dev` | PASS — 0 | |
+| Tam `npm audit` | FAIL — 11 moderate | Değişmedi |
+| İzole production build | PASS | BUILD_EXIT=0, 160 rota satırı |
+| İzole tarayıcı E2E | PASS — 8/8 | Sentetik PGlite, loopback dinamik port, production `next start`, Chrome; TR/EN, salt-okunur rol |
+| CI `427d005` | PASS | Validate 47672961942; NSIS 47672958127 + 47672961943 |
+| CI `7623804` | Kısmi | Validate + bir NSIS cancelled (yerini sonraki push aldı); bir NSIS success |
+| Bu dilimin CI'ı | Bekliyor | Push sonrası doğrulanacak |
