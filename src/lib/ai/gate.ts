@@ -184,8 +184,11 @@ export interface UsageWindow {
 }
 
 export interface AiGateDeps {
-  /** Kurumun son 24 saatteki çağrı ve kredi kullanımı. */
-  usageLast24h: (orgId: string) => Promise<UsageWindow>;
+  /**
+   * Kurumun son 24 saatteki çağrı ve kredi kullanımı. `recheck: true`, aynı çağrının
+   * kuyruk sonrası yeniden denetimidir: sayaç tutan uygulamalar bunu yeni deneme saymaz.
+   */
+  usageLast24h: (orgId: string, opts?: { recheck?: boolean }) => Promise<UsageWindow>;
   /** Kurulumun (tüm kurumlar) son 24 saatteki ücretli çağrı sayısı; verilmezse tavan uygulanmaz. */
   globalUsageLast24h?: () => Promise<number>;
   now?: () => number;
@@ -202,10 +205,11 @@ function reject(reason: AiGateReason, message: string): never {
 async function checkBudgets(
   context: { orgId: string },
   deps: AiGateDeps,
-  config: ReturnType<typeof aiGateConfig>
+  config: ReturnType<typeof aiGateConfig>,
+  recheck = false
 ): Promise<void> {
   const inflight = state().inflight.get(context.orgId) ?? 0;
-  const usage = await deps.usageLast24h(context.orgId);
+  const usage = await deps.usageLast24h(context.orgId, { recheck });
   if (usage.calls + inflight >= config.dailyCallBudget) {
     reject("budget_calls", `Kurumun 24 saatlik AI çağrı bütçesi doldu (${config.dailyCallBudget}).`);
   }
@@ -258,7 +262,7 @@ export async function runThroughAiGate<T>(
   const s = state();
   try {
     // Kuyrukta beklediyse bütçe, bekleme sırasında dolmuş olabilir: yeniden denetle.
-    if (now() > queuedAt) await checkBudgets(context, deps, config);
+    if (now() > queuedAt) await checkBudgets(context, deps, config, true);
     s.inflight.set(context.orgId, (s.inflight.get(context.orgId) ?? 0) + 1);
     try {
       const result = await call();
@@ -292,17 +296,21 @@ function publicCallsLast24h(now: number = Date.now()): number {
   return (globalThis.__abysAiPublicCalls ?? []).filter((t) => t > cutoff).length;
 }
 export function publicUsageLast24h(env: EnvLike = process.env, now: () => number = Date.now) {
-  return async (): Promise<UsageWindow> => {
+  return async (_orgId?: string, opts?: { recheck?: boolean }): Promise<UsageWindow> => {
     const cutoff = now() - 24 * 60 * 60 * 1000;
     const calls = (globalThis.__abysAiPublicCalls ?? []).filter((t) => t > cutoff);
     const budget = boundedInt(env.ABYS_AI_PUBLIC_DAILY_CALL_BUDGET, 50, 1, 100_000);
+    const dailyCallBudget = aiGateConfig(env).dailyCallBudget;
+    // Kuyruk sonrası yeniden denetim aynı denemedir: yalnız okunur, sayaç büyümez.
+    // (Aksi hâlde yük altında tek çağrı bütçeden iki birim düşüyordu.)
+    // İlk denetim bu denemeye bütçeden yer ayırdı; yeniden denetim onu reddetmez.
+    if (opts?.recheck) return { calls: 0, credits: 0 };
     // Sayaç bütçe tavanını "çağrı" olarak raporlar; kapı aynı tavanı uygular.
     const used = calls.length;
     // Yalnızca bütçe içindeki denemeler sayılır; bütçe doluyken gelen istekler
     // pencereyi uzatmaz (anonim demo kalıcı kilitlenmez).
     if (used < budget) calls.push(now());
     globalThis.__abysAiPublicCalls = calls;
-    const dailyCallBudget = aiGateConfig(env).dailyCallBudget;
     return { calls: used >= budget ? dailyCallBudget : used, credits: 0 };
   };
 }

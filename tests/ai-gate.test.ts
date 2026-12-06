@@ -181,6 +181,21 @@ describe("P0.5 — kapı atlanamaz", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("kuyruk sonrası yeniden denetim oturumsuz çağrıyı iki kez saymaz (yük altında saat ilerler)", async () => {
+    // Gerileme: tam pakette yük altında 1 ms ilerleyince yeniden denetim sayaca
+    // ikinci kayıt ekliyor, bütçe 2 iken ikinci çağrı reddediliyordu.
+    let t = 1_000_000;
+    const clock = () => (t += 1);
+    const env = { ABYS_AI_PUBLIC_DAILY_CALL_BUDGET: "2" };
+    const deps = { usageLast24h: publicUsageLast24h(env, clock), env, now: clock };
+    const call = vi.fn(async () => "ok");
+    await runThroughAiGate({ orgId: "public-demo", providerId: "evren" }, deps, call);
+    await runThroughAiGate({ orgId: "public-demo", providerId: "evren" }, deps, call);
+    await expect(runThroughAiGate({ orgId: "public-demo", providerId: "evren" }, deps, call)).rejects.toMatchObject({ reason: "budget_calls" });
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(globalThis.__abysAiPublicCalls).toHaveLength(2);
+  });
+
   it("oturumsuz çağrılar süreç içi genel bütçeye tabidir", async () => {
     const env = { ABYS_AI_PUBLIC_DAILY_CALL_BUDGET: "2" };
     const deps = { usageLast24h: publicUsageLast24h(env), env };
