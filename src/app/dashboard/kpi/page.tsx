@@ -4,6 +4,7 @@ import { KpiAggregateProvenance } from "@/components/KpiAggregateProvenance";
 import { KpiDenominatorConfigPanel } from "@/components/KpiDenominatorConfigPanel";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { kpiApprovalControl } from "@/lib/four-eyes";
 import { PageHeader } from "@/components/PageHeader";
 import {
   DEFAULT_LOCALE,
@@ -61,9 +62,11 @@ interface Definition {
   target: number | null;
   warnThreshold: number | null;
   criticalThreshold: number | null;
+  /** Sunucu işareti: son revizyonu oturum sahibi yazdı (dört göz bilgilendirmesi). */
+  latestRevisionByCurrentUser?: boolean;
 }
 
-interface GovernanceCapabilities { canValidate: boolean; canApprove: boolean; }
+interface GovernanceCapabilities { canValidate: boolean; canApprove: boolean; fourEyesKpiApproval?: boolean; }
 
 interface DefinitionDraft {
   name: string;
@@ -475,10 +478,13 @@ export default function KpiDataPage() {
                   {t(locale, "kpi.govValidate")}
                 </button>
               )}
-              {governanceCapabilities.canApprove && item.governanceState === "validated" && (
+              {kpiApprovalControl(governanceCapabilities, item) === "available" && (
                 <button onClick={() => void approveDefinition(item.id)} className="rounded-full border px-3 py-1 text-xs">
                   {t(locale, "kpi.govApprove")}
                 </button>
+              )}
+              {kpiApprovalControl(governanceCapabilities, item) === "blocked_own_revision" && (
+                <p role="note" className="max-w-xs text-xs text-abys-muted">{t(locale, "kpi.govFourEyesOwnRevision")}</p>
               )}
             </div>
           ))}

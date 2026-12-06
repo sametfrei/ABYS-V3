@@ -124,6 +124,7 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "kpi.govFourEyesOwnRevision"
   | "settings.governance.title"
   | "settings.governance.subtitle"
   | "settings.governance.execution"
@@ -2840,6 +2841,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "kpi.govFourEyesOwnRevision": { tr: "Dört göz kuralı: bu tanımın son revizyonunu siz yazdınız; onayı başka bir yetkili kişi vermelidir.", en: "Four-eyes rule: you authored the latest revision of this definition; a different authorized person must approve it." },
   "settings.governance.title": { tr: "Onay yönetişimi (dört göz)", en: "Approval governance (four-eyes)" },
   "settings.governance.subtitle": { tr: "Açıkken bir kaydı hazırlayan veya yazan kişi aynı kaydı onaylayamaz; onay başka bir yetkili kullanıcıdan gelmelidir. Kural sunucuda uygulanır ve her değişiklik denetim kaydına yazılır.", en: "When on, the person who prepared or authored a record cannot approve that same record; approval must come from another authorized user. The rule is enforced on the server and every change is written to the audit log." },
   "settings.governance.execution": { tr: "Yürütme hazırlıkları: hazırlayan onaylayamaz", en: "Execution preparations: preparer cannot approve" },

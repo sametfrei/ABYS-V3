@@ -6,7 +6,8 @@ import { getSession } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { upsertDefinition, listDefinitions } from "@/lib/db/repos/kpi-registry";
+import { upsertDefinition, listDefinitions, definitionsWithLatestRevisionBy } from "@/lib/db/repos/kpi-registry";
+import { getGovernancePolicy } from "@/lib/db/repos/governance-policy";
 import { localizedError, localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 
 const postSchema = z.object({
@@ -31,12 +32,25 @@ export async function GET() {
     return await permissionDenied("view_decisions");
   }
 
-  const definitions = await listDefinitions(session.orgId);
+  const [definitions, policy, authoredByMe] = await Promise.all([
+    listDefinitions(session.orgId),
+    getGovernancePolicy(session.orgId),
+    definitionsWithLatestRevisionBy(session.orgId, session.userId),
+  ]);
   // Yalnızca değiştirilmemiş paket kaynaklı tanımlara EN ad/formül eklenir;
   // kullanıcının oluşturduğu veya düzenlediği tanımlara dokunulmaz.
+  // Dört göz: yalnız oturum sahibine göre bir işaret döner; başka kullanıcı kimliği verilmez.
   return NextResponse.json({
-    definitions: definitions.map((definition) => ({ ...definition, ...packDefinitionEnglish(definition) })),
-    capabilities: { canValidate: hasPermission(session.role, "validate_kpi_definition"), canApprove: hasPermission(session.role, "approve_kpi_definition") },
+    definitions: definitions.map((definition) => ({
+      ...definition,
+      ...packDefinitionEnglish(definition),
+      latestRevisionByCurrentUser: authoredByMe.has(definition.id),
+    })),
+    capabilities: {
+      canValidate: hasPermission(session.role, "validate_kpi_definition"),
+      canApprove: hasPermission(session.role, "approve_kpi_definition"),
+      fourEyesKpiApproval: policy.fourEyesKpiApproval,
+    },
   });
 }
 

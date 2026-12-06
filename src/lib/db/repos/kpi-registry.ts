@@ -163,6 +163,27 @@ export async function listDefinitions(orgId: string): Promise<KpiDefinition[]> {
   return r.rows.map((row) => mapRow(row, orgId));
 }
 
+/**
+ * Kurumda, en son revizyonunu verilen kullanıcının yazdığı tanımların kimlikleri.
+ * Dört göz arayüz bilgilendirmesi içindir (onay engeli transaction'da ayrıca uygulanır);
+ * başka kullanıcıların kimlikleri döndürülmez.
+ */
+export async function definitionsWithLatestRevisionBy(orgId: string, userId: string): Promise<Set<string>> {
+  await migrate();
+  const r = await getDb().query<{ definition_id: string }>(
+    `SELECT latest.definition_id
+       FROM (
+         SELECT DISTINCT ON (definition_id) definition_id, actor_id
+           FROM kpi_definition_revisions
+          WHERE org_id = $1
+          ORDER BY definition_id, revision DESC
+       ) latest
+      WHERE latest.actor_id = $2`,
+    [orgId, userId]
+  );
+  return new Set(r.rows.map((row) => row.definition_id));
+}
+
 export async function validateDefinition(params: {
   orgId: string;
   id: string;
