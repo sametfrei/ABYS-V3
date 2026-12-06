@@ -288,47 +288,118 @@ describe("katalog bütünlüğü", () => {
 
 describe("statik envanter: ham hata sızıntısı", () => {
   const files = walk(path.join(ROOT, "src/app/api"));
-  /** Gerekçeli istisnalar (dokümante): konnektör çalıştırma teşhisi (maskelenmiş, data_admin'e gösterilir),
-   *  makineden makineye webhook sözleşmesi (reason kodu), Bitrix24 olay webhook'u. */
-  const ALLOWED = new Set([
-    "src/app/api/connectors/[id]/sync/route.ts: error: message",
-    "src/app/api/connectors/[id]/import/route.ts: error: message",
-    "src/app/api/webhook/[orgId]/route.ts: error: verdict.message",
-    "src/app/api/integrations/bitrix24/events/route.ts: error: parsed.message",
-  ]);
+  const rel = (file: string) => path.relative(ROOT, file);
 
-  /** Ham mesajın istemciye gitmediği veya gerekçeli istisna olduğu satırlar. */
-  const TERNARY_ALLOWED = [
-    // Konnektör çalıştırma teşhisi: maskelenir (redact), çalıştırma kaydına yazılır, data_admin'e döner (SOAP Fault testleri).
-    "src/app/api/connectors/[id]/sync/route.ts: const message = err instanceof Error ? err.message",
-    "src/app/api/connectors/[id]/import/route.ts: const message = err instanceof Error ? err.message",
-    // Yönetici AI bağlantı testi: sırlar maskelenir, 240 karakter, yalnızca run_analysis/manage_users.
-    "src/app/api/operations/ai-test/route.ts: const message = error instanceof Error ? error.message",
-    // Toplu entegrasyon olayı: ham mesaj yalnızca tekrar (duplicate) sınıflandırmasında kullanılır; istemciye sabit gerekçe.
-    "src/app/api/integration/events/route.ts: const msg = err instanceof Error ? err.message",
+  /**
+   * Gerekçeli istisnalar: her biri dosyada kanıtla doğrulanır (yalnızca yorum değil).
+   * - `evidence`: dosyada bulunması zorunlu kalıp (imza doğrulaması, API anahtarı, maskeleme, izin kapısı).
+   */
+  const EXCEPTIONS: Array<{ file: string; value: RegExp; evidence: RegExp[]; why: string }> = [
+    {
+      file: "src/app/api/webhook/[orgId]/route.ts",
+      value: /^verdict\.message$/,
+      evidence: [/verifyWebhookSignature|verifyWebhook/, /reason: verdict\.reason/],
+      why: "imzalı makineden makineye webhook; kararlı sözleşme `reason` kodu, metin sunucu sabiti",
+    },
+    {
+      file: "src/app/api/integrations/bitrix24/events/route.ts",
+      value: /^parsed\.message$/,
+      evidence: [/verifyBitrix|application_token|BITRIX24_/],
+      why: "Bitrix24 sunucusunun çağırdığı olay webhook'u; dil çerezi yok, doğrulama mesajı",
+    },
+    {
+      file: "src/app/api/integration/events/route.ts",
+      value: /^eventResult\.error\.issues\[0\]\?\.message \?\? "geçersiz olay"$/,
+      evidence: [/authenticateApiKey\(req\)/],
+      why: "API anahtarlı entegrasyon ağ geçidi: olay başına şema gerekçesi (makine sözleşmesi)",
+    },
+    {
+      file: "src/app/api/connectors/[id]/sync/route.ts",
+      value: /^message$/,
+      evidence: [/hasPermission\(session\.role, "ingest_data"\)/, /sanitizeDiagnosticText\(err\.message\)/],
+      why: "data_admin'e maskeli, tek satır, sınırlı çalıştırma teşhisi",
+    },
+    {
+      file: "src/app/api/connectors/[id]/import/route.ts",
+      value: /^message$/,
+      evidence: [/hasPermission\(session\.role, "ingest_data"\)/, /sanitizeDiagnosticText\(err\.message\)/],
+      why: "data_admin'e maskeli, tek satır, sınırlı çalıştırma teşhisi",
+    },
+    {
+      file: "src/app/api/operations/ai-test/route.ts",
+      value: /^message$/,
+      evidence: [/hasPermission\(session\.role, "manage_users"\) && error instanceof Error/, /sanitizeDiagnosticText\(/],
+      why: "yalnızca kurulum yöneticisine maskeli teşhis; diğer rollere sabit metin",
+    },
+    {
+      file: "src/app/api/integrations/bitrix24/test/route.ts",
+      value: /^result\.message$/,
+      evidence: [/recordAuditEvent\(/, /publicBitrixMessage\(result\.message/],
+      why: "denetim kaydı (yanıt değil): kaynakta safeBitrixErrorMessage ile katalog metni; yanıt yerelleştirilir",
+    },
+    {
+      file: "src/app/api/integrations/bitrix24/sync/route.ts",
+      value: /^err\.message$/,
+      evidence: [/quarantineIssue\(/, /safeBitrixErrorMessage|knownDetail/],
+      why: "karantina kalıcılığı (yanıt değil): kaynakta katalog metni veya 'bilinmeyen hata'",
+    },
   ];
 
-  it("rotalarda istisna listesi dışında ham `err.message` / değişken mesaj yanıtı yok", () => {
+  /** Değer güvenli sarmalayıcıdan geçiyorsa (yerelleştirme/katalog/maskeleme) sızıntı sayılmaz. */
+  const SAFE_WRAPPER = /^(await\s+)?\(?\s*(?:await\s+)?(publicErrorText|localizedServerText|publicBitrixMessage|sanitizeDiagnosticText|apiErrorText|rateLimitText|t)\(/;
+  const PROP = /\b(error|lastError|lastErrorMessage|reason|detail|details|message|issue)\s*:\s*([^,\n}]+(?:\([^)\n]*\))?)/g;
+  const RAW = /\.message\b|^\s*(message|msg)\s*$|instanceof Error/;
+
+  it("yanıt özelliklerinde (error/lastError/reason/detail/message/issue) ham hata metni yok — istisnalar kanıtlı", () => {
+    const offenders: string[] = [];
+    const seen = new Set<string>();
+    for (const file of files) {
+      const src = readFileSync(file, "utf8");
+      for (const m of src.matchAll(PROP)) {
+        const value = m[2].trim();
+        if (!RAW.test(value) || SAFE_WRAPPER.test(value)) continue;
+        if (/^["`]/.test(value)) continue; // sabit metin: diğer test kapsar
+        const exception = EXCEPTIONS.find((e) => e.file === rel(file) && e.value.test(value));
+        if (!exception) {
+          offenders.push(`${rel(file)}: ${m[1]}: ${value.slice(0, 80)}`);
+          continue;
+        }
+        seen.add(exception.file + exception.value.source);
+        for (const evidence of exception.evidence) {
+          if (!evidence.test(src)) offenders.push(`${rel(file)}: istisna kanıtı eksik ${evidence} (${exception.why})`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+    // Ölü istisna kalmaz: listedeki her istisna gerçekten kullanılıyor.
+    expect(EXCEPTIONS.filter((e) => !seen.has(e.file + e.value.source)).map((e) => e.file)).toEqual([]);
+  });
+
+  it("rotalarda `X instanceof Error ? X.message` yalnızca maskeleme/karşılaştırma/günlük bağlamında", () => {
     const offenders: string[] = [];
     for (const file of files) {
       const src = readFileSync(file, "utf8");
-      for (const m of src.matchAll(/\berror:\s*((?:err|e|error|parsed|verdict|result)\.message\b|message\b(?!:)|\w+ instanceof Error\s*\?\s*\w+\.message)/g)) {
-        const id = `${path.relative(ROOT, file)}: error: ${m[1]}`;
-        if (!ALLOWED.has(id)) offenders.push(id);
+      for (const m of src.matchAll(/(\w+) instanceof Error\s*\?\s*(?:sanitizeDiagnosticText\()?\1\.message/g)) {
+        const line = src.slice(src.lastIndexOf("\n", m.index) + 1, src.indexOf("\n", m.index));
+        if (/sanitizeDiagnosticText\(/.test(line)) continue;
+        // integration/events: ham metin yalnızca duplicate sınıflandırmasında (yanıta gitmez)
+        if (rel(file) === "src/app/api/integration/events/route.ts" && /const msg =/.test(line) && /msg\.includes\("duplicate key"\)/.test(src)) continue;
+        offenders.push(`${rel(file)}: ${line.trim().slice(0, 80)}`);
       }
     }
     expect(offenders).toEqual([]);
   });
 
-  it("rotalarda `X instanceof Error ? X.message` yalnızca günlük/karşılaştırma/gerekçeli istisnada", () => {
+  it("rotalarda ve sunucu yardımcılarında ham hata nesnesi/mesajı günlüğe yazılmaz", () => {
     const offenders: string[] = [];
-    for (const file of files) {
+    const scan = [...files, ...walk(path.join(ROOT, "src/lib"))];
+    for (const file of scan) {
       const src = readFileSync(file, "utf8");
-      for (const m of src.matchAll(/(\w+) instanceof Error\s*\?\s*\1\.message/g)) {
-        const line = src.slice(src.lastIndexOf("\n", m.index) + 1, src.indexOf("\n", m.index));
-        if (/console\.(error|warn|log)/.test(line)) continue;
-        const id = `${path.relative(ROOT, file)}: ${line.trim().slice(0, 60)}`;
-        if (!TERNARY_ALLOWED.some((allowed) => id.startsWith(allowed))) offenders.push(id);
+      for (const m of src.matchAll(/console\.(error|warn|log|info)\(([^;]*)\);/g)) {
+        const args = m[2];
+        if (/,\s*(err|error|e|cause)\s*$/.test(args) || /\.(message|stack)\b/.test(args)) {
+          offenders.push(`${rel(file)}: ${m[0].slice(0, 90)}`);
+        }
       }
     }
     expect(offenders).toEqual([]);
