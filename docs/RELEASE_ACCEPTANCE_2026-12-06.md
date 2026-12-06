@@ -199,3 +199,21 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | CI `427d005` | PASS | Validate 47672961942; NSIS 47672958127 + 47672961943 |
 | CI `7623804` | Kısmi | Validate + bir NSIS cancelled (yerini sonraki push aldı); bir NSIS success |
 | Bu dilimin CI'ı | Bekliyor | Push sonrası doğrulanacak |
+
+## Ürün dilimi: yönetici öncelik kuyruğu (2026-12-06)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Kural tabanlı puanlama | PASS | `rules_v1`; faktör açıklaması, üst sınır 100, kararlı sıra; AI yok (arayüzde belirtilir) |
+| Kalıcı veriden kuyruk | PASS | Vaka, bağlanmamış sinyal, vadeli aksiyon, gözden geçirme, onaylar; hariç tutma kuralları |
+| Rol + dört göz süzmesi | PASS | Onaylar yalnız yetkili role; dört göz açıkken kendi kalemi gizli |
+| Kiracı izolasyonu | PASS | İki yönlü; `?orgId=` yok sayılır |
+| Hedefli test | PASS — 8/8 | `tests/priorities.test.ts` |
+| Tam Vitest | PASS — 3.461 geçti, 16 atlandı | 258 dosya / 2 atlandı |
+| `tsc` / ESLint / diff-check | PASS | 0 / 0 hata, 0 uyarı / 0 |
+| `npm audit --omit=dev` | PASS — 0 | |
+| Tam `npm audit` | FAIL — 11 moderate | Değişmedi |
+| İzole production build | PASS | BUILD_EXIT=0, 162 rota satırı |
+| İzole tarayıcı E2E | PASS — 9/9 | Sentetik PGlite, loopback dinamik port, production `next start`, Chrome, TR/EN, analist rolü |
+| CI `2aafa12` | Kısmi | NSIS ×2 success; Validate kayıt anında in_progress |
+| Bu dilimin CI'ı | Bekliyor | Push sonrası doğrulanacak |
