@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale } from "@/lib/i18n";
+import { secondaryFailures, showIntelEmpty } from "@/lib/external-intel-view";
 
 /**
  * Global Industry Intelligence. Sayfa açılışı DIŞ API ÇAĞIRMAZ: yalnızca saklanan gözlemleri ve durum kayıtlarını okur.
@@ -52,7 +53,7 @@ const T = {
     state: { not_configured: "Yapılandırılmamış", disabled: "Kapalı", ok: "Çalışıyor", error: "Hata", rate_limited: "Hız sınırı / bekleme", never_run: "Henüz çalışmadı", license_review: "Hukuki inceleme gerekli", internal_only: "Yalnızca tanımlı iç kurum", blocked: "Engelli" },
     health: { healthy: "Sağlıklı", degraded: "Kısmi sorun", down: "Erişilemiyor", unknown: "Bilinmiyor" },
     lastSuccess: "Son başarılı senkron", lastData: "Son veri zamanı", quota: "Kota", cost: "Maliyet / ücretsiz kota", counts: "Gözlem (aday/kabul/red)", key: "Anahtar",
-    readOnly: "Yalnızca görüntüleme yetkiniz var; yenileme ve ayar için veri yükleme yetkisi gerekir.", errLoad: "Veri okunamadı.",
+    readOnly: "Yalnızca görüntüleme yetkiniz var; yenileme ve ayar için veri yükleme yetkisi gerekir.", errLoad: "Veri okunamadı.", loading: "Yükleniyor…", retry: "Yeniden dene",
     expHelp: "Kurumunuzun beyan ettiği maruziyet. İlgililik buna göre hesaplanır; boş alanlar 'bilinmiyor' sayılır.",
     exp: { countries: "Faaliyet ülkeleri (ISO, virgülle)", regions: "İzlenen bölgeler (virgülle)", inputs: "Kritik/ithal girdiler (ör. steel, aluminium, wheat, diesel, jet_fuel, natural_gas)", products: "Ürünler (virgülle)", suppliers: "Tedarikçiler (satır başına: Ad | ülke)", customers: "Müşteri segmentleri (satır başına: Segment | ülke)", software: "Yazılım bileşenleri (satır başına: ekosistem | paket | sürüm)", vendors: "Yazılım/donanım satıcı ve ürünleri (virgülle; ör. Fortinet FortiOS)", sectors: "Ek sektörler" },
     catalogNote: "Ücretsiz erişim ve kullanım hakkı ayrıdır. internal_only kaynaklar yalnızca tanımlı tek iç kuruma açıktır; müşteri/harici tenant, dışa aktarım ve ticari ürün kullanımı yasaktır.",
@@ -74,7 +75,7 @@ const T = {
     state: { not_configured: "Not configured", disabled: "Off", ok: "Working", error: "Error", rate_limited: "Rate limited", never_run: "Never run", license_review: "Legal review required", internal_only: "Internal organisation only", blocked: "Blocked" },
     health: { healthy: "Healthy", degraded: "Degraded", down: "Down", unknown: "Unknown" },
     lastSuccess: "Last successful sync", lastData: "Last data time", quota: "Quota", cost: "Cost / free quota", counts: "Observations (candidate/accepted/rejected)", key: "Key",
-    readOnly: "View-only access; refresh and settings need the data-ingest permission.", errLoad: "Could not load data.",
+    readOnly: "View-only access; refresh and settings need the data-ingest permission.", errLoad: "Could not load data.", loading: "Loading…", retry: "Try again",
     expHelp: "Exposure declared by your organisation. Relevance is computed from it; empty fields count as unknown.",
     exp: { countries: "Operating countries (ISO, comma separated)", regions: "Watched regions", inputs: "Critical/imported inputs (e.g. steel, aluminium, wheat, diesel, jet_fuel, natural_gas)", products: "Products", suppliers: "Suppliers (per line: Name | country)", customers: "Customer segments (per line: Segment | country)", software: "Software components (per line: ecosystem | package | version)", vendors: "Software/hardware vendors and products (e.g. Fortinet FortiOS)", sectors: "Extra sectors" },
     catalogNote: "Free access and usage rights are separate. internal_only sources are limited to one configured internal organisation; no customer/external tenant, redistribution or commercial product use.",
@@ -118,6 +119,10 @@ export default function ExternalSourcesPage() {
   const [filter, setFilter] = useState({ country: "", sector: "", category: "", provider: "" });
   const [applied, setApplied] = useState(filter);
   const [error, setError] = useState<string | null>(null);
+  // Yükleme hatası işlem hatasından (yenile/kaydet) ayrı tutulur: başarılı yeniden
+  // yükleme yalnız yükleme hatasını temizler, işlem mesajını silmez.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [canWrite, setCanWrite] = useState(true);
@@ -129,6 +134,10 @@ export default function ExternalSourcesPage() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // Her yeniden yüklemede (yenile, kaydet, filtre) önceki sonuç ve hata
+      // geçerliliğini yitirir: eski "gelişme yok" yeni istek sürerken görünmez.
+      setLoaded(false);
+      setLoadError(null);
       const qs = new URLSearchParams(Object.entries(applied).filter(([, v]) => v) as [string, string][]).toString();
       const [st, sg, sc, ct, ex] = await Promise.all([
         fetch("/api/external-intel/status", { cache: "no-store" }),
@@ -138,7 +147,7 @@ export default function ExternalSourcesPage() {
         fetch("/api/external-intel/exposure", { cache: "no-store" }),
       ]);
       if (cancelled) return;
-      if (!st.ok || !sg.ok) { setError(L.errLoad); return; }
+      if (!st.ok || !sg.ok) { setLoadError(L.errLoad); return; }
       const status = (await st.json()) as { providers: ProviderStatus[]; runs: RunRow[] };
       const sig = (await sg.json()) as { highlights: SignalView[]; signals: SignalView[]; facets: typeof facets; orgSectors: { id: string; label: string }[] };
       if (cancelled) return;
@@ -154,7 +163,13 @@ export default function ExternalSourcesPage() {
         const e = (await ex.json()) as { exposure: Exposure; sectors: { id: string; label: string }[] };
         setExposure(e.exposure);
         setSectorList(e.sectors);
+      } else {
+        // Maruziyet okunamadıysa form eski/boş temelle gösterilmez (yanlışlıkla boş kayıt olmasın).
+        setExposure(null);
       }
+      if (cancelled) return;
+      setLoadError(secondaryFailures({ scenarios: sc.ok, catalog: ct.ok, exposure: ex.ok }).length > 0 ? L.errLoad : null);
+      setLoaded(true);
       setDrafts((prev) => {
         const next = { ...prev };
         for (const p of status.providers) {
@@ -165,7 +180,7 @@ export default function ExternalSourcesPage() {
         }
         return next;
       });
-    })().catch(() => { if (!cancelled) setError(L.errLoad); });
+    })().catch(() => { if (!cancelled) setLoadError(L.errLoad); });
     return () => { cancelled = true; };
   }, [tick, applied, L.errLoad]);
 
@@ -245,7 +260,14 @@ export default function ExternalSourcesPage() {
     <div>
       <PageHeader eyebrow={L.eyebrow} title={L.title} accent={L.accent} desc={L.subtitle} />
       <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-6">
-        {error && <p role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">{error}</p>}
+        {!loaded && !loadError && <p role="status" className="text-sm text-abys-muted">{L.loading}</p>}
+        {loadError && (
+          <div role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
+            <p>{loadError}</p>
+            <button type="button" onClick={reload} className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60 transition-colors">{L.retry}</button>
+          </div>
+        )}
+        {error && error !== loadError && <p role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">{error}</p>}
         {notice && <p role="status" className="rounded-xl border border-abys-healthy/40 bg-abys-healthy-soft px-4 py-3 text-sm text-abys-healthy">{notice}</p>}
         <div role="tablist" className="flex flex-wrap gap-2">
           {(Object.keys(L.tabs) as (keyof typeof L.tabs)[]).map((k) => (
@@ -260,7 +282,7 @@ export default function ExternalSourcesPage() {
                 <h2 className="font-serif text-lg text-abys-navy">{L.top}</h2>
                 <p className="text-xs text-abys-muted">{orgSectors.map((s) => s.label).join(", ")}</p>
               </div>
-              {highlights.length === 0 ? <p className="mt-2 text-sm text-abys-muted">{L.none}</p> : <ol className="m-0 mt-3 list-none space-y-3 p-0">{highlights.map((s) => <SignalCard key={s.id} s={s} />)}</ol>}
+              {highlights.length === 0 ? (showIntelEmpty({ loaded, loadError, count: 0 }) ? <p className="mt-2 text-sm text-abys-muted">{L.none}</p> : null) : <ol className="m-0 mt-3 list-none space-y-3 p-0">{highlights.map((s) => <SignalCard key={s.id} s={s} />)}</ol>}
               <p className="mt-3 text-xs text-abys-muted">{L.notice}</p>
             </section>
             <section className={card}>

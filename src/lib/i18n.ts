@@ -1341,6 +1341,9 @@ export type ShellKey =
   | "alerts.titleAccent"
   | "alerts.subtitle"
   | "alerts.empty"
+  | "alerts.loading"
+  | "alerts.loadFailed"
+  | "alerts.retry"
   | "alerts.recommendedAction"
   | "alerts.serviceType"
   | "alerts.customer"
@@ -5121,6 +5124,12 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "Risk signals specific to your sector. Open a signal to see its sources, change its status, and leave a note in the War Room.",
   },
   "alerts.empty": { tr: "Sinyal bulunamadı.", en: "No signals found." },
+  "alerts.loading": { tr: "Sinyaller yükleniyor…", en: "Loading signals…" },
+  "alerts.loadFailed": {
+    tr: "Sinyaller yüklenemedi. Bu, sinyal olmadığı anlamına gelmez; lütfen yeniden deneyin.",
+    en: "Signals could not be loaded. This does not mean there are no signals; please try again.",
+  },
+  "alerts.retry": { tr: "Yeniden dene", en: "Try again" },
   "alerts.recommendedAction": { tr: "ÖNERİLEN AKSİYON", en: "RECOMMENDED ACTION" },
   "alerts.serviceType": { tr: "Hizmet türü:", en: "Service type:" },
   "alerts.customer": { tr: "Müşteri:", en: "Customer:" },

@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { useSession } from "@/lib/use-session";
+import { loadSignalRows, showAlertsEmpty, signalLoadState } from "@/lib/alerts-load";
 import { kpiSignalTitle, kpiTitleParts } from "@/lib/signal-title";
 import { SEVERITY_META, type Signal } from "@/lib/signals";
 import type { SignalStatus } from "@/lib/entities";
@@ -180,34 +181,30 @@ export default function AlertsPage() {
   const [dbRows, setDbRows] = useState<DbSignalRow[] | null>(null);
   const [assignees, setAssignees] = useState<SignalAssignee[]>([]);
   const [signalAsOf, setSignalAsOf] = useState<string | null>(null);
+  // Başarısız yükleme "Sinyal bulunamadı." gibi gösterilmez.
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [reloadKey, setReloadKey] = useState(0);
   async function reloadSignals() {
-    const response = await fetch("/api/signals", { cache: "no-store" });
-    if (response.ok) {
-      const body = await response.json() as { signals: DbSignalRow[]; asOf?: string };
-      setDbRows(body.signals);
-      setSignalAsOf(body.asOf ?? null);
-    }
+    // Triyaj sonrası yeniden yükleme de aynı yükleyiciden geçer; hata sessizce yutulmaz.
+    const next = signalLoadState(await loadSignalRows<DbSignalRow>());
+    setDbRows(next.rows);
+    setSignalAsOf(next.asOf);
+    setLoadStatus(next.status);
   }
   // Dil veya sunucu zaman damgası değişince kanıt satırları yeniden eşlenir.
   const dbSignals = dbRows === null ? null : dbRows.map((row) => dbSignalToSignal(row, locale, signalAsOf));
   useEffect(() => {
     if (!session) return;
-    let cancelled = false;
-    fetch("/api/signals", { cache: "no-store" })
-      .then(async (res) => res.ok ? await res.json() as { signals: DbSignalRow[]; asOf?: string } : { signals: [], asOf: null })
-      .then((body) => {
-        if (!cancelled) {
-          setDbRows(body.signals);
-          setSignalAsOf(body.asOf ?? null);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setDbRows([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session]);
+    const controller = new AbortController();
+    void loadSignalRows<DbSignalRow>(fetch, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      const next = signalLoadState(result);
+      setDbRows(next.rows);
+      setSignalAsOf(next.asOf);
+      setLoadStatus(next.status);
+    });
+    return () => controller.abort();
+  }, [session, reloadKey]);
 
   useEffect(() => {
     if (!session) return;
@@ -304,7 +301,25 @@ export default function AlertsPage() {
             )}
           </div>
         )}
-        {signals.length === 0 && !(session && dbSignals === null) && (
+        {loadStatus === "loading" && (
+          <p className="text-sm text-abys-muted" role="status">{t(locale, "alerts.loading")}</p>
+        )}
+        {loadStatus === "error" && (
+          <div className="rounded-lg bg-abys-critical-soft p-3 text-sm text-abys-critical" role="alert">
+            <p>{t(locale, "alerts.loadFailed")}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadStatus("loading");
+                setReloadKey((k) => k + 1);
+              }}
+              className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60 transition-colors"
+            >
+              {t(locale, "alerts.retry")}
+            </button>
+          </div>
+        )}
+        {showAlertsEmpty(loadStatus, signals.length) && (
           <p className="text-sm text-abys-muted">{t(locale, "alerts.empty")}</p>
         )}
         {signals.map((s) => {
