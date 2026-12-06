@@ -1,0 +1,8 @@
+{
+  "name": "electron-builder-squirrel-windows",
+  "version": "26.18.1",
+  "private": true,
+  "description": "ABYS: Squirrel.Windows hedefi kullanılmıyor (yalnız NSIS). app-builder-lib eş bağımlılığını, kullanılmayan electron-winstaller → temp → rimraf → glob@7 zinciri olmadan karşılar.",
+  "main": "index.js",
+  "license": "UNLICENSED"
+}

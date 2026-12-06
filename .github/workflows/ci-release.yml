@@ -61,6 +61,9 @@ jobs:
       - name: Production dependency audit
         run: npm audit --omit=dev
 
+      - name: Full dependency audit (dev and packaging tooling, high or above)
+        run: npm audit --audit-level=high
+
       - name: Standalone production build
         env:
           BUILD_SHA: ${{ github.sha }}

@@ -3,6 +3,8 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
+# Kullanılmayan Squirrel.Windows eş bağımlılığının yerel stub paketi (package.json overrides).
+COPY tools/npm-stubs ./tools/npm-stubs
 RUN npm ci
 
 FROM node:22-alpine AS build
