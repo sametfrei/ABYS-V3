@@ -23,7 +23,7 @@ vi.mock("next/headers", () => {
 const nextHeaders = (await import("next/headers")) as unknown as { __setTestCookie: (n: string, v: string | undefined) => void };
 const { migrate, getDb } = await import("../src/lib/db/client");
 const { createSession, hashPassword, SESSION_COOKIE } = await import("../src/lib/auth/core");
-const { createAction } = await import("../src/lib/db/repos/actions");
+const { createAction, transitionAction } = await import("../src/lib/db/repos/actions");
 const { raiseBlocker, resolveBlocker, listOpenBlockers, listBlockerHistory } = await import("../src/lib/db/repos/action-blockers");
 const { buildPriorityQueue } = await import("../src/lib/db/repos/priorities");
 const { scoreAction } = await import("../src/lib/priorities");
@@ -138,5 +138,41 @@ describe("öncelik entegrasyonu (rules_v3)", () => {
     expect(q.items.find((i) => i.refId === id)?.kind).toBe("action_blocked");
     await resolveBlocker({ orgId: A, actionId: id, resolution: "Yanıt geldi", actorId: "u-blk-ceo", actorName: "Ayşe CEO" });
     expect((await buildPriorityQueue({ orgId: A, userId: "u-blk-ceo", role: "ceo" })).items.some((i) => i.refId === id)).toBe(false);
+  });
+});
+
+describe("aksiyon kapanınca açık engel", () => {
+  it("tamamlanan veya iptal edilen aksiyonun açık engeli aynı işlemde otomatik kapanır ve denetlenir", async () => {
+    await getDb().query("UPDATE decision_records SET state = 'approved' WHERE org_id = $1", [A]);
+    for (const [to, expected] of [["done", "Aksiyon tamamlandı; engel otomatik kapatıldı."], ["cancelled", "Aksiyon iptal edildi; engel otomatik kapatıldı."]] as const) {
+      const id = await action(A, `Kapanan aksiyon ${to}`);
+      await raiseBlocker({ orgId: A, actionId: id, reason: "Bekleyen onay", needs: null, actorId: "u-blk-ceo", actorName: "Ayşe CEO" });
+      if (to === "done") await transitionAction({ orgId: A, actionId: id, status: "in_progress", actorId: "u-blk-ceo", actorName: "Ayşe CEO" });
+      await transitionAction({ orgId: A, actionId: id, status: to, actorId: "u-blk-ceo", actorName: "Ayşe CEO" });
+      expect((await listOpenBlockers(A)).some((b) => b.actionId === id)).toBe(false);
+      const [closed] = await listBlockerHistory(A, id);
+      expect(closed).toMatchObject({ resolution: expected, resolvedBy: "Ayşe CEO" });
+      expect(closed.resolvedAt).not.toBeNull();
+      const audit = await getDb().query<{ detail: string }>(
+        "SELECT detail FROM audit_events WHERE org_id=$1 AND type='action_unblocked' ORDER BY created_at DESC, id DESC LIMIT 1",
+        [A]
+      );
+      expect(JSON.parse(audit.rows[0].detail)).toMatchObject({ actionId: id, automatic: true, actionStatus: to });
+    }
+  });
+
+  it("yalnız ilerleme notu veya yürütmeye alma engeli kapatmaz", async () => {
+    const id = await action(A, "Devam eden engelli aksiyon");
+    await raiseBlocker({ orgId: A, actionId: id, reason: "Bütçe bekleniyor", needs: null, actorId: "u-blk-ceo", actorName: "Ayşe CEO" });
+    await transitionAction({ orgId: A, actionId: id, progressNote: "Takipte", actorId: "u-blk-ceo", actorName: "Ayşe CEO" });
+    await transitionAction({ orgId: A, actionId: id, status: "in_progress", actorId: "u-blk-ceo", actorName: "Ayşe CEO" });
+    expect((await listOpenBlockers(A)).some((b) => b.actionId === id)).toBe(true);
+  });
+
+  it("savunma: eski veride kapalı aksiyonun açık engeli açık engel listesine girmez", async () => {
+    const id = await action(A, "Eski veri aksiyonu");
+    await raiseBlocker({ orgId: A, actionId: id, reason: "Eski engel", needs: null, actorId: "u-blk-ceo", actorName: "Ayşe CEO" });
+    await getDb().query("UPDATE actions SET status = 'done' WHERE id = $1", [id]);
+    expect((await listOpenBlockers(A)).some((b) => b.actionId === id)).toBe(false);
   });
 });

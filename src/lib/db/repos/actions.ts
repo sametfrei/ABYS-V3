@@ -569,6 +569,38 @@ export async function transitionAction(params: {
       decisionUpdated = (d.affectedRows ?? 0) > 0;
     }
 
+    // Kapanan (tamamlanan/iptal edilen) aksiyonun açık engeli aynı işlemde kapatılır;
+    // aksi halde kapalı aksiyon "engelli" görünmeye devam ederdi. Otomatik kapanış denetlenir.
+    if (toStatus !== fromStatus && (toStatus === "done" || toStatus === "cancelled")) {
+      const resolution =
+        toStatus === "done"
+          ? "Aksiyon tamamlandı; engel otomatik kapatıldı."
+          : "Aksiyon iptal edildi; engel otomatik kapatıldı.";
+      const closed = await tx.query<{ id: string }>(
+        `UPDATE action_blockers
+            SET resolution = $3, resolved_by_id = $4, resolved_by_name = $5, resolved_at = now()
+          WHERE org_id = $1 AND action_id = $2 AND resolved_at IS NULL
+          RETURNING id`,
+        [params.orgId, params.actionId, resolution, params.actorId, params.actorName]
+      );
+      for (const blocker of closed.rows) {
+        await writeAudit(tx, {
+          orgId: params.orgId,
+          actor: params.actorName,
+          type: "action_unblocked",
+          summary: `Aksiyon ${toStatus === "done" ? "tamamlandığı" : "iptal edildiği"} için engel otomatik kapatıldı`,
+          detail: JSON.stringify({
+            actorId: params.actorId,
+            actionId: params.actionId,
+            blockerId: blocker.id,
+            resolution,
+            automatic: true,
+            actionStatus: toStatus,
+          }),
+        });
+      }
+    }
+
     const eventId = await insertActionEvent(tx, {
       orgId: params.orgId,
       actionId: params.actionId,

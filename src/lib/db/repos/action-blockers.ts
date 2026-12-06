@@ -62,7 +62,12 @@ function map(row: Row): ActionBlocker {
 export async function listOpenBlockers(orgId: string): Promise<ActionBlocker[]> {
   await migrate();
   const r = await getDb().query<Row>(
-    `SELECT ${COLUMNS} FROM action_blockers WHERE org_id = $1 AND resolved_at IS NULL ORDER BY raised_at ASC LIMIT 1000`,
+    // Savunma: yalnız açık/yürütülen aksiyonların engelleri (kapalı aksiyon engelli görünmez).
+    `SELECT ${COLUMNS.split(", ").map((c) => `b.${c}`).join(", ")}
+       FROM action_blockers b
+       JOIN actions a ON a.id = b.action_id AND a.org_id = b.org_id
+      WHERE b.org_id = $1 AND b.resolved_at IS NULL AND a.status IN ('open', 'in_progress')
+      ORDER BY b.raised_at ASC LIMIT 1000`,
     [orgId]
   );
   return r.rows.map(map);
