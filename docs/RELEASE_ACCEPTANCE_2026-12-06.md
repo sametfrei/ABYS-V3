@@ -147,3 +147,20 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | `npm audit --omit=dev` | PASS — 0 | |
 | Tam `npm audit` | FAIL — 11 moderate | Geliştirme `electron-builder` zinciri; değişmedi |
 | İzole production build | PASS | BUILD_EXIT=0, 158 rota satırı; yerel build, deploy değil |
+
+## Ürün dilimi: kurum onay yönetişimi — dört göz (2026-12-06)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Politika kalıcılığı + denetim | PASS | Migration 61 `governance_policies`, varsayılan kapalı; değişiklik önce/sonra denetim kaydı; kiracı izolasyonu |
+| Yürütme hazırlığı dört göz | PASS | Açıkken hazırlayan onaylayamaz (409 `four_eyes_required`, kayıt değişmez); başka yetkili onaylar; denetimde `preparedById`/`fourEyes` |
+| KPI tanım onayı dört göz | PASS | Açıkken revizyon yazarı onaylayamaz (409); başka onaylayıcı onaylar |
+| Politika API | PASS | GET `view_decisions` (+`canEdit`), PUT `manage_users`; katı şema; 401/403/400 TR/EN |
+| Arayüz | PASS (build) / NOT RUN (tarayıcı) | Ayarlar "Onay yönetişimi" bölümü; aksiyon panelinde kural notu ve kendi hazırlığında onay gizli |
+| Hedefli test | PASS — 9/9 | `tests/governance-four-eyes.test.ts` |
+| Tam Vitest | PASS — 3.444 geçti, 16 atlandı | 256 dosya / 2 atlandı (ilk koşu: health şema sürümü 60→61 beklentisi güncellendi) |
+| `tsc` / ESLint / diff-check | PASS | 0 / 0 hata, 0 uyarı / 0 |
+| `npm audit --omit=dev` | PASS — 0 | |
+| Tam `npm audit` | FAIL — 11 moderate | Geliştirme `electron-builder` zinciri; değişmedi |
+| İzole production build | PASS | BUILD_EXIT=0, 159 rota satırı; yerel build, deploy değil |
+| İnsan kabulü | AÇIK | Gerçek ikinci kullanıcıyla kurum içi dört göz kabulü |
