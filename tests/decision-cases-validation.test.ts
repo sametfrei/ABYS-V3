@@ -217,7 +217,10 @@ describe("POST /api/analyze — girdi doğrulaması", () => {
       post("/api/analyze", { roleId: "ceo", scenario: "Geçerli senaryo" })
     );
     expect(res.status).toBe(502);
-    expect(await errorOf(res)).toContain("model kapalı");
+    // Sağlayıcı ham hata metni istemciye sızmaz; sabit yerelleştirilmiş yedek döner.
+    const text = await errorOf(res);
+    expect(text).not.toContain("model kapalı");
+    expect(text).toBe("AI sağlayıcısı yanıt üretemedi; daha sonra tekrar deneyin.");
   });
 });
 
@@ -298,6 +301,7 @@ describe("POST /api/decision-cases — girdi doğrulaması", () => {
     mocks.analyzeDecisionCases.mockRejectedValueOnce(new Error("model kapalı"));
     const res = await decisionCasesPOST(post("/api/decision-cases", { data: "geçerli veri" }));
     expect(res.status).toBe(502);
+    // Bu dosyada stream-route taklit edilir; gerçek akış hata kapsülü tests/api-error-public-text.test.ts'de.
     expect(await errorOf(res)).toContain("model kapalı");
   });
 });
