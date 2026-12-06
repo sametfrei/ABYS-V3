@@ -262,3 +262,15 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | Tam Vitest / audit / build / E2E | NOT RUN | Kullanım sınırı; sonraki oturumda koşulmalı |
 | CI `8c172e3` | Cancelled | Sonraki push ile yerini aldı |
 | CI `3a8b96a` ve bu dilim | Bekliyor | Doğrulanmadı |
+
+## Aksiyon engelleri: doğrulamanın tamamlanması (2026-12-06)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Tam Vitest | PASS — 3.475 geçti, 16 atlandı | 260 dosya / 2 atlandı; `organizations.test.ts` fork sonlandırma uyarısı (başarısız test yok) |
+| `npm audit --omit=dev` | PASS — 0 | |
+| Tam `npm audit` | FAIL — 11 moderate | Değişmedi |
+| İzole production build | PASS | BUILD_EXIT=0, 164 rota satırı |
+| İzole tarayıcı E2E | PASS — 8/8 | Sentetik PGlite, loopback dinamik port, Chrome; CEO/analist, TR/EN |
+| CI `6bab5ac` | PASS | Validate 47678169900; NSIS 47678169955 + 47678164062 |
+| CI `3a8b96a` | Cancelled (yerini `6bab5ac` aldı) | NSIS 47677639114 success |

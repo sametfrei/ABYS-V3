@@ -886,3 +886,13 @@ bulunabilirliği, A=ABYS araçlarıyla çözülebilirlik (1–5). Dalga: 1 en y�
 - **NOT RUN (kullanım sınırı nedeniyle):** tam Vitest, `npm audit --omit=dev`, izole production build, tarayıcı E2E. Bu dilim bunlar koşulmadan "tam doğrulanmış" sayılmamalı; sonraki oturumda ilk iş olarak koşulmalı.
 - **CI:** `8c172e3` — 4 iş **cancelled** (`3a8b96a` push'u ile yerini aldığı görülüyor); `3a8b96a` sonucu bu kayıtta doğrulanmadı.
 - **BLOCKED:** SaaS plan/entitlement, canlı vendor write-back, gerçek ERP/CRM, EVREN üretim, yönetilen DB/Migration 18 onayı, imza sertifikası, hukuk/güvenlik onayı, üretim hedefi, `main` merge. Ürün üretime hazır değil.
+
+## 2026-12-06 — Aksiyon engelleri: doğrulamanın tamamlanması
+
+- `6bab5ac` dilimi için ertelenen kapılar koşuldu (kod değişikliği yok):
+  - Tam Vitest (`DATABASE_URL` kapalı) exit 0 — 260 dosya geçti / 2 atlandı, 3.475 geçti / 16 atlandı (3.491), 237,77 sn; çıktıda yine `organizations.test.ts` için "Timeout terminating forks worker" uyarısı, başarısız test yok.
+  - `npm audit --omit=dev` 0; tam `npm audit` 11 moderate (geliştirme `electron-builder`; değişmedi).
+  - İzole Next.js build BUILD_EXIT=0, 15 sn, 164 rota satırı (`/api/actions/blockers`), geçici kopya/DB silindi.
+  - İzole tarayıcı E2E (atılabilir PGlite, sentetik kurum, rastgele parola, Migration 18 onaysız atlandı, `127.0.0.1` dinamik port 52472, production `next start`, Chrome) 8/8: "Engelli (0)" başlangıç; engel bildirimi → kutu (neden, gerekli, bildiren, 0 gün); "Engelli (1)" filtresi; Öncelikler'de "Engellenmiş aksiyon · Engellendi +40"; analist engeli görür ama bildir/çöz yok; EN metinler; EN'de çözüm → kutu kalkar, "Blocked (0)"; sayfa JS hatası yok. Sunucu durduruldu, port kapalı, kopya/DB silindi.
+- **CI:** `6bab5ac` — Validate application 47678169900 success (GHCR skipped), Windows NSIS 47678169955 + 47678164062 success. `3a8b96a` — Validate 47677645043 ve NSIS 47677645136 **cancelled** (yerini `6bab5ac` aldı), NSIS 47677639114 success; `3a8b96a` değişiklikleri `6bab5ac` CI'ında doğrulanmış durumda.
+- **BLOCKED (değişmedi):** SaaS plan/entitlement, canlı vendor write-back, gerçek ERP/CRM, EVREN üretim, yönetilen DB/Migration 18 onayı, imza sertifikası, hukuk/güvenlik onayı, üretim hedefi, `main` merge. Ürün üretime hazır değil.
