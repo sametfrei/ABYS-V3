@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { ZodType } from "zod";
+import { apiErrorText, resolveServerLocale } from "@/lib/api-i18n";
+import { t } from "@/lib/i18n";
 
 /**
  * Merkezi girdi doğrulama yardımcısı. JSON ayrıştırma hatası ve şema
@@ -17,7 +19,7 @@ export async function parseBody<T>(
     if (Number.isFinite(declared) && declared > options.maxBytes) {
       return {
         ok: false,
-        response: NextResponse.json({ error: "İstek gövdesi çok büyük." }, { status: 413 }),
+        response: NextResponse.json({ error: await apiErrorText("api.err.requestBodyTooLarge", undefined, req) }, { status: 413 }),
       };
     }
   }
@@ -29,7 +31,7 @@ export async function parseBody<T>(
       if (Buffer.byteLength(text, "utf8") > options.maxBytes) {
         return {
           ok: false,
-          response: NextResponse.json({ error: "İstek gövdesi çok büyük." }, { status: 413 }),
+          response: NextResponse.json({ error: await apiErrorText("api.err.requestBodyTooLarge", undefined, req) }, { status: 413 }),
         };
       }
       json = JSON.parse(text);
@@ -37,17 +39,19 @@ export async function parseBody<T>(
       json = await req.json();
     }
   } catch {
-    return { ok: false, response: NextResponse.json({ error: "Geçersiz istek gövdesi." }, { status: 400 }) };
+    return { ok: false, response: NextResponse.json({ error: await apiErrorText("api.err.invalidRequestBody", undefined, req) }, { status: 400 }) };
   }
 
   const result = schema.safeParse(json);
   if (!result.success) {
+    const locale = await resolveServerLocale(req);
+    // Alan yolu ve şema mesajı (zod) değer olarak taşınır; önek ve "gövde" yer tutucusu yerelleşir.
     const message = result.error.issues
-      .map((issue) => `${issue.path.join(".") || "gövde"}: ${issue.message}`)
+      .map((issue) => `${issue.path.join(".") || t(locale, "api.err.bodyPathPlaceholder")}: ${issue.message}`)
       .join("; ");
     return {
       ok: false,
-      response: NextResponse.json({ error: `Geçersiz girdi: ${message}` }, { status: 400 }),
+      response: NextResponse.json({ error: t(locale, "api.err.invalidInput", { value: message }) }, { status: 400 }),
     };
   }
 

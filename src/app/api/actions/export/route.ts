@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { ACTION_STATUSES, listActions } from "@/lib/db/repos/actions";
 import { toActionsCsv } from "@/lib/actions-csv";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 
 /**
  * GET /api/actions/export — kurumun aksiyonlarını CSV olarak indirir.
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const status = req.nextUrl.searchParams.get("status") ?? undefined;

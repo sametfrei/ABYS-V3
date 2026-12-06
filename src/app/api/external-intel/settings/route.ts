@@ -6,6 +6,7 @@ import { normalizeConfig } from "@/lib/external/config";
 import { EXTERNAL_PROVIDERS } from "@/lib/external/types";
 import { activationGate } from "@/lib/external/catalog";
 import { requireSession } from "../../sector-intel/session";
+import { apiErrorText } from "@/lib/api-i18n";
 
 const schema = z.object({
   provider: z.enum(EXTERNAL_PROVIDERS),
@@ -27,7 +28,7 @@ export async function PUT(req: NextRequest) {
   const parsed = await parseBody(req, schema);
   if (!parsed.ok) return parsed.response;
   const norm = normalizeConfig(parsed.data.provider, parsed.data.config);
-  if (!norm.ok) return NextResponse.json({ error: "Yapılandırma geçersiz.", details: norm.errors }, { status: 400 });
+  if (!norm.ok) return NextResponse.json({ error: await apiErrorText("api.err.configInvalid"), details: norm.errors }, { status: 400 });
   // Lisans kapısı: review_required/blocked kaynaklar operatör hukuki onayı olmadan ETKİNLEŞTİRİLEMEZ (yapılandırma kaydedilebilir).
   const gate = activationGate(parsed.data.provider, process.env, auth.session.orgId);
   if (parsed.data.enabled && !gate.allowed) return NextResponse.json({ error: gate.reason, code: "activation_blocked" }, { status: 409 });

@@ -11,6 +11,7 @@ import {
   recordLoginFailure,
   resetLoginRate,
 } from "@/lib/rate-limit";
+import { apiErrorText } from "@/lib/api-i18n";
 
 const RATE_KEY = "__initial_admin_bootstrap__";
 const MAX_BOOTSTRAP_BODY_BYTES = 16 * 1024;
@@ -65,7 +66,7 @@ export async function GET() {
     return NextResponse.json({ available: await setupIsAvailable() });
   } catch {
     return NextResponse.json(
-      { available: false, error: "İlk kurulum şu anda kullanılamıyor." },
+      { available: false, error: await apiErrorText("api.err.bootstrapUnavailable") },
       { status: 503 }
     );
   }
@@ -76,14 +77,14 @@ export async function POST(req: NextRequest) {
   const rate = checkLoginRate(req, RATE_KEY);
   if (!rate.allowed) {
     return NextResponse.json(
-      { error: "Çok fazla kurulum denemesi. Daha sonra tekrar deneyin." },
+      { error: await apiErrorText("api.err.bootstrapRateLimited") },
       { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } }
     );
   }
 
   const expectedToken = configuredToken();
   if (!expectedToken) {
-    return NextResponse.json({ error: "İlk kurulum kapalı." }, { status: 404 });
+    return NextResponse.json({ error: await apiErrorText("api.err.bootstrapClosed") }, { status: 404 });
   }
 
   const parsed = await parseBody(req, schema, { maxBytes: MAX_BOOTSTRAP_BODY_BYTES });
@@ -92,14 +93,14 @@ export async function POST(req: NextRequest) {
 
   if (!tokenMatches(body.token, expectedToken)) {
     recordLoginFailure(req, RATE_KEY);
-    return NextResponse.json({ error: "Kurulum doğrulanamadı." }, { status: 404 });
+    return NextResponse.json({ error: await apiErrorText("api.err.bootstrapUnverified") }, { status: 404 });
   }
 
   try {
     await migrate();
     if (getPendingMigrationApprovals().length > 0) {
       return NextResponse.json(
-        { error: "Veritabanı migration onayı bekliyor." },
+        { error: await apiErrorText("api.err.migrationApprovalPending") },
         { status: 503 }
       );
     }
@@ -174,13 +175,13 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     const code = (error as { code?: string }).code;
     if (code === "ABYS_BOOTSTRAP_CLOSED" || code === "ABYS_BOOTSTRAP_NOT_EMPTY") {
-      return NextResponse.json({ error: "İlk kurulum zaten kapalı." }, { status: 409 });
+      return NextResponse.json({ error: await apiErrorText("api.err.bootstrapAlreadyClosed") }, { status: 409 });
     }
     if (code === "23505") {
-      return NextResponse.json({ error: "Bu e-posta adresi zaten kayıtlı." }, { status: 409 });
+      return NextResponse.json({ error: await apiErrorText("api.err.emailAlreadyRegistered") }, { status: 409 });
     }
     return NextResponse.json(
-      { error: "İlk kurulum tamamlanamadı. Sunucu kayıtlarını kontrol edin." },
+      { error: await apiErrorText("api.err.bootstrapFailed") },
       { status: 503 }
     );
   }

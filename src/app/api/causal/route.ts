@@ -3,12 +3,12 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { insertLink, listLinks, updateStatus, RELATION_STATUSES } from "@/lib/db/repos/causal";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 
 const CAUSAL_METHODS = [
   "randomized_controlled_trial",
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const caseId = req.nextUrl.searchParams.get("caseId");
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "record_decision")) {
-    return NextResponse.json({ error: permissionError("record_decision") }, { status: 403 });
+    return await permissionDenied("record_decision");
   }
 
   const parsed = await parseBody(req, postSchema);
@@ -113,7 +113,7 @@ export async function PATCH(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "record_decision")) {
-    return NextResponse.json({ error: permissionError("record_decision") }, { status: 403 });
+    return await permissionDenied("record_decision");
   }
 
   const parsed = await parseBody(req, patchSchema);

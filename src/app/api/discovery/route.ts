@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import {
@@ -17,7 +17,7 @@ import { getSemanticGraph } from "@/lib/db/repos/semantic-graph";
 import { listKpiObservationSummaries } from "@/lib/db/repos/kpi-values";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { listPendingKpiDrafts } from "@/lib/understanding/kpi-draft-store";
-import { localizedError, localizedErrorFromCookies } from "@/lib/api-i18n";
+import { localizedError, localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 
 const confirmSchema = z.object({
   packId: z.string().trim().min(1).max(100),
@@ -36,7 +36,7 @@ export async function GET() {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const [build, confirmedProfile, draftProfile, graph, observationSummaries, pendingKpiDrafts] =
@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "confirm_business_profile")) {
-    return NextResponse.json({ error: permissionError("confirm_business_profile") }, { status: 403 });
+    return await permissionDenied("confirm_business_profile");
   }
 
   const parsed = await parseBody(req, confirmSchema);

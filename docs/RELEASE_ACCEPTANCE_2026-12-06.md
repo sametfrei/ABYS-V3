@@ -102,3 +102,17 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | Tam `npm audit` | FAIL — 11 moderate (exit 1) | Yalnız geliştirme `electron-builder` 26.x zinciri (`glob`/`minimatch`); güvenli uyumlu düzeltme yok (npm önerisi major düşürme). Kabul kararı gerekli |
 | İzole production build | PASS | BUILD_EXIT=0, 158 rota satırı; yerel build, deploy değil |
 | API hata i18n | Kısmi | `requireSession` düzeltildi; 53 sabit Türkçe `error:` satırı ve yalnızca-Türkçe `permissionError` çağrıları açık |
+
+## API hata metinleri TR/EN (2026-12-06, gece — ikinci artım)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Yetki reddi i18n | PASS | 120 çağrı → `permissionDenied`; rotalarda yalnızca-Türkçe `permissionError` 0 (statik test) |
+| Sabit `error:` metinleri | PASS | 111 → `apiErrorText` (75 yeni anahtar + `api.auth.sessionRequired`); kalan 0 (statik test); 5 makine kodu bilinçli |
+| Hız sınırı / `parseBody` | PASS | 12 rota + `enforceAiRate` (6), `parseBody` (44 rota) TR/EN; durum kodu ve `Retry-After` korunur |
+| Hedefli test | PASS — 16/16 | `tests/api-error-i18n.test.ts`: 401/403/400/404/413/429, eksik/geçersiz çerez → TR, bağlam dışı → TR |
+| Tam Vitest | PASS — 3.408 geçti, 16 atlandı | 253 dosya geçti / 2 atlandı; `tsc`, ESLint, diff-check exit 0 |
+| `npm audit --omit=dev` | PASS — 0 | |
+| Tam `npm audit` | FAIL — 11 moderate | Geliştirme `electron-builder` zinciri; değişmedi |
+| İzole production build | PASS | BUILD_EXIT=0, 158 rota satırı; yerel build, deploy değil |
+| Kalan API metni istisnaları | AÇIK | 33 `err.message` geçişi (`src/lib` fırlatma noktaları), zod özel mesajları (24 + 7), webhook makine mesajları |

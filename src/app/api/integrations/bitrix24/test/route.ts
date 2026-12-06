@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { resolveBitrixConfig } from "@/lib/integrations/bitrix24/config";
 import { testConnection } from "@/lib/integrations/bitrix24/client";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedErrorFromCookies } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 
 /**
  * Yalnızca LIVE mod + kimlik bilgisi varsa gerçek bağlantı testi yapar.
@@ -19,7 +19,7 @@ export async function POST() {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   const config = resolveBitrixConfig();

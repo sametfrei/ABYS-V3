@@ -18,11 +18,11 @@ describe("Oturumlu AI hız sınırı", () => {
 
   it("sınır aşılınca 429 + Retry-After döner; kurumlar birbirini etkilemez", async () => {
     process.env.ABYS_AI_RATE_PER_MINUTE = "2";
-    expect(enforceAiRate("org-1", "analyze")).toBeNull();
-    expect(enforceAiRate("org-1", "analyze")).toBeNull();
-    const limited = enforceAiRate("org-1", "analyze");
+    expect(await enforceAiRate("org-1", "analyze")).toBeNull();
+    expect(await enforceAiRate("org-1", "analyze")).toBeNull();
+    const limited = await enforceAiRate("org-1", "analyze");
     expect(limited?.status).toBe(429);
     expect(limited?.headers.get("Retry-After")).toMatch(/^\d+$/);
-    expect(enforceAiRate("org-2", "analyze")).toBeNull();
+    expect(await enforceAiRate("org-2", "analyze")).toBeNull();
   });
 });

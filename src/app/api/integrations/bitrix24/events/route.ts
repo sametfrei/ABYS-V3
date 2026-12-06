@@ -9,7 +9,7 @@ import {
   MAX_EVENT_PAYLOAD_BYTES,
 } from "@/lib/integrations/bitrix24/events";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, apiErrorText } from "@/lib/api-i18n";
 
 const AUDIT_TYPE = "bitrix24_webhook_event";
 
@@ -55,10 +55,10 @@ export async function POST(req: NextRequest) {
   }
   // Tenant sınırı: token tek kuruma bağlıdır; URL'deki orgId yalnızca o kurum olabilir.
   if (!config.webhookOrgId) {
-    return NextResponse.json({ error: "Bitrix24 webhook bir kuruma bağlanmamış (BITRIX24_WEBHOOK_ORG_ID)." }, { status: 503 });
+    return NextResponse.json({ error: await apiErrorText("api.err.bitrixOrgUnbound") }, { status: 503 });
   }
   if (config.webhookOrgId !== orgId) {
-    return NextResponse.json({ error: "Bu webhook token'ı bu kurum için yetkili değil." }, { status: 403 });
+    return NextResponse.json({ error: await apiErrorText("api.err.bitrixTokenNotAuthorized") }, { status: 403 });
   }
 
   await migrate();

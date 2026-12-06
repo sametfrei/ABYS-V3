@@ -4,13 +4,13 @@ import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumen
 import { getSector } from "@/lib/sectors";
 import { streamedJsonResponse } from "@/lib/ai/stream-route";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { insertDataset, insertRiskSignals } from "@/lib/db/repos/data";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, rateLimitText } from "@/lib/api-i18n";
 import { markUnverifiedAssessment } from "@/lib/ai/provenance";
 import { verifyRiskAssessments } from "@/lib/ai/verify-risk";
 import { listDefinitions } from "@/lib/db/repos/kpi-registry";
@@ -60,16 +60,16 @@ export async function POST(req: NextRequest) {
     const rate = checkAnonymousRate(req, false);
     if (!rate.allowed) {
       return NextResponse.json(
-        { error: rate.message },
+        { error: await rateLimitText(rate) },
         { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } }
       );
     }
   } else if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
   if (session) {
     // Oturumlu AI çağrıları kurum başına dakikalık sınıra tabidir (maliyet/kota koruması).
-    const limited = enforceAiRate(session.orgId, "assess-risk");
+    const limited = await enforceAiRate(session.orgId, "assess-risk");
     if (limited) return limited;
   }
 

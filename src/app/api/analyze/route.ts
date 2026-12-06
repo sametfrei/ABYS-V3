@@ -5,9 +5,9 @@ import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumen
 import { getRole } from "@/lib/roles";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
-import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, permissionDenied, rateLimitText, apiErrorText } from "@/lib/api-i18n";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { parseBody } from "@/lib/validation";
@@ -40,16 +40,16 @@ export async function POST(req: NextRequest) {
     const rate = checkAnonymousRate(req, false);
     if (!rate.allowed) {
       return NextResponse.json(
-        { error: rate.message },
+        { error: await rateLimitText(rate) },
         { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } }
       );
     }
   } else if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   if (session) {
     // Oturumlu AI çağrıları kurum başına dakikalık sınıra tabidir (maliyet/kota koruması).
-    const limited = enforceAiRate(session.orgId, "analyze");
+    const limited = await enforceAiRate(session.orgId, "analyze");
     if (limited) return limited;
   }
   const parsed = await parseBody(req, analyzeBodySchema);
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
     // WP8: senaryo brifingi kayıtlı veriye dayanmaz; AI taslağı olarak işaretlenir.
     return NextResponse.json(markAiDraft(briefing, provider.id));
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Bilinmeyen hata.";
+    const message = err instanceof Error ? err.message : await apiErrorText("api.err.unknown");
     return NextResponse.json({ error: message }, { status: 502 });
   }
 }

@@ -3,12 +3,12 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { recordOutcome, listLessons, listOutcomesForDecision } from "@/lib/db/repos/actions";
 import type { RealizedEconomicImpact } from "@/lib/decision-economics";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 const actualImpactSchema = z
   .object({
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(request, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const decisionId = request.nextUrl.searchParams.get("decisionId")?.trim() ?? "";
   if (decisionId) {
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "record_decision")) {
-    return NextResponse.json({ error: permissionError("record_decision") }, { status: 403 });
+    return await permissionDenied("record_decision");
   }
 
   const parsed = await parseBody(req, postSchema);
@@ -128,7 +128,7 @@ export async function POST(req: NextRequest) {
   if (verifiedResult && verifiedResult !== body.result) {
     return NextResponse.json(
       {
-        error: `Bu karar için doğrulanmış KPI ölçümü "${verifiedResult}" sonucunu gösteriyor; çelişen sonuç kaydedilemez.`,
+        error: await apiErrorText("api.err.outcomeConflictsVerified", { value: verifiedResult }),
         reason: "verified_result_mismatch",
         verifiedResult,
       },

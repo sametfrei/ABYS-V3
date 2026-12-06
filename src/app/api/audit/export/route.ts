@@ -2,12 +2,12 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { parseAuditLimit } from "@/lib/data/route-schemas";
 import { toAuditCsv, type AuditCsvRow } from "@/lib/audit-csv";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 /**
  * GET /api/audit/export — denetim günlüğünü CSV indirir (view_audit).
@@ -19,12 +19,12 @@ export async function GET(req: Request) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_audit")) {
-    return NextResponse.json({ error: permissionError("view_audit") }, { status: 403 });
+    return await permissionDenied("view_audit");
   }
 
   const parsed = parseAuditLimit(new URL(req.url).searchParams.get("limit"));
   if (!parsed.ok) {
-    return NextResponse.json({ error: `Geçersiz limit: ${parsed.error}` }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.invalidLimit", { value: parsed.error }) }, { status: 400 });
   }
 
   await migrate();

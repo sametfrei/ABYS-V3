@@ -69,7 +69,10 @@ export function trustedClientIp(request: Request): string | null {
 export interface RateVerdict {
   allowed: boolean;
   retryAfterSec?: number;
+  /** Türkçe metin (geriye uyum); yanıtlar `messageKey` ile TR/EN üretir. */
   message?: string;
+  messageKey?: "api.rate.anonymous" | "api.rate.apiKey" | "api.rate.org" | "api.rate.login" | "api.rate.password";
+  messageParams?: Record<string, string | number>;
 }
 
 /**
@@ -98,6 +101,8 @@ export function checkAnonymousRate(request: Request, hasSession: boolean): RateV
       allowed: false,
       retryAfterSec,
       message: `Oturumsuz istek sınırı aşıldı (${max} istek / 10 dk). Kurumsal oturum açın ya da ${retryAfterSec} sn sonra tekrar deneyin.`,
+      messageKey: "api.rate.anonymous",
+      messageParams: { max, retryAfterSec },
     };
   }
 
@@ -126,6 +131,8 @@ export function checkApiKeyRate(keyId: string, route: string, limitPerMinute: nu
       allowed: false,
       retryAfterSec,
       message: `API anahtarı hız sınırı aşıldı (dakikada ${limitPerMinute}). ${retryAfterSec} sn sonra tekrar deneyin.`,
+      messageKey: "api.rate.apiKey",
+      messageParams: { limit: limitPerMinute, retryAfterSec },
     };
   }
 
@@ -153,6 +160,8 @@ export function checkOrgRate(orgId: string, route: string, limitPerMinute: numbe
       allowed: false,
       retryAfterSec,
       message: `Kurum istek sınırı aşıldı (dakikada ${limitPerMinute}). ${retryAfterSec} sn sonra tekrar deneyin.`,
+      messageKey: "api.rate.org",
+      messageParams: { limit: limitPerMinute, retryAfterSec },
     };
   }
   bucket.count++;
@@ -206,6 +215,8 @@ export function checkLoginRate(request: Request, email: string): RateVerdict {
         allowed: false,
         retryAfterSec,
         message: `Çok fazla başarısız giriş denemesi. ${retryAfterSec} saniye sonra tekrar deneyin.`,
+        messageKey: "api.rate.login",
+          messageParams: { retryAfterSec },
       };
     }
   }
@@ -258,6 +269,8 @@ export function checkPasswordRate(userId: string): RateVerdict {
       allowed: false,
       retryAfterSec,
       message: `Çok fazla hatalı parola denemesi. ${retryAfterSec} saniye sonra tekrar deneyin.`,
+      messageKey: "api.rate.password",
+      messageParams: { retryAfterSec },
     };
   }
   return { allowed: true };

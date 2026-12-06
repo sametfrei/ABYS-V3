@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getKpiSeries } from "@/lib/db/repos/forecast";
@@ -15,7 +15,7 @@ import {
 import { MAX_FORECAST_HORIZON, MIN_FORECAST_POINTS, forecastSeries } from "@/lib/forecasting";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { parseListLimit } from "@/lib/data/route-schemas";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 const postSchema = z.object({
   label: z.string().trim().min(1).max(200),
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const label = req.nextUrl.searchParams.get("label") ?? undefined;
   if (label && label.length > 200) {
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
   if (rawLimit !== null) {
     const parsedLimit = parseListLimit(rawLimit);
     if (!parsedLimit.ok) {
-      return NextResponse.json({ error: `Geçersiz limit: ${parsedLimit.error}` }, { status: 400 });
+      return NextResponse.json({ error: await apiErrorText("api.err.invalidLimit", { value: parsedLimit.error }) }, { status: 400 });
     }
     limit = parsedLimit.limit;
   }
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "run_analysis")) {
-    return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
+    return await permissionDenied("run_analysis");
   }
   const parsed = await parseBody(req, postSchema);
   if (!parsed.ok) return parsed.response;
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
   const series = await getKpiSeries(session.orgId, label, 120, scope ? { scope } : {});
   if (series.numericPoints < MIN_FORECAST_POINTS) {
     return NextResponse.json(
-      { error: `Tahmin için en az ${MIN_FORECAST_POINTS} sayısal gözlem gerekir.` },
+      { error: await apiErrorText("api.err.forecastMinPoints", { value: MIN_FORECAST_POINTS }) },
       { status: 422 }
     );
   }

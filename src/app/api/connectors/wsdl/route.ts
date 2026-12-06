@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { checkApiKeyRate } from "@/lib/rate-limit";
-import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, permissionDenied } from "@/lib/api-i18n";
 import { importWsdl } from "@/lib/connectors/soap-wsdl-import";
 import { WsdlDiscoveryError, type WsdlErrorCode } from "@/lib/connectors/soap-wsdl";
 import type { ShellKey } from "@/lib/i18n";
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
   const verdict = checkApiKeyRate(`org:${session.orgId}`, "connectors:wsdl", WSDL_RATE_PER_MINUTE);
   if (!verdict.allowed) {

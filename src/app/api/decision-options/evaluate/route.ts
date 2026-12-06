@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { parseBody } from "@/lib/validation";
 import { evaluateOptions, validateInputs } from "@/lib/decision-options";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 const criterionSchema = z.object({
   id: z.string().trim().min(1).max(50),
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     return localizedError(req, "api.auth.sessionRequired", 401);
   }
   if (!hasPermission(session.role, "run_analysis")) {
-    return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
+    return await permissionDenied("run_analysis");
   }
 
   const parsed = await parseBody(req, bodySchema);
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   const issues = validateInputs(parsed.data.criteria, parsed.data.options);
   if (issues.length > 0) {
     return NextResponse.json(
-      { error: `Geçersiz girdi: ${issues.map((i) => `${i.path}: ${i.message}`).join("; ")}` },
+      { error: await apiErrorText("api.err.invalidInput", { value: issues.map((i) => `${i.path}: ${i.message}`).join("; ") }) },
       { status: 400 }
     );
   }

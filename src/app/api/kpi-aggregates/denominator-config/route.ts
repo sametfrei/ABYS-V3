@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
-import { localizedError, requestLocale } from "@/lib/api-i18n";
+import { hasPermission } from "@/lib/auth/permissions";
+import { localizedError, requestLocale, permissionDenied } from "@/lib/api-i18n";
 import { t, type ShellKey } from "@/lib/i18n";
 import { DEFAULT_AGGREGATION_GRANULARITY } from "@/lib/aggregation/period";
 import { getConfirmedBusinessProfile } from "@/lib/db/repos/business-context";
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const profile = await getConfirmedBusinessProfile(session.orgId);
   const items = await listConfigurableKpiStatuses(session.orgId, profile?.industryPackId ?? null);
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "approve_kpi_definition")) {
-    return NextResponse.json({ error: permissionError("approve_kpi_definition") }, { status: 403 });
+    return await permissionDenied("approve_kpi_definition");
   }
   let body: { action?: unknown; config?: unknown; contractKey?: unknown };
   try {

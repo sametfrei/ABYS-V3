@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { listIssues, type QualityStatus } from "@/lib/db/repos/data-quality";
 import { toDataQualityCsv } from "@/lib/data-quality-csv";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 
 /**
  * GET /api/data-quality/export — karantina kayıtlarını CSV olarak indirir.
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   const rawStatus = req.nextUrl.searchParams.get("status") ?? "pending";

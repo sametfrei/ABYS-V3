@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession, hashPassword, type SessionInfo } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { parseBody } from "@/lib/validation";
 import { serverPasswordSchema as passwordSchema } from "@/lib/auth/server-password-schema";
@@ -15,7 +15,7 @@ import {
   updateUser,
 } from "@/lib/db/repos/users";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 
 /**
  * Tek kullanıcı güncelleme — yalnızca `manage_users` (sys_admin).
@@ -51,7 +51,7 @@ async function requireManageUsers(req?: NextRequest): Promise<
   if (!hasPermission(session.role, "manage_users")) {
     return {
       ok: false,
-      response: NextResponse.json({ error: permissionError("manage_users") }, { status: 403 }),
+      response: await permissionDenied("manage_users"),
     };
   }
   return { ok: true, session };

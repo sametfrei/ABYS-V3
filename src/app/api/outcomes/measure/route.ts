@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import {
@@ -10,6 +10,7 @@ import {
   previewKpiOutcome,
   recordVerifiedKpiOutcome,
 } from "@/lib/db/repos/kpi-outcomes";
+import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 const postSchema = z.object({
   decisionId: z.string().min(1).max(300),
@@ -31,15 +32,15 @@ export async function GET(req: NextRequest) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) {
-    return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    return NextResponse.json({ error: await apiErrorText("api.auth.sessionRequired") }, { status: 401 });
   }
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const decisionId = req.nextUrl.searchParams.get("decisionId")?.trim() ?? "";
   if (!decisionId || decisionId.length > 300) {
-    return NextResponse.json({ error: "Geçerli bir karar kimliği gerekli." }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.decisionIdRequired") }, { status: 400 });
   }
 
   const result = await previewKpiOutcome({ orgId: session.orgId, decisionId });
@@ -53,10 +54,10 @@ export async function POST(req: NextRequest) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) {
-    return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    return NextResponse.json({ error: await apiErrorText("api.auth.sessionRequired") }, { status: 401 });
   }
   if (!hasPermission(session.role, "record_decision")) {
-    return NextResponse.json({ error: permissionError("record_decision") }, { status: 403 });
+    return await permissionDenied("record_decision");
   }
 
   const parsed = await parseBody(req, postSchema);

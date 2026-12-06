@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { linkExternalContextToCase, listLinkedExternalContext } from "@/lib/db/repos/external-context";
+import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
-  if (!session) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (!session) return NextResponse.json({ error: await apiErrorText("api.auth.sessionRequired") }, { status: 401 });
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const { id } = await params;
   return NextResponse.json({ observations: await listLinkedExternalContext(session.orgId, id) });
@@ -18,9 +19,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
-  if (!session) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (!session) return NextResponse.json({ error: await apiErrorText("api.auth.sessionRequired") }, { status: 401 });
   if (!hasPermission(session.role, "record_decision")) {
-    return NextResponse.json({ error: permissionError("record_decision") }, { status: 403 });
+    return await permissionDenied("record_decision");
   }
   const { id } = await params;
   try {
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     });
     return linked
       ? NextResponse.json({ linked: true })
-      : NextResponse.json({ error: "Only an accepted observation can be linked to a case." }, { status: 409 });
+      : NextResponse.json({ error: await apiErrorText("api.err.observationNotAccepted") }, { status: 409 });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "External context link failed." }, { status: 422 });
   }

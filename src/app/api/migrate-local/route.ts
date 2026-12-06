@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { insertCases } from "@/lib/db/repos/decisions";
 import type { AiDecisionCase } from "@/lib/ai/provider";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 import { getSector } from "@/lib/sectors";
 import { z } from "zod";
 
@@ -61,12 +61,12 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: "Gövde çok büyük." }, { status: 413 });
+    return NextResponse.json({ error: await apiErrorText("api.err.bodyTooLarge") }, { status: 413 });
   }
   let raw: unknown;
   try {

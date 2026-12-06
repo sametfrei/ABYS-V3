@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getAdapter } from "@/lib/connectors/registry";
 import {
@@ -10,7 +10,7 @@ import {
   startSyncRun,
 } from "@/lib/db/repos/connectors";
 import { executeConnectorSync } from "@/lib/connectors/sync-execution";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 /**
  * POST /api/connectors/[id]/sync — konnektörü çalıştırır.
@@ -26,7 +26,7 @@ export async function POST(
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   const { id } = await params;
@@ -38,7 +38,7 @@ export async function POST(
   if (!adapter) return localizedError(req, "api.connectors.adapterNotFound", 400);
   if (configRow.config.kind === "file") {
     return NextResponse.json(
-      { error: "Dosya konnektörü dosya yüklemesiyle çalışır: POST /api/connectors/[id]/import (multipart, alan adı 'file')." },
+      { error: await apiErrorText("api.err.fileConnectorUsesImport") },
       { status: 400 }
     );
   }
@@ -54,7 +54,7 @@ export async function POST(
       );
     }
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Senkron başlatılamadı." },
+      { error: err instanceof Error ? err.message : await apiErrorText("api.err.syncStartFailed") },
       { status: 500 }
     );
   }
@@ -68,7 +68,7 @@ export async function POST(
     });
     return NextResponse.json(result);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Senkron başarısız oldu.";
+    const message = err instanceof Error ? err.message : await apiErrorText("api.err.syncFailed");
     return NextResponse.json({ runId, status: "failed", error: message }, { status: 502 });
   }
 }

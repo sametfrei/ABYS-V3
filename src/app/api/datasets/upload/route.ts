@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
-import { localizedError } from "@/lib/api-i18n";
+import { hasPermission } from "@/lib/auth/permissions";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 import { parseTable } from "@/lib/data/parse-table";
 import {
   KPI_UPLOAD_MAX_ENTRIES,
@@ -51,25 +51,25 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "edit_kpi")) {
-    return NextResponse.json({ error: permissionError("edit_kpi") }, { status: 403 });
+    return await permissionDenied("edit_kpi");
   }
 
   if (Number(req.headers.get("content-length") ?? 0) > UPLOAD_MAX_BYTES + 64 * 1024) {
-    return NextResponse.json({ error: "Dosya 2 MB sınırını aşıyor." }, { status: 413 });
+    return NextResponse.json({ error: await apiErrorText("api.err.file2mbLimit") }, { status: 413 });
   }
   let form: FormData;
   try {
     form = await req.formData();
   } catch {
-    return NextResponse.json({ error: "multipart/form-data bekleniyordu." }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.multipartExpected") }, { status: 400 });
   }
   const file = form.get("file");
   if (!(file instanceof File)) {
-    return NextResponse.json({ error: "'file' alanında dosya bekleniyordu." }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.fileFieldExpected") }, { status: 400 });
   }
-  if (file.size === 0) return NextResponse.json({ error: "Dosya boş." }, { status: 400 });
+  if (file.size === 0) return NextResponse.json({ error: await apiErrorText("api.err.fileEmpty") }, { status: 400 });
   if (file.size > UPLOAD_MAX_BYTES) {
-    return NextResponse.json({ error: "Dosya 2 MB sınırını aşıyor." }, { status: 413 });
+    return NextResponse.json({ error: await apiErrorText("api.err.file2mbLimit") }, { status: 413 });
   }
   const mode = form.get("mode") === "commit" ? "commit" : "preview";
 
@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
     headers = table.headers.map((h) => h.trim());
     const duplicate = headers.find((h, i) => h && headers.indexOf(h) !== i);
     if (duplicate) {
-      return NextResponse.json({ error: `Başlık satırında tekrarlanan sütun: '${duplicate}'.` }, { status: 400 });
+      return NextResponse.json({ error: await apiErrorText("api.err.duplicateHeaderColumn", { value: duplicate }) }, { status: 400 });
     }
     rows = table.rows
       .filter((cells) => cells.some((c) => String(c ?? "").trim() !== ""))
@@ -93,13 +93,13 @@ export async function POST(req: NextRequest) {
       });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message.slice(0, 200) : "Dosya ayrıştırılamadı." },
+      { error: err instanceof Error ? err.message.slice(0, 200) : await apiErrorText("api.err.fileParseFailed") },
       { status: 400 }
     );
   }
-  if (rows.length === 0) return NextResponse.json({ error: "Dosyada veri satırı yok." }, { status: 400 });
+  if (rows.length === 0) return NextResponse.json({ error: await apiErrorText("api.err.fileNoRows") }, { status: 400 });
   if (rows.length > KPI_UPLOAD_MAX_ROWS) {
-    return NextResponse.json({ error: `En fazla ${KPI_UPLOAD_MAX_ROWS} satır yüklenebilir.` }, { status: 413 });
+    return NextResponse.json({ error: await apiErrorText("api.err.maxUploadRows", { value: KPI_UPLOAD_MAX_ROWS }) }, { status: 413 });
   }
 
   let mapping: KpiColumnMapping | null;
@@ -109,16 +109,16 @@ export async function POST(req: NextRequest) {
     try {
       json = JSON.parse(rawMapping);
     } catch {
-      return NextResponse.json({ error: "Eşleme JSON'u geçersiz." }, { status: 400 });
+      return NextResponse.json({ error: await apiErrorText("api.err.mappingJsonInvalid") }, { status: 400 });
     }
     const parsed = mappingSchema.safeParse(json);
-    if (!parsed.success) return NextResponse.json({ error: "Eşleme biçimi geçersiz." }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: await apiErrorText("api.err.mappingFormatInvalid") }, { status: 400 });
     mapping = parsed.data;
   } else {
     mapping = suggestKpiMapping(headers, rows.slice(0, 50));
     if (!mapping) {
       return NextResponse.json(
-        { error: "Sütunlar otomatik eşlenemedi; tarih ve değer sütunlarını seçin.", headers },
+        { error: await apiErrorText("api.err.columnsNotAutoMapped"), headers },
         { status: 400 }
       );
     }
@@ -147,7 +147,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (candidates.length + errors.length > KPI_UPLOAD_MAX_ENTRIES) {
-    return NextResponse.json({ error: `En fazla ${KPI_UPLOAD_MAX_ENTRIES} KPI noktası yüklenebilir.` }, { status: 413 });
+    return NextResponse.json({ error: await apiErrorText("api.err.maxKpiPoints", { value: KPI_UPLOAD_MAX_ENTRIES }) }, { status: 413 });
   }
 
   // Mevcut noktalarla karşılaştır: aynı değer → atla, farklı değer → çakışma.
@@ -217,7 +217,7 @@ export async function POST(req: NextRequest) {
   if (errors.length > 0) {
     return NextResponse.json(
       {
-        error: "Dosyada hatalı satırlar var; hiçbir kayıt yazılmadı.",
+        error: await apiErrorText("api.err.fileHasInvalidRows"),
         summary,
         errors: errors.slice(0, MAX_REPORTED_ERRORS),
       },

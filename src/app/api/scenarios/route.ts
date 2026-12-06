@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { randomBytes } from "crypto";
 import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getSector, type SectorId } from "@/lib/sectors";
 import { getTemplates, getTemplate, runComparison, scenarioInputIssues } from "@/lib/scenario-engine";
@@ -11,7 +11,7 @@ import { runMonteCarlo } from "@/lib/scenario-simulation";
 import { listLatestNumericKpis } from "@/lib/db/repos/kpi-values";
 import { bindScenarioVariables } from "@/lib/scenario-bindings";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 /**
  * Senaryo Laboratuvarı (master plan md.13).
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const sectorId = (req.nextUrl.searchParams.get("sectorId") ?? "other") as SectorId;
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "run_analysis")) {
-    return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
+    return await permissionDenied("run_analysis");
   }
 
   let body: {
@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
   if (missing.length > 0) {
     return NextResponse.json(
       {
-        error: `Yetersiz veri: ${missing.map((v) => v.label).join(", ")} için ölçülen KPI veya kendi değerinizi girin.`,
+        error: await apiErrorText("api.err.scenarioMissingValues", { value: missing.map((v) => v.label).join(", ") }),
         code: "insufficient_data",
         missing: missing.map((v) => ({ id: v.id, label: v.label, unit: v.unit, kpiAliases: v.kpiAliases ?? [] })),
         // Ölçümler eşleşti ama dönem/kapsam uyumsuz ya da seri belirsizdi: kullanılmadı.
@@ -149,7 +149,7 @@ export async function POST(req: NextRequest) {
     const binding = bindings[v.id];
     const raw = Number(binding ? binding.value : body.inputs?.[v.id] ?? v.value);
     if (!Number.isFinite(raw)) {
-      return NextResponse.json({ error: `${v.label} sayısal olmalı.` }, { status: 400 });
+      return NextResponse.json({ error: await apiErrorText("api.err.mustBeNumeric", { value: v.label }) }, { status: 400 });
     }
     if (v.positive && !(raw > 0)) rawInvalid.push({ id: v.id, reason: "zero_denominator" });
     const clampedValue = Math.max(v.min, Math.min(v.max, raw));
@@ -180,7 +180,7 @@ export async function POST(req: NextRequest) {
     const labelOf = (id: string) => template.variables.find((v) => v.id === id)?.label ?? id;
     return NextResponse.json(
       {
-        error: `Yetersiz veri: ${[...new Set(invalid.map((i) => labelOf(i.id)))].join(", ")} için geçerli değer gerekli (payda 0 olamaz, değerler tutarlı olmalı).`,
+        error: await apiErrorText("api.err.scenarioInvalidValues", { value: [...new Set(invalid.map((i) => labelOf(i.id)))].join(", ") }),
         code: "insufficient_data",
         missing: [],
         invalid: invalid.map((i) => ({ id: i.id, label: labelOf(i.id), reason: i.reason, origin: inputOrigins[i.id]?.kind ?? null })),

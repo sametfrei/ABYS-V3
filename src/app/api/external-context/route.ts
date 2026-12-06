@@ -1,19 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { ingestExternalContext, listExternalContext } from "@/lib/db/repos/external-context";
+import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 export async function GET(req: NextRequest) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
-  if (!session) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (!session) return NextResponse.json({ error: await apiErrorText("api.auth.sessionRequired") }, { status: 401 });
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const status = req.nextUrl.searchParams.get("status") ?? undefined;
   if (status && !["candidate", "accepted", "rejected"].includes(status)) {
-    return NextResponse.json({ error: "Invalid review status." }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.reviewStatusInvalid") }, { status: 400 });
   }
   const limit = Number(req.nextUrl.searchParams.get("limit") ?? 50);
   const observations = await listExternalContext(session.orgId, status, Number.isFinite(limit) ? limit : 50);
@@ -23,9 +24,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
-  if (!session) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (!session) return NextResponse.json({ error: await apiErrorText("api.auth.sessionRequired") }, { status: 401 });
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
   try {
     const input = await req.json();

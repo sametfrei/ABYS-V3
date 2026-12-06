@@ -6,14 +6,14 @@ import { getSector } from "@/lib/sectors";
 import { streamedJsonResponse } from "@/lib/ai/stream-route";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { parseTable } from "@/lib/data/parse-table";
 import { sectorIdSchema } from "@/lib/data/route-schemas";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, rateLimitText, apiErrorText } from "@/lib/api-i18n";
 
 export const maxDuration = 600;
 
@@ -53,7 +53,7 @@ async function readRawTextFromForm(req: NextRequest): Promise<FormReadResult> {
   try {
     table = parseTable(buf, file.type || "", file.name);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Dosya ayrıştırılamadı.";
+    const message = err instanceof Error ? err.message : await apiErrorText("api.err.fileParseFailed");
     return { error: message, status: 400 };
   }
 
@@ -79,16 +79,16 @@ export async function POST(req: NextRequest) {
     const rate = checkAnonymousRate(req, false);
     if (!rate.allowed) {
       return NextResponse.json(
-        { error: rate.message },
+        { error: await rateLimitText(rate) },
         { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } }
       );
     }
   } else if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
   if (session) {
     // Oturumlu AI çağrıları kurum başına dakikalık sınıra tabidir (maliyet/kota koruması).
-    const limited = enforceAiRate(session.orgId, "ingest");
+    const limited = await enforceAiRate(session.orgId, "ingest");
     if (limited) return limited;
   }
 

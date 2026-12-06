@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { ensureSecret, rotateSecret, webhookSignatureUsage, WebhookSecretStorageError } from "@/lib/integrations/webhook";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedErrorFromCookies } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 /**
  * Webhook yapılandırması (uç URL + gizli anahtar). ingest_data izni gerekir.
@@ -18,7 +18,7 @@ export async function GET() {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   let secret: string;
@@ -26,7 +26,7 @@ export async function GET() {
     secret = await ensureSecret(session.orgId);
   } catch (error) {
     if (error instanceof WebhookSecretStorageError) {
-      return NextResponse.json({ error: "Webhook secret encryption is not configured.", code: error.code }, { status: 503 });
+      return NextResponse.json({ error: await apiErrorText("api.err.webhookEncryptionMissing"), code: error.code }, { status: 503 });
     }
     throw error;
   }
@@ -73,14 +73,14 @@ export async function POST() {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
   let secret: string;
   try {
     secret = await rotateSecret(session.orgId);
   } catch (error) {
     if (error instanceof WebhookSecretStorageError) {
-      return NextResponse.json({ error: "Webhook secret encryption is not configured.", code: error.code }, { status: 503 });
+      return NextResponse.json({ error: await apiErrorText("api.err.webhookEncryptionMissing"), code: error.code }, { status: 503 });
     }
     throw error;
   }

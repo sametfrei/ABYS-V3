@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import {
@@ -10,7 +10,7 @@ import {
   createDraftBusinessProfile,
 } from "@/lib/db/repos/business-context";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedErrorFromCookies } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 
 const draftSchema = z.object({
   acknowledgeEvidence: z.boolean().optional(),
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "confirm_business_profile")) {
-    return NextResponse.json({ error: permissionError("confirm_business_profile") }, { status: 403 });
+    return await permissionDenied("confirm_business_profile");
   }
 
   const parsed = await parseBody(req, draftSchema);

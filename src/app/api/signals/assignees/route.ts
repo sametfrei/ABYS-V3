@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { listSignalAssignees } from "@/lib/db/repos/data";
+import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 export async function GET() {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
-  if (!session) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (!session) return NextResponse.json({ error: await apiErrorText("api.auth.sessionRequired") }, { status: 401 });
   if (!hasPermission(session.role, "triage_signals")) {
-    return NextResponse.json({ error: permissionError("triage_signals") }, { status: 403 });
+    return await permissionDenied("triage_signals");
   }
   return NextResponse.json({ assignees: await listSignalAssignees(session.orgId) });
 }

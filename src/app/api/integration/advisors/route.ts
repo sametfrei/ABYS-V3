@@ -6,7 +6,7 @@ import { SESSION_COOKIE } from "@/lib/auth/core";
 import { authenticateApiKey, hasScope } from "@/lib/integrations/api-key";
 import { metricsForOrg, timelineFor } from "@/lib/integrations/advisor-analytics";
 import { checkApiKeyRate } from "@/lib/rate-limit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, rateLimitText } from "@/lib/api-i18n";
 
 /**
  * Danışman analitiği okuma ucu (Faz 2).
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
       const rate = checkApiKeyRate(ctx.keyId, "advisors", 60);
       if (!rate.allowed) {
         return NextResponse.json(
-          { error: rate.message },
+          { error: await rateLimitText(rate) },
           { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } }
         );
       }

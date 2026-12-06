@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { getSector } from "@/lib/sectors";
 import { insertDataset } from "@/lib/db/repos/data";
 import { parseKpis } from "@/lib/kpi";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, permissionDenied } from "@/lib/api-i18n";
 import { fetchPinned } from "@/lib/net/pinned-fetch";
 import { SsrfError } from "@/lib/net/ssrf";
 
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   const parsed = await parseBody(req, postSchema);

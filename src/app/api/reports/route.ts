@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { createSavedReport, listSavedReports } from "@/lib/db/repos/reports";
+import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 export async function GET() {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
-  if (!session) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (!session) return NextResponse.json({ error: await apiErrorText("api.auth.sessionRequired") }, { status: 401 });
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   return NextResponse.json({ reports: await listSavedReports(session.orgId) });
 }
@@ -17,9 +18,9 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
-  if (!session) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (!session) return NextResponse.json({ error: await apiErrorText("api.auth.sessionRequired") }, { status: 401 });
   if (!hasPermission(session.role, "manage_reports")) {
-    return NextResponse.json({ error: permissionError("manage_reports") }, { status: 403 });
+    return await permissionDenied("manage_reports");
   }
   try {
     const body = await req.json();

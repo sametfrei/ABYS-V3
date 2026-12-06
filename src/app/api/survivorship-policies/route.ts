@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession, type SessionInfo } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import type { CanonicalEntity } from "@/lib/connectors/types";
@@ -13,7 +13,7 @@ import {
   SurvivorshipPolicyError,
 } from "@/lib/db/repos/canonical-records";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError, localizedErrorFromCookies } from "@/lib/api-i18n";
+import { localizedError, localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 
 const ENTITY = z.enum(CANONICAL_ENTITY_NAMES);
 
@@ -40,7 +40,7 @@ async function requirePermission(permission: "view_decisions" | "ingest_data"): 
   if (!hasPermission(session.role, permission)) {
     return {
       ok: false,
-      response: NextResponse.json({ error: permissionError(permission) }, { status: 403 }),
+      response: await permissionDenied(permission),
     };
   }
   return { ok: true, session };

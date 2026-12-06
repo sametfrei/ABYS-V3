@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import {
@@ -12,7 +12,7 @@ import {
   listExecutionIntents,
   prepareExecutionIntent,
 } from "@/lib/db/repos/execution-intents";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 
 const payloadSchema = z
   .record(z.string(), z.unknown())
@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const actionId = req.nextUrl.searchParams.get("actionId") ?? undefined;
   if (actionId && actionId.length > 300) {
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "record_decision")) {
-    return NextResponse.json({ error: permissionError("record_decision") }, { status: 403 });
+    return await permissionDenied("record_decision");
   }
   const parsed = await parseBody(req, postSchema, { maxBytes: 64 * 1024 });
   if (!parsed.ok) return parsed.response;
@@ -95,7 +95,7 @@ export async function PATCH(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "record_decision")) {
-    return NextResponse.json({ error: permissionError("record_decision") }, { status: 403 });
+    return await permissionDenied("record_decision");
   }
   const parsed = await parseBody(req, patchSchema, { maxBytes: 8 * 1024 });
   if (!parsed.ok) return parsed.response;

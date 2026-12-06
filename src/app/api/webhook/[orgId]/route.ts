@@ -16,7 +16,7 @@ import {
 import { insertDataset } from "@/lib/db/repos/data";
 import { parseKpis } from "@/lib/kpi";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, apiErrorText } from "@/lib/api-i18n";
 import { withOrgLock } from "@/lib/db/org-lock";
 
 /**
@@ -39,11 +39,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ orgId: str
   const maxBytes = webhookMaxBytes();
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > maxBytes) {
-    return NextResponse.json({ error: "Gövde çok büyük.", reason: "govde_buyuk" }, { status: 413 });
+    return NextResponse.json({ error: await apiErrorText("api.err.bodyTooLarge"), reason: "govde_buyuk" }, { status: 413 });
   }
   const rawBody = await readBodyCapped(req, maxBytes);
   if (rawBody === null) {
-    return NextResponse.json({ error: "Gövde çok büyük.", reason: "govde_buyuk" }, { status: 413 });
+    return NextResponse.json({ error: await apiErrorText("api.err.bodyTooLarge"), reason: "govde_buyuk" }, { status: 413 });
   }
 
   const signature = req.headers.get("x-abys-signature");
@@ -56,7 +56,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ orgId: str
   } catch (error) {
     if (error instanceof WebhookSecretStorageError) {
       return NextResponse.json(
-        { error: "Webhook secret encryption is not configured; ask the operator to configure ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY.", code: error.code },
+        { error: await apiErrorText("api.err.webhookEncryptionMissingOperator"), code: error.code },
         { status: 503 }
       );
     }
@@ -134,7 +134,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ orgId: str
       });
       if (!reclaimed) {
         return NextResponse.json(
-          { error: "Bu teslimat şu an işleniyor; kısa süre sonra yeniden deneyin.", reason: "isleniyor" },
+          { error: await apiErrorText("api.err.deliveryInProgress"), reason: "isleniyor" },
           { status: 409, headers: { "Retry-After": "5" } }
         );
       }

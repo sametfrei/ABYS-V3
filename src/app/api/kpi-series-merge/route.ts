@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
-import { localizedError } from "@/lib/api-i18n";
+import { hasPermission } from "@/lib/auth/permissions";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 import { parseBody } from "@/lib/validation";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import {
@@ -33,7 +33,7 @@ async function sessionWith(permission: "view_decisions" | "approve_kpi_definitio
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return { error: localizedError(req, "api.auth.sessionRequired", 401) };
   if (!hasPermission(session.role, permission)) {
-    return { error: NextResponse.json({ error: permissionError(permission) }, { status: 403 }) };
+    return { error: await permissionDenied(permission) };
   }
   return { session };
 }

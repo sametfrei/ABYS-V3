@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
-import { localizedErrorFromCookies } from "@/lib/api-i18n";
+import { hasPermission } from "@/lib/auth/permissions";
+import { localizedErrorFromCookies, permissionDenied, rateLimitText } from "@/lib/api-i18n";
 import { getLoggedProvider } from "@/lib/ai/instrumented";
 import { checkApiKeyRate } from "@/lib/rate-limit";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
@@ -30,7 +30,7 @@ export async function POST() {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "run_analysis") && !hasPermission(session.role, "manage_users")) {
-    return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
+    return await permissionDenied("run_analysis");
   }
 
   const config = await withAiReachability(describeAiProviderConfig());
@@ -44,7 +44,7 @@ export async function POST() {
   const rate = checkApiKeyRate(session.orgId, "operations-ai-test", 2);
   if (!rate.allowed) {
     return NextResponse.json(
-      { ok: false, state: "rate_limited", error: rate.message },
+      { ok: false, state: "rate_limited", error: await rateLimitText(rate) },
       { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } }
     );
   }

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { getExecutionAttemptForIntent } from "@/lib/db/repos/execution-attempts";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 
 const MAX_INTENT_ID_LENGTH = 300;
 
@@ -17,7 +17,7 @@ export async function GET(
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(_req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const { id } = await params;

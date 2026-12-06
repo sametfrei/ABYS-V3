@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
-import { localizedError } from "@/lib/api-i18n";
+import { hasPermission } from "@/lib/auth/permissions";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 import { getDecisionTrace } from "@/lib/trace/read";
 
 /**
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ caseId: str
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const { caseId } = await ctx.params;
   const trace = await getDecisionTrace(session.orgId, caseId);

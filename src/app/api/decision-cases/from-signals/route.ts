@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { generateDecisionCasesFromKpiSignals } from "@/lib/db/repos/kpi-signal-cases";
-import { localizedErrorFromCookies } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 
 /**
  * POST /api/decision-cases/from-signals — kayıtlı KPI risk/fırsat
@@ -21,7 +21,7 @@ export async function POST() {
     return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   }
   if (!hasPermission(session.role, "run_analysis")) {
-    return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
+    return await permissionDenied("run_analysis");
   }
 
   const result = await generateDecisionCasesFromKpiSignals(session.orgId);

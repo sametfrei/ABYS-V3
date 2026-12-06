@@ -5,12 +5,12 @@ import { getPack } from "@/lib/industry/packs";
 import { getRole } from "@/lib/roles";
 import { cookies } from "next/headers";
 import { getSession, type SessionInfo } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { localizedError, requestLocale } from "@/lib/api-i18n";
+import { localizedError, requestLocale, permissionDenied, rateLimitText, apiErrorText } from "@/lib/api-i18n";
 import { AiGateError } from "@/lib/ai/gate";
 import { buildExecutiveBriefingContext } from "@/lib/ai/executive-briefing-context";
 import {
@@ -49,14 +49,14 @@ export async function POST(req: NextRequest) {
     const rate = checkAnonymousRate(req, false);
     if (!rate.allowed) {
       return NextResponse.json(
-        { error: rate.message },
+        { error: await rateLimitText(rate) },
         { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } }
       );
     }
     return anonymousBriefing(req);
   }
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   let body: Record<string, unknown> = {};
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
 
   if (mode === "ai") {
     // Oturumlu AI çağrıları kurum başına dakikalık sınıra tabidir (maliyet/kota koruması).
-    const limited = enforceAiRate(session.orgId, "briefing");
+    const limited = await enforceAiRate(session.orgId, "briefing");
     if (limited) return limited;
   }
 
@@ -229,7 +229,7 @@ async function anonymousBriefing(req: NextRequest) {
     });
     return NextResponse.json({ briefing });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Bilinmeyen hata.";
+    const message = err instanceof Error ? err.message : await apiErrorText("api.err.unknown");
     return NextResponse.json({ error: message }, { status: 502 });
   }
 }

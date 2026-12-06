@@ -4,11 +4,11 @@ import { z } from "zod";
 import { parseBody } from "@/lib/validation";
 import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { retrieveChunks, retrieveNamedDocumentChunks } from "@/lib/db/repos/documents";
 import { listDefinitions } from "@/lib/db/repos/kpi-registry";
-import { localizedError, requestLocale } from "@/lib/api-i18n";
+import { localizedError, requestLocale, permissionDenied } from "@/lib/api-i18n";
 import { enforceGroundedNumbers } from "@/lib/ai/grounded-answer";
 import { getLoggedProvider } from "@/lib/ai/instrumented";
 import { buildAskSectorEvidence } from "@/lib/ai/ask-sector-context";
@@ -62,11 +62,11 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   // P0.5: Ask da diğer AI rotaları gibi kurum başına dakikalık sınıra tabidir;
   // bütçe/eşzamanlılık/geri çekilme ise getLoggedProvider içindeki AI kapısındadır.
-  const rateLimited = enforceAiRate(session.orgId, "ask");
+  const rateLimited = await enforceAiRate(session.orgId, "ask");
   if (rateLimited) return rateLimited;
 
   // Yanlış tipli gövde TypeError -> 500 yerine 400 üretir; aşırı uzun soru sınırlanır.

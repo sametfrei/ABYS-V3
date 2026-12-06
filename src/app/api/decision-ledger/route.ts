@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getLedgerEntries, getLedgerSummary } from "@/lib/db/repos/decision-ledger";
 import { parseListLimit } from "@/lib/data/route-schemas";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 /**
  * GET /api/decision-ledger — karar geçmişi ve kaydedilmiş sonuçlar.
@@ -18,12 +18,12 @@ export async function GET(req: Request) {
     return localizedError(req, "api.auth.sessionRequired", 401);
   }
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const parsedLimit = parseListLimit(new URL(req.url).searchParams.get("limit"));
   if (!parsedLimit.ok) {
-    return NextResponse.json({ error: `Geçersiz limit: ${parsedLimit.error}` }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.invalidLimit", { value: parsedLimit.error }) }, { status: 400 });
   }
 
   const [summary, entries] = await Promise.all([

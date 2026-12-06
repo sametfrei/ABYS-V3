@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { createApiKey, listApiKeys, revokeApiKey, type Scope } from "@/lib/integrations/api-key";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError, localizedErrorWith, requestLocale } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, requestLocale, permissionDenied } from "@/lib/api-i18n";
 import { t } from "@/lib/i18n";
 
 /**
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
   return NextResponse.json({ keys: await listApiKeys(session.orgId) });
 }
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   let body: { name?: string; scopes?: string[] };
@@ -76,7 +76,7 @@ export async function DELETE(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
   const keyId = req.nextUrl.searchParams.get("id");
   if (!keyId) return localizedError(req, "api.integration.keyIdRequired", 400);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getOrgExposure, normalizeExposure, OSV_ECOSYSTEMS, saveOrgExposure } from "@/lib/db/repos/external-exposure";
 import { SECTORS } from "@/lib/external/sectors";
 import { requireSession } from "../../sector-intel/session";
+import { apiErrorText } from "@/lib/api-i18n";
 
 /** GET — kurumun beyan ettiği maruziyet profili (yalnızca bu kurum). */
 export async function GET() {
@@ -17,14 +18,14 @@ export async function PUT(req: NextRequest) {
   let body: unknown;
   try {
     const text = await req.text();
-    if (text.length > 64_000) return NextResponse.json({ error: "Gövde çok büyük." }, { status: 413 });
+    if (text.length > 64_000) return NextResponse.json({ error: await apiErrorText("api.err.bodyTooLarge") }, { status: 413 });
     body = JSON.parse(text);
   } catch {
-    return NextResponse.json({ error: "Geçersiz JSON." }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.invalidJson") }, { status: 400 });
   }
   const n = normalizeExposure(body);
-  if (!n.ok) return NextResponse.json({ error: "Maruziyet profili geçersiz.", details: n.errors }, { status: 400 });
-  if (n.exposure.extraSectors.some((s) => !SECTORS.some((x) => x.id === s))) return NextResponse.json({ error: "Bilinmeyen sektör kimliği." }, { status: 400 });
+  if (!n.ok) return NextResponse.json({ error: await apiErrorText("api.err.exposureInvalid"), details: n.errors }, { status: 400 });
+  if (n.exposure.extraSectors.some((s) => !SECTORS.some((x) => x.id === s))) return NextResponse.json({ error: await apiErrorText("api.err.unknownSectorId") }, { status: 400 });
   await saveOrgExposure(auth.session.orgId, n.exposure, auth.session.displayName);
   return NextResponse.json({ exposure: await getOrgExposure(auth.session.orgId) });
 }

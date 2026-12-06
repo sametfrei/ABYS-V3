@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { verifyAuditChain } from "@/lib/db/repos/audit";
 import { parseAuditLimit } from "@/lib/data/route-schemas";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 /**
  * Kurumun denetim günlüğü — view_audit izni gerekir (denetçi, yönetim).
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_audit")) {
-    return NextResponse.json({ error: permissionError("view_audit") }, { status: 403 });
+    return await permissionDenied("view_audit");
   }
 
   if (req.nextUrl.searchParams.get("verify") === "1") {
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
 
   const parsedLimit = parseAuditLimit(req.nextUrl.searchParams.get("limit"));
   if (!parsedLimit.ok) {
-    return NextResponse.json({ error: `Geçersiz limit: ${parsedLimit.error}` }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.invalidLimit", { value: parsedLimit.error }) }, { status: 400 });
   }
   const limit = parsedLimit.limit;
   await migrate();

@@ -6,6 +6,7 @@ import { recordSolutionRun, type SolutionDataSource } from "@/lib/db/repos/secto
 import { buildConnectedRows, CONNECTED_REQUIREMENTS, supportsConnectedData, withDatasetEvidence, type ConnectedDataset } from "@/lib/sector-intel/connected-data";
 import { checkOrgRate } from "@/lib/rate-limit";
 import { requireSession } from "../../../session";
+import { apiErrorText, rateLimitText } from "@/lib/api-i18n";
 
 const MAX_ROWS = 20_000;
 /** Kurum başına dakikada en fazla çalıştırma (5 MB dosya ayrıştırma CPU koruması). */
@@ -24,11 +25,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
   if (auth.error) return auth.error;
   const rate = checkOrgRate(auth.session.orgId, "sector-tool-run", RUNS_PER_MINUTE);
   if (!rate.allowed) {
-    return NextResponse.json({ error: rate.message }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } });
+    return NextResponse.json({ error: await rateLimitText(rate) }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } });
   }
   const { toolId } = await params;
   const tool = getTool(toolId);
-  if (!tool) return NextResponse.json({ error: "Çözüm aracı bulunamadı." }, { status: 404 });
+  if (!tool) return NextResponse.json({ error: await apiErrorText("api.err.solutionToolNotFound") }, { status: 404 });
 
   let rows: Row[];
   let dataSource: SolutionDataSource;
@@ -40,21 +41,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
 
   if (contentType.includes("multipart/form-data")) {
     if (Number(req.headers.get("content-length") ?? 0) > FILE_MAX_BYTES + 64 * 1024) {
-      return NextResponse.json({ error: "Dosya 5 MB sınırını aşıyor." }, { status: 413 });
+      return NextResponse.json({ error: await apiErrorText("api.err.file5mbLimit") }, { status: 413 });
     }
     let form: FormData;
     try {
       form = await req.formData();
     } catch {
-      return NextResponse.json({ error: "multipart/form-data okunamadı." }, { status: 400 });
+      return NextResponse.json({ error: await apiErrorText("api.err.multipartUnreadable") }, { status: 400 });
     }
     const file = form.get("file");
-    if (!(file instanceof File) || file.size === 0) return NextResponse.json({ error: "'file' alanında dosya bekleniyordu." }, { status: 400 });
-    if (file.size > FILE_MAX_BYTES) return NextResponse.json({ error: "Dosya 5 MB sınırını aşıyor." }, { status: 413 });
+    if (!(file instanceof File) || file.size === 0) return NextResponse.json({ error: await apiErrorText("api.err.fileFieldExpected") }, { status: 400 });
+    if (file.size > FILE_MAX_BYTES) return NextResponse.json({ error: await apiErrorText("api.err.file5mbLimit") }, { status: 413 });
     try {
       rows = parseUploadedRows(Buffer.from(await file.arrayBuffer()), file.type || "", file.name).rows;
     } catch (err) {
-      return NextResponse.json({ error: err instanceof Error ? err.message : "Dosya ayrıştırılamadı." }, { status: 400 });
+      return NextResponse.json({ error: err instanceof Error ? err.message : await apiErrorText("api.err.fileParseFailed") }, { status: 400 });
     }
     dataSource = "upload";
     sourceName = file.name.slice(0, 200);
@@ -63,16 +64,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
   } else {
     const body = (await req.json().catch(() => null)) as { source?: unknown; naceCode?: unknown; problemId?: unknown } | null;
     if (!body || (body.source !== "sample" && body.source !== "connected")) {
-      return NextResponse.json({ error: "Örnek veri için { source: 'sample' }, bağlı veri için { source: 'connected' } gönderin veya dosya yükleyin." }, { status: 400 });
+      return NextResponse.json({ error: await apiErrorText("api.err.toolSourceRequired") }, { status: 400 });
     }
     if (body.source === "connected") {
       if (!supportsConnectedData(tool.id)) {
-        return NextResponse.json({ error: "Bu araç henüz bağlı veriden çalışmıyor; dosya yükleyin.", code: "connected_unsupported" }, { status: 400 });
+        return NextResponse.json({ error: await apiErrorText("api.err.toolConnectedUnsupported"), code: "connected_unsupported" }, { status: 400 });
       }
       dataset = await buildConnectedRows(auth.session.orgId, tool.id);
       if (!dataset || dataset.rows.length === 0) {
         return NextResponse.json({
-          error: `Bağlı veride bu analiz için kayıt yok. Gerekli: ${CONNECTED_REQUIREMENTS[tool.id].description}. Bir konnektör bağlayıp senkronlayın veya dosya yükleyin.`,
+          error: await apiErrorText("api.err.toolConnectedNoRecords", { value: CONNECTED_REQUIREMENTS[tool.id].description }),
           code: "connected_no_data",
         }, { status: 422 });
       }
@@ -88,8 +89,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
     problemId = typeof body.problemId === "string" ? body.problemId : null;
   }
 
-  if (rows.length === 0) return NextResponse.json({ error: "Veri satırı yok." }, { status: 400 });
-  if (rows.length > MAX_ROWS) return NextResponse.json({ error: `En fazla ${MAX_ROWS} satır işlenir.` }, { status: 400 });
+  if (rows.length === 0) return NextResponse.json({ error: await apiErrorText("api.err.noDataRows") }, { status: 400 });
+  if (rows.length > MAX_ROWS) return NextResponse.json({ error: await apiErrorText("api.err.maxProcessedRows", { value: MAX_ROWS }) }, { status: 400 });
   if (naceCode !== null && !resolveDossier(naceCode)) naceCode = null;
   if (problemId !== null && (problemId.length > 60 || !naceCode || !resolveDossier(naceCode)?.dossier.problems.some((p) => p.id === problemId))) problemId = null;
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getKpiSeries, listKpiLabels } from "@/lib/db/repos/forecast";
 import { getDb } from "@/lib/db/client";
@@ -12,7 +12,7 @@ import {
 } from "@/lib/forecasting";
 import { listForecastSnapshots } from "@/lib/db/repos/forecast-snapshots";
 import { applyIntervalAdjustment, computeIntervalAdjustment } from "@/lib/forecast-calibration";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 import { getForecastExternalContext } from "@/lib/external/highlights";
 
 /**
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
     return localizedError(req, "api.auth.sessionRequired", 401);
   }
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const label = req.nextUrl.searchParams.get("label");

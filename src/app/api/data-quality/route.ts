@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession, type SessionInfo } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { parseBody } from "@/lib/validation";
 import {
@@ -15,7 +15,7 @@ import {
   type QualityStatus,
 } from "@/lib/db/repos/data-quality";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 /**
  * Veri kalitesi karantinası — yalnızca ingest_data izni (veri yöneticisi).
@@ -53,7 +53,7 @@ async function requireIngest(req?: NextRequest): Promise<
   if (!hasPermission(session.role, "ingest_data")) {
     return {
       ok: false,
-      response: NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 }),
+      response: await permissionDenied("ingest_data"),
     };
   }
   return { ok: true, session };
@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
   const serialized = JSON.stringify(body.payload ?? null);
   if (serialized.length > MAX_PAYLOAD_BYTES) {
     return NextResponse.json(
-      { error: `payload en fazla ${MAX_PAYLOAD_BYTES} bayt (serileştirilmiş) olmalı.` },
+      { error: await apiErrorText("api.err.payloadTooLarge", { value: MAX_PAYLOAD_BYTES }) },
       { status: 400 }
     );
   }
@@ -169,8 +169,7 @@ export async function PATCH(req: NextRequest) {
   if (existing?.code === "IDENTITY_LINK_CONFLICT") {
     return NextResponse.json(
       {
-        error:
-          "Kimlik çakışması için accept_proposed veya keep_existing action'ı gerekli.",
+        error: await apiErrorText("api.err.identityConflictActionRequired"),
         code: "IDENTITY_ACTION_REQUIRED",
       },
       { status: 400 }

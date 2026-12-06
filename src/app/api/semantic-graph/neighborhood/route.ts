@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
-import { localizedError, requestLocale } from "@/lib/api-i18n";
+import { hasPermission } from "@/lib/auth/permissions";
+import { localizedError, requestLocale, permissionDenied } from "@/lib/api-i18n";
 import { t } from "@/lib/i18n";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getSemanticGraph } from "@/lib/db/repos/semantic-graph";
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const root = req.nextUrl.searchParams.get("root")?.trim();

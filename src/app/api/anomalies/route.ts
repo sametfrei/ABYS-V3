@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import {
   ANOMALY_DEFAULT_WINDOW,
@@ -10,7 +10,7 @@ import {
 } from "@/lib/anomaly";
 import { loadKpiSeriesScopes } from "@/lib/db/repos/kpi-signals";
 import { runKpiIntelligencePipeline } from "@/lib/connectors/kpi-intelligence";
-import { localizedErrorFromCookies } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 
 /**
  * GET /api/anomalies — kurumun sayısal KPI serilerinde sağlam aykırı değer
@@ -36,7 +36,7 @@ export async function GET() {
     return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   }
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const loaded = await loadKpiSeriesScopes(session.orgId);
@@ -130,7 +130,7 @@ export async function POST() {
     return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   }
   if (!hasPermission(session.role, "run_analysis")) {
-    return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
+    return await permissionDenied("run_analysis");
   }
 
   const { signals: result, decisionCases } = await runKpiIntelligencePipeline(

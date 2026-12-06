@@ -3,6 +3,7 @@ import { createCaseFromSolutionRun, getSolutionRun, SolutionCaseError } from "@/
 import { buildSolutionCase, productSectorFor } from "@/lib/sector-intel/solution-case";
 import { requireSession } from "../../../session";
 import { getConfidenceCalibration } from "@/lib/db/repos/decision-ledger";
+import { apiErrorText } from "@/lib/api-i18n";
 
 /**
  * POST — kullanıcı verisiyle yapılan çözüm analizini karar vakasına çevirir.
@@ -15,7 +16,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const session = auth.session;
   const { id } = await params;
   const run = await getSolutionRun(auth.session.orgId, id);
-  if (!run) return NextResponse.json({ error: "Çözüm aracı çalıştırması bulunamadı." }, { status: 404 });
+  if (!run) return NextResponse.json({ error: await apiErrorText("api.err.solutionRunNotFound") }, { status: 404 });
   // P1: güven, kurumun ölçülmüş karar sonuçlarıyla kalibre edilir (yetersiz örnekte uygulanmaz).
   const calibration = await getConfidenceCalibration(auth.session.orgId);
   try {

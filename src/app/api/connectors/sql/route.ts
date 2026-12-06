@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { Client } from "pg";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { getSector } from "@/lib/sectors";
 import { insertDataset } from "@/lib/db/repos/data";
 import { parseKpis } from "@/lib/kpi";
@@ -11,7 +11,7 @@ import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { toSqlResultCsv } from "@/lib/sql-result-csv";
-import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 import { lookup } from "dns/promises";
 import {
   SQL_FORBIDDEN,
@@ -90,12 +90,12 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   if (adhocSqlDisabled()) {
     return NextResponse.json(
-      { error: "Ad-hoc SQL connector bu kurulumda kapatıldı (ABYS_SQL_ADHOC_CONNECTOR=disabled). Zamanlanmış SQL connector'ı kullanın." },
+      { error: await apiErrorText("api.err.sqlAdhocDisabled") },
       { status: 403 }
     );
   }
@@ -110,12 +110,12 @@ export async function POST(req: NextRequest) {
     if (policyError) return NextResponse.json({ error: policyError }, { status: 400 });
     const resolved = process.env[body.connectionStringEnvVar];
     if (!resolved) {
-      return NextResponse.json({ error: `Bağlantı sırrı ayarlanmamış: ${body.connectionStringEnvVar}` }, { status: 400 });
+      return NextResponse.json({ error: await apiErrorText("api.err.sqlSecretMissing", { value: body.connectionStringEnvVar }) }, { status: 400 });
     }
     connectionString = resolved;
   } else if (adhocSqlRequiresSecretRef()) {
     return NextResponse.json(
-      { error: "Açık bağlantı dizesi kabul edilmiyor; connectionStringEnvVar (ABYS_CONN_*) kullanın." },
+      { error: await apiErrorText("api.err.sqlPlainConnectionString") },
       { status: 400 }
     );
   } else {
@@ -141,7 +141,7 @@ export async function POST(req: NextRequest) {
     }
     if (resolvedTarget.reason === "postgres_only") return localizedError(req, "api.connectors.postgresOnly", 400);
     return NextResponse.json(
-      { error: `SQL hedefi reddedildi (${resolvedTarget.reason}). İç ağ hostları ABYS_SQL_CONNECTOR_ALLOWED_HOSTS ile açıkça izinlenmelidir.` },
+      { error: await apiErrorText("api.err.sqlTargetRejected", { value: resolvedTarget.reason }) },
       { status: 400 }
     );
   }

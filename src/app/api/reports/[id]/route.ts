@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { deleteSavedReport } from "@/lib/db/repos/reports";
+import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
-  if (!session) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  if (!session) return NextResponse.json({ error: await apiErrorText("api.auth.sessionRequired") }, { status: 401 });
   if (!hasPermission(session.role, "manage_reports")) {
-    return NextResponse.json({ error: permissionError("manage_reports") }, { status: 403 });
+    return await permissionDenied("manage_reports");
   }
   const { id } = await params;
   const deleted = await deleteSavedReport({
@@ -17,5 +18,5 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   });
   return deleted
     ? NextResponse.json({ deleted: true })
-    : NextResponse.json({ error: "Report not found." }, { status: 404 });
+    : NextResponse.json({ error: await apiErrorText("api.err.reportNotFound") }, { status: 404 });
 }

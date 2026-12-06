@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkApiKeyRate } from "@/lib/rate-limit";
+import { apiErrorText } from "@/lib/api-i18n";
 
 /**
  * Oturumlu AI çağrıları için kurum başına dakikalık sınır.
@@ -15,11 +16,11 @@ export function aiRateLimitPerMinute(env: Record<string, string | undefined> = p
 }
 
 /** Sınır aşıldıysa 429 yanıtı, değilse null döner. */
-export function enforceAiRate(orgId: string, route: string): NextResponse | null {
+export async function enforceAiRate(orgId: string, route: string): Promise<NextResponse | null> {
   const verdict = checkApiKeyRate(`org:${orgId}`, `ai:${route}`, aiRateLimitPerMinute());
   if (verdict.allowed) return null;
   return NextResponse.json(
-    { error: `AI istek sınırı aşıldı (kurum başına dakikada ${aiRateLimitPerMinute()}). ${verdict.retryAfterSec ?? 60} sn sonra tekrar deneyin.` },
+    { error: await apiErrorText("api.rate.ai", { limit: aiRateLimitPerMinute(), retryAfterSec: verdict.retryAfterSec ?? 60 }) },
     { status: 429, headers: { "Retry-After": String(verdict.retryAfterSec ?? 60) } }
   );
 }

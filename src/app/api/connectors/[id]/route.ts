@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getConnectorConfig, setConnectorSchedule } from "@/lib/db/repos/connectors";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 const patchSchema = z.object({
   scheduleIntervalMinutes: z.number().int().min(5).max(525_600).nullable(),
@@ -22,7 +22,7 @@ export async function PATCH(
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   const parsed = await parseBody(req, patchSchema);
@@ -33,7 +33,7 @@ export async function PATCH(
     if (existing?.config.kind === "file") {
       // Dosya konnektörünün çekeceği uzak kaynak yoktur; zamanlama anlamsızdır.
       return NextResponse.json(
-        { error: "Dosya içe aktarma konnektörü zamanlanamaz; her yükleme bir senkron çalıştırmasıdır." },
+        { error: await apiErrorText("api.err.fileConnectorNotSchedulable") },
         { status: 400 }
       );
     }

@@ -124,6 +124,99 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "api.err.requestBodyTooLarge"
+  | "api.err.invalidRequestBody"
+  | "api.err.bodyPathPlaceholder"
+  | "api.err.syncStartFailed"
+  | "api.err.syncFailed"
+  | "api.err.fileParseFailed"
+  | "api.err.importStartFailed"
+  | "api.err.importFailed"
+  | "api.err.optimizationInputInvalid"
+  | "api.err.unknown"
+  | "api.err.textExtractFailed"
+  | "api.err.scenarioCompareInvalid"
+  | "api.rate.anonymous"
+  | "api.rate.apiKey"
+  | "api.rate.org"
+  | "api.rate.login"
+  | "api.rate.password"
+  | "api.rate.ai"
+  | "api.err.invalidLimit"
+  | "api.err.bootstrapUnavailable"
+  | "api.err.bootstrapRateLimited"
+  | "api.err.bootstrapClosed"
+  | "api.err.bootstrapUnverified"
+  | "api.err.migrationApprovalPending"
+  | "api.err.bootstrapAlreadyClosed"
+  | "api.err.emailAlreadyRegistered"
+  | "api.err.bootstrapFailed"
+  | "api.err.connectorNotFileImport"
+  | "api.err.file5mbLimit"
+  | "api.err.multipartExpected"
+  | "api.err.fileFieldExpected"
+  | "api.err.fileEmpty"
+  | "api.err.fileNoRows"
+  | "api.err.fileConnectorNotSchedulable"
+  | "api.err.fileConnectorUsesImport"
+  | "api.err.sqlAdhocDisabled"
+  | "api.err.sqlSecretMissing"
+  | "api.err.sqlPlainConnectionString"
+  | "api.err.sqlTargetRejected"
+  | "api.err.payloadTooLarge"
+  | "api.err.identityConflictActionRequired"
+  | "api.err.file2mbLimit"
+  | "api.err.duplicateHeaderColumn"
+  | "api.err.maxUploadRows"
+  | "api.err.mappingJsonInvalid"
+  | "api.err.mappingFormatInvalid"
+  | "api.err.columnsNotAutoMapped"
+  | "api.err.maxKpiPoints"
+  | "api.err.fileHasInvalidRows"
+  | "api.err.observationNotAccepted"
+  | "api.err.invalidInput"
+  | "api.err.reviewDecisionInvalid"
+  | "api.err.observationNotFound"
+  | "api.err.reviewStatusInvalid"
+  | "api.err.bodyTooLarge"
+  | "api.err.invalidJson"
+  | "api.err.exposureInvalid"
+  | "api.err.unknownSectorId"
+  | "api.err.configInvalid"
+  | "api.err.forecastMinPoints"
+  | "api.err.fxParamsRequired"
+  | "api.err.fxProvidersDisabled"
+  | "api.err.fxRangeInvalid"
+  | "api.err.invalidSource"
+  | "api.err.bitrixOrgUnbound"
+  | "api.err.bitrixTokenNotAuthorized"
+  | "api.err.definitionNotFound"
+  | "api.err.decisionIdRequired"
+  | "api.err.outcomeConflictsVerified"
+  | "api.err.reportNotFound"
+  | "api.err.scenarioMissingValues"
+  | "api.err.mustBeNumeric"
+  | "api.err.scenarioInvalidValues"
+  | "api.err.sectorNotFound"
+  | "api.err.invalidNace"
+  | "api.err.unknownPriority"
+  | "api.err.solutionRunNotFound"
+  | "api.err.solutionToolNotFound"
+  | "api.err.multipartUnreadable"
+  | "api.err.toolSourceRequired"
+  | "api.err.toolConnectedUnsupported"
+  | "api.err.toolConnectedNoRecords"
+  | "api.err.noDataRows"
+  | "api.err.maxProcessedRows"
+  | "api.err.signalNotFound"
+  | "api.err.signalOwnerSlaTogether"
+  | "api.err.signalOwnerInvalid"
+  | "api.err.signalSlaInvalid"
+  | "api.err.signalOwnerSlaClearTogether"
+  | "api.err.signalStatusInvalid"
+  | "api.err.webhookEncryptionMissing"
+  | "api.err.webhookEncryptionMissingOperator"
+  | "api.err.deliveryInProgress"
   | "api.auth.currentPasswordInvalid"
   | "api.auth.passwordSame"
   | "api.auth.userNotFound"
@@ -2700,6 +2793,99 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "api.err.requestBodyTooLarge": { tr: "İstek gövdesi çok büyük.", en: "The request body is too large." },
+  "api.err.invalidRequestBody": { tr: "Geçersiz istek gövdesi.", en: "Invalid request body." },
+  "api.err.bodyPathPlaceholder": { tr: "gövde", en: "body" },
+  "api.err.syncStartFailed": { tr: "Senkron başlatılamadı.", en: "Sync could not be started." },
+  "api.err.syncFailed": { tr: "Senkron başarısız oldu.", en: "Sync failed." },
+  "api.err.fileParseFailed": { tr: "Dosya ayrıştırılamadı.", en: "The file could not be parsed." },
+  "api.err.importStartFailed": { tr: "İçe aktarma başlatılamadı.", en: "Import could not be started." },
+  "api.err.importFailed": { tr: "İçe aktarma başarısız oldu.", en: "Import failed." },
+  "api.err.optimizationInputInvalid": { tr: "Optimizasyon girdisi geçersiz.", en: "The optimization input is invalid." },
+  "api.err.unknown": { tr: "Bilinmeyen hata.", en: "Unknown error." },
+  "api.err.textExtractFailed": { tr: "Dosyadan metin çıkarılamadı.", en: "Text could not be extracted from the file." },
+  "api.err.scenarioCompareInvalid": { tr: "Senaryo karşılaştırması geçersiz.", en: "The scenario comparison is invalid." },
+  "api.rate.anonymous": { tr: "Oturumsuz istek sınırı aşıldı ({max} istek / 10 dk). Kurumsal oturum açın ya da {retryAfterSec} sn sonra tekrar deneyin.", en: "Anonymous request limit exceeded ({max} requests / 10 min). Sign in with an organization account or retry in {retryAfterSec} s." },
+  "api.rate.apiKey": { tr: "API anahtarı hız sınırı aşıldı (dakikada {limit}). {retryAfterSec} sn sonra tekrar deneyin.", en: "API key rate limit exceeded ({limit} per minute). Retry in {retryAfterSec} s." },
+  "api.rate.org": { tr: "Kurum istek sınırı aşıldı (dakikada {limit}). {retryAfterSec} sn sonra tekrar deneyin.", en: "Organization request limit exceeded ({limit} per minute). Retry in {retryAfterSec} s." },
+  "api.rate.login": { tr: "Çok fazla başarısız giriş denemesi. {retryAfterSec} saniye sonra tekrar deneyin.", en: "Too many failed sign-in attempts. Retry in {retryAfterSec} seconds." },
+  "api.rate.password": { tr: "Çok fazla hatalı parola denemesi. {retryAfterSec} saniye sonra tekrar deneyin.", en: "Too many incorrect password attempts. Retry in {retryAfterSec} seconds." },
+  "api.rate.ai": { tr: "AI istek sınırı aşıldı (kurum başına dakikada {limit}). {retryAfterSec} sn sonra tekrar deneyin.", en: "AI request limit exceeded ({limit} per minute per organization). Retry in {retryAfterSec} s." },
+  "api.err.invalidLimit": { tr: "Geçersiz limit: {value}", en: "Invalid limit: {value}" },
+  "api.err.bootstrapUnavailable": { tr: "İlk kurulum şu anda kullanılamıyor.", en: "Initial setup is not available right now." },
+  "api.err.bootstrapRateLimited": { tr: "Çok fazla kurulum denemesi. Daha sonra tekrar deneyin.", en: "Too many setup attempts. Please try again later." },
+  "api.err.bootstrapClosed": { tr: "İlk kurulum kapalı.", en: "Initial setup is closed." },
+  "api.err.bootstrapUnverified": { tr: "Kurulum doğrulanamadı.", en: "Setup could not be verified." },
+  "api.err.migrationApprovalPending": { tr: "Veritabanı migration onayı bekliyor.", en: "The database migration is awaiting approval." },
+  "api.err.bootstrapAlreadyClosed": { tr: "İlk kurulum zaten kapalı.", en: "Initial setup is already closed." },
+  "api.err.emailAlreadyRegistered": { tr: "Bu e-posta adresi zaten kayıtlı.", en: "This email address is already registered." },
+  "api.err.bootstrapFailed": { tr: "İlk kurulum tamamlanamadı. Sunucu kayıtlarını kontrol edin.", en: "Initial setup could not be completed. Check the server logs." },
+  "api.err.connectorNotFileImport": { tr: "Bu konnektör dosya içe aktarma türünde değil; senkron için /sync kullanın.", en: "This connector is not a file import connector; use /sync to synchronize." },
+  "api.err.file5mbLimit": { tr: "Dosya 5 MB sınırını aşıyor.", en: "The file exceeds the 5 MB limit." },
+  "api.err.multipartExpected": { tr: "multipart/form-data bekleniyordu.", en: "multipart/form-data was expected." },
+  "api.err.fileFieldExpected": { tr: "'file' alanında dosya bekleniyordu.", en: "A file was expected in the 'file' field." },
+  "api.err.fileEmpty": { tr: "Dosya boş.", en: "The file is empty." },
+  "api.err.fileNoRows": { tr: "Dosyada veri satırı yok.", en: "The file contains no data rows." },
+  "api.err.fileConnectorNotSchedulable": { tr: "Dosya içe aktarma konnektörü zamanlanamaz; her yükleme bir senkron çalıştırmasıdır.", en: "A file import connector cannot be scheduled; each upload is a sync run." },
+  "api.err.fileConnectorUsesImport": { tr: "Dosya konnektörü dosya yüklemesiyle çalışır: POST /api/connectors/[id]/import (multipart, alan adı 'file').", en: "A file connector runs through file upload: POST /api/connectors/[id]/import (multipart, field name 'file')." },
+  "api.err.sqlAdhocDisabled": { tr: "Ad-hoc SQL connector bu kurulumda kapatıldı (ABYS_SQL_ADHOC_CONNECTOR=disabled). Zamanlanmış SQL connector'ı kullanın.", en: "The ad-hoc SQL connector is disabled on this installation (ABYS_SQL_ADHOC_CONNECTOR=disabled). Use the scheduled SQL connector." },
+  "api.err.sqlSecretMissing": { tr: "Bağlantı sırrı ayarlanmamış: {value}", en: "Connection secret is not set: {value}" },
+  "api.err.sqlPlainConnectionString": { tr: "Açık bağlantı dizesi kabul edilmiyor; connectionStringEnvVar (ABYS_CONN_*) kullanın.", en: "A plain connection string is not accepted; use connectionStringEnvVar (ABYS_CONN_*)." },
+  "api.err.sqlTargetRejected": { tr: "SQL hedefi reddedildi ({value}). İç ağ hostları ABYS_SQL_CONNECTOR_ALLOWED_HOSTS ile açıkça izinlenmelidir.", en: "SQL target rejected ({value}). Internal network hosts must be explicitly allowed with ABYS_SQL_CONNECTOR_ALLOWED_HOSTS." },
+  "api.err.payloadTooLarge": { tr: "payload en fazla {value} bayt (serileştirilmiş) olmalı.", en: "payload must be at most {value} bytes (serialized)." },
+  "api.err.identityConflictActionRequired": { tr: "Kimlik çakışması için accept_proposed veya keep_existing action'ı gerekli.", en: "An identity conflict requires the accept_proposed or keep_existing action." },
+  "api.err.file2mbLimit": { tr: "Dosya 2 MB sınırını aşıyor.", en: "The file exceeds the 2 MB limit." },
+  "api.err.duplicateHeaderColumn": { tr: "Başlık satırında tekrarlanan sütun: '{value}'.", en: "Duplicate column in the header row: '{value}'." },
+  "api.err.maxUploadRows": { tr: "En fazla {value} satır yüklenebilir.", en: "At most {value} rows can be uploaded." },
+  "api.err.mappingJsonInvalid": { tr: "Eşleme JSON'u geçersiz.", en: "The mapping JSON is invalid." },
+  "api.err.mappingFormatInvalid": { tr: "Eşleme biçimi geçersiz.", en: "The mapping format is invalid." },
+  "api.err.columnsNotAutoMapped": { tr: "Sütunlar otomatik eşlenemedi; tarih ve değer sütunlarını seçin.", en: "Columns could not be mapped automatically; select the date and value columns." },
+  "api.err.maxKpiPoints": { tr: "En fazla {value} KPI noktası yüklenebilir.", en: "At most {value} KPI points can be uploaded." },
+  "api.err.fileHasInvalidRows": { tr: "Dosyada hatalı satırlar var; hiçbir kayıt yazılmadı.", en: "The file has invalid rows; no records were written." },
+  "api.err.observationNotAccepted": { tr: "Yalnızca kabul edilmiş bir gözlem vakaya bağlanabilir.", en: "Only an accepted observation can be linked to a case." },
+  "api.err.invalidInput": { tr: "Geçersiz girdi: {value}", en: "Invalid input: {value}" },
+  "api.err.reviewDecisionInvalid": { tr: "decision accepted veya rejected olmalı.", en: "decision must be accepted or rejected." },
+  "api.err.observationNotFound": { tr: "Gözlem bulunamadı.", en: "Observation not found." },
+  "api.err.reviewStatusInvalid": { tr: "Geçersiz inceleme durumu.", en: "Invalid review status." },
+  "api.err.bodyTooLarge": { tr: "Gövde çok büyük.", en: "The request body is too large." },
+  "api.err.invalidJson": { tr: "Geçersiz JSON.", en: "Invalid JSON." },
+  "api.err.exposureInvalid": { tr: "Maruziyet profili geçersiz.", en: "The exposure profile is invalid." },
+  "api.err.unknownSectorId": { tr: "Bilinmeyen sektör kimliği.", en: "Unknown sector ID." },
+  "api.err.configInvalid": { tr: "Yapılandırma geçersiz.", en: "The configuration is invalid." },
+  "api.err.forecastMinPoints": { tr: "Tahmin için en az {value} sayısal gözlem gerekir.", en: "A forecast requires at least {value} numeric observations." },
+  "api.err.fxParamsRequired": { tr: "from, to (ISO 4217) ve date (YYYY-AA-GG) gerekli.", en: "from, to (ISO 4217) and date (YYYY-MM-DD) are required." },
+  "api.err.fxProvidersDisabled": { tr: "Kur sağlayıcıları ABYS_FX_PROVIDER=none ile kapatılmış.", en: "Exchange-rate providers are disabled with ABYS_FX_PROVIDER=none." },
+  "api.err.fxRangeInvalid": { tr: "Tarih aralığı geçersiz veya çok geniş (en fazla ~2 yıl).", en: "The date range is invalid or too wide (at most ~2 years)." },
+  "api.err.invalidSource": { tr: "Geçersiz source: {value}", en: "Invalid source: {value}" },
+  "api.err.bitrixOrgUnbound": { tr: "Bitrix24 webhook bir kuruma bağlanmamış (BITRIX24_WEBHOOK_ORG_ID).", en: "The Bitrix24 webhook is not bound to an organization (BITRIX24_WEBHOOK_ORG_ID)." },
+  "api.err.bitrixTokenNotAuthorized": { tr: "Bu webhook token'ı bu kurum için yetkili değil.", en: "This webhook token is not authorized for this organization." },
+  "api.err.definitionNotFound": { tr: "Tanım bulunamadı.", en: "Definition not found." },
+  "api.err.decisionIdRequired": { tr: "Geçerli bir karar kimliği gerekli.", en: "A valid decision ID is required." },
+  "api.err.outcomeConflictsVerified": { tr: "Bu karar için doğrulanmış KPI ölçümü \"{value}\" sonucunu gösteriyor; çelişen sonuç kaydedilemez.", en: "The verified KPI measurement for this decision shows \"{value}\"; a conflicting outcome cannot be recorded." },
+  "api.err.reportNotFound": { tr: "Rapor bulunamadı.", en: "Report not found." },
+  "api.err.scenarioMissingValues": { tr: "Yetersiz veri: {value} için ölçülen KPI veya kendi değerinizi girin.", en: "Insufficient data: enter a measured KPI or your own value for {value}." },
+  "api.err.mustBeNumeric": { tr: "{value} sayısal olmalı.", en: "{value} must be numeric." },
+  "api.err.scenarioInvalidValues": { tr: "Yetersiz veri: {value} için geçerli değer gerekli (payda 0 olamaz, değerler tutarlı olmalı).", en: "Insufficient data: a valid value is required for {value} (the denominator cannot be 0 and values must be consistent)." },
+  "api.err.sectorNotFound": { tr: "Sektör bulunamadı.", en: "Sector not found." },
+  "api.err.invalidNace": { tr: "Geçersiz NACE kodu.", en: "Invalid NACE code." },
+  "api.err.unknownPriority": { tr: "Bu sektörde olmayan öncelik: {value}", en: "Priority not available in this sector: {value}" },
+  "api.err.solutionRunNotFound": { tr: "Çözüm aracı çalıştırması bulunamadı.", en: "Solution tool run not found." },
+  "api.err.solutionToolNotFound": { tr: "Çözüm aracı bulunamadı.", en: "Solution tool not found." },
+  "api.err.multipartUnreadable": { tr: "multipart/form-data okunamadı.", en: "multipart/form-data could not be read." },
+  "api.err.toolSourceRequired": { tr: "Örnek veri için { source: 'sample' }, bağlı veri için { source: 'connected' } gönderin veya dosya yükleyin.", en: "Send { source: 'sample' } for sample data or { source: 'connected' } for connected data, or upload a file." },
+  "api.err.toolConnectedUnsupported": { tr: "Bu araç henüz bağlı veriden çalışmıyor; dosya yükleyin.", en: "This tool does not run on connected data yet; upload a file." },
+  "api.err.toolConnectedNoRecords": { tr: "Bağlı veride bu analiz için kayıt yok. Gerekli: {value}. Bir konnektör bağlayıp senkronlayın veya dosya yükleyin.", en: "Connected data has no records for this analysis. Required: {value}. Connect and sync a connector or upload a file." },
+  "api.err.noDataRows": { tr: "Veri satırı yok.", en: "There are no data rows." },
+  "api.err.maxProcessedRows": { tr: "En fazla {value} satır işlenir.", en: "At most {value} rows are processed." },
+  "api.err.signalNotFound": { tr: "Sinyal bulunamadı.", en: "Signal not found." },
+  "api.err.signalOwnerSlaTogether": { tr: "Sinyal sorumlusu ve SLA son tarihi birlikte güncellenmelidir.", en: "Signal owner and SLA deadline must be updated together." },
+  "api.err.signalOwnerInvalid": { tr: "Geçersiz sinyal sorumlusu.", en: "Invalid signal owner." },
+  "api.err.signalSlaInvalid": { tr: "Geçersiz sinyal SLA son tarihi.", en: "Invalid signal SLA deadline." },
+  "api.err.signalOwnerSlaClearTogether": { tr: "Sinyal sorumlusu ve SLA son tarihi birlikte temizlenmelidir.", en: "Signal owner and SLA deadline must be cleared together." },
+  "api.err.signalStatusInvalid": { tr: "Geçersiz sinyal durumu.", en: "Invalid signal status." },
+  "api.err.webhookEncryptionMissing": { tr: "Webhook sır şifrelemesi yapılandırılmamış.", en: "Webhook secret encryption is not configured." },
+  "api.err.webhookEncryptionMissingOperator": { tr: "Webhook sır şifrelemesi yapılandırılmamış; operatörden ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY değerini yapılandırmasını isteyin.", en: "Webhook secret encryption is not configured; ask the operator to configure ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY." },
+  "api.err.deliveryInProgress": { tr: "Bu teslimat şu an işleniyor; kısa süre sonra yeniden deneyin.", en: "This delivery is being processed; retry shortly." },
   "api.auth.currentPasswordInvalid": {
     tr: "Mevcut parola hatalı.",
     en: "The current password is incorrect.",

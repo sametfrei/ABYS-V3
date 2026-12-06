@@ -4,9 +4,9 @@ import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
 import { getConfidenceCalibration } from "@/lib/db/repos/decision-ledger";
 import { isOverdue, overdueDays } from "@/lib/action-deadline";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { localizedErrorFromCookies } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 import { describeAiProviderConfig, withAiReachability } from "@/lib/operations/status";
 import type { DataStatus, SignalItem } from "@/lib/command-center/model";
 import { kpiTitleParts } from "@/lib/signal-title";
@@ -43,7 +43,7 @@ export async function GET() {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   await migrate();

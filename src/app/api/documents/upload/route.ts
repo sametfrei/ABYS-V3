@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
-import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { hasPermission } from "@/lib/auth/permissions";
+import { localizedError, localizedErrorWith, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { insertDocument } from "@/lib/db/repos/documents";
 import { extractText } from "@/lib/documents/extract";
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   const contentLength = Number(req.headers.get("content-length") ?? 0);
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
   try {
     ({ text, sourceType } = await extractText(buf, file.type || "", file.name));
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Dosyadan metin çıkarılamadı.";
+    const message = err instanceof Error ? err.message : await apiErrorText("api.err.textExtractFailed");
     return NextResponse.json({ error: message }, { status: 400 });
   }
 

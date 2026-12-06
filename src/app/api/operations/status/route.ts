@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
-import { localizedErrorFromCookies } from "@/lib/api-i18n";
+import { hasPermission } from "@/lib/auth/permissions";
+import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 import { getOperationsStatus } from "@/lib/operations/status";
 import { aiGateConfig, aiGateSnapshot } from "@/lib/ai/gate";
 import { aiUsageLast24h } from "@/lib/db/repos/model-runs";
@@ -17,7 +17,7 @@ export async function GET() {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const [status, usage] = await Promise.all([getOperationsStatus(session.orgId), aiUsageLast24h(session.orgId)]);
   const limits = aiGateConfig();

@@ -3,14 +3,14 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { createHash } from "crypto";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getAdapter } from "@/lib/connectors/registry";
 import type { CanonicalEntity, ConnectorConfig } from "@/lib/connectors/types";
 import { canonicalFieldName, type MappingSuggestion } from "@/lib/connectors/contracts";
 import { resolveKpiSpec } from "@/lib/industry/packs";
-import { localizedError, localizedErrorWith, requestLocale } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, requestLocale, permissionDenied } from "@/lib/api-i18n";
 import { t } from "@/lib/i18n";
 import {
   ConnectorMappingConflictError,
@@ -63,7 +63,7 @@ export async function GET(
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const { id } = await params;
@@ -145,7 +145,7 @@ export async function POST(
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   const parsed = await parseBody(req, postSchema, { maxBytes: 256_000 });

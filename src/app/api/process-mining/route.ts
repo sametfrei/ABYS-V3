@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getProcessEvents } from "@/lib/db/repos/process-events";
 import { mineProcess } from "@/lib/process-mining";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 
 /**
  * GET /api/process-mining — entegrasyon olay günlüğünden gözlenen süreç akışı.
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     return localizedError(req, "api.auth.sessionRequired", 401);
   }
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const rawDays = Number(req.nextUrl.searchParams.get("days") ?? "90");

@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { linkCaseSignal, listCaseSignals } from "@/lib/db/repos/decision-signals";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 
 const linkSchema = z.object({
   signalId: z.string().min(1).max(300),
@@ -21,7 +21,7 @@ export async function GET(
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(_req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const { id } = await params;
   const signals = await listCaseSignals(session.orgId, id);
@@ -36,7 +36,7 @@ export async function POST(
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "record_decision")) {
-    return NextResponse.json({ error: permissionError("record_decision") }, { status: 403 });
+    return await permissionDenied("record_decision");
   }
   const parsed = await parseBody(req, linkSchema, { maxBytes: 8 * 1024 });
   if (!parsed.ok) return parsed.response;

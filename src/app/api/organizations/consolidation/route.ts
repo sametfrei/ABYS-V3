@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import {
   getOrganizationConsolidation,
   getTopOpenDecisions,
 } from "@/lib/db/repos/organizations";
 import { migrationRequiredPayload, pendingMigration } from "@/lib/db/migration-guard";
-import { localizedErrorFromCookies } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 
 /**
  * GET /api/organizations/consolidation — holding/şirket/şube konsolide görünüm.
@@ -21,7 +21,7 @@ export async function GET() {
     return await localizedErrorFromCookies("api.auth.sessionRequired", 401);
   }
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const requiredMigration = pendingMigration(18);
   if (requiredMigration) {

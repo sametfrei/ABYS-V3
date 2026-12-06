@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getDb, migrate } from "@/lib/db/client";
 import { getKpiSeries } from "@/lib/db/repos/forecast";
@@ -12,7 +12,7 @@ import { buildDecisionBrief, type BriefCase } from "@/lib/decision-brief";
 import { listCaseSignals } from "@/lib/db/repos/decision-signals";
 import { listLinkedExternalContext } from "@/lib/db/repos/external-context";
 import type { AiDecisionCase } from "@/lib/ai/provider";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied } from "@/lib/api-i18n";
 
 interface CaseRow {
   id: string;
@@ -38,7 +38,7 @@ export async function GET(
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(_req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
 
   const { id } = await params;

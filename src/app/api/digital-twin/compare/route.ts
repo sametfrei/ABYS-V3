@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getEnterpriseState } from "@/lib/db/repos/enterprise-state";
@@ -10,7 +10,7 @@ import {
   MAX_DIGITAL_TWIN_ADJUSTMENT,
   compareDigitalTwinScenario,
 } from "@/lib/digital-twin-comparison";
-import { localizedError } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 
 const adjustmentNumber = z
   .number()
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "run_analysis")) {
-    return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
+    return await permissionDenied("run_analysis");
   }
 
   const parsed = await parseBody(req, postSchema, { maxBytes: 256_000 });
@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
     );
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Senaryo karşılaştırması geçersiz." },
+      { error: err instanceof Error ? err.message : await apiErrorText("api.err.scenarioCompareInvalid") },
       { status: 400 }
     );
   }

@@ -3,13 +3,13 @@ import { CANONICAL_ENTITY_NAMES } from "@/lib/connectors/types";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getAdapter, getDefinition, listDefinitions } from "@/lib/connectors/registry";
 import { createConnectorConfig, listConnectorConfigs } from "@/lib/db/repos/connectors";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 import { connectorConfigSecretErrors } from "@/lib/connectors/secret-policy";
 
 const restConfigSchema = z.object({
@@ -157,7 +157,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const configs = await listConnectorConfigs(session.orgId);
   return NextResponse.json({
@@ -183,7 +183,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "ingest_data")) {
-    return NextResponse.json({ error: permissionError("ingest_data") }, { status: 403 });
+    return await permissionDenied("ingest_data");
   }
 
   const parsed = await parseBody(req, postSchema);
@@ -208,7 +208,7 @@ export async function POST(req: NextRequest) {
 
   if (parsed.data.config.kind === "file" && parsed.data.scheduleIntervalMinutes) {
     return NextResponse.json(
-      { error: "Dosya içe aktarma konnektörü zamanlanamaz; her yükleme bir senkron çalıştırmasıdır." },
+      { error: await apiErrorText("api.err.fileConnectorNotSchedulable") },
       { status: 400 }
     );
   }

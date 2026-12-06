@@ -8,7 +8,7 @@ import { buildKnowledgeBlock } from "@/lib/domain-knowledge";
 import { verifyDecisionCases } from "@/lib/ai/verify-cases";
 import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission, permissionError } from "@/lib/auth/permissions";
+import { hasPermission } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
 import { AiGateError } from "@/lib/ai/gate";
 import { checkAnonymousRate } from "@/lib/rate-limit";
@@ -22,7 +22,7 @@ import { collectAiUsage } from "@/lib/ai/usage";
 import { getGatedAnonymousProvider, getGatedProvider, modelForProvider } from "@/lib/ai/instrumented";
 import { getDb } from "@/lib/db/client";
 import { parseBody } from "@/lib/validation";
-import { localizedError, localizedErrorWith } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, permissionDenied, rateLimitText } from "@/lib/api-i18n";
 
 /** Kurumun kayıtlı vakaları (oturum gerekli; org daima oturumdan). */
 export async function GET(req: NextRequest) {
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
   if (!session) return localizedError(req, "api.auth.sessionRequired", 401);
   if (!hasPermission(session.role, "view_decisions")) {
-    return NextResponse.json({ error: permissionError("view_decisions") }, { status: 403 });
+    return await permissionDenied("view_decisions");
   }
   const sectorId = req.nextUrl.searchParams.get("sectorId") ?? undefined;
   const [cases, calibration] = await Promise.all([
@@ -122,17 +122,17 @@ export async function POST(req: NextRequest) {
     const rate = checkAnonymousRate(req, false);
     if (!rate.allowed) {
       return NextResponse.json(
-        { error: rate.message },
+        { error: await rateLimitText(rate) },
         { status: 429, headers: { "Retry-After": String(rate.retryAfterSec ?? 60) } }
       );
     }
     // Oturum varsa yetki SUNUCUDA denetlenir (denetçi analiz çalıştıramaz).
   } else if (!hasPermission(session.role, "run_analysis")) {
-    return NextResponse.json({ error: permissionError("run_analysis") }, { status: 403 });
+    return await permissionDenied("run_analysis");
   }
   if (session) {
     // Oturumlu AI çağrıları kurum başına dakikalık sınıra tabidir (maliyet/kota koruması).
-    const limited = enforceAiRate(session.orgId, "decision-cases");
+    const limited = await enforceAiRate(session.orgId, "decision-cases");
     if (limited) return limited;
   }
 
