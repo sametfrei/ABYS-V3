@@ -126,6 +126,9 @@ export default function PrioritiesPage() {
                         <p className="mt-1 text-xs text-abys-muted">
                           <span className="font-medium">{t(locale, "priorities.why")}</span> {item.factors.map((factor) => factorText(locale, factor)).join(" · ")}
                         </p>
+                        {item.rawScore > item.score && (
+                          <p className="mt-0.5 text-xs text-abys-muted" data-testid="priority-scaled">{t(locale, "priorities.scaled", { raw: item.rawScore, score: item.score })}</p>
+                        )}
                         {(item.dueAt || item.owner) && (
                           <p className="mt-0.5 text-xs text-abys-muted">
                             {item.dueAt ? t(locale, "priorities.due", { date: new Date(item.dueAt).toLocaleDateString(locale, { timeZone: "UTC" }) }) : ""}

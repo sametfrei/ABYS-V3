@@ -77,14 +77,74 @@ describe("kural tabanlı puanlama (saf)", () => {
     expect(P.scoreReview({ decisionId: "d", title: "x", reviewDate: "2026-12-20", daysUntil: 14, scheduledBy: null })).toBeNull();
     expect(P.scoreExecutionApproval({ id: "e", title: "x", createdAt: day(-30) }, NOW).score).toBe(70);
     expect(P.scoreKpiApproval({ id: "k", title: "x", waitingSince: day(-3) }, NOW).score).toBe(33);
-    const capped = P.rankPriorities([{ ...late, factors: [{ code: "action_overdue", points: 60 }, { code: "action_overdue_days", points: 80 }] }]);
-    expect(capped[0].score).toBe(75); // rank tekrar puanlamaz; puan üretimde sınırlanır
   });
 
   it("sıralama: puan azalan, eşitlikte eski önce, sonra kimlik; sınır", () => {
-    const mk = (id: string, score: number, at: number) => ({ id, kind: "signal" as const, refId: id, title: id, kpi: null, score, factors: [], href: "/", occurredAt: day(at).toISOString(), dueAt: null, owner: null });
+    const mk = (id: string, score: number, at: number) => ({ id, kind: "signal" as const, refId: id, title: id, kpi: null, score, factors: [], href: "/", occurredAt: day(at).toISOString(), dueAt: null, owner: null, rawScore: score });
     expect(P.rankPriorities([mk("b", 50, -1), mk("a", 50, -1), mk("c", 50, -3), mk("d", 90, 0)]).map((i) => i.id)).toEqual(["d", "c", "a", "b"]);
     expect(P.rankPriorities(Array.from({ length: 40 }, (_, i) => mk(`x${i}`, i, 0))).length).toBe(P.PRIORITY_MAX_ITEMS);
+  });
+});
+
+describe("puan açıklaması: faktör toplamı = puan (ölçekleme)", () => {
+  const sum = (item: { factors: Array<{ points: number }> }) => item.factors.reduce((t, f) => t + f.points, 0);
+
+  it("ham toplam 110 (kritik + yaşlı + yüksek güven + size atandı + son tarih geçti) → puan 100, faktörler toplamı 100, sıra korunur", () => {
+    const item = P.scoreCase(
+      {
+        id: "c110",
+        title: "Eski kritik vaka",
+        severity: "critical",
+        confidence: 100,
+        createdAt: day(-60),
+        ownership: { assigneeName: "Ben", assignedToViewer: true, decideBy: "2026-12-01", decideByDays: -5 },
+      },
+      NOW
+    );
+    expect(item.rawScore).toBe(110);
+    expect(item.score).toBe(100);
+    expect(sum(item)).toBe(100);
+    expect(item.factors.map((f) => f.code)).toEqual(["case_critical", "age_days", "confidence", "assigned_to_you", "decide_by_overdue"]);
+    // 55,15,10,10,20 × 100/110 → 50.00,13.63,9.09,9.09,18.18 → taban 50,13,9,9,18 (99); kalan 1 en büyük kesire (age_days .63)
+    expect(item.factors.map((f) => f.points)).toEqual([50, 14, 9, 9, 18]);
+    // Değerler (gün, güven) ölçeklenmez.
+    expect(item.factors.find((f) => f.code === "age_days")?.value).toBe(60);
+    expect(item.factors.every((f) => f.points > 0 && Number.isInteger(f.points))).toBe(true);
+    // Deterministik: aynı girdi aynı çıktı.
+    expect(P.scoreCase({ id: "c110", title: "Eski kritik vaka", severity: "critical", confidence: 100, createdAt: day(-60), ownership: { assigneeName: "Ben", assignedToViewer: true, decideBy: "2026-12-01", decideByDays: -5 } }, NOW)).toEqual(item);
+  });
+
+  it("100 ve altı ham toplam aynen kalır; tüm türlerde toplam = puan ≤ 100", () => {
+    const low = P.scoreCase({ id: "l", title: "x", severity: "warning", confidence: 50, createdAt: day(-3) }, NOW);
+    expect(low).toMatchObject({ score: 43, rawScore: 43 });
+    expect(low.factors).toEqual([
+      { code: "case_warning", points: 35 },
+      { code: "age_days", points: 3, value: 3 },
+      { code: "confidence", points: 5, value: 50 },
+    ]);
+    const items = [
+      low,
+      P.scoreAction({ id: "a", title: "x", owner: "o", dueAt: day(-40), createdAt: day(-50) }, NOW)!,
+      P.scoreSignal({ id: "s", title: "x", severity: "critical", createdAt: day(-30), kpi: null }, NOW)!,
+      P.scoreReview({ decisionId: "d", title: "x", reviewDate: "2026-10-01", daysUntil: -66, scheduledBy: null })!,
+      P.scoreExecutionApproval({ id: "e", title: "x", createdAt: day(-99) }, NOW),
+      P.scoreKpiApproval({ id: "k", title: "x", waitingSince: day(-99) }, NOW),
+    ];
+    for (const item of items) {
+      expect(sum(item)).toBe(item.score);
+      expect(item.score).toBeLessThanOrEqual(100);
+      expect(item.rawScore).toBe(item.score);
+    }
+  });
+
+  it("scaleFactors: eşit kesirlerde önce gelen faktör kalanı alır; sıfırlar düşer", () => {
+    const scaled = P.scaleFactors([
+      { code: "case_critical", points: 50 },
+      { code: "age_days", points: 50 },
+      { code: "confidence", points: 50 },
+    ]);
+    expect(scaled.map((f) => f.points)).toEqual([34, 33, 33]);
+    expect(P.scaleFactors([{ code: "case_info", points: 0 }, { code: "age_days", points: 7 }])).toEqual([{ code: "age_days", points: 7 }]);
   });
 });
 

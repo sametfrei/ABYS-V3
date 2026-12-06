@@ -61,6 +61,8 @@ export interface PriorityItem {
   occurredAt: string;
   dueAt: string | null;
   owner: string | null;
+  /** Ölçeklemeden önceki ham faktör toplamı; `score`dan büyükse faktörler 100'e orantılı ölçeklenmiştir. */
+  rawScore: number;
 }
 
 const DAY = 86_400_000;
@@ -70,11 +72,43 @@ export function wholeDaysSince(at: Date, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - at.getTime()) / DAY));
 }
 
-function finish(items: Omit<PriorityItem, "score">[]): PriorityItem[] {
+export const PRIORITY_SCORE_CAP = 100;
+
+/**
+ * Faktör puanlarını üst sınıra orantılı ölçekler (en büyük kalan yöntemi).
+ * Ham toplam ≤ 100 ise faktörler aynen kalır. Aksi halde her faktör
+ * `taban(p × 100 / ham)` alır; kalan puanlar kesir kısmı en büyük olan faktörlere
+ * birer birer verilir (eşitlikte listede önce gelen). Faktör sırası korunur,
+ * negatif veya gizli faktör eklenmez; gösterilen puanların toplamı her zaman `score`dur.
+ */
+export function scaleFactors(factors: PriorityFactor[], cap = PRIORITY_SCORE_CAP): PriorityFactor[] {
+  const positive = factors
+    .map((factor) => ({ ...factor, points: Math.max(0, Math.round(factor.points)) }))
+    .filter((factor) => factor.points > 0);
+  const total = positive.reduce((sum, factor) => sum + factor.points, 0);
+  if (total <= cap) return positive;
+  const shares = positive.map((factor, index) => {
+    const exact = (factor.points * cap) / total;
+    return { index, floor: Math.floor(exact), remainder: exact - Math.floor(exact) };
+  });
+  let left = cap - shares.reduce((sum, share) => sum + share.floor, 0);
+  const order = [...shares].sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  const bonus = new Set<number>();
+  for (const share of order) {
+    if (left <= 0) break;
+    bonus.add(share.index);
+    left -= 1;
+  }
+  return positive
+    .map((factor, index) => ({ ...factor, points: shares[index].floor + (bonus.has(index) ? 1 : 0) }))
+    .filter((factor) => factor.points > 0);
+}
+
+function finish(items: Omit<PriorityItem, "score" | "rawScore">[]): PriorityItem[] {
   return items.map((item) => {
-    const factors = item.factors.filter((factor) => factor.points > 0);
-    const total = factors.reduce((sum, factor) => sum + factor.points, 0);
-    return { ...item, factors, score: Math.min(100, Math.round(total)) };
+    const rawScore = item.factors.reduce((sum, factor) => sum + Math.max(0, Math.round(factor.points)), 0);
+    const factors = scaleFactors(item.factors);
+    return { ...item, factors, rawScore, score: factors.reduce((sum, factor) => sum + factor.points, 0) };
   });
 }
 

@@ -124,6 +124,7 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "priorities.scaled"
   | "api.err.caseNotFound"
   | "api.err.caseNotOpen"
   | "api.err.invalidAssignee"
@@ -2961,6 +2962,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "priorities.scaled": { tr: "Ham toplam {raw}; faktörler 100 üst sınırına orantılı ölçeklendi (toplam {score}).", en: "Raw total {raw}; factors were scaled proportionally to the 100 cap (total {score})." },
   "api.err.caseNotFound": { tr: "Vaka bulunamadı.", en: "Case not found." },
   "api.err.caseNotOpen": { tr: "Yalnızca açık vakalara karar sahibi atanabilir.", en: "An owner can only be assigned to open cases." },
   "api.err.invalidAssignee": { tr: "Karar sahibi, kurumunuzda karar verme yetkisi olan aktif bir kullanıcı olmalı.", en: "The owner must be an active user in your organization with permission to decide." },
@@ -3045,7 +3047,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "priorities.rule.signals": { tr: "Vakaya bağlanmamış sinyal: kritik 45, uyarı 25 + açık kalınan gün (en fazla 10). Bilgi düzeyindekiler listelenmez.", en: "Signal not linked to a case: critical 45, warning 25 + days open (max 10). Info-level signals are not listed." },
   "priorities.rule.reviews": { tr: "Gözden geçirme: gecikmişse 40 + gecikme günü × 2 (en fazla 25); 3 gün içindeyse 25–34.", en: "Review: if overdue, 40 + days late \u00d7 2 (max 25); if within 3 days, 25\u201334." },
   "priorities.rule.approvals": { tr: "Onaylar yalnızca yetkili rollere: yürütme 50 + bekleme günü × 2 (en fazla 20); KPI tanımı 30 + bekleme günü (en fazla 10). Dört göz kuralı açıkken kendi hazırladığınız/yazdığınız kalemler gösterilmez.", en: "Approvals only for authorized roles: execution 50 + days waiting \u00d7 2 (max 20); KPI definition 30 + days waiting (max 10). With the four-eyes rule on, items you prepared or authored are not shown." },
-  "priorities.rule.cap": { tr: "Puan en fazla 100'dür; eşitlikte daha eski kalem önce gelir. İlk 25 kalem gösterilir.", en: "Scores are capped at 100; on ties the older item comes first. The top 25 items are shown." },
+  "priorities.rule.cap": { tr: "Puan en fazla 100'dür: ham faktör toplamı 100'ü aşarsa her faktör orantılı ölçeklenir (en büyük kalan yöntemiyle tam sayıya yuvarlanır), böylece gösterilen faktörlerin toplamı daima puana eşittir. Eşitlikte daha eski kalem önce gelir. İlk 25 kalem gösterilir.", en: "Scores are capped at 100: if the raw factor total exceeds 100, every factor is scaled proportionally (rounded to whole points by the largest-remainder method), so the factors shown always add up to the score. On ties the older item comes first. The top 25 items are shown." },
   "api.err.decisionNotFound": { tr: "Karar bulunamadı.", en: "Decision not found." },
   "api.err.reviewDateInvalid": { tr: "Gözden geçirme tarihi geçerli bir gün olmalı (YYYY-AA-GG).", en: "Review date must be a valid day (YYYY-MM-DD)." },
   "api.err.reviewDatePast": { tr: "Gözden geçirme tarihi geçmişte olamaz.", en: "Review date cannot be in the past." },
