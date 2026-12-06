@@ -252,3 +252,13 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | Tam Vitest / build / E2E | Bilinçli olarak koşulmadı | Dar, saf puanlama değişikliği; önceki sonuçlar `8c172e3` için |
 | CI `1d20142` | PASS | Validate 47675873644; NSIS ×2 |
 | CI `8c172e3` | Bekliyor | Kayıt anında sonuç yok |
+
+## Ürün dilimi: aksiyon engelleri (2026-12-06, kısmi doğrulama)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| Hedefli test | PASS — 27 geçti, 1 atlandı | action-blockers + priorities + case-assignment + health |
+| `tsc` / ESLint / diff-check | PASS | 0 / 0 hata, 0 uyarı / 0 |
+| Tam Vitest / audit / build / E2E | NOT RUN | Kullanım sınırı; sonraki oturumda koşulmalı |
+| CI `8c172e3` | Cancelled | Sonraki push ile yerini aldı |
+| CI `3a8b96a` ve bu dilim | Bekliyor | Doğrulanmadı |
