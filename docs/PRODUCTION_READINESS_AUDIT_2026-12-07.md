@@ -1,0 +1,131 @@
+# ABYS — Bağımsız tamamlanmışlık ve eksik denetimi (2026-12-07)
+
+Kapsam: `feat/ask-sector-context`; denetim başlangıcı `f164401`. Kaynak koddan, testlerden, yapılandırmadan, canlı yerel ortamdan ve GitHub'ın herkese açık API'sinden derlendi; önceki durum raporları kanıt sayılmadı.
+
+Etiketler: **DONE** (kod + test kanıtı var) · **PARTIAL** (çalışıyor, kanıtlı bir boşluk var) · **MISSING** (yok) · **BLOCKED** (dış girdi gerekiyor).
+
+## 1. Ürün kapsamı
+
+| Alan | Durum | Kanıt | Boşluk |
+|---|---|---|---|
+| Kimlik doğrulama, oturum | DONE | `src/lib/auth/core.ts` (scrypt, 12 sa TTL, oturum satırı), `api/auth/{login,logout,sessions,password,oidc}`; `tests/api-auth`, `sessions-api`, `password-*`, `oidc*` | Gerçek IdP ile OIDC denenmedi (BLOCKED: IdP kaydı) |
+| Roller ve izinler | DONE | `src/lib/auth/permissions.ts` (`hasPermission`), 130 API rotasından 124'ü oturum/izin korumalı; açık kalan 6'sı bilerek açık (health, login, logout, OIDC start/callback, API anahtarlı `integration/events`) | — |
+| Tenant izolasyonu | DONE | `org_id` oturumdan gelir; `tests/tenant-isolation.test.ts`, `role-tenant-browser-smoke.mjs` | Çok kiracılı gerçek PostgreSQL'de RLS kanıtı yok (yönetilen PG kurulmadı) |
+| Karar merkezi | DONE | `dashboard/decisions`, `api/decision-cases`, sahip/“bana atananlar”; izole E2E 7/7 + 9/9 | — |
+| Aksiyonlar ve engeller | DONE | `api/actions`, `ActionBlockerPanel`, otomatik engel kapatma; `tests/action-blockers` + E2E 8/8 | — |
+| Dört göz | DONE | `src/lib/four-eyes.ts`, `tests/governance-four-eyes.test.ts`, E2E 7/7 | — |
+| KPI, tahmin, senaryo | DONE | `kpi*`, `forecasting.ts`, `forecast-calibration.ts`, snapshot ve saklama; 26 KPI + 8 tahmin + 7 senaryo test dosyası | — |
+| Model yaşam döngüsü (ML) | PARTIAL | `scripts/ml/train_kpi_forecaster.py` deneysel; CI'da birim testli | Model kaydı, terfi ve geri alma yok; ürün TS tahmin motorunu kullanıyor. Eğitim için gerçek veri ve onay gerekiyor |
+| Ask / LLM / EVREN | PARTIAL | `src/lib/ai/*` kapı, bütçe, sayı disiplini, deterministik sağlayıcı; eval 176/176; bu denetimde bütçe çift sayım hatası düzeltildi | Gerçek EVREN anahtarı ve kredisiyle canlı kabul yok (BLOCKED) |
+| SOAP/WSDL bağlayıcı | PARTIAL | `soap-adapter.ts`, 10 test dosyası, SOAP E2E 72/72 (yerel sahte uç nokta) | Gerçek ERP WSDL/uç nokta/kimlik bilgisi yok (BLOCKED) |
+| REST/SQL/dosya içe aktarma | DONE | `rest-adapter.ts`, `sql-connector`, `file-connector`, `parse-table`; `tests/connectors`, `source-readonly` | Gerçek müşteri kaynağı denenmedi |
+| Dışa aktarma (CSV) | DONE | aksiyon, denetim, karar defteri, veri kalitesi CSV'leri; 4 test dosyası | — |
+| Veri kalitesi ve yönetişim | DONE | `api/data-quality`, `governance`, karantina; 4 + 4 test dosyası | — |
+| Denetim kaydı | DONE | `audit-chain.test.ts` (zincir bütünlüğü), `audit-export` | — |
+| i18n (TR/EN) | DONE | `src/lib/i18n.ts` sözlüğü, `server-messages`/`server-text-i18n`; 17 test dosyası | — |
+| Boş, yükleniyor ve hata durumları | PARTIAL | `src/app/error.tsx`, `not-found.tsx`, sayfa içi boş durumlar; bu denetimde kök düzen sınırı `src/app/global-error.tsx` eklendi (TR/EN, teknik ayrıntı göstermez) | Rota düzeyi `loading.tsx` yok; sayfalar istemci tarafı yükleniyor durumunu kendisi gösteriyor |
+| Onboarding ve ayarlar | DONE | `/setup` (tek seferlik token), `/onboarding`, `dashboard/settings`; `first-use-browser-smoke` | — |
+| Masaüstü (Electron/NSIS) | PARTIAL | `desktop/main.cjs`, `desktop-package.test.ts`; Windows CI NSIS kurulum dosyası `a693f01` ve `f164401` için başarılı | Kod imzalama yapılandırılmadı: kurulum dosyası imzasız (BLOCKED: sertifika) |
+| Erişilebilirlik | PARTIAL | Bileşenlerin bir kısmında `aria-*` ve etiketler var | Otomatik a11y testi (axe vb.) yok |
+| Duyarlı tasarım | PARTIAL | `browser-smoke.mjs` görünüm alanı denetimleri | Mobil kırılım kabul ölçütü yok |
+| Performans | MISSING | — | Yük testi, performans bütçesi ve Web Vitals hedefi yok |
+
+## 2. Güvenlik ve operasyon
+
+| Konu | Durum | Kanıt / boşluk |
+|---|---|---|
+| Sır sızıntısı ve log maskeleme | DONE | `redactSecrets` (sağlayıcı hata gövdeleri, SOAP, Bitrix, external), `api-error-safe-diagnostics.test.ts` |
+| CSRF | DONE | `src/proxy.ts` + `src/lib/security/csrf.ts` (Origin denetimi), `csrf.test.ts` |
+| Oran sınırlama | PARTIAL | `src/lib/rate-limit.ts`: giriş, API anahtarı, AI. **Süreç içi bellek**: birden çok örnekte veya yeniden başlatmada sayaç paylaşılmaz/sıfırlanır |
+| Oturum çerezi | DONE | `authCookieIsSecure`: üretimde Secure, httpOnly; masaüstü loopback'te bilinçli istisna |
+| RBAC | DONE | `permissions.ts`, `api-auth.test.ts` |
+| PGlite ve yönetilen PostgreSQL | PARTIAL | Adaptör ve sözleşme testleri var; **yönetilen PostgreSQL'e hiç bağlanılmadı** |
+| Migration ve geri alma | DONE (yerel) | `npm run db:migrate`, onay kapısı (18); 57–64 canlı yerelde uygulandı. Migration'lar ileri yönlü ve additive; geri alma yedekten yapılır |
+| Yedek ve geri yükleme | DONE (PGlite) / BLOCKED (yönetilen PG) | Bu denetimde `npm run db:backup` eklendi (0700/0600, manifest, ön kontrol, geri dönüş); yönetilen PG için sağlayıcı PITR gerekiyor |
+| Veri saklama | PARTIAL | Tahmin snapshot saklaması ve süresi dolan oturum temizliği var; denetim kaydı ve model_runs için saklama politikası yok (hukuki karar gerekiyor) |
+| Gözlemlenebilirlik ve uyarılar | MISSING | `/api/health` ve yapılandırılmış konsol logları dışında metrik, uyarı ve izleme yok |
+| SLO | MISSING | Tanımlı hizmet hedefi yok |
+| CI | DONE | `ci-release.yml` (lint, tsc, tam Vitest, M18 izole, prod audit, build; bu denetimde tam ağaç audit eklendi), `desktop-windows.yml` (NSIS) |
+| Bağımlılık denetimi | DONE | Prod audit 0; tam audit 11 orta → 0 (bu denetimde, bkz. §4) |
+| SBOM ve imza | PARTIAL | GHCR imajında `provenance: true`, `sbom: true` (yalnız main push); masaüstü kurulum dosyası imzasız |
+| Üretim ortamı doğrulaması | PARTIAL | `scripts/verify-deploy.mjs` (commit + health), `release-check.sh`; açılışta zorunlu env'leri reddeden bir ön kontrol yok (webhook anahtarı uç noktada fail-closed 503) |
+| Sürüm, dağıtım ve geri alma | PARTIAL | Docker runbook'u ve imaj geri alma (`docs/DEPLOYMENT.md` §6). Üretim ortamı yok; dağıtım hiç yapılmadı |
+
+**Yanlış güven varsayımları**
+1. Oran sınırlamanın dağıtık olduğu varsayılmamalı: sayaçlar süreç içinde tutuluyor.
+2. `ABYS_TRUST_PROXY=1`, güvenilmeyen bir proxy arkasında `X-Forwarded-For` sahteciliğine açık; yalnız kontrollü ters proxy arkasında açılmalı.
+3. PostgreSQL desteği yalnız sözleşme testleriyle doğrulandı; gerçek TLS, havuz ve geri yükleme kanıtı yok.
+4. Masaüstü kurulum dosyası imzasız; SmartScreen uyarısı ve dosyanın değiştirilmesi riski var.
+5. `docker-compose.yml`'deki `ollama/ollama:latest` sabitlenmemiş (sürüm seçimi açık). 11434 portu tüm arayüzlere açıktı; bu denetimde yalnız `127.0.0.1`'e bağlandı (Ollama'da kimlik doğrulaması yok).
+6. Canlı 3100'de oturum gerektiren ekranlar gerçek kullanıcıyla doğrulanmadı (izole E2E 48/48 var).
+
+## 3. Bu denetimde yapılan değişiklikler
+
+| Değişiklik | Dosyalar | Kanıt |
+|---|---|---|
+| Oturumsuz AI bütçesinin yük altında çift sayılması düzeltildi (kuyruk sonrası yeniden denetim sayacı büyütmüyor) | `src/lib/ai/gate.ts`, `tests/ai-gate.test.ts` | Yeni test eski kodda kırmızı, düzeltmeyle yeşil; AI testleri 112/112 |
+| Paket KPI eşleştirmesi tek sözleşmeye bağlandı (`packKpiForDefinition`); `definitionDirection` artık `packDefinitionEnglish` ile aynı sürüm denetimini kullanıyor | `src/lib/industry/packs.ts`, `src/lib/ai/ask-kpi-evidence.ts`, `tests/ask-kpi-comparison.test.ts` | 158/158 |
+| PGlite yedek, doğrulama ve geri yükleme aracı | `scripts/db-backup.ts`, `tests/db-backup-script.test.ts`, `package.json` (`db:backup`), `docs/DEPLOYMENT.md` §6a | `npm run db:backup` üzerinden 6 test: kullanım hataları; 0700/0600 izinler; geri yükleme; bozuk yedekte DB'nin değişmemesi; içte sembolik bağlantılı dosya/dizin; bağlantı olan yedek kökü; bağlantı veya sarkan bağlantı olan `ABYS_DB_DIR` kökü (hedefin içeriği ve izin bitleri değişmiyor, yedek oluşmuyor) |
+| Doğrulayıcılara güncel paket KPI'larının İngilizce adı takma ad olarak verildi (`/api/ask`, `/api/assess-risk`, `/api/decision-cases`) | `src/lib/ai/definition-labels.ts`, `src/lib/ai/number-claims.ts`, üç rota, `tests/definition-labels.test.ts`, `tests/number-claims.test.ts` | Takma ad yalnız `packDefinitionEnglish` sözleşmesiyle verilir (elle oluşturulan, eski sürüm, adı değişmiş veya bilinmeyen paket: yok). Doğrudan TR adlar yetkili. Başka KPI'nın küratörlü eş anlamlısıyla ya da başka KPI'nın takma adıyla çakışan ifade bu bağlamda hiçbir KPI'ya bağlanmaz. Çapraz KPI değeri reddedilir. Sayı/tanım testleri 33/33 |
+| Tam audit 11 orta → 0 | `package.json` overrides, `package-lock.json`, `tools/npm-stubs/electron-builder-squirrel-windows`, `Dockerfile` | Temiz `npm ci` 0, tam audit 0, prod audit 0, build 0; Windows NSIS kanıtı push sonrası CI'dan |
+| CI'ya tam ağaç audit adımı (`--audit-level=high`) | `.github/workflows/ci-release.yml` | Push sonrası CI |
+| Kök düzen hata sınırı | `src/app/global-error.tsx` | tsc 0, eslint 0, build |
+| Ollama portu yalnız loopback | `docker-compose.yml` | YAML ayrıştırması (`127.0.0.1:11434:11434`); CI `docker compose config --quiet`. Docker yerelde olmadığı için kapsayıcı çalıştırılmadı |
+
+## 4. Tam audit 11 orta — kök neden ve çözüm
+
+- **Zincir 1:** `electron-builder` → `app-builder-lib@26.18.1` → `@electron/asar@3.4.1` → `glob@7` (kaçış/`ignore` açıkları) ve `minimatch@10.2.6`; `@electron/universal@2.0.3` → `minimatch@9`.
+- **Zincir 2:** `app-builder-lib` eş bağımlılığı `electron-builder-squirrel-windows` → `electron-winstaller` → `temp` → `rimraf@2` → `glob@7`.
+- `npm audit fix --force`'un önerdiği `electron-builder@25.1.0` bir major düşüş olduğu için reddedildi.
+- **Çözüm:**
+  - `app-builder-lib` kapsamında `@electron/asar@4.3.4`, `@electron/universal@3.0.6` ve `minimatch@^10 → 11.0.10`. app-builder-lib asar'ı `dynamicImport` ile yüklüyor ve kullandığı `createPackageFromStreams`/`statFile` API'si 4.x'te aynı.
+  - `@typescript-eslint/typescript-estree` için `minimatch@^11 → 11.0.10`.
+  - Kullanılmayan Squirrel.Windows hedefi için yerel stub paketi (`win.target` yalnız `nsis`; Squirrel istenirse açık hata verir).
+  - `@electron/windows-sign` yalnız `electron-winstaller`'ın isteğe bağlı bağımlılığıydı; NSIS imzalama app-builder-lib'in kendi `windowsSignToolManager`'ını kullanıyor.
+- **Üretim çalışma zamanına etkisi:** yok. Bunların hepsi geliştirme ve paketleme aracı; `npm audit --omit=dev` zaten 0'dı.
+
+## 5. Üretim engelleri — kapanış planı
+
+| # | Engel | Sahibi | Gereken girdi | Kanıt / test | Kabul ölçütü |
+|---|---|---|---|---|---|
+| 1 | Gerçek ERP SOAP/WSDL | Müşteri BT + ABYS entegrasyon | Test ortamı WSDL URL'si, WS-Security kimlik bilgisi (secret store), örnek veri sözleşmesi, IP izin listesi | `soap-*` sözleşme testleri + canlı salt-okuma senkronu, karantina raporu | ≥1 tam senkron, sıfır şema hatası, tekrar çalıştırmada idempotent, kimlik bilgisi log'da yok |
+| 2 | EVREN canlı | Ürün sahibi + EVREN hesabı | Üretim anahtarı, kredi bütçesi, model adı, veri işleme onayı | `tests/evren-http-contract` + `EVREN_LIVE_TESTS` koşusu, eval 176 | Canlı eval ≥ yerel eşik; bütçe kapısı reddi doğrulandı; anahtar log'da yok |
+| 3 | Yönetilen PostgreSQL | Altyapı sahibi | Sağlayıcı, bölge, TLS sertifika zinciri, PITR penceresi, bağlantı secret'ı | Staging'de `db:migrate --apply`, havuz tükenmesi testi, PITR geri yükleme provası | 64/64 şema; geri yükleme provası başarılı; RLS/tenant testleri staging'de yeşil |
+| 4 | Üretim dağıtımı | Altyapı sahibi | Host/kümeleme, alan adı, TLS, ters proxy, `ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY`, `ABYS_BOOTSTRAP_TOKEN` | `verify-deploy.mjs --expect=<sha>`, `release-check.sh` BASE_URL ile | Health ok + commit eşleşmesi; smoke testleri yeşil; geri alma provası yapıldı |
+| 5 | Gerçek kullanıcı kabulü | Müşteri iş birimi | Test kullanıcıları ve rıza, kabul senaryoları | Oturumlu E2E'lerin staging'de gerçek hesaplarla koşusu | Senaryoların hepsi imzalı kabul |
+| 6 | Masaüstü kod imzalama | Ürün sahibi | Authenticode (EV/OV) sertifikası veya Azure Trusted Signing hesabı | Windows CI imzalı NSIS + `signtool verify` | İmza doğrulanıyor; SmartScreen uyarısı yok |
+| 7 | Gözlemlenebilirlik ve SLO | Altyapı sahibi | İzleme platformu seçimi, nöbet/uyarı kanalı | Health/latency/hata oranı panoları, sentetik izleme | SLO tanımlı (ör. %99,5 erişilebilirlik); uyarı provası |
+| 8 | Veri saklama politikası | Hukuk / KVKK sorumlusu | Denetim kaydı, AI çağrı kaydı ve oturum saklama süreleri | Saklama işinin testi | Yazılı politika + otomatik temizlik testi |
+| 9 | Dağıtık oran sınırlama | ABYS mimari (altyapıya bağlı) | Çok örnekli dağıtım kararı ve paylaşılan depo (ör. Redis) | Çok örnekli yük testi | Örnekler arasında tutarlı limit |
+| 10 | Güvenlik onayı | Güvenlik sorumlusu | Sızma testi kapsamı ve onayı | Pentest raporu | Kritik/yüksek bulgu yok |
+
+## 6. CI kanıtı (GitHub herkese açık API, kimliksiz)
+
+| Commit | Validate application | Windows NSIS installer |
+|---|---|---|
+| `a693f01` | success | success |
+| `f164401` | success | success |
+
+## 7. Son doğrulama (bu turun commit'lerinin içeriği; commit öncesi çalışma ağacında koşuldu)
+
+Tam paketler, temiz `npm ci` ile kurulmuş izole bir kopyada (`final-x/repo`) koştu. Kopyanın `src`, `tests`, `scripts`, `tools`, lock, Dockerfile, compose ve CI workflow'u çalışan ağaçla birebir aynı. Canlı 3100 DB'sine dokunulmadı; build ayrı, geçici bir PGlite dizini kullandı.
+
+| Geçit | Ortam | Sonuç |
+|---|---|---|
+| Tam Vitest (`--maxWorkers=2`) | `AI_AGENT` ayarlı; DB değişkenleri ve `ABYS_MIGRATION_18_APPROVED` kaldırılmış | exit 0 — 265 dosya geçti / 2 atlandı; 3.508 test geçti / 16 atlandı |
+| Tam Vitest (`--maxWorkers=2`) | `AI_AGENT`, `DATABASE_URL`, `ABYS_DATABASE_URL`, `ABYS_MIGRATION_18_APPROVED` kaldırılmış | exit 0 — 265 dosya geçti / 2 atlandı; 3.508 test geçti / 16 atlandı |
+| `tests/ai-gate.test.ts` | izole kopya, `AI_AGENT` yok | exit 0 — 1 dosya, 18/18 |
+| `npm run build` | izole kopya, geçici DB | exit 0 |
+| `npm ci` | izole kopya, yeni lock | exit 0 |
+| `npm run verify` / `npm run lint` / `git diff --check` | ana çalışma ağacı | 0 / 0 / 0 |
+| `npm audit` (tam) / `npm audit --omit=dev` | ana çalışma ağacı | 0 / 0 |
+| Hedefli testler (sayı/tanım, AI, KPI, ask/risk/vaka, yedek, migration) | ana çalışma ağacı | 18 dosya, 293/293 |
+| Yedek + migration betik testleri | ana çalışma ağacı | 2 dosya, 8/8 |
+
+ABYS kodu `AI_AGENT`'ı okumuyor (yalnız Vitest'in `std-env`'i); iki tam koşunun sayıları aynı.
+
+**Doğrulanmamış olanlar**
+- **Yeni override'lar ve lock ile Windows NSIS paketlemesi:** push yapılmadığı için yeni `desktop-windows.yml` CI koşusu yok. Önceki başarılı NSIS kanıtları (`a693f01`, `f164401`) eski lock'a ait.
+- **Docker imaj derlemesi:** Dockerfile'daki stub `COPY` satırı dahil. Yerelde Docker yok, çalıştırılmadı; CI'daki imaj işi yalnız main push'ta koşuyor.
+
+Bu bölüm üretim sürümü onayı değildir. §5'teki dış engeller açık.

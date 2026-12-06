@@ -358,6 +358,6 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | `schema_migrations` yeni satır / yeni tablo | 8 (57–64) / 5 |
 | İzole canlı-kopya E2E (3197, canlı DB'ye yazmadan; QA kullanıcıları yalnız kopyada, rastgele parola) | PASS — tarayıcı 48/48: engeller 8/8, bana atananlar 7/7, dört göz 7/7, öncelikler 9/9, sahip ataması 9/9, incelemeler 8/8, login 14/14, smoke:e2e 86/86, smoke:browser 77/77 |
 | verify / lint / audit prod / audit full | 0 / 0 / 0 / 1 (BLOCKED — electron-builder dev zinciri) |
-| CI `a693f01` | Bekliyor/bilinmiyor — izleyici sonuç alınmadan durduruldu; geçti sayılmaz |
+| CI `a693f01` / `f164401` | PASS — "Validate application" ve "Build and verify Windows NSIS installer" ikisi de success (2026-12-07, GitHub herkese açık check-runs API'si, kimliksiz) |
 
 Dış engeller ayrıdır ve değişmedi: gerçek ERP SOAP/WSDL erişimi, EVREN gerçek kimlik bilgisi, gerçek kullanıcı kabulü, üretim dağıtımı.
