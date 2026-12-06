@@ -164,3 +164,19 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | Tam `npm audit` | FAIL — 11 moderate | Geliştirme `electron-builder` zinciri; değişmedi |
 | İzole production build | PASS | BUILD_EXIT=0, 159 rota satırı; yerel build, deploy değil |
 | İnsan kabulü | AÇIK | Gerçek ikinci kullanıcıyla kurum içi dört göz kabulü |
+
+## Takip: KPI ekranı dört göz bilgilendirmesi (2026-12-06)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| API alanları | PASS | `capabilities.fourEyesKpiApproval`, tanım başına `latestRevisionByCurrentUser` (kurum kapsamlı; başka kullanıcı kimliği yok) |
+| Ekran davranışı | PASS (yardımcı + build) / NOT RUN (tarayıcı) | Kural açık + kendi revizyonu: düğme yerine TR/EN açıklama; diğer onaylayıcılar ve kural kapalı: değişmedi |
+| Yetkili sunucu engeli | PASS | Yazarın API onayı kural açıkken 409 |
+| Hedefli test | PASS — 326/326 (18 dosya) | `governance-four-eyes` 12 dahil |
+| Tam Vitest | Koşulmadı | Değişiklik dar; önceki sonuç `598168d` için |
+| `tsc` / ESLint / diff-check | PASS | 0 / 0 hata, 0 uyarı / 0 |
+| `npm audit --omit=dev` | PASS — 0 | |
+| Tam `npm audit` | FAIL — 11 moderate | Değişmedi |
+| İzole production build | PASS | BUILD_EXIT=0, 159 rota satırı |
+| CI `261540b` | PASS | Validate 47670748247 success; NSIS 47670748263 + 47670741464 success |
+| CI `7623804` | Bekliyor | Kayıt anında in_progress |
