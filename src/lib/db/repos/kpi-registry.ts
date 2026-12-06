@@ -4,6 +4,7 @@ import { getDb, migrate } from "../client";
 import { computeKpiDefinitionHash } from "@/lib/kpi-definition-provenance";
 import { hasPermission } from "@/lib/auth/permissions";
 import { recordAuditEventInTransaction } from "./audit";
+import { getGovernancePolicyInTransaction } from "./governance-policy";
 
 /**
  * KPI kayıt defteri repository'si — tüm sorgular org-farkındalıklı.
@@ -287,12 +288,18 @@ export async function approveDefinition(params: {
     const revisionResult = await tx.query<{
       revision: number;
       snapshot: Record<string, unknown>;
+      actor_id: string;
     }>(
-      "SELECT revision, snapshot FROM kpi_definition_revisions WHERE org_id=$1 AND definition_id=$2 ORDER BY revision DESC LIMIT 1",
+      "SELECT revision, snapshot, actor_id FROM kpi_definition_revisions WHERE org_id=$1 AND definition_id=$2 ORDER BY revision DESC LIMIT 1",
       [params.orgId, params.id]
     );
     const revision = revisionResult.rows[0];
     if (!revision) throw new Error("A recorded definition revision is required for approval.");
+    // Dört göz: kurum politikası açıksa onaylanacak revizyonu yazan kişi onu onaylayamaz.
+    const policy = await getGovernancePolicyInTransaction(tx, params.orgId);
+    if (policy.fourEyesKpiApproval && revision.actor_id === params.userId) {
+      throw new Error("Four-eyes rule: the author of this definition revision cannot approve it; another authorized approver must approve.");
+    }
 
     const hashInput = {
       formulaText: row.formula_text,
@@ -330,6 +337,8 @@ export async function approveDefinition(params: {
         actorId: params.userId,
         role: params.role,
         permission: "approve_kpi_definition",
+        revisionAuthorId: revision.actor_id,
+        fourEyes: policy.fourEyesKpiApproval,
       }),
     });
 

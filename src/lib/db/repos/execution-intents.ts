@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "crypto";
 import { getDb, migrate } from "../client";
 import { recordAuditEventInTransaction } from "./audit";
+import { getGovernancePolicyInTransaction } from "./governance-policy";
 
 /**
  * Yürütme niyeti, dış sistemde henüz hiçbir yan etki üretmeden hazırlanan
@@ -24,6 +25,7 @@ export class ExecutionIntentError extends Error {
       | "invalid_action_state"
       | "execution_plan_incomplete"
       | "invalid_status"
+      | "four_eyes_required"
   ) {
     super(message);
     this.name = "ExecutionIntentError";
@@ -234,6 +236,15 @@ export async function approveExecutionIntent(params: {
         "invalid_status"
       );
     }
+    // Dört göz: kurum politikası açıksa hazırlayan kişi kendi hazırlığını onaylayamaz.
+    // Politika aynı transaction'da okunur; kimlik karşılaştırması ad değil kullanıcı kimliğiyle yapılır.
+    const policy = await getGovernancePolicyInTransaction(tx, params.orgId);
+    if (policy.fourEyesExecution && intent.prepared_by_id === params.actorId) {
+      throw new ExecutionIntentError(
+        "Dört göz kuralı: yürütme hazırlığını hazırlayan kişi aynı hazırlığı onaylayamaz; başka bir yetkili onaylamalı.",
+        "four_eyes_required"
+      );
+    }
     const updated = await tx.query<ExecutionIntentRow>(
       `UPDATE action_execution_intents
           SET status = 'approved', approved_by_id = $3, approved_by_name = $4,
@@ -261,6 +272,8 @@ export async function approveExecutionIntent(params: {
         decisionId: intent.decision_id,
         payloadHash: intent.payload_hash,
         actorId: params.actorId,
+        preparedById: intent.prepared_by_id,
+        fourEyes: policy.fourEyesExecution,
       }),
     });
     return mapIntent(updated.rows[0]);

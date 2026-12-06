@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { UserManagement } from "@/components/UserManagement";
 import { ChangePassword } from "@/components/ChangePassword";
 import { SessionManagement } from "@/components/SessionManagement";
+import { GovernancePolicySettings } from "@/components/GovernancePolicySettings";
 import { useSession } from "@/lib/use-session";
 import {
   DEFAULT_LOCALE,
@@ -40,6 +41,7 @@ export default function SettingsPage() {
       </div>
       <ChangePassword />
       <SessionManagement />
+      <GovernancePolicySettings />
       {session.role === "sys_admin" && <UserManagement />}
     </div>
   );

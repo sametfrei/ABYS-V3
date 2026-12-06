@@ -67,6 +67,7 @@ const CATALOG: ReadonlyArray<readonly [tr: string, en: string]> = [
   ["Yürütme hazırlığı için aksiyona sorumlu ve bitiş tarihi atanmalıdır.", "The action needs an owner and a due date before execution preparation."],
   ["Yürütme hazırlığı bulunamadı.", "Execution preparation not found."],
   ["Yalnızca hazırlanmış bir niyet onaylanabilir.", "Only a prepared intent can be approved."],
+  ["Dört göz kuralı: yürütme hazırlığını hazırlayan kişi aynı hazırlığı onaylayamaz; başka bir yetkili onaylamalı.", "Four-eyes rule: the person who prepared this execution cannot approve it; another authorized approver must approve."],
   ["Yürütme hazırlığı bu sırada değişti; güncel kaydı yeniden yükleyin.", "The execution preparation changed in the meantime; reload the current record."],
   // KPI sonuç ölçümü
   ["Bu karar için doğrulanmış KPI ölçümü zaten kaydedilmiş.", "A verified KPI measurement has already been recorded for this decision."],
@@ -273,6 +274,7 @@ const EN_SOURCE_CATALOG: ReadonlyArray<readonly [en: string, tr: string]> = [
   ["A recorded definition revision is required for validation.", "Doğrulama için kayıtlı bir tanım revizyonu gerekli."],
   ["Current definition does not match the latest immutable revision.", "Güncel tanım son değiştirilemez revizyonla eşleşmiyor."],
   ["Role is not permitted to approve KPI definitions.", "Bu rol KPI tanımlarını onaylamaya yetkili değil."],
+  ["Four-eyes rule: the author of this definition revision cannot approve it; another authorized approver must approve.", "Dört göz kuralı: bu tanım revizyonunu yazan kişi onu onaylayamaz; başka bir yetkili onaylamalı."],
   ["Definition must pass structural validation before approval.", "Onaydan önce tanım yapısal doğrulamayı geçmeli."],
   ["A recorded definition revision is required for approval.", "Onay için kayıtlı bir tanım revizyonu gerekli."],
   // Kayıtlı raporlar (src/lib/db/repos/reports.ts)

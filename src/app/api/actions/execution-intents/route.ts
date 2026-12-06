@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
+import { getGovernancePolicy } from "@/lib/db/repos/governance-policy";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import {
   EXECUTION_INTENT_MODES,
@@ -57,8 +58,16 @@ export async function GET(req: NextRequest) {
   if (actionId && actionId.length > 300) {
     return localizedError(req, "api.actions.invalidId", 400);
   }
-  const intents = await listExecutionIntents({ orgId: session.orgId, actionId });
-  return NextResponse.json({ intents });
+  const [intents, policy] = await Promise.all([
+    listExecutionIntents({ orgId: session.orgId, actionId }),
+    getGovernancePolicy(session.orgId),
+  ]);
+  // Arayüz bilgilendirmesi: kural sunucuda onay transaction'ında uygulanır; burada yalnızca
+  // oturum sahibinin hazırladığı kayıtlar işaretlenir (kullanıcı kimliği istemciye verilmez).
+  return NextResponse.json({
+    intents: intents.map((intent) => ({ ...intent, prepared_by_current_user: intent.prepared_by_id === session.userId })),
+    fourEyesRequired: policy.fourEyesExecution,
+  });
 }
 
 export async function POST(req: NextRequest) {

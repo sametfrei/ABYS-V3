@@ -124,6 +124,25 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "settings.governance.title"
+  | "settings.governance.subtitle"
+  | "settings.governance.execution"
+  | "settings.governance.kpi"
+  | "settings.governance.on"
+  | "settings.governance.off"
+  | "settings.governance.save"
+  | "settings.governance.saving"
+  | "settings.governance.saved"
+  | "settings.governance.unchanged"
+  | "settings.governance.loading"
+  | "settings.governance.readOnly"
+  | "settings.governance.lastChanged"
+  | "settings.governance.neverChanged"
+  | "settings.governance.approverHint"
+  | "settings.governance.failed"
+  | "settings.governance.network"
+  | "actions.fourEyesActive"
+  | "actions.fourEyesOwn"
   | "api.err.bitrixSyncFailed"
   | "api.err.connectorRunFailed"
   | "api.err.signalUpdateFailed"
@@ -2821,6 +2840,25 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "settings.governance.title": { tr: "Onay yönetişimi (dört göz)", en: "Approval governance (four-eyes)" },
+  "settings.governance.subtitle": { tr: "Açıkken bir kaydı hazırlayan veya yazan kişi aynı kaydı onaylayamaz; onay başka bir yetkili kullanıcıdan gelmelidir. Kural sunucuda uygulanır ve her değişiklik denetim kaydına yazılır.", en: "When on, the person who prepared or authored a record cannot approve that same record; approval must come from another authorized user. The rule is enforced on the server and every change is written to the audit log." },
+  "settings.governance.execution": { tr: "Yürütme hazırlıkları: hazırlayan onaylayamaz", en: "Execution preparations: preparer cannot approve" },
+  "settings.governance.kpi": { tr: "KPI tanım onayı: revizyonu yazan onaylayamaz", en: "KPI definition approval: revision author cannot approve" },
+  "settings.governance.on": { tr: "Açık", en: "On" },
+  "settings.governance.off": { tr: "Kapalı", en: "Off" },
+  "settings.governance.save": { tr: "Kaydet", en: "Save" },
+  "settings.governance.saving": { tr: "Kaydediliyor…", en: "Saving…" },
+  "settings.governance.saved": { tr: "Onay yönetişimi kaydedildi.", en: "Approval governance saved." },
+  "settings.governance.unchanged": { tr: "Değişiklik yok.", en: "No changes." },
+  "settings.governance.loading": { tr: "Politika yükleniyor…", en: "Loading policy…" },
+  "settings.governance.readOnly": { tr: "Bu politikayı yalnızca kurum yöneticisi (kullanıcı yönetimi yetkisi) değiştirebilir.", en: "Only an organization administrator (user management permission) can change this policy." },
+  "settings.governance.lastChanged": { tr: "Son değişiklik: {name}, {date}", en: "Last changed: {name}, {date}" },
+  "settings.governance.neverChanged": { tr: "Varsayılan: kapalı (tek kişi onayı). Henüz değiştirilmedi.", en: "Default: off (single-person approval). Not changed yet." },
+  "settings.governance.approverHint": { tr: "Açmadan önce her onay türü için en az iki yetkili kullanıcı olduğundan emin olun; aksi halde kayıtlar onay bekler.", en: "Before turning this on, make sure at least two authorized users exist for each approval type; otherwise records will wait for approval." },
+  "settings.governance.failed": { tr: "Politika yüklenemedi (HTTP {status}).", en: "Could not load the policy (HTTP {status})." },
+  "settings.governance.network": { tr: "Ağ hatası; politika işlenemedi.", en: "Network error; the policy could not be processed." },
+  "actions.fourEyesActive": { tr: "Dört göz kuralı açık: hazırladığınız bir yürütme hazırlığını siz onaylayamazsınız.", en: "Four-eyes rule is on: you cannot approve an execution preparation that you prepared." },
+  "actions.fourEyesOwn": { tr: "Sizin hazırlığınız — başka bir yetkili onaylamalı.", en: "Prepared by you — another authorized user must approve." },
   "api.err.bitrixSyncFailed": { tr: "Bitrix24 senkron adımı başarısız oldu; ayrıntı sunucu günlüğünde.", en: "A Bitrix24 sync step failed; details are in the server log." },
   "api.err.connectorRunFailed": { tr: "Konnektör çalıştırması başarısız oldu; ayrıntı yetkili yöneticiye açıktır.", en: "The connector run failed; details are available to authorized administrators." },
   "api.err.signalUpdateFailed": { tr: "Sinyal planı güncellenemedi.", en: "Signal plan update failed." },

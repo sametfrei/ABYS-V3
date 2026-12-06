@@ -19,6 +19,7 @@ import {
 } from "@/lib/i18n";
 import { useSession } from "@/lib/use-session";
 import { localizeServerText } from "@/lib/server-text-i18n";
+import { isOwnBlockedByFourEyes } from "@/lib/four-eyes";
 
 /**
  * Aksiyon Merkezi (Faz 3): kararlardan doğan hesap verebilir aksiyonlar.
@@ -75,6 +76,8 @@ interface ExecutionIntent {
   approved_by_name: string | null;
   approved_at: string | null;
   created_at: string;
+  /** Sunucu işareti: oturum sahibi bu hazırlığı hazırladı (kimlik istemciye verilmez). */
+  prepared_by_current_user?: boolean;
 }
 
 interface LocalizedPanelError {
@@ -591,6 +594,7 @@ function LatestOutcome({ outcome }: { outcome: ActionRow["latest_outcome"] }) {
 function ExecutionIntentPanel({ actionId }: { actionId: string }) {
   const locale = useLocale();
   const [intents, setIntents] = useState<ExecutionIntent[]>([]);
+  const [fourEyesRequired, setFourEyesRequired] = useState(false);
   const [summary, setSummary] = useState("");
   const [targetSystem, setTargetSystem] = useState("");
   const [mode, setMode] = useState<"manual" | "system">("manual");
@@ -606,8 +610,9 @@ function ExecutionIntentPanel({ actionId }: { actionId: string }) {
       setError({ key: "actions.prepLoadFailed" });
       return;
     }
-    const payload = (await res.json()) as { intents?: ExecutionIntent[] };
+    const payload = (await res.json()) as { intents?: ExecutionIntent[]; fourEyesRequired?: boolean };
     setIntents(Array.isArray(payload.intents) ? payload.intents : []);
+    setFourEyesRequired(payload.fourEyesRequired === true);
   }
 
   useEffect(() => {
@@ -617,8 +622,11 @@ function ExecutionIntentPanel({ actionId }: { actionId: string }) {
     })
       .then(async (res) => {
         if (!res.ok) throw new Error("load_failed");
-        const payload = (await res.json()) as { intents?: ExecutionIntent[] };
-        if (!cancelled) setIntents(Array.isArray(payload.intents) ? payload.intents : []);
+        const payload = (await res.json()) as { intents?: ExecutionIntent[]; fourEyesRequired?: boolean };
+        if (!cancelled) {
+          setIntents(Array.isArray(payload.intents) ? payload.intents : []);
+          setFourEyesRequired(payload.fourEyesRequired === true);
+        }
       })
       .catch(() => {
         if (!cancelled) setError({ key: "actions.prepLoadFailed" });
@@ -696,6 +704,9 @@ function ExecutionIntentPanel({ actionId }: { actionId: string }) {
         {t(locale, "actions.executePrep")}
       </p>
       <p className="text-[11px] text-abys-muted">{t(locale, "actions.prepDescription")}</p>
+      {fourEyesRequired && (
+        <p role="note" className="text-[11px] text-abys-accent">{t(locale, "actions.fourEyesActive")}</p>
+      )}
       <div className="flex flex-wrap gap-2">
         {(["manual", "system"] as const).map((value) => (
           <button
@@ -747,7 +758,10 @@ function ExecutionIntentPanel({ actionId }: { actionId: string }) {
                 {intent.approved_by_name ? ` · ${t(locale, "actions.approvedBy")}: ${intent.approved_by_name}` : ""}
               </p>
               <ExecutionAttemptStatus key={`${intent.id}:${intent.status}`} intentId={intent.id} />
-              {intent.status === "prepared" && (
+              {intent.status === "prepared" && isOwnBlockedByFourEyes(fourEyesRequired, intent) && (
+                <p className="mt-1 text-[11px] text-abys-muted">{t(locale, "actions.fourEyesOwn")}</p>
+              )}
+              {intent.status === "prepared" && !isOwnBlockedByFourEyes(fourEyesRequired, intent) && (
                 <button onClick={() => approve(intent.id)} disabled={busy} className="mt-1 text-[11px] rounded-full border border-abys-accent/40 text-abys-accent px-3 py-1 hover:bg-abys-accent-soft disabled:opacity-50">
                   {t(locale, "actions.approveHuman")}
                 </button>

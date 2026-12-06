@@ -1876,4 +1876,21 @@ export const MIGRATIONS: Migration[] = [
     `,
   },
 
+  {
+    id: 61,
+    name: "kurum yonetisim politikasi: dort goz (hazirlayan/yazan onaylayamaz) secimi",
+    sql: `
+      -- Kurum başına onay yönetişimi. Satır yoksa veya alan false ise mevcut davranış
+      -- (tek kişi onayı) sürer; açık seçim yalnızca yetkili yönetici tarafından yapılır.
+      CREATE TABLE governance_policies (
+        org_id TEXT PRIMARY KEY REFERENCES organizations(id),
+        four_eyes_execution BOOLEAN NOT NULL DEFAULT false,
+        four_eyes_kpi_approval BOOLEAN NOT NULL DEFAULT false,
+        updated_by_id TEXT,
+        updated_by_name TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `,
+  },
+
 ];
