@@ -1,6 +1,7 @@
 import { getDb, migrate } from "@/lib/db/client";
 import { hasPermission } from "@/lib/auth/permissions";
 import { kpiTitleParts } from "@/lib/signal-title";
+import { daysBetween, utcDay } from "@/lib/decision-review";
 import { listDecisionReviews } from "@/lib/db/repos/decision-reviews";
 import { getGovernancePolicy } from "@/lib/db/repos/governance-policy";
 import {
@@ -46,8 +47,8 @@ export async function buildPriorityQueue(params: {
   const canApproveKpi = hasPermission(params.role, "approve_kpi_definition");
 
   const [cases, signals, actions, reviews, policy] = await Promise.all([
-    db.query<{ id: string; title: string; severity: string; confidence: number; created_at: string | Date }>(
-      `SELECT id, title, severity, confidence, created_at FROM decision_cases
+    db.query<{ id: string; title: string; severity: string; confidence: number; created_at: string | Date; assignee_id: string | null; assignee_name: string | null; decide_by: string | Date | null }>(
+      `SELECT id, title, severity, confidence, created_at, assignee_id, assignee_name, decide_by FROM decision_cases
         WHERE org_id = $1 AND status = 'open' ORDER BY created_at ASC LIMIT 300`,
       [org]
     ),
@@ -71,7 +72,11 @@ export async function buildPriorityQueue(params: {
 
   const items: PriorityItem[] = [];
   for (const row of cases.rows) {
-    items.push(scoreCase({ id: row.id, title: row.title, severity: row.severity, confidence: row.confidence, createdAt: d(row.created_at) }, now));
+    const decideBy = row.decide_by ? utcDay(d(row.decide_by)) : null;
+    const ownership = row.assignee_id && row.assignee_name
+      ? { assigneeName: row.assignee_name, assignedToViewer: row.assignee_id === params.userId, decideBy, decideByDays: decideBy ? daysBetween(utcDay(now), decideBy) : null }
+      : null;
+    items.push(scoreCase({ id: row.id, title: row.title, severity: row.severity, confidence: row.confidence, createdAt: d(row.created_at), ownership }, now));
   }
   for (const row of signals.rows) {
     const item = scoreSignal({ id: row.id, title: row.title, severity: row.severity, createdAt: d(row.created_at), kpi: kpiTitleParts(row.payload) }, now);

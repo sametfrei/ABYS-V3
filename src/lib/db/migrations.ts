@@ -1904,5 +1904,19 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS decision_records_review ON decision_records(org_id, review_date) WHERE review_date IS NOT NULL;
     `,
   },
+  {
+    id: 63,
+    name: "karar vakasi sahipligi: karar sahibi ve karar son tarihi",
+    sql: `
+      -- Yıkıcı değil: yalnızca boş sütunlar. Açık vakanın kararından sorumlu kişi ve
+      -- kararın verilmesi gereken takvim günü (UTC gece yarısı); kim/ne zaman atadı.
+      ALTER TABLE decision_cases ADD COLUMN IF NOT EXISTS assignee_id TEXT;
+      ALTER TABLE decision_cases ADD COLUMN IF NOT EXISTS assignee_name TEXT;
+      ALTER TABLE decision_cases ADD COLUMN IF NOT EXISTS decide_by TIMESTAMPTZ;
+      ALTER TABLE decision_cases ADD COLUMN IF NOT EXISTS assigned_by TEXT;
+      ALTER TABLE decision_cases ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ;
+      CREATE INDEX IF NOT EXISTS decision_cases_assignee ON decision_cases(org_id, assignee_id) WHERE assignee_id IS NOT NULL;
+    `,
+  },
 
 ];

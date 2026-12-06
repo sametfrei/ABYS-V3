@@ -124,6 +124,36 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "api.err.caseNotFound"
+  | "api.err.caseNotOpen"
+  | "api.err.invalidAssignee"
+  | "api.err.decideByNeedsAssignee"
+  | "api.err.decideByInvalid"
+  | "api.err.decideByPast"
+  | "api.err.decideByTooFar"
+  | "assignment.title"
+  | "assignment.loading"
+  | "assignment.owner"
+  | "assignment.you"
+  | "assignment.decideBy"
+  | "assignment.assignedBy"
+  | "assignment.none"
+  | "assignment.closed"
+  | "assignment.assignee"
+  | "assignment.nobody"
+  | "assignment.deadline"
+  | "assignment.save"
+  | "assignment.saving"
+  | "assignment.saved"
+  | "assignment.cleared"
+  | "assignment.unchanged"
+  | "assignment.readOnly"
+  | "assignment.failed"
+  | "assignment.network"
+  | "priorities.factor.assigned_to_you"
+  | "priorities.factor.decide_by_overdue"
+  | "priorities.factor.decide_by_soon"
+  | "priorities.rule.ownership"
   | "nav.priorities"
   | "priorities.eyebrow"
   | "priorities.title"
@@ -2931,12 +2961,42 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "api.err.caseNotFound": { tr: "Vaka bulunamadı.", en: "Case not found." },
+  "api.err.caseNotOpen": { tr: "Yalnızca açık vakalara karar sahibi atanabilir.", en: "An owner can only be assigned to open cases." },
+  "api.err.invalidAssignee": { tr: "Karar sahibi, kurumunuzda karar verme yetkisi olan aktif bir kullanıcı olmalı.", en: "The owner must be an active user in your organization with permission to decide." },
+  "api.err.decideByNeedsAssignee": { tr: "Son tarih için önce bir karar sahibi seçin.", en: "Choose an owner before setting a deadline." },
+  "api.err.decideByInvalid": { tr: "Karar son tarihi geçerli bir gün olmalı (YYYY-AA-GG).", en: "The decision deadline must be a valid day (YYYY-MM-DD)." },
+  "api.err.decideByPast": { tr: "Karar son tarihi geçmişte olamaz.", en: "The decision deadline cannot be in the past." },
+  "api.err.decideByTooFar": { tr: "Karar son tarihi en fazla 5 yıl ileride olabilir.", en: "The decision deadline can be at most 5 years ahead." },
+  "assignment.title": { tr: "Karar sahibi", en: "Decision owner" },
+  "assignment.loading": { tr: "Karar sahibi yükleniyor…", en: "Loading decision owner\u2026" },
+  "assignment.owner": { tr: "Karar sahibi: {name}", en: "Owner: {name}" },
+  "assignment.you": { tr: "Size atandı", en: "Assigned to you" },
+  "assignment.decideBy": { tr: "Son tarih: {date}", en: "Decide by: {date}" },
+  "assignment.assignedBy": { tr: "Atayan: {name}", en: "Assigned by {name}" },
+  "assignment.none": { tr: "Bu vakaya henüz karar sahibi atanmadı.", en: "No decision owner has been assigned to this case yet." },
+  "assignment.closed": { tr: "Vaka kapandı; karar sahibi atanmaz.", en: "The case is closed; no owner is assigned." },
+  "assignment.assignee": { tr: "Karar sahibi", en: "Owner" },
+  "assignment.nobody": { tr: "Atanmamış", en: "Unassigned" },
+  "assignment.deadline": { tr: "Karar son tarihi (isteğe bağlı)", en: "Decide by (optional)" },
+  "assignment.save": { tr: "Kaydet", en: "Save" },
+  "assignment.saving": { tr: "Kaydediliyor…", en: "Saving\u2026" },
+  "assignment.saved": { tr: "Karar sahibi kaydedildi.", en: "Decision owner saved." },
+  "assignment.cleared": { tr: "Karar sahibi kaldırıldı.", en: "Decision owner removed." },
+  "assignment.unchanged": { tr: "Değişiklik yok.", en: "No change." },
+  "assignment.readOnly": { tr: "Karar sahibi atamak için karar kaydetme yetkisi gerekir.", en: "Assigning an owner requires permission to record decisions." },
+  "assignment.failed": { tr: "İşlem başarısız (HTTP {status}).", en: "Request failed (HTTP {status})." },
+  "assignment.network": { tr: "Bağlantı hatası; tekrar deneyin.", en: "Connection error; please try again." },
+  "priorities.factor.assigned_to_you": { tr: "Size atandı", en: "Assigned to you" },
+  "priorities.factor.decide_by_overdue": { tr: "Karar son tarihi {value} gün geçti", en: "Decision deadline passed {value} days ago" },
+  "priorities.factor.decide_by_soon": { tr: "Karar son tarihine {value} gün", en: "Decision deadline in {value} days" },
+  "priorities.rule.ownership": { tr: "Karar sahibi: vaka size atanmışsa +10; karar son tarihi geçmişse +20, 3 gün içindeyse +10.", en: "Decision owner: +10 if the case is assigned to you; +20 if its decision deadline has passed, +10 if it is within 3 days." },
   "nav.priorities": { tr: "Öncelikler", en: "Priorities" },
   "priorities.eyebrow": { tr: "Öncelikler", en: "Priorities" },
   "priorities.title": { tr: "Şimdi neye", en: "What needs my" },
   "priorities.titleAccent": { tr: "bakmalıyım?", en: "attention now?" },
   "priorities.subtitle": { tr: "Açık vakalar, sinyaller, vadesi geçen aksiyonlar, gözden geçirmeler ve onayınızı bekleyen kalemler tek sırada; her puanın nedeni görünür.", en: "Open cases, signals, overdue actions, reviews and items awaiting your approval in one ranked list; every score shows its reasons." },
-  "priorities.method": { tr: "Kural tabanlı sıralama (rules_v1): yapay zekâ kullanılmaz; puan yalnızca kayıtlı verilerden ve aşağıdaki kurallardan hesaplanır.", en: "Rule-based ranking (rules_v1): no AI is used; the score is computed only from recorded data and the rules below." },
+  "priorities.method": { tr: "Kural tabanlı sıralama (rules_v2): yapay zekâ kullanılmaz; puan yalnızca kayıtlı verilerden ve aşağıdaki kurallardan hesaplanır.", en: "Rule-based ranking (rules_v2): no AI is used; the score is computed only from recorded data and the rules below." },
   "priorities.loading": { tr: "Öncelikler hesaplanıyor…", en: "Calculating priorities\u2026" },
   "priorities.error.unauthorized": { tr: "Oturum gerekli.", en: "Sign-in required." },
   "priorities.error.forbidden": { tr: "Öncelikleri görme yetkiniz yok.", en: "You are not allowed to view priorities." },

@@ -8,7 +8,7 @@ import type { KpiTitleParts } from "@/lib/signal-title";
  * (`PRIORITY_METHOD`) ve arayüzde aynen gösterilir.
  */
 
-export const PRIORITY_METHOD = "rules_v1";
+export const PRIORITY_METHOD = "rules_v2";
 export const PRIORITY_DUE_SOON_DAYS = 3;
 export const PRIORITY_MAX_ITEMS = 25;
 
@@ -38,7 +38,10 @@ export type FactorCode =
   | "approval_kpi"
   | "waiting_days"
   | "age_days"
-  | "confidence";
+  | "confidence"
+  | "assigned_to_you"
+  | "decide_by_overdue"
+  | "decide_by_soon";
 
 export interface PriorityFactor {
   code: FactorCode;
@@ -79,19 +82,39 @@ function base(kind: PriorityKind, refId: string, title: string, href: string, oc
   return { id: `${kind}:${refId}`, kind, refId, title, href, occurredAt: occurredAt.toISOString(), kpi: null, dueAt: null, owner: null };
 }
 
-export function scoreCase(row: { id: string; title: string; severity: string; confidence: number; createdAt: Date }, now: Date): PriorityItem {
+export interface CaseOwnership {
+  assigneeName: string;
+  assignedToViewer: boolean;
+  /** Karar son tarihi (YYYY-MM-DD, UTC) ve bugüne göre kalan gün (negatif = geçti). */
+  decideBy: string | null;
+  decideByDays: number | null;
+}
+
+export function scoreCase(
+  row: { id: string; title: string; severity: string; confidence: number; createdAt: Date; ownership?: CaseOwnership | null },
+  now: Date
+): PriorityItem {
   const severity: FactorCode = row.severity === "critical" ? "case_critical" : row.severity === "warning" ? "case_warning" : "case_info";
   const severityPoints = severity === "case_critical" ? 55 : severity === "case_warning" ? 35 : 15;
   const age = wholeDaysSince(row.createdAt, now);
   const confidence = Math.max(0, Math.min(100, Number(row.confidence) || 0));
+  const own = row.ownership ?? null;
+  const factors: PriorityFactor[] = [
+    { code: severity, points: severityPoints },
+    { code: "age_days", points: Math.min(15, age), value: age },
+    { code: "confidence", points: Math.min(10, Math.round(confidence / 10)), value: confidence },
+  ];
+  if (own?.assignedToViewer) factors.push({ code: "assigned_to_you", points: 10 });
+  if (own?.decideByDays !== null && own?.decideByDays !== undefined) {
+    if (own.decideByDays < 0) factors.push({ code: "decide_by_overdue", points: 20, value: -own.decideByDays });
+    else if (own.decideByDays <= PRIORITY_DUE_SOON_DAYS) factors.push({ code: "decide_by_soon", points: 10, value: own.decideByDays });
+  }
   return finish([
     {
       ...base("decision_case", row.id, row.title, "/dashboard/decisions", row.createdAt),
-      factors: [
-        { code: severity, points: severityPoints },
-        { code: "age_days", points: Math.min(15, age), value: age },
-        { code: "confidence", points: Math.min(10, Math.round(confidence / 10)), value: confidence },
-      ],
+      owner: own?.assigneeName ?? null,
+      dueAt: own?.decideBy ? `${own.decideBy}T00:00:00.000Z` : null,
+      factors,
     },
   ])[0];
 }

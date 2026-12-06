@@ -41,6 +41,7 @@ const SUMMARY: Array<{ key: ShellKey; kinds: PriorityKind[] }> = [
 const RULES: ShellKey[] = [
   "priorities.rule.actions",
   "priorities.rule.cases",
+  "priorities.rule.ownership",
   "priorities.rule.signals",
   "priorities.rule.reviews",
   "priorities.rule.approvals",

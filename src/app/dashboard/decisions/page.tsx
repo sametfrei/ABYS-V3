@@ -1,5 +1,6 @@
 "use client";
 
+import { CaseAssignmentPanel } from "@/components/CaseAssignmentPanel";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
@@ -533,6 +534,7 @@ function CaseCard({
 
       {expanded && (
         <div className="border-t border-abys-ink/10 px-5 py-5 space-y-6">
+          {serverMode && <CaseAssignmentPanel caseId={c.id} />}
           {serverMode && (
             <div className="flex justify-end -mb-2">
               <TraceButton caseId={c.id} />
