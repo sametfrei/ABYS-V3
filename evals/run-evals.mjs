@@ -9,16 +9,46 @@
  *   npm run eval                # tüm senaryolar
  *   npm run eval -- turnaround  # id'si eşleşen senaryolar
  *
+ * Karar analizi oturum ister: EVAL_EMAIL ve EVAL_PASSWORD ortam değişkenleriyle
+ * (yalnız sentetik/test kullanıcısı) giriş yapılır; parola çıktıya yazılmaz.
+ * Herhangi bir senaryo hata verirse süreç 1 ile çıkar.
+ *
  * Not: yerel model CPU'da senaryo başına ~5-6 dk sürer. Hızlı tur için
  * .env.local'da AI_PROVIDER=gemini yapıp sunucuyu yeniden başlatın.
  */
 import { SCENARIOS } from "../src/lib/scenarios.ts";
-import { getConstraints, constraintsToPrompt } from "../src/lib/constraints.ts";
-import { extractNumbers } from "../src/lib/ai/verify-cases.ts";
+import { extractOccurrences } from "../src/lib/ai/number-claims.ts";
+
+/** Metindeki çözümlenebilir sayı değerleri (doğrulayıcıyla aynı ayrıştırıcı). */
+function extractNumbers(text) {
+  const values = new Set();
+  for (const occurrence of extractOccurrences(String(text ?? ""), { patterns: [] })) {
+    if (occurrence.value !== null) values.add(occurrence.value);
+  }
+  return values;
+}
 import { buildKnowledgeBlock } from "../src/lib/domain-knowledge.ts";
 
 const BASE = process.env.EVAL_BASE_URL || "http://localhost:3000";
 const filter = process.argv[2]?.toLowerCase() ?? "";
+let sessionCookie = "";
+
+/** Test kullanıcısıyla giriş; yalnız oturum çerezini saklar (parola/çerez basılmaz). */
+async function login() {
+  const email = process.env.EVAL_EMAIL;
+  const password = process.env.EVAL_PASSWORD;
+  if (!email || !password) return;
+  const res = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) throw new Error(`Giriş başarısız (HTTP ${res.status}).`);
+  sessionCookie = (res.headers.getSetCookie?.() ?? [res.headers.get("set-cookie") ?? ""])
+    .map((c) => c.split(";")[0])
+    .filter(Boolean)
+    .join("; ");
+}
 
 /** Senaryo başına kriterler: her biri 1 puan. */
 function scoreCase(c, sources) {
@@ -88,14 +118,15 @@ function scoreCase(c, sources) {
 }
 
 async function runScenario(sectorId, scenario) {
-  const constraints = constraintsToPrompt(getConstraints(sectorId));
+  // Kısıtları kullanıcı girer; ürün şablon kısıt üretmez → değerlendirme kısıtsız koşar.
+  const constraints = "";
   const domainKnowledge = buildKnowledgeBlock(sectorId);
   const body = { sectorId, data: scenario.data, constraints, decisionMemory: "" };
 
   const t0 = Date.now();
   const res = await fetch(`${BASE}/api/decision-cases`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(sessionCookie ? { cookie: sessionCookie } : {}) },
     body: JSON.stringify(body),
   });
   if (!res.ok) {
@@ -146,7 +177,9 @@ if (jobs.length === 0) {
   process.exit(1);
 }
 
-console.log(`${jobs.length} senaryo koşulacak (${BASE})\n`);
+await login();
+console.log(`${jobs.length} senaryo koşulacak (${BASE}${sessionCookie ? ", oturumlu" : ", oturumsuz"})\n`);
+let failedRuns = 0;
 let totalPass = 0;
 let totalChecks = 0;
 
@@ -164,8 +197,13 @@ for (const { sectorId, sc } of jobs) {
     }
   } catch (err) {
     console.log(`HATA: ${err.message}`);
+    failedRuns++;
     totalChecks += 16; // başarısız koşu tüm kriterlerden kalır
   }
 }
 
 console.log(`\nTOPLAM SKOR: ${totalPass}/${totalChecks} (${Math.round((totalPass / totalChecks) * 100)}%)`);
+if (failedRuns > 0) {
+  console.log(`${failedRuns} senaryo hata verdi.`);
+  process.exit(1);
+}

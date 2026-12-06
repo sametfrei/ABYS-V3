@@ -45,14 +45,23 @@ async function report(label: string) {
   );
 }
 
-try {
-  await report("before");
-  if (apply) {
-    await applyMigrations();
-    await report("after");
-  } else if (status) {
-    console.log("db:migrate: yalnızca durum okundu; --apply verilmedi.");
+// CJS çıktısında üst düzey await yoktur (tsx scripts/*.ts CJS derler): async main.
+async function main() {
+  try {
+    await report("before");
+    if (apply) {
+      await applyMigrations();
+      await report("after");
+    } else if (status) {
+      console.log("db:migrate: yalnızca durum okundu; --apply verilmedi.");
+    }
+  } finally {
+    await getDb().close();
   }
-} finally {
-  await getDb().close();
 }
+
+main().catch((err: unknown) => {
+  // Yalnız hata adı ve mesajı; bağlantı dizesi/sır yazdırılmaz.
+  console.error(`db:migrate: başarısız — ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`);
+  process.exit(1);
+});
