@@ -1,0 +1,208 @@
+import type { KpiTitleParts } from "@/lib/signal-title";
+
+/**
+ * Yönetici öncelik kuyruğu — deterministik, kural tabanlı puanlama (AI değil).
+ *
+ * Her kayıt kalıcı veriden (vaka, sinyal, aksiyon, gözden geçirme, onay) gelir;
+ * puan 0–100 arası, açıklanabilir faktörlerin toplamıdır. Kurallar sürümlüdür
+ * (`PRIORITY_METHOD`) ve arayüzde aynen gösterilir.
+ */
+
+export const PRIORITY_METHOD = "rules_v1";
+export const PRIORITY_DUE_SOON_DAYS = 3;
+export const PRIORITY_MAX_ITEMS = 25;
+
+export type PriorityKind =
+  | "action_overdue"
+  | "action_due_soon"
+  | "decision_case"
+  | "signal"
+  | "review_overdue"
+  | "review_due_soon"
+  | "execution_approval"
+  | "kpi_approval";
+
+export type FactorCode =
+  | "case_critical"
+  | "case_warning"
+  | "case_info"
+  | "signal_critical"
+  | "signal_warning"
+  | "action_overdue"
+  | "action_overdue_days"
+  | "action_due_soon"
+  | "review_overdue"
+  | "review_overdue_days"
+  | "review_due_soon"
+  | "approval_execution"
+  | "approval_kpi"
+  | "waiting_days"
+  | "age_days"
+  | "confidence";
+
+export interface PriorityFactor {
+  code: FactorCode;
+  points: number;
+  value?: number;
+}
+
+export interface PriorityItem {
+  id: string;
+  kind: PriorityKind;
+  refId: string;
+  title: string;
+  kpi: KpiTitleParts | null;
+  score: number;
+  factors: PriorityFactor[];
+  href: string;
+  occurredAt: string;
+  dueAt: string | null;
+  owner: string | null;
+}
+
+const DAY = 86_400_000;
+
+/** Tam gün farkı (taban). */
+export function wholeDaysSince(at: Date, now: Date): number {
+  return Math.max(0, Math.floor((now.getTime() - at.getTime()) / DAY));
+}
+
+function finish(items: Omit<PriorityItem, "score">[]): PriorityItem[] {
+  return items.map((item) => {
+    const factors = item.factors.filter((factor) => factor.points > 0);
+    const total = factors.reduce((sum, factor) => sum + factor.points, 0);
+    return { ...item, factors, score: Math.min(100, Math.round(total)) };
+  });
+}
+
+function base(kind: PriorityKind, refId: string, title: string, href: string, occurredAt: Date) {
+  return { id: `${kind}:${refId}`, kind, refId, title, href, occurredAt: occurredAt.toISOString(), kpi: null, dueAt: null, owner: null };
+}
+
+export function scoreCase(row: { id: string; title: string; severity: string; confidence: number; createdAt: Date }, now: Date): PriorityItem {
+  const severity: FactorCode = row.severity === "critical" ? "case_critical" : row.severity === "warning" ? "case_warning" : "case_info";
+  const severityPoints = severity === "case_critical" ? 55 : severity === "case_warning" ? 35 : 15;
+  const age = wholeDaysSince(row.createdAt, now);
+  const confidence = Math.max(0, Math.min(100, Number(row.confidence) || 0));
+  return finish([
+    {
+      ...base("decision_case", row.id, row.title, "/dashboard/decisions", row.createdAt),
+      factors: [
+        { code: severity, points: severityPoints },
+        { code: "age_days", points: Math.min(15, age), value: age },
+        { code: "confidence", points: Math.min(10, Math.round(confidence / 10)), value: confidence },
+      ],
+    },
+  ])[0];
+}
+
+export function scoreSignal(
+  row: { id: string; title: string; severity: string; createdAt: Date; kpi: KpiTitleParts | null },
+  now: Date
+): PriorityItem | null {
+  if (row.severity !== "critical" && row.severity !== "warning") return null;
+  const age = wholeDaysSince(row.createdAt, now);
+  return finish([
+    {
+      ...base("signal", row.id, row.title, "/dashboard/alerts", row.createdAt),
+      kpi: row.kpi,
+      factors: [
+        row.severity === "critical" ? { code: "signal_critical", points: 45 } : { code: "signal_warning", points: 25 },
+        { code: "age_days", points: Math.min(10, age), value: age },
+      ],
+    },
+  ])[0];
+}
+
+export function scoreAction(
+  row: { id: string; title: string; owner: string; dueAt: Date | null; createdAt: Date },
+  now: Date
+): PriorityItem | null {
+  if (!row.dueAt) return null;
+  const diff = row.dueAt.getTime() - now.getTime();
+  const common = { ...base("action_overdue", row.id, row.title, "/dashboard/actions", row.createdAt), dueAt: row.dueAt.toISOString(), owner: row.owner };
+  if (diff < 0) {
+    const days = Math.max(1, Math.floor(-diff / DAY));
+    return finish([
+      {
+        ...common,
+        factors: [
+          { code: "action_overdue", points: 60 },
+          { code: "action_overdue_days", points: Math.min(30, 3 * days), value: days },
+        ],
+      },
+    ])[0];
+  }
+  const daysLeft = Math.floor(diff / DAY);
+  if (daysLeft > PRIORITY_DUE_SOON_DAYS) return null;
+  return finish([
+    {
+      ...common,
+      id: `action_due_soon:${row.id}`,
+      kind: "action_due_soon",
+      factors: [{ code: "action_due_soon", points: 35 + (PRIORITY_DUE_SOON_DAYS - daysLeft) * 5, value: daysLeft }],
+    },
+  ])[0];
+}
+
+/** `daysUntil`: gözden geçirme tarihine kalan takvim günü (negatif = gecikmiş). */
+export function scoreReview(
+  row: { decisionId: string; title: string; reviewDate: string; daysUntil: number; scheduledBy: string | null }
+): PriorityItem | null {
+  const at = new Date(`${row.reviewDate}T00:00:00.000Z`);
+  const common = { ...base("review_overdue", row.decisionId, row.title, "/dashboard/decision-ledger", at), dueAt: at.toISOString(), owner: row.scheduledBy };
+  if (row.daysUntil < 0) {
+    const days = -row.daysUntil;
+    return finish([
+      {
+        ...common,
+        factors: [
+          { code: "review_overdue", points: 40 },
+          { code: "review_overdue_days", points: Math.min(25, 2 * days), value: days },
+        ],
+      },
+    ])[0];
+  }
+  if (row.daysUntil > PRIORITY_DUE_SOON_DAYS) return null;
+  return finish([
+    {
+      ...common,
+      id: `review_due_soon:${row.decisionId}`,
+      kind: "review_due_soon",
+      factors: [{ code: "review_due_soon", points: 25 + (PRIORITY_DUE_SOON_DAYS - row.daysUntil) * 3, value: row.daysUntil }],
+    },
+  ])[0];
+}
+
+export function scoreExecutionApproval(row: { id: string; title: string; createdAt: Date }, now: Date): PriorityItem {
+  const waiting = wholeDaysSince(row.createdAt, now);
+  return finish([
+    {
+      ...base("execution_approval", row.id, row.title, "/dashboard/actions", row.createdAt),
+      factors: [
+        { code: "approval_execution", points: 50 },
+        { code: "waiting_days", points: Math.min(20, 2 * waiting), value: waiting },
+      ],
+    },
+  ])[0];
+}
+
+export function scoreKpiApproval(row: { id: string; title: string; waitingSince: Date }, now: Date): PriorityItem {
+  const waiting = wholeDaysSince(row.waitingSince, now);
+  return finish([
+    {
+      ...base("kpi_approval", row.id, row.title, "/dashboard/kpi", row.waitingSince),
+      factors: [
+        { code: "approval_kpi", points: 30 },
+        { code: "waiting_days", points: Math.min(10, waiting), value: waiting },
+      ],
+    },
+  ])[0];
+}
+
+/** Puan azalan; eşitlikte daha eski kayıt önce; sonra kimlik (kararlı sıra). */
+export function rankPriorities(items: PriorityItem[], limit = PRIORITY_MAX_ITEMS): PriorityItem[] {
+  return [...items]
+    .sort((a, b) => b.score - a.score || a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id))
+    .slice(0, limit);
+}

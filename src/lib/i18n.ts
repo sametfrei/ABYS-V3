@@ -124,6 +124,61 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "nav.priorities"
+  | "priorities.eyebrow"
+  | "priorities.title"
+  | "priorities.titleAccent"
+  | "priorities.subtitle"
+  | "priorities.method"
+  | "priorities.loading"
+  | "priorities.error.unauthorized"
+  | "priorities.error.forbidden"
+  | "priorities.error.failed"
+  | "priorities.summary"
+  | "priorities.sum.actions"
+  | "priorities.sum.cases"
+  | "priorities.sum.signals"
+  | "priorities.sum.reviews"
+  | "priorities.sum.approvals"
+  | "priorities.empty"
+  | "priorities.why"
+  | "priorities.due"
+  | "priorities.owner"
+  | "priorities.open"
+  | "priorities.scoreLabel"
+  | "priorities.truncated"
+  | "priorities.howTitle"
+  | "priorities.generatedAt"
+  | "priorities.kind.action_overdue"
+  | "priorities.kind.action_due_soon"
+  | "priorities.kind.decision_case"
+  | "priorities.kind.signal"
+  | "priorities.kind.review_overdue"
+  | "priorities.kind.review_due_soon"
+  | "priorities.kind.execution_approval"
+  | "priorities.kind.kpi_approval"
+  | "priorities.factor.case_critical"
+  | "priorities.factor.case_warning"
+  | "priorities.factor.case_info"
+  | "priorities.factor.signal_critical"
+  | "priorities.factor.signal_warning"
+  | "priorities.factor.action_overdue"
+  | "priorities.factor.action_overdue_days"
+  | "priorities.factor.action_due_soon"
+  | "priorities.factor.review_overdue"
+  | "priorities.factor.review_overdue_days"
+  | "priorities.factor.review_due_soon"
+  | "priorities.factor.approval_execution"
+  | "priorities.factor.approval_kpi"
+  | "priorities.factor.waiting_days"
+  | "priorities.factor.age_days"
+  | "priorities.factor.confidence"
+  | "priorities.rule.actions"
+  | "priorities.rule.cases"
+  | "priorities.rule.signals"
+  | "priorities.rule.reviews"
+  | "priorities.rule.approvals"
+  | "priorities.rule.cap"
   | "api.err.decisionNotFound"
   | "api.err.reviewDateInvalid"
   | "api.err.reviewDatePast"
@@ -2876,6 +2931,61 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "nav.priorities": { tr: "Öncelikler", en: "Priorities" },
+  "priorities.eyebrow": { tr: "Öncelikler", en: "Priorities" },
+  "priorities.title": { tr: "Şimdi neye", en: "What needs my" },
+  "priorities.titleAccent": { tr: "bakmalıyım?", en: "attention now?" },
+  "priorities.subtitle": { tr: "Açık vakalar, sinyaller, vadesi geçen aksiyonlar, gözden geçirmeler ve onayınızı bekleyen kalemler tek sırada; her puanın nedeni görünür.", en: "Open cases, signals, overdue actions, reviews and items awaiting your approval in one ranked list; every score shows its reasons." },
+  "priorities.method": { tr: "Kural tabanlı sıralama (rules_v1): yapay zekâ kullanılmaz; puan yalnızca kayıtlı verilerden ve aşağıdaki kurallardan hesaplanır.", en: "Rule-based ranking (rules_v1): no AI is used; the score is computed only from recorded data and the rules below." },
+  "priorities.loading": { tr: "Öncelikler hesaplanıyor…", en: "Calculating priorities\u2026" },
+  "priorities.error.unauthorized": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "priorities.error.forbidden": { tr: "Öncelikleri görme yetkiniz yok.", en: "You are not allowed to view priorities." },
+  "priorities.error.failed": { tr: "Öncelikler yüklenemedi.", en: "Priorities could not be loaded." },
+  "priorities.summary": { tr: "Özet", en: "Summary" },
+  "priorities.sum.actions": { tr: "Aksiyon", en: "Actions" },
+  "priorities.sum.cases": { tr: "Açık vaka", en: "Open cases" },
+  "priorities.sum.signals": { tr: "Sinyal", en: "Signals" },
+  "priorities.sum.reviews": { tr: "Gözden geçirme", en: "Reviews" },
+  "priorities.sum.approvals": { tr: "Onayınızda", en: "Awaiting you" },
+  "priorities.empty": { tr: "Şu an dikkat gerektiren bir kalem yok.", en: "Nothing needs attention right now." },
+  "priorities.why": { tr: "Neden:", en: "Why:" },
+  "priorities.due": { tr: "Vade: {date}", en: "Due: {date}" },
+  "priorities.owner": { tr: "Sorumlu: {name}", en: "Owner: {name}" },
+  "priorities.open": { tr: "Aç", en: "Open" },
+  "priorities.scoreLabel": { tr: "Öncelik puanı {score}", en: "Priority score {score}" },
+  "priorities.truncated": { tr: "İlk {shown} kalem gösteriliyor (toplam {total}).", en: "Showing the top {shown} items (of {total})." },
+  "priorities.howTitle": { tr: "Puan nasıl hesaplanır?", en: "How is the score calculated?" },
+  "priorities.generatedAt": { tr: "Hesaplandı: {date}", en: "Calculated: {date}" },
+  "priorities.kind.action_overdue": { tr: "Vadesi geçen aksiyon", en: "Overdue action" },
+  "priorities.kind.action_due_soon": { tr: "Vadesi yaklaşan aksiyon", en: "Action due soon" },
+  "priorities.kind.decision_case": { tr: "Karar bekleyen vaka", en: "Case awaiting decision" },
+  "priorities.kind.signal": { tr: "Vakaya bağlanmamış sinyal", en: "Signal not linked to a case" },
+  "priorities.kind.review_overdue": { tr: "Geciken gözden geçirme", en: "Overdue review" },
+  "priorities.kind.review_due_soon": { tr: "Yaklaşan gözden geçirme", en: "Review due soon" },
+  "priorities.kind.execution_approval": { tr: "Yürütme onayı bekliyor", en: "Execution awaiting approval" },
+  "priorities.kind.kpi_approval": { tr: "KPI tanımı onay bekliyor", en: "KPI definition awaiting approval" },
+  "priorities.factor.case_critical": { tr: "Kritik vaka", en: "Critical case" },
+  "priorities.factor.case_warning": { tr: "Uyarı düzeyinde vaka", en: "Warning-level case" },
+  "priorities.factor.case_info": { tr: "Bilgi düzeyinde vaka", en: "Info-level case" },
+  "priorities.factor.signal_critical": { tr: "Kritik sinyal", en: "Critical signal" },
+  "priorities.factor.signal_warning": { tr: "Uyarı sinyali", en: "Warning signal" },
+  "priorities.factor.action_overdue": { tr: "Vadesi geçti", en: "Past due" },
+  "priorities.factor.action_overdue_days": { tr: "{value} gün gecikme", en: "{value} days late" },
+  "priorities.factor.action_due_soon": { tr: "{value} gün içinde vade", en: "Due in {value} days" },
+  "priorities.factor.review_overdue": { tr: "Gözden geçirme gecikti", en: "Review overdue" },
+  "priorities.factor.review_overdue_days": { tr: "{value} gün gecikme", en: "{value} days late" },
+  "priorities.factor.review_due_soon": { tr: "{value} gün içinde", en: "In {value} days" },
+  "priorities.factor.approval_execution": { tr: "Yürütme onayınızı bekliyor", en: "Execution awaiting your approval" },
+  "priorities.factor.approval_kpi": { tr: "KPI onayınızı bekliyor", en: "KPI awaiting your approval" },
+  "priorities.factor.waiting_days": { tr: "{value} gündür bekliyor", en: "Waiting {value} days" },
+  "priorities.factor.age_days": { tr: "{value} gündür açık", en: "Open {value} days" },
+  "priorities.factor.confidence": { tr: "Güven %{value}", en: "Confidence {value}%" },
+  "priorities.rule.actions": { tr: "Aksiyon: vadesi geçmişse 60 + gecikme günü × 3 (en fazla 30); 3 gün içinde vadesi gelecekse 35–50.", en: "Action: if past due, 60 + days late \u00d7 3 (max 30); if due within 3 days, 35\u201350." },
+  "priorities.rule.cases": { tr: "Karar bekleyen vaka: önem (kritik 55, uyarı 35, bilgi 15) + açık kalınan gün (en fazla 15) + güven/10 (en fazla 10).", en: "Case awaiting decision: severity (critical 55, warning 35, info 15) + days open (max 15) + confidence/10 (max 10)." },
+  "priorities.rule.signals": { tr: "Vakaya bağlanmamış sinyal: kritik 45, uyarı 25 + açık kalınan gün (en fazla 10). Bilgi düzeyindekiler listelenmez.", en: "Signal not linked to a case: critical 45, warning 25 + days open (max 10). Info-level signals are not listed." },
+  "priorities.rule.reviews": { tr: "Gözden geçirme: gecikmişse 40 + gecikme günü × 2 (en fazla 25); 3 gün içindeyse 25–34.", en: "Review: if overdue, 40 + days late \u00d7 2 (max 25); if within 3 days, 25\u201334." },
+  "priorities.rule.approvals": { tr: "Onaylar yalnızca yetkili rollere: yürütme 50 + bekleme günü × 2 (en fazla 20); KPI tanımı 30 + bekleme günü (en fazla 10). Dört göz kuralı açıkken kendi hazırladığınız/yazdığınız kalemler gösterilmez.", en: "Approvals only for authorized roles: execution 50 + days waiting \u00d7 2 (max 20); KPI definition 30 + days waiting (max 10). With the four-eyes rule on, items you prepared or authored are not shown." },
+  "priorities.rule.cap": { tr: "Puan en fazla 100'dür; eşitlikte daha eski kalem önce gelir. İlk 25 kalem gösterilir.", en: "Scores are capped at 100; on ties the older item comes first. The top 25 items are shown." },
   "api.err.decisionNotFound": { tr: "Karar bulunamadı.", en: "Decision not found." },
   "api.err.reviewDateInvalid": { tr: "Gözden geçirme tarihi geçerli bir gün olmalı (YYYY-AA-GG).", en: "Review date must be a valid day (YYYY-MM-DD)." },
   "api.err.reviewDatePast": { tr: "Gözden geçirme tarihi geçmişte olamaz.", en: "Review date cannot be in the past." },
