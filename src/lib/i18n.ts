@@ -124,6 +124,41 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "api.err.decisionNotFound"
+  | "api.err.reviewDateInvalid"
+  | "api.err.reviewDatePast"
+  | "api.err.reviewDateTooFar"
+  | "reviews.title"
+  | "reviews.subtitle"
+  | "reviews.loading"
+  | "reviews.loadFailed"
+  | "reviews.empty"
+  | "reviews.overdue"
+  | "reviews.dueSoon"
+  | "reviews.upcoming"
+  | "reviews.dueOn"
+  | "reviews.daysOverdue"
+  | "reviews.dueToday"
+  | "reviews.daysLeft"
+  | "reviews.scheduledBy"
+  | "reviews.recordOutcome"
+  | "reviews.reschedule"
+  | "reviews.clear"
+  | "reviews.save"
+  | "reviews.cancel"
+  | "reviews.saving"
+  | "reviews.scheduleTitle"
+  | "reviews.decision"
+  | "reviews.date"
+  | "reviews.schedule"
+  | "reviews.noCandidates"
+  | "reviews.pickDecision"
+  | "reviews.saved"
+  | "reviews.cleared"
+  | "reviews.unchanged"
+  | "reviews.readOnly"
+  | "reviews.failed"
+  | "reviews.network"
   | "kpi.govFourEyesOwnRevision"
   | "settings.governance.title"
   | "settings.governance.subtitle"
@@ -2841,6 +2876,41 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "api.err.decisionNotFound": { tr: "Karar bulunamadı.", en: "Decision not found." },
+  "api.err.reviewDateInvalid": { tr: "Gözden geçirme tarihi geçerli bir gün olmalı (YYYY-AA-GG).", en: "Review date must be a valid day (YYYY-MM-DD)." },
+  "api.err.reviewDatePast": { tr: "Gözden geçirme tarihi geçmişte olamaz.", en: "Review date cannot be in the past." },
+  "api.err.reviewDateTooFar": { tr: "Gözden geçirme tarihi en fazla 5 yıl ileride olabilir.", en: "Review date can be at most 5 years ahead." },
+  "reviews.title": { tr: "Karar gözden geçirmeleri", en: "Decision reviews" },
+  "reviews.subtitle": { tr: "Alınan kararların sonucunu belirlenen tarihte gözden geçirin. Gözden geçirme, karar için bir sonuç kaydedildiğinde tamamlanır.", en: "Review the result of decisions on a set date. A review is completed when an outcome is recorded for the decision." },
+  "reviews.loading": { tr: "Gözden geçirmeler yükleniyor…", en: "Loading reviews\u2026" },
+  "reviews.loadFailed": { tr: "Gözden geçirmeler yüklenemedi.", en: "Reviews could not be loaded." },
+  "reviews.empty": { tr: "Bekleyen gözden geçirme yok.", en: "No pending reviews." },
+  "reviews.overdue": { tr: "Gecikmiş", en: "Overdue" },
+  "reviews.dueSoon": { tr: "7 gün içinde", en: "Within 7 days" },
+  "reviews.upcoming": { tr: "İleride", en: "Upcoming" },
+  "reviews.dueOn": { tr: "Tarih: {date}", en: "Due: {date}" },
+  "reviews.daysOverdue": { tr: "{days} gün gecikti", en: "{days} days overdue" },
+  "reviews.dueToday": { tr: "Bugün", en: "Today" },
+  "reviews.daysLeft": { tr: "{days} gün kaldı", en: "{days} days left" },
+  "reviews.scheduledBy": { tr: "Planlayan: {name}", en: "Scheduled by {name}" },
+  "reviews.recordOutcome": { tr: "Sonucu kaydet", en: "Record outcome" },
+  "reviews.reschedule": { tr: "Tarihi değiştir", en: "Change date" },
+  "reviews.clear": { tr: "Kaldır", en: "Remove" },
+  "reviews.save": { tr: "Kaydet", en: "Save" },
+  "reviews.cancel": { tr: "Vazgeç", en: "Cancel" },
+  "reviews.saving": { tr: "Kaydediliyor…", en: "Saving\u2026" },
+  "reviews.scheduleTitle": { tr: "Gözden geçirme planla", en: "Schedule a review" },
+  "reviews.decision": { tr: "Karar", en: "Decision" },
+  "reviews.date": { tr: "Gözden geçirme tarihi", en: "Review date" },
+  "reviews.schedule": { tr: "Planla", en: "Schedule" },
+  "reviews.noCandidates": { tr: "Planlanacak karar yok: tüm kararların bekleyen gözden geçirmesi var veya henüz karar kaydedilmedi.", en: "No decisions to schedule: every decision already has a pending review, or none has been recorded yet." },
+  "reviews.pickDecision": { tr: "Bir karar seçin", en: "Choose a decision" },
+  "reviews.saved": { tr: "Gözden geçirme kaydedildi.", en: "Review saved." },
+  "reviews.cleared": { tr: "Gözden geçirme kaldırıldı.", en: "Review removed." },
+  "reviews.unchanged": { tr: "Değişiklik yok.", en: "No change." },
+  "reviews.readOnly": { tr: "Gözden geçirme planlamak için karar kaydetme yetkisi gerekir.", en: "Scheduling a review requires permission to record decisions." },
+  "reviews.failed": { tr: "İşlem başarısız (HTTP {status}).", en: "Request failed (HTTP {status})." },
+  "reviews.network": { tr: "Bağlantı hatası; tekrar deneyin.", en: "Connection error; please try again." },
   "kpi.govFourEyesOwnRevision": { tr: "Dört göz kuralı: bu tanımın son revizyonunu siz yazdınız; onayı başka bir yetkili kişi vermelidir.", en: "Four-eyes rule: you authored the latest revision of this definition; a different authorized person must approve it." },
   "settings.governance.title": { tr: "Onay yönetişimi (dört göz)", en: "Approval governance (four-eyes)" },
   "settings.governance.subtitle": { tr: "Açıkken bir kaydı hazırlayan veya yazan kişi aynı kaydı onaylayamaz; onay başka bir yetkili kullanıcıdan gelmelidir. Kural sunucuda uygulanır ve her değişiklik denetim kaydına yazılır.", en: "When on, the person who prepared or authored a record cannot approve that same record; approval must come from another authorized user. The rule is enforced on the server and every change is written to the audit log." },

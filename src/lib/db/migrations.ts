@@ -1892,5 +1892,17 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    id: 62,
+    name: "karar gozden gecirme planlamasi: planlama zamani ve planlayan",
+    sql: `
+      -- Yıkıcı değil: yalnızca boş sütun ekler. review_date (migration'da mevcut) ile birlikte
+      -- gözden geçirmenin ne zaman/kim tarafından planlandığını tutar; bu zamandan sonra
+      -- kaydedilen bir sonuç gözden geçirmeyi tamamlanmış sayar.
+      ALTER TABLE decision_records ADD COLUMN IF NOT EXISTS review_scheduled_at TIMESTAMPTZ;
+      ALTER TABLE decision_records ADD COLUMN IF NOT EXISTS review_scheduled_by TEXT;
+      CREATE INDEX IF NOT EXISTS decision_records_review ON decision_records(org_id, review_date) WHERE review_date IS NOT NULL;
+    `,
+  },
 
 ];

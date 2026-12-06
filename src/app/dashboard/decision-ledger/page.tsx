@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { DecisionReviews } from "@/components/DecisionReviews";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { ExportLink } from "@/components/ExportLink";
@@ -336,6 +337,7 @@ export default function DecisionLedgerPage() {
       />
 
       <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl">
+        <DecisionReviews />
         {!loading && !error && (
           <div className="mb-4 flex flex-wrap justify-end">
             {entries.length > 0 && (
