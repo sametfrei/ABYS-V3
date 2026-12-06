@@ -585,6 +585,10 @@ function UserRow({
               minLength={MIN_PASSWORD_LENGTH}
               maxLength={200}
               autoComplete="new-password"
+              // Panel yalnız kullanıcı "şifre sıfırla" düğmesine bastığında açılır
+              // (aria-expanded/aria-controls); odağı açılan panelin ilk alanına taşımak
+              // beklenen davranıştır, sayfa yüklenirken odak çalınmaz.
+              // eslint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
               disabled={passwordSaving}
               value={password}

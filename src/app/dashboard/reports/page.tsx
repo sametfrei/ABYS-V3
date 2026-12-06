@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { getRole } from "@/lib/roles";
 import { useSession } from "@/lib/use-session";
+import { loadSavedReports, type SavedReportView } from "@/lib/reports/load-saved";
 import {
   DEFAULT_LOCALE,
   readLocale,
@@ -16,31 +17,29 @@ function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
 }
 
-interface SavedReportView {
-  id: string;
-  title: string;
-  reportType: string;
-  roleId: string;
-  content: string;
-  createdAt: string;
-  createdByName: string;
-}
-
 export default function ReportsPage() {
   const locale = useLocale();
   const session = useSession();
   const [reports, setReports] = useState<SavedReportView[]>([]);
+  // Başarısız yükleme boş liste gibi gösterilmez (yanıltıcı "rapor yok").
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [reloadKey, setReloadKey] = useState(0);
   const [printTarget, setPrintTarget] = useState<SavedReportView | null>(null);
 
   useEffect(() => {
     if (!session?.orgId) return;
-    let cancelled = false;
-    fetch("/api/reports", { cache: "no-store" })
-      .then(async (response) => response.ok ? await response.json() as { reports: SavedReportView[] } : { reports: [] })
-      .then((body) => { if (!cancelled) setReports(body.reports); })
-      .catch(() => { if (!cancelled) setReports([]); });
-    return () => { cancelled = true; };
-  }, [session?.orgId]);
+    const controller = new AbortController();
+    void loadSavedReports(fetch, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.ok) {
+        setReports(result.reports);
+        setStatus("ready");
+      } else {
+        setStatus("error");
+      }
+    });
+    return () => controller.abort();
+  }, [session?.orgId, reloadKey]);
 
   useEffect(() => {
     if (!printTarget) return;
@@ -77,13 +76,33 @@ export default function ReportsPage() {
             <p className="text-xs tracking-widest text-abys-muted font-semibold mb-4">
               {t(locale, "reports.dailyHeading")}
             </p>
-            <div className="space-y-3">
-              {reports.length === 0 && (
+            <div className="space-y-3" aria-busy={status === "loading"}>
+              {status === "loading" && (
+                <p className="text-sm text-abys-muted" role="status">
+                  {t(locale, "reports.loading")}
+                </p>
+              )}
+              {status === "error" && (
+                <div className="rounded-lg bg-abys-critical-soft p-3 text-sm text-abys-critical" role="alert">
+                  <p>{t(locale, "reports.loadFailed")}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatus("loading");
+                      setReloadKey((k) => k + 1);
+                    }}
+                    className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60 transition-colors"
+                  >
+                    {t(locale, "reports.retry")}
+                  </button>
+                </div>
+              )}
+              {status === "ready" && reports.length === 0 && (
                 <p className="text-sm text-abys-muted">
                   {t(locale, "reports.empty")}
                 </p>
               )}
-              {reports.map((r) => {
+              {status === "ready" && reports.map((r) => {
                 const role = getRole(r.roleId);
                 return (
                   <div

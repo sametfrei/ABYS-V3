@@ -1560,7 +1560,11 @@ export type ShellKey =
   | "reports.titleAccent"
   | "reports.subtitle"
   | "reports.dailyHeading"
+  | "dashboard.routeLoading"
   | "reports.empty"
+  | "reports.loading"
+  | "reports.loadFailed"
+  | "reports.retry"
   | "reports.downloadPdf"
   | "reports.delete"
   | "reports.printHeader"
@@ -1739,6 +1743,7 @@ export type ShellKey =
   | "decisions.causal.associationRate"
   | "decisions.trace.button"
   | "decisions.trace.title"
+  | "decisions.trace.close"
   | "decisions.trace.loadFailed"
   | "decisions.trace.modelRun"
   | "decisions.trace.provider"
@@ -5423,6 +5428,13 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Henüz kaydedilmiş rapor yok. Integrations > CSV Import'tan veri yükleyip risk değerlendirmesi yaptığınızda ya da Analysis sayfasında \"Rapor olarak kaydet\" dediğinizde buraya eklenir.",
     en: "No saved reports yet. They are added here when you upload data and run a risk assessment in Integrations > CSV Import, or choose \"Save as report\" on the Analysis page.",
   },
+  "dashboard.routeLoading": { tr: "Sayfa yükleniyor…", en: "Loading page…" },
+  "reports.loading": { tr: "Raporlar yükleniyor…", en: "Loading reports…" },
+  "reports.loadFailed": {
+    tr: "Kayıtlı raporlar yüklenemedi. Bu, rapor olmadığı anlamına gelmez; lütfen yeniden deneyin.",
+    en: "Saved reports could not be loaded. This does not mean there are no reports; please try again.",
+  },
+  "reports.retry": { tr: "Yeniden dene", en: "Try again" },
   "reports.downloadPdf": { tr: "PDF olarak indir", en: "Download as PDF" },
   "reports.delete": { tr: "Sil", en: "Delete" },
   "reports.printHeader": { tr: "ABYS — RAPOR", en: "ABYS — REPORT" },
@@ -5604,6 +5616,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.causal.associationRate": { tr: "%{rate} eşleşme", en: "%{rate} association" },
   "decisions.trace.button": { tr: "🔍 Kökeni göster", en: "🔍 Show provenance" },
   "decisions.trace.title": { tr: "Kanıt kökeni", en: "Evidence provenance" },
+  "decisions.trace.close": { tr: "Kapat", en: "Close" },
   "decisions.trace.loadFailed": { tr: "İzlenebilirlik verisi yüklenemedi.", en: "Traceability data could not be loaded." },
   "decisions.trace.modelRun": { tr: "MODEL KOŞUSU", en: "MODEL RUN" },
   "decisions.trace.provider": { tr: "Sağlayıcı:", en: "Provider:" },

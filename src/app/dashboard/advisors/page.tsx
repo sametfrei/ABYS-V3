@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { useSession } from "@/lib/use-session";
 import {
@@ -270,17 +270,39 @@ function TimelineModal({
   onClose: () => void;
 }) {
   const locale = useLocale();
+  const titleId = useId();
+  // Escape ile kapatma (kararlar sayfasındaki iz penceresiyle aynı davranış).
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onCloseRef.current();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
-    <div className="fixed inset-0 bg-abys-ink/40 flex items-center justify-center z-50 p-6" onClick={onClose}>
+    // Arka plan yalnız fareyle kapatma kolaylığıdır; klavyede Escape ve kapat düğmesi aynı işi görür.
+    <div
+      role="presentation"
+      className="fixed inset-0 bg-abys-ink/40 flex items-center justify-center z-50 p-6"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className="bg-white rounded-2xl max-w-lg w-full max-h-[80vh] overflow-y-auto p-6"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <p className="text-sm font-semibold text-abys-navy">
+          <p id={titleId} className="text-sm font-semibold text-abys-navy">
             {formatMessage(locale, "advisors.modalTitle", { advisor: advisorRef })}
           </p>
-          <button onClick={onClose} className="text-xs text-abys-muted hover:text-abys-ink">
+          <button type="button" onClick={onClose} className="text-xs text-abys-muted hover:text-abys-ink">
             {t(locale, "advisors.close")}
           </button>
         </div>

@@ -488,7 +488,7 @@ export function StoreNetworkOverview() {
               </span>
             </div>
 
-            <div className="overflow-x-auto" tabIndex={0} aria-label={message(locale, "storeOverview.tableTitle")}>
+            <div className="overflow-x-auto" role="region" tabIndex={0} aria-label={message(locale, "storeOverview.tableTitle")}>
               <table className="min-w-[820px] w-full border-collapse text-left text-xs">
                 <thead className="bg-abys-cream/80 text-[10px] uppercase tracking-wide text-abys-muted">
                   <tr>

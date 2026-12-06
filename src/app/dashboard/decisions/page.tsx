@@ -1,7 +1,7 @@
 "use client";
 
 import { CaseAssignmentPanel } from "@/components/CaseAssignmentPanel";
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { DecisionIntelligencePanel } from "@/components/DecisionIntelligencePanel";
@@ -1206,6 +1206,7 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
   const [data, setData] = useState<TraceData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const loading = !data && !error;
+  const titleId = useId();
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -1239,18 +1240,29 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
   }, [caseId]);
 
   return (
+    // Arka plan yalnız fareyle kapatma kolaylığıdır; klavyede Escape ve kapat düğmesi aynı işi görür.
     <div
+      role="presentation"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-8"
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className="w-full max-w-2xl max-h-full overflow-y-auto rounded-xl bg-white shadow-xl"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-abys-cream-border sticky top-0 bg-white">
-          <p className="text-sm font-semibold text-abys-ink">{t(locale, "decisions.trace.title")}</p>
-          <button onClick={onClose} className="text-abys-muted hover:text-abys-ink text-lg leading-none">
-            ✕
+          <p id={titleId} className="text-sm font-semibold text-abys-ink">{t(locale, "decisions.trace.title")}</p>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t(locale, "decisions.trace.close")}
+            className="text-abys-muted hover:text-abys-ink text-lg leading-none"
+          >
+            <span aria-hidden="true">✕</span>
           </button>
         </div>
 
