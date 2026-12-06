@@ -33,6 +33,40 @@ otoritedir; buradaki bir yetenek yalnızca kod bulunduğu için tamamlanmış sa
 - Agent Command Center canlı state: 31 tanımlı rol (5 direktör + 25 uzman), 18 Codex oturumu, 1 gerçek aktif oturum, yapılandırılmış eşzamanlılık 8. Dört aktif süreç iddiası yoktur; iki-kurucu modunda ikinci oturum ayrı Codex süreci olarak doğrulanır.
 - Canlı tarayıcı görsel doğrulaması bu oturumda yapılamadı; kod/API testi ile tarayıcı kanıtı ayrı tutulur.
 
+## Tarayıcı kabul turu (2026-12-05)
+
+- Ortam: izole kopya (`next build` exit 0), atılabilir `/private/tmp/abys-e2e-*` PGlite, port 3241 (3100–3103'e dokunulmadı), sentetik iki kurum ve 7 kullanıcı (ceo, auditor, analyst, data_admin, sys_admin). Tur sonunda yalnızca bu sunucu durduruldu ve DB silindi.
+- `first-use-browser-smoke.mjs` 14/14, `connected-outcome-browser-smoke.mjs` 12/12. Geçici ürün deneyimi betiği 27/27 (ilk koşuda betik hatası düzeltildi; ikinci koşudaki tek kırmızı, beklenen kendi-kurum politikasından kaynaklandı ve kaynak kimliği bazlı izolasyon kontrolüyle doğrulandı).
+- Altın kayıt: tek/çok kaynak, eşit öncelik reddi, TR/EN mesajları, kazanan değer değişimi geçti (10/10 ve 5/5; ilk iki `canonical-entities` kırmızısı test verisinde e-posta olmamasındandı; birleştirme yalnızca e-posta/SKU ile yapılır).
+- Bulunan ve düzeltilen hata: güven sırası sonuç/hata mesajı sayfa başında çıkıyor ve bölümden görünmüyordu; başarı/hata metni EN'de Türkçe kalıyordu. Düzeltme `src/app/dashboard/discovery/page.tsx` + `src/lib/i18n.ts`; regresyon `tests/browser-acceptance-fixes.test.ts`. Hedefli Vitest 75/75, `tsc` 0, ESLint 0; düzeltmeden sonra yeniden derlenip tarayıcıda tekrar doğrulandı.
+- Kapsam dışı/açık: dört-göz onayı, üretim dağıtımı, gerçek ERP/CRM erişimi ve EVREN canlı çağrısı bu turda test edilmedi (insan onayı/erişim gerekir).
+
+## Son kapılar (2026-12-05)
+
+- Güncel (son uygulama kodu değişikliği = analiz brifingi locale, 2026-12-06): `tsc` 0, lint 0, diff-check 0; tam Vitest exit 0 — 245/2 dosya, 3.185 geçti / 16 atlandı, 216,75 sn; izole production build BUILD_EXIT=0 (15 sn, 157 satır, geçici kopya/DB silindi; yerel build, deploy değil).
+- Önceki (404 sayfası TR/EN, 2026-12-06): `npx tsc --noEmit` 0; tam `npm run lint` 0; `git diff --check` 0; tam Vitest exit 0 — 241 dosya geçti / 2 atlandı, 3.168 test geçti / 16 atlandı (3.184), 231,99 sn. Son production build 404 değişikliğinden öncedir. Önceki: operasyon + hafıza i18n 240/2, 3.164/16, 222,49 sn; organizasyon i18n 239/2, 3.157/16, 231,13 sn; seçenekler/keşif i18n 238/2, 3.154/16, 210,72 sn. O değişikliklerden sonra build alındı (aşağıda). Önceki (SOAP 200 Fault doğrulaması sonrası): 237/2 dosya, 3.149/16, 219,03 sn; `npm audit --omit=dev` 0.
+- Production build (güncel, 2026-12-06, operasyon + hafıza i18n sonrası): izole `cp -cR` klon (`.env*` 0, `.git`/`.claude*`/`.swarm`/`.mcp.json`/`.data`/`.next`/desktop runtime hariç), ayrı PGlite; Next.js 16.4.6 `next build` BUILD_EXIT=0 ve sarmalayıcı exit 0 (kullanıcı bildirimi), 35,43 sn, `Compiled successfully`, TypeScript tamamlandı; rota satırı 156 (sarmalayıcı) / 157 (┌├└ sayımı); yalnızca npm `global-ignore-file` uyarısı, Next hata 0; log son kaynak değişikliğinden sonra (02:03:30 > 01:56:49); geçici kopya ve DB yok; sunucu başlatılmadı. **Yerel build, deploy değil.**
+- Production build (önceki, 2026-12-06, seçenekler/keşif i18n sonrası): izole `cp -cR` kopya (`.env*` 0, `.git`/`.claude*`/`.swarm`/`.mcp.json`/`.data`/`.next` hariç), ayrı PGlite; Next.js 16.4.6 `next build` BUILD_EXIT=0 (kullanıcı bildirimi), 35,05 sn, `Compiled successfully`; rota çıktısı 156 (kullanıcı) / 157 (┌├└ sayımı) satır; yalnızca npm `global-ignore-file` yapılandırma uyarısı, Next uyarı/hata yok; geçici kopya ve DB silindi, önizleme portlarına dokunulmadı. **Yerel build, deploy değil.**
+- Production build (önceki, 2026-12-06, son SOAP Fault doğrulamasından sonra): APFS klonlu izole kopyada (`/private/tmp/abys-build-*`, `.env*`/`.git`/`.claude*`/`.data` kopyalanmadı, port açılmadı, dış ağ yok) Next.js 16.4.6 `next build` BUILD_EXIT=0, rota ağacında 157 satır, uyarı/hata satırı yok; geçici kopya silindi. Bu build seçenekler/keşif i18n değişikliğinden öncedir (sonraki build yukarıda). **Yerel build doğrulamasıdır, deploy yapılmadı.**
+- Production build (önceki, SOAP UI): APFS klonlu izole kopyada (`/private/tmp/abys-e2e-soap-*`, `.env*` kopyalanmadı, dış ağ çağrısı yok) `next build` exit 0. Son Next uygulama kaynak değişikliği bu build'e dahildir; sonrasında yalnızca doküman ve smoke betiği (`scripts/soap-form-browser-smoke.mjs`, Next paketine girmez) değişti. Aynı build üzerinde tarayıcı smoke 39/39 exit 0; geçici uygulama/DB/sunucu temizlendi. **Bu yerel bir build doğrulamasıdır, üretim dağıtımı değildir; deploy yapılmadı.**
+- Production build (tarihsel, win32/x64 staging korumasından önce): izole `/private/tmp` kopyada `next build` exit 0; o tarihteki tam Vitest 229 dosya / 3.056 test geçti / 16 atlandı, 212,60 sn. Yerini yukarıdaki güncel kayıt aldı.
+- Windows masaüstü workflow'u (`desktop-windows.yml`) değişmedi: yalnızca statik kontrol 11/11 + `tests/desktop-package.test.ts` 16/16 (win32/x64 koruma regresyonu dahil). **GitHub Actions'ta çalıştırılmadı; `.exe` üretilmedi; imzasız; Windows'ta kurulum testi yapılmadı.** Paketleme Windows x64 runner gerektirir; betik win32/x64 dışında hiçbir build/dosya işlemi yapmadan exit 1 verir.
+- Temizlik: geçici build/DB/sunucu kaldırıldı; 3243 boş; 3100–3103/3200 dokunulmadı. Commit/push/deploy yok.
+
+## Dış bağlam karar paneli tarayıcı kabulü (2026-12-06)
+
+- **Doğrulandı:** `scripts/external-context-browser-smoke.mjs` gerçek Chrome 19/19 exit 0 (izole build + atılabilir PGlite + port 3244; sentetik gözlem; data_admin içe alım 201 / review 403; inceleme yetkisiz rol panelde dış bağlam incelemesini görmez; CEO kabul 200 + vakaya bağla 200; vaka kanıtına girer). Hedefli dış bağlam testleri 3 dosya 11/11; `tsc` 0, lint 0, diff-check 0. Uygulama kodu değişmedi.
+- Açık: gerçek dış sağlayıcı fetcher'ı, otomatik lisans uyum denetimi, hukuki inceleme.
+
+## SOAP okuma konnektörü (2026-12-05)
+
+- `soap-generic`: genel SOAP RPC tek okuma operasyonu; tam host:port allowlist; kimlik yalnızca ortam değişkeni adıyla. Birim/API testleri sahte istemciyle.
+- **Doğrulandı:** `/dashboard/connectors` TR/EN SOAP oluşturma formu ve tarayıcı kabulü — `scripts/soap-form-browser-smoke.mjs` gerçek Chrome 39/39 exit 0 (izole APFS klon uygulama, atılabilir PGlite, port 3243; yalnızca oluşturma API'si, sahte uç noktaya bağlanılmadı; 390px taşma yok). Hedefli konnektör/i18n 10 dosya 191/191.
+- **Doğrulandı:** zamanlanmış SOAP senkronu mevcut zamanlayıcıyla (`tests/soap-scheduled-sync.test.ts` 5/5: vade, kurum kapsamı, checkpoint, idempotens, kiracı izolasyonu, Fault maskeleme; sahte istemci, gerçek ağ yok). Hedefli konnektör/zamanlayıcı paketi 12 dosya 219/219.
+- Güncel tam Vitest (2026-12-06): exit 0, 3.149 geçti / 16 atlandı (237 dosya geçti / 2 atlandı), 219,03 sn. `tsc` 0, `npm run lint` 0, `npm audit --omit=dev` 0, `git diff --check` 0. İzole production build (2026-12-06, son SOAP Fault doğrulamasından sonra) exit 0.
+- **Doğrulandı (2026-12-06):** HTTP 200 Fault, HTTP 500 Fault ile aynı maskeli sözleşmeyi kullanır; API testi sync yanıtı, `connector_sync_runs.error`, audit, runs API ve probe'da uzun/Base64/kısa sır parçası olmadığını doğrular (mutasyon kontrolüyle). Hedefli 8 dosya 199/199. Zamanlanmış test gerçek `runDueConnectorSyncs` kullanır; uygulama içi zamanlayıcı tik'i test edilmez.
+- Açık: canlı SOAP servisi doğrulaması; bağlantı testi/senkron tarayıcıda çalıştırılmadı; WSDL, sayfalama, WS-Security, MTOM, hesaplanan KPI/süreç olayı yok.
+
 ## Öncelikli kuyruklar
 
 | Departman | Hazır iş | Kabul kanıtı | Durum |
@@ -40,13 +74,13 @@ otoritedir; buradaki bir yetenek yalnızca kod bulunduğu için tamamlanmış sa
 | Platform & Architecture | Aksiyon yürütme olayları ve karar-yürütme bağlantısı | Tip kontrolü + hedefli testler | Test edildi |
 | Enterprise Connectivity | Eşleme sürümleme ve zamanlayıcı akışının tarayıcı doğrulaması | Gerçek Chromium: mapping v2 approval/readback, schedule save/disable ve ayrı scheduled trigger run (10 read/10 write); sentetik JSONPlaceholder fixture | Test edildi |
 | Intelligence & Digital Twin | Aralık isabeti, güven kovası kalibrasyonu ve kabul oranı | Deterministik birim + DB entegrasyon testi | Test edildi |
-| Product Experience | Karar defteri ve aksiyon ekranlarının mevcut ABYS diliyle gösterimi | Tip/lint + tarayıcı | Tarayıcı bekliyor |
+| Product Experience | Karar defteri ve aksiyon ekranlarının mevcut ABYS diliyle gösterimi | Gerçek Chrome (2026-12-05): karar defteri, vaka detayı, aksiyon geçişi, rol 403'leri, TR/EN, mobil 390px | Tarayıcı E2E (seçili akış) |
 | Security, Quality & Reliability | Aksiyon geçişleri, audit rollback ve append-only olay incelemesi | `tests/action-governance.test.ts` | Test edildi |
 
 ## Son doğrulanmış yetenekler
 
 - Eşleme onayı ve append-only sürüm geçmişi; iyimser kilit ve tenant izolasyonu.
-- Altın kayıt güven sırası düzenleyicisi; tarayıcı doğrulaması bekliyor.
+- Altın kayıt güven sırası düzenleyicisi; gerçek Chrome'da çok kaynaklı kazanan değişimi, eşit öncelik reddi, rol ve kiracı sınırı doğrulandı (2026-12-05).
 - Deterministik kaynak tahsisi; optimal/feasible/infeasible ayrımı ve node limitinde sahte optimal yok.
 - Senaryo toplamının açık varsayımla dijital ikiz karşılaştırması; para birimleri toplanmıyor.
 - Görev sınıflandırıcısı yalnızca gerçek doğrulama komutlarını test olarak sayıyor.

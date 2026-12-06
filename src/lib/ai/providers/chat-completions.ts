@@ -581,6 +581,7 @@ const briefingSchema: JsonSchema = {
 };
 
 async function generateBriefing(profile: ChatCompletionsProfile, params: BriefingParams): Promise<Briefing> {
+  const locale = params.locale ?? "tr";
   const prompt = `Görev: yönetici için 30 Seconds to Clarity brifingi üret.
 
 Rol: ${params.roleLabel}
@@ -596,7 +597,7 @@ Tam olarak şu alanları üret:
 - problem: en kritik sorunu veya nedenini tek cümleyle açıkla.
 - action: şimdi yapılması gereken uygulanabilir adımı tek cümleyle belirt.
 
-Genel geçer sözler kullanma. Verilmeyen sayı veya gerçek üretme. Türkçe yaz.`;
+Genel geçer sözler kullanma. Verilmeyen sayı veya gerçek üretme. ${locale === "en" ? "Write all three fields in English." : "Türkçe yaz."}`;
   return parseJson<Briefing>(
     await complete(profile, { prompt, schema: briefingSchema, schemaName: "abys_briefing", maxTokens: 4096 }), profile.label
   );

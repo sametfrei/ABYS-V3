@@ -75,6 +75,31 @@ describe("OpenAI uyumlu sağlayıcı", () => {
     expect(openAiCompatibleProvider.id).toBe("openai_compatible");
   });
 
+  it("İngilizce locale istendiğinde brifing alanlarını İngilizce üretmesini ister", async () => {
+    process.env.AI_OPENAI_BASE_URL = "https://llm.example.com/v1";
+    process.env.AI_OPENAI_MODEL = "test-model";
+    let prompt = "";
+    global.fetch = vi.fn(async (_input, init) => {
+      const request = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
+      prompt = request.messages.map((message) => message.content).join("\n");
+      return sseResponse([
+        { choices: [{ delta: { content: JSON.stringify({ status: "Status", problem: "Problem", action: "Action" }) }, finish_reason: "stop" }] },
+        "[DONE]",
+      ]);
+    }) as unknown as typeof fetch;
+
+    const result = await openAiCompatibleProvider.generateBriefing({
+      roleLabel: "CEO",
+      roleFocus: "Strategy",
+      scenario: "Revenue is falling.",
+      locale: "en",
+    });
+
+    expect(result).toEqual({ status: "Status", problem: "Problem", action: "Action" });
+    expect(prompt).toContain("Write all three fields in English.");
+    expect(prompt).not.toContain("Türkçe yaz.");
+  });
+
   it("anahtar yoksa Authorization başlığı göndermez (yerel sunucular)", async () => {
     process.env.AI_OPENAI_BASE_URL = "http://127.0.0.1:8000/v1";
     process.env.AI_OPENAI_MODEL = "yerel-model";

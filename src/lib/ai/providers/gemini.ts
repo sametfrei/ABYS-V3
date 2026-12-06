@@ -80,6 +80,7 @@ const briefingSchema = {
 
 async function generateBriefing(params: BriefingParams): Promise<Briefing> {
   const { roleLabel, roleFocus, scenario } = params;
+  const locale = params.locale ?? "tr";
 
   const prompt = `Sen ABYS Intelligence adlı bir yönetici karar-destek asistanısın.
 Rol: ${roleLabel}
@@ -95,7 +96,9 @@ Genel geçer laf kalabalığı yapma, girdide verilen bilgiye sadık kal, varsay
 Senaryo:
 """
 ${fenceUntrusted(scenario)}
-"""`;
+"""
+
+${locale === "en" ? "Write all three fields in English." : "Üç alanın tamamını Türkçe yaz."}`;
 
   const ai = getClient();
   const result = await generateContentSafe(ai, {

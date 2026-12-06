@@ -189,7 +189,26 @@ describe("POST /api/analyze — girdi doğrulaması", () => {
       roleLabel: "CEO",
       roleFocus: expect.any(String),
       scenario: "Gelir %8 düştü",
+      locale: "tr",
     });
+  });
+
+  it("İngilizce arayüz dilini sağlayıcıya taşır", async () => {
+    const res = await analyzePOST(
+      post("/api/analyze", { roleId: "ceo", scenario: "Revenue is falling", locale: "en" })
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.generateBriefing).toHaveBeenCalledWith({
+      roleLabel: "CEO",
+      roleFocus: expect.any(String),
+      scenario: "Revenue is falling",
+      locale: "en",
+    });
+  });
+
+  it("desteklenmeyen arayüz dili için 400 döner", async () => {
+    const res = await analyzePOST(post("/api/analyze", { roleId: "ceo", scenario: "Revenue is falling", locale: "fr" }));
+    expect(res.status).toBe(400);
   });
 
   it("doğrulamayı geçen gövdede downstream hata 400 değil 502 olur", async () => {

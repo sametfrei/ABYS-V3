@@ -8,6 +8,8 @@ export interface BriefingParams {
   roleLabel: string;
   roleFocus: string;
   scenario: string;
+  /** Output language follows the user's interface locale; omitted callers retain Turkish. */
+  locale?: "tr" | "en";
 }
 
 export interface DailyBriefingParams {

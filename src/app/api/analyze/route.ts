@@ -23,6 +23,7 @@ const MAX_SCENARIO_LEN = 4000;
 const analyzeBodySchema = z.object({
   roleId: z.unknown(),
   scenario: z.unknown(),
+  locale: z.enum(["tr", "en"]).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
       roleLabel: role.label,
       roleFocus: role.focus,
       scenario,
+      locale: parsed.data.locale ?? "tr",
     });
     // WP8: senaryo brifingi kayıtlı veriye dayanmaz; AI taslağı olarak işaretlenir.
     return NextResponse.json(markAiDraft(briefing, provider.id));

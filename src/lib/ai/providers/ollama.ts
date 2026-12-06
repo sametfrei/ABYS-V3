@@ -242,6 +242,7 @@ const briefingSchema = {
 
 async function generateBriefing(params: BriefingParams): Promise<Briefing> {
   const { roleLabel, roleFocus, scenario } = params;
+  const locale = params.locale ?? "tr";
   const prompt = `Sen ABYS Intelligence adlı bir yönetici karar-destek asistanısın.
 Rol: ${roleLabel}
 Bu rolün odak alanı: ${roleFocus}
@@ -251,7 +252,7 @@ Aşağıda bu rolün girdiği ham durum/senaryo açıklaması var. Buna dayanara
 - problem: bunun asıl nedeni ne (tek cümle, somut, varsa sayısal referans ver)
 - action: şimdi ne yapılmalı (tek cümle, uygulanabilir, spesifik)
 
-Genel geçer laf kalabalığı yapma, girdide verilen bilgiye sadık kal. Türkçe yaz.
+Genel geçer laf kalabalığı yapma, girdide verilen bilgiye sadık kal. ${locale === "en" ? "Write the status, problem and action in English." : "Türkçe yaz."}
 
 Senaryo:
 """

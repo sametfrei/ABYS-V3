@@ -129,7 +129,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ roleId: profile.roleId, scenario }),
+        body: JSON.stringify({ roleId: profile.roleId, scenario, locale }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? t(locale, "analysis.unknownError"));

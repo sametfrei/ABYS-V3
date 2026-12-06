@@ -97,6 +97,14 @@ async function assessRisk(params: AssessRiskParams): Promise<RiskAssessment[]> {
 
 async function generateBriefing(params: BriefingParams): Promise<Briefing> {
   const ev = facts(params.scenario, 1);
+  if (params.locale === "en") {
+    return {
+      // A captured excerpt is original input, not model-generated language.
+      status: ev[0] ?? "The situation was read from the input.",
+      problem: "Signals indicate an operational deviation (demo mode).",
+      action: "Prioritize and monitor the highest-impact bottleneck.",
+    };
+  }
   return {
     status: ev[0] ?? "Durum girdiden okundu.",
     problem: "Sinyaller operasyonel bir sapmaya işaret ediyor (demo modu).",
