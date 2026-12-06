@@ -21,6 +21,7 @@
     "build": "next build",
     "start": "next start",
     "db:migrate": "tsx scripts/db-migrate.ts",
+    "db:backup": "tsx scripts/db-backup.ts",
     "runtime:inventory": "node scripts/runtime-inventory.mjs",
     "lint": "eslint",
     "test": "vitest run",

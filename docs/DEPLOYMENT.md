@@ -154,6 +154,35 @@ git checkout <önceki-sha> && GIT_SHA=<önceki-sha> docker compose up -d --build
 
 Veri volume'u (`abys-data`) dağıtımdan bağımsızdır; imaj değişimi veriyi silmez.
 
+### 6a. PGlite soğuk yedek, doğrulama ve geri yükleme (`npm run db:backup`)
+
+PGlite tek süreçlidir ve sıcak kopyası tutarsız olabilir. Bu yüzden yedek ve geri yükleme yalnızca DB dizinini kullanan sunucu **durdurulduktan sonra** yapılır. `--server-stopped` bayrağı, operatörün sunucuyu durdurduğunu beyan etmesidir. Hedef her zaman `ABYS_DB_DIR` ile açıkça verilir. `DATABASE_URL`/`ABYS_DATABASE_URL` tanımlıysa araç reddeder (exit 2): yönetilen PostgreSQL için sağlayıcının anlık görüntüsü veya `pg_dump` kullanılır.
+
+```bash
+export ABYS_DB_DIR=/yol/abys-db            # sunucu durdurulmuş olmalı
+npm run db:backup -- --backup  --server-stopped --out /yedekler/abys-db-$(date +%Y%m%d-%H%M%S)
+npm run db:backup -- --verify  --from /yedekler/abys-db-20261207-010000
+npm run db:backup -- --restore --server-stopped --from /yedekler/abys-db-20261207-010000
+```
+
+- `--backup`: dizini kopyalar, kaynak ile kopyanın dosya başına sha256 + boyut manifestini karşılaştırır, kopya sırasında kaynağın değişmediğini doğrular ve `<yedek>.manifest.json` yazar. Yedek kökü ve alt dizinleri `0700`, dosyaları ve manifest `0600` olur (yalnız sahibi okur). Doğrulanamayan yarım yedek silinir; kaynak DB'ye dokunulmaz. Var olan yedeğin üzerine yazmaz. DB dizininin içine yedek almaz.
+- `--verify`: yedeği manifestle yeniden karşılaştırır. Eşleşmezse exit 1 döner.
+- `--restore`: önce yedeği doğrular; bozuk yedekte DB'ye hiç dokunmadan exit 1 döner. Mevcut DB'yi silmez, `<db>.pre-restore-<zaman>` adıyla kenara alır. Sonra yedeği yerine kopyalar ve manifestle doğrular. Kopya veya doğrulama başarısız olursa yarım hedefi siler ve kenara alınan DB'yi atomik rename ile geri koyar. Önceki DB yoksa yarım hedef temizlenir. Geri dönüş sonucu stderr'e yazılır (`restored_previous` / `removed_partial` / `failed`). Geri yüklemeyi sunucuyla aynı kullanıcıyla çalıştırın; yedek dosyaları `0600` olduğundan başka kullanıcı okuyamaz.
+- Kaynak DB'de, kopyada, yedek kökünde veya geri yükleme kaynağında sembolik bağlantı ya da özel dosya (FIFO, soket, aygıt) varsa işlem hiçbir şey yazmadan durur (exit 1). Bağlantılar izlenmez (`lstat`), kapsama denetimleri gerçek yollarla (`realpath`) yapılır. Böylece ağaç dışındaki dosyalar okunmaz ve izinleri değiştirilmez.
+- Çıktı yalnızca dosya sayısı, bayt ve özet hash içerir. Veri, bağlantı dizesi veya sır yazdırılmaz.
+- Çıkış kodları: 0 başarılı, 1 doğrulama/işlem hatası, 2 kullanım hatası.
+- Önerilen sıra: sunucuyu durdur → `--backup` → (migration/güncelleme) → sunucuyu başlat → `/api/health` kontrolü. Sorun çıkarsa: sunucuyu durdur → `--restore` → eski build ile başlat.
+- Docker volume'ünde çalışıyorsanız aracı servis durdurulmuşken aynı volume'ü bağlayan tek seferlik bir konteynerde çalıştırın.
+
+**PGlite ile yönetilen PostgreSQL ayrımı**
+
+| Backend | Yedek | Geri yükleme | Sorumlu |
+|---|---|---|---|
+| PGlite (`ABYS_DB_DIR`, masaüstü ve tek sunuculu kurulum) | `npm run db:backup -- --backup --server-stopped --out …` (sunucu durdurulmuş) | `npm run db:backup -- --restore --server-stopped --from …` | ABYS operatörü |
+| Yönetilen PostgreSQL (`DATABASE_URL`/`ABYS_DATABASE_URL`) | Sağlayıcının otomatik yedeği ve PITR/anlık görüntüsü; ek olarak `pg_dump --format=custom` | Sağlayıcı konsolundan PITR/anlık görüntü veya `pg_restore` ile **yeni** bir veritabanına; doğrulandıktan sonra bağlantı değiştirilir | Veritabanı sahibi / sağlayıcı |
+
+`db:backup` yönetilen PostgreSQL hedefini bilerek reddeder. Sağlayıcı yedeğinin saklama süresi, şifreleme, PITR penceresi ve geri yükleme provası üretimden önce sağlayıcı tarafında yapılandırılıp kanıtlanmalıdır. Bu repo henüz yönetilen bir PostgreSQL'e bağlanmadı; bu adım dış bağımlılıktır.
+
 
 ## 7. GitHub Actions doğrulaması ve Container Registry yayını
 
