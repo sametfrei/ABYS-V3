@@ -116,3 +116,18 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | Tam `npm audit` | FAIL — 11 moderate | Geliştirme `electron-builder` zinciri; değişmedi |
 | İzole production build | PASS | BUILD_EXIT=0, 158 rota satırı; yerel build, deploy değil |
 | Kalan API metni istisnaları | AÇIK | 33 `err.message` geçişi (`src/lib` fırlatma noktaları), zod özel mesajları (24 + 7), webhook makine mesajları |
+
+## Kalan API hata istisnaları (2026-12-06, gece — üçüncü artım)
+
+| Kapı | Sonuç | Kapsam |
+|---|---:|---|
+| `err.message` geçişleri | PASS | 33 orijinal + 9 sonradan bulunan + NDJSON/SSE/Bitrix senkron kanalları: bilinen mesaj katalogdan TR/EN (186 TR + 30 EN kaynaklı şablon), bilinmeyen → sabit yerelleştirilmiş yedek + yalnızca sunucu günlüğü |
+| Zod özel mesajları | PASS (gerekçeli istisna hariç) | Rotalarda 24 + `route-schemas` 12 `parseBody`/`localizedServerText` ile TR/EN; yerleşik zod mesajları istek dilinde; `validation.ts` 7'nin 1'i (source) yerelleşir, 6 olay şeması mesajı API anahtarlı ağ geçidi sözleşmesinde kalır |
+| Sızıntı testi | PASS | SQL/yığın/yol/sır/sağlayıcı yanıtı istemciye gitmez (birim + gerçek NDJSON akışı) |
+| Statik envanter | PASS | İstisna listesi dışında ham `err.message`/`X instanceof Error ? X.message` yanıtı yok; sabit Türkçe `new Response` yok |
+| Hedefli test | PASS — 38/38 | `api-error-public-text` 17, `api-error-i18n` 16, `require-session-i18n` 5 (yeni dosya + mevcut) |
+| Tam Vitest | PASS — 3.425 geçti, 16 atlandı | 254 dosya geçti / 2 atlandı; `tsc`, ESLint, diff-check exit 0 |
+| `npm audit --omit=dev` | PASS — 0 | |
+| Tam `npm audit` | FAIL — 11 moderate | Geliştirme `electron-builder` zinciri; değişmedi |
+| İzole production build | PASS | BUILD_EXIT=0, 158 rota satırı; yerel build, deploy değil |
+| Kalan istisnalar | AÇIK (gerekçeli) | İmzalı webhook `verdict.message` + 2 tekrar mesajı, Bitrix24 olay webhook'u, konnektör çalıştırma teşhisi ×2 (maskeli), yönetici AI testi teşhisi (maskeli), integration events `reason` ×4, Ask `synthesisNote` |
