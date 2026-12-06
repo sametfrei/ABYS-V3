@@ -102,4 +102,3 @@ Böylece tam Vitest koşusundaki 16 koşullu atlamadan 11'i ayrı ve uygun izole
 | Tam `npm audit` | FAIL — 11 moderate (exit 1) | Yalnız geliştirme `electron-builder` 26.x zinciri (`glob`/`minimatch`); güvenli uyumlu düzeltme yok (npm önerisi major düşürme). Kabul kararı gerekli |
 | İzole production build | PASS | BUILD_EXIT=0, 158 rota satırı; yerel build, deploy değil |
 | API hata i18n | Kısmi | `requireSession` düzeltildi; 53 sabit Türkçe `error:` satırı ve yalnızca-Türkçe `permissionError` çağrıları açık |
-
