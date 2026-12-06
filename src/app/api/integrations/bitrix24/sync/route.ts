@@ -13,6 +13,7 @@ import {
 import { quarantineIssue } from "@/lib/db/repos/data-quality";
 import { upsertCanonicalRecords } from "@/lib/db/repos/connectors";
 import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
+import { localizeServerMessage } from "@/lib/server-messages";
 
 /**
  * Demo modda sentetik Bitrix24 kayıtlarını mapper/sync zincirinden geçirir;
@@ -50,7 +51,9 @@ export async function POST() {
         ...result.errors,
         {
           entity: "config",
-          message: `Kanonik kayıtlar kalıcılaştırılamadı: ${err instanceof Error ? err.message : "bilinmeyen hata"}`,
+          // Kalıcı veri (çalıştırma kaydı/karantina) Türkçe kaynak metinle tutulur; yalnızca bilinen
+          // alan mesajı taşınır, SQL/sürücü ayrıntısı istemciye ve karantinaya yazılmaz (sunucu günlüğünde).
+          message: `Kanonik kayıtlar kalıcılaştırılamadı: ${knownDetail(err)}`,
         },
       ],
     };
@@ -86,4 +89,10 @@ export async function POST() {
     cursor: result.cursor,
   };
   return NextResponse.json({ ...publicResult, persistedCount, quarantined });
+}
+
+function knownDetail(err: unknown): string {
+  if (err instanceof Error && localizeServerMessage(err.message, "tr") !== null) return err.message;
+  console.error("[bitrix24/sync] kanonik kayıt hatası:", err);
+  return "bilinmeyen hata";
 }

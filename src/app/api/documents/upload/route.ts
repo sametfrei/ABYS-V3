@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
-import { localizedError, localizedErrorWith, permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, permissionDenied, apiErrorText, publicErrorText, localizedServerText } from "@/lib/api-i18n";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { insertDocument } from "@/lib/db/repos/documents";
 import { extractText } from "@/lib/documents/extract";
@@ -49,9 +49,12 @@ export async function POST(req: NextRequest) {
     String(form.get("title") ?? "").trim() || fallbackTitle
   );
   if (!titleParsed.success) {
-    const message = titleParsed.error.issues
-      .map((issue) => `${issue.path.join(".") || "başlık"}: ${issue.message}`)
-      .join("; ");
+    const headerLabel = await apiErrorText("api.err.headerPathPlaceholder");
+    const message = (
+      await Promise.all(
+        titleParsed.error.issues.map(async (issue) => `${issue.path.join(".") || headerLabel}: ${await localizedServerText(issue.message)}`)
+      )
+    ).join("; ");
     return localizedErrorWith(req, "api.documents.invalidTitle", 400, { details: message });
   }
   const title = titleParsed.data;
@@ -59,7 +62,7 @@ export async function POST(req: NextRequest) {
   // allowedRoles: yalnızca tanımlı RBAC rolleri; bilinmeyen rol 400.
   const rolesParsed = parseAllowedRoles(form.get("allowedRoles"));
   if (!rolesParsed.ok) {
-    return NextResponse.json({ error: rolesParsed.error }, { status: 400 });
+    return NextResponse.json({ error: await localizedServerText(rolesParsed.error) }, { status: 400 });
   }
   const allowedRoles = rolesParsed.allowedRoles;
 
@@ -69,8 +72,7 @@ export async function POST(req: NextRequest) {
   try {
     ({ text, sourceType } = await extractText(buf, file.type || "", file.name));
   } catch (err) {
-    const message = err instanceof Error ? err.message : await apiErrorText("api.err.textExtractFailed");
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json({ error: await publicErrorText(err, "api.err.textExtractFailed") }, { status: 400 });
   }
 
   const { documentId, chunkCount } = await insertDocument({

@@ -12,7 +12,7 @@ import {
   MAX_OPTIMIZATION_VALUE_PER_UNIT,
   optimizeResourceAllocation,
 } from "@/lib/optimization";
-import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 const resourcesPerUnitSchema = z
   .record(
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : await apiErrorText("api.err.optimizationInputInvalid") },
+      { error: await publicErrorText(err, "api.err.optimizationInputInvalid") },
       { status: 400 }
     );
   }

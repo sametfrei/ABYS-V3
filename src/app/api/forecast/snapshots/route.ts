@@ -15,7 +15,7 @@ import {
 import { MAX_FORECAST_HORIZON, MIN_FORECAST_POINTS, forecastSeries } from "@/lib/forecasting";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { parseListLimit } from "@/lib/data/route-schemas";
-import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText, localizedServerText } from "@/lib/api-i18n";
 
 const postSchema = z.object({
   label: z.string().trim().min(1).max(200),
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
   if (rawLimit !== null) {
     const parsedLimit = parseListLimit(rawLimit);
     if (!parsedLimit.ok) {
-      return NextResponse.json({ error: await apiErrorText("api.err.invalidLimit", { value: parsedLimit.error }) }, { status: 400 });
+      return NextResponse.json({ error: await apiErrorText("api.err.invalidLimit", { value: await localizedServerText(parsedLimit.error) }) }, { status: 400 });
     }
     limit = parsedLimit.limit;
   }

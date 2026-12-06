@@ -3,6 +3,10 @@ import { z } from "zod";
 import type { ZodType } from "zod";
 import { apiErrorText, resolveServerLocale } from "@/lib/api-i18n";
 import { t } from "@/lib/i18n";
+import { localizeServerMessage } from "@/lib/server-messages";
+import { en as zodEn, tr as zodTr } from "zod/v4/locales";
+
+const ZOD_LOCALE_ERROR = { tr: zodTr().localeError, en: zodEn().localeError } as const;
 
 /**
  * Merkezi girdi doğrulama yardımcısı. JSON ayrıştırma hatası ve şema
@@ -42,12 +46,13 @@ export async function parseBody<T>(
     return { ok: false, response: NextResponse.json({ error: await apiErrorText("api.err.invalidRequestBody", undefined, req) }, { status: 400 }) };
   }
 
-  const result = schema.safeParse(json);
+  const locale = await resolveServerLocale(req);
+  // Yerleşik zod mesajları istek diline göre; şemadaki özel mesajlar önceliklidir ve katalogdan çevrilir.
+  const result = schema.safeParse(json, { error: ZOD_LOCALE_ERROR[locale] });
   if (!result.success) {
-    const locale = await resolveServerLocale(req);
     // Alan yolu ve şema mesajı (zod) değer olarak taşınır; önek ve "gövde" yer tutucusu yerelleşir.
     const message = result.error.issues
-      .map((issue) => `${issue.path.join(".") || t(locale, "api.err.bodyPathPlaceholder")}: ${issue.message}`)
+      .map((issue) => `${issue.path.join(".") || t(locale, "api.err.bodyPathPlaceholder")}: ${localizeServerMessage(issue.message, locale) ?? issue.message}`)
       .join("; ");
     return {
       ok: false,

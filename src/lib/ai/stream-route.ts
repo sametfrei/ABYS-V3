@@ -7,8 +7,14 @@
  * {"type":"ping"} atar, bitince {"type":"result","data":...} ya da
  * {"type":"error","error":...} gönderir. İstemci karşılığı: lib/ndjson-client.ts
  */
+import { resolveServerLocale } from "@/lib/api-i18n";
+import { t } from "@/lib/i18n";
+import { localizeServerMessage } from "@/lib/server-messages";
+
 export function streamedJsonResponse<T>(work: () => Promise<T>): Response {
   const encoder = new TextEncoder();
+  // Dil istek kapsamındayken çözülür; akış içinde çerez bağlamı olmayabilir.
+  const localePromise = resolveServerLocale();
   const stream = new ReadableStream({
     async start(controller) {
       const send = (obj: unknown) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
@@ -25,8 +31,12 @@ export function streamedJsonResponse<T>(work: () => Promise<T>): Response {
         const data = await work();
         send({ type: "result", data });
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Bilinmeyen hata.";
-        send({ type: "error", error: message });
+        // Yalnızca katalogdaki bilinen sunucu mesajları (AI kapısı, doğrulama) istemciye gider;
+        // sağlayıcı/altyapı ham hatası sunucu günlüğünde kalır.
+        const locale = await localePromise;
+        const known = err instanceof Error ? localizeServerMessage(err.message, locale) : null;
+        if (known === null) console.error("[ai-stream] istemciye gösterilmeyen hata ayrıntısı:", err);
+        send({ type: "error", error: known ?? t(locale, "api.err.aiProviderFailed") });
       } finally {
         clearInterval(heartbeat);
         controller.close();

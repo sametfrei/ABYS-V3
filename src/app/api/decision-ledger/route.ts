@@ -5,7 +5,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getLedgerEntries, getLedgerSummary } from "@/lib/db/repos/decision-ledger";
 import { parseListLimit } from "@/lib/data/route-schemas";
-import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText, localizedServerText } from "@/lib/api-i18n";
 
 /**
  * GET /api/decision-ledger — karar geçmişi ve kaydedilmiş sonuçlar.
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
 
   const parsedLimit = parseListLimit(new URL(req.url).searchParams.get("limit"));
   if (!parsedLimit.ok) {
-    return NextResponse.json({ error: await apiErrorText("api.err.invalidLimit", { value: parsedLimit.error }) }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.invalidLimit", { value: await localizedServerText(parsedLimit.error) }) }, { status: 400 });
   }
 
   const [summary, entries] = await Promise.all([

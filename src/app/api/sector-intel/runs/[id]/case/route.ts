@@ -3,7 +3,7 @@ import { createCaseFromSolutionRun, getSolutionRun, SolutionCaseError } from "@/
 import { buildSolutionCase, productSectorFor } from "@/lib/sector-intel/solution-case";
 import { requireSession } from "../../../session";
 import { getConfidenceCalibration } from "@/lib/db/repos/decision-ledger";
-import { apiErrorText } from "@/lib/api-i18n";
+import { apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 /**
  * POST — kullanıcı verisiyle yapılan çözüm analizini karar vakasına çevirir.
@@ -32,7 +32,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json(out, { status: out.created ? 201 : 200 });
   } catch (err) {
     if (err instanceof SolutionCaseError) {
-      return NextResponse.json({ error: err.message, code: err.code }, { status: err.code === "not_found" ? 404 : 409 });
+      return NextResponse.json({ error: await publicErrorText(err, "api.err.solutionCaseFailed"), code: err.code }, { status: err.code === "not_found" ? 404 : 409 });
     }
     throw err;
   }

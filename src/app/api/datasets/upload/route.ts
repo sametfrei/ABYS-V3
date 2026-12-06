@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
-import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText, publicErrorText, localizedServerText } from "@/lib/api-i18n";
 import { parseTable } from "@/lib/data/parse-table";
 import {
   KPI_UPLOAD_MAX_ENTRIES,
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
       });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message.slice(0, 200) : await apiErrorText("api.err.fileParseFailed") },
+      { error: await publicErrorText(err, "api.err.fileParseFailed") },
       { status: 400 }
     );
   }
@@ -203,6 +203,11 @@ export async function POST(req: NextRequest) {
     errorCount: errors.length,
   };
 
+  // Satır hata metinleri istemci diline çevrilir (bilinen şablonlar); satır/sütun alanları aynen kalır.
+  const reportedErrors = await Promise.all(
+    errors.slice(0, MAX_REPORTED_ERRORS).map(async (e) => ({ ...e, message: await localizedServerText(e.message) }))
+  );
+
   if (mode === "preview") {
     return NextResponse.json({
       mode,
@@ -210,7 +215,7 @@ export async function POST(req: NextRequest) {
       mapping,
       sample: rows.slice(0, 5),
       summary,
-      errors: errors.slice(0, MAX_REPORTED_ERRORS),
+      errors: reportedErrors,
     });
   }
 
@@ -219,7 +224,7 @@ export async function POST(req: NextRequest) {
       {
         error: await apiErrorText("api.err.fileHasInvalidRows"),
         summary,
-        errors: errors.slice(0, MAX_REPORTED_ERRORS),
+        errors: reportedErrors,
       },
       { status: 400 }
     );

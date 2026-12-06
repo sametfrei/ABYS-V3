@@ -17,7 +17,7 @@ import { getSemanticGraph } from "@/lib/db/repos/semantic-graph";
 import { listKpiObservationSummaries } from "@/lib/db/repos/kpi-values";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { listPendingKpiDrafts } from "@/lib/understanding/kpi-draft-store";
-import { localizedError, localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
+import { localizedError, localizedErrorFromCookies, permissionDenied, publicErrorText } from "@/lib/api-i18n";
 
 const confirmSchema = z.object({
   packId: z.string().trim().min(1).max(100),
@@ -177,7 +177,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof BusinessProfileError) {
       const status =
         err.code === "INVALID_SUBSECTOR" || err.code === "PACK_NOT_DETECTED" ? 400 : 409;
-      return NextResponse.json({ error: err.message, code: err.code }, { status });
+      return NextResponse.json({ error: await publicErrorText(err, "api.err.businessProfileFailed"), code: err.code }, { status });
     }
     throw err;
   }

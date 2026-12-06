@@ -13,7 +13,7 @@ import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { parseTable } from "@/lib/data/parse-table";
 import { sectorIdSchema } from "@/lib/data/route-schemas";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { localizedError, permissionDenied, rateLimitText, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, rateLimitText, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 export const maxDuration = 600;
 
@@ -53,8 +53,7 @@ async function readRawTextFromForm(req: NextRequest): Promise<FormReadResult> {
   try {
     table = parseTable(buf, file.type || "", file.name);
   } catch (err) {
-    const message = err instanceof Error ? err.message : await apiErrorText("api.err.fileParseFailed");
-    return { error: message, status: 400 };
+    return { error: await publicErrorText(err, "api.err.fileParseFailed"), status: 400 };
   }
 
   if (table.headers.length === 0 && table.rows.length === 0) {

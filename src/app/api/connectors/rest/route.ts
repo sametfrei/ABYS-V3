@@ -9,7 +9,7 @@ import { parseKpis } from "@/lib/kpi";
 import { parseBody } from "@/lib/validation";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError, localizedErrorWith, permissionDenied } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, permissionDenied, publicErrorText, apiErrorText } from "@/lib/api-i18n";
 import { fetchPinned } from "@/lib/net/pinned-fetch";
 import { SsrfError } from "@/lib/net/ssrf";
 
@@ -77,13 +77,13 @@ export async function POST(req: NextRequest) {
     }
     text = await res.text();
   } catch (err) {
-    const message =
+    const publicText =
       err instanceof SsrfError
-        ? err.message
+        ? await publicErrorText(err, "api.err.requestFailed")
         : err instanceof Error && /zaman aşımı/.test(err.message)
-          ? "İstek zaman aşımına uğradı (15sn)."
-          : "İstek başarısız oldu.";
-    return NextResponse.json({ error: message }, { status: err instanceof SsrfError ? 400 : 502 });
+          ? await apiErrorText("api.err.requestTimeout15")
+          : await apiErrorText("api.err.requestFailed");
+    return NextResponse.json({ error: publicText }, { status: err instanceof SsrfError ? 400 : 502 });
   }
 
   if (!text.trim()) {

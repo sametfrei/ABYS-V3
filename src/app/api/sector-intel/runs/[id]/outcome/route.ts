@@ -5,6 +5,7 @@ import { recordMeasuredSolutionOutcome, SolutionOutcomeError } from "@/lib/db/re
 import { compareOutcome, describeOutcome } from "@/lib/sector-intel/outcome";
 import { getTool } from "@/lib/sector-intel/tools";
 import { requireSession } from "../../../session";
+import { publicErrorText } from "@/lib/api-i18n";
 
 const schema = z.object({ followUpRunId: z.string().trim().min(1).max(60) });
 
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   } catch (err) {
     if (err instanceof SolutionOutcomeError) {
       const status = err.code === "not_found" ? 404 : err.code === "already_measured" ? 409 : 422;
-      return NextResponse.json({ error: err.message, code: err.code }, { status });
+      return NextResponse.json({ error: await publicErrorText(err, "api.err.outcomeMeasureFailed"), code: err.code }, { status });
     }
     throw err;
   }

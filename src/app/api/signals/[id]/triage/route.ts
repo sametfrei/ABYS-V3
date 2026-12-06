@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { updateSignalStatus, updateSignalTriagePlan, type SignalTriageStatus } from "@/lib/db/repos/data";
-import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 const STATUSES: SignalTriageStatus[] = ["open", "handled", "snoozed", "escalated"];
 
@@ -44,7 +44,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         ? NextResponse.json({ updated: true, triage: plan.triage })
         : NextResponse.json({ error: await apiErrorText("api.err.signalNotFound") }, { status: 404 });
     } catch (error) {
-      return NextResponse.json({ error: error instanceof Error ? error.message : "Signal plan update failed." }, { status: 422 });
+      return NextResponse.json({ error: await publicErrorText(error, "api.err.signalUpdateFailed") }, { status: 422 });
     }
   }
   if (!STATUSES.includes(body.status)) {

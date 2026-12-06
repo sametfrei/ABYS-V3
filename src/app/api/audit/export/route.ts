@@ -7,7 +7,7 @@ import { SESSION_COOKIE } from "@/lib/auth/core";
 import { parseAuditLimit } from "@/lib/data/route-schemas";
 import { toAuditCsv, type AuditCsvRow } from "@/lib/audit-csv";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText, localizedServerText } from "@/lib/api-i18n";
 
 /**
  * GET /api/audit/export — denetim günlüğünü CSV indirir (view_audit).
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
 
   const parsed = parseAuditLimit(new URL(req.url).searchParams.get("limit"));
   if (!parsed.ok) {
-    return NextResponse.json({ error: await apiErrorText("api.err.invalidLimit", { value: parsed.error }) }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.invalidLimit", { value: await localizedServerText(parsed.error) }) }, { status: 400 });
   }
 
   await migrate();

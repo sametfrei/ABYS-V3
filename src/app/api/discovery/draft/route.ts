@@ -10,7 +10,7 @@ import {
   createDraftBusinessProfile,
 } from "@/lib/db/repos/business-context";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied, publicErrorText } from "@/lib/api-i18n";
 
 const draftSchema = z.object({
   acknowledgeEvidence: z.boolean().optional(),
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof BusinessProfileError) {
       const status = err.code === "PACK_ALREADY_DETECTED" ? 409 : 400;
-      return NextResponse.json({ error: err.message, code: err.code }, { status });
+      return NextResponse.json({ error: await publicErrorText(err, "api.err.businessProfileFailed"), code: err.code }, { status });
     }
     throw err;
   }

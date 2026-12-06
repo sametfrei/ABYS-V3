@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
-import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 import { FILE_MAX_BYTES, parseUploadedRows } from "@/lib/connectors/file-adapter";
 import { executeConnectorSync } from "@/lib/connectors/sync-execution";
 import { ConnectorSyncBusyError, getConnectorConfig, startSyncRun } from "@/lib/db/repos/connectors";
@@ -61,7 +61,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     format = parsed.format;
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : await apiErrorText("api.err.fileParseFailed") },
+      { error: await publicErrorText(err, "api.err.fileParseFailed") },
       { status: 400 }
     );
   }
@@ -74,10 +74,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     runId = await startSyncRun(session.orgId, configRow.id, { trigger: "manual" });
   } catch (err) {
     if (err instanceof ConnectorSyncBusyError) {
-      return NextResponse.json({ error: err.message, code: err.code, runId: err.runId }, { status: 409 });
+      return NextResponse.json({ error: await apiErrorText("api.err.syncBusy"), code: err.code, runId: err.runId }, { status: 409 });
     }
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : await apiErrorText("api.err.importStartFailed") },
+      { error: await publicErrorText(err, "api.err.importStartFailed") },
       { status: 500 }
     );
   }

@@ -12,7 +12,7 @@ import {
   listExecutionIntents,
   prepareExecutionIntent,
 } from "@/lib/db/repos/execution-intents";
-import { localizedError, permissionDenied } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, publicErrorText } from "@/lib/api-i18n";
 
 const payloadSchema = z
   .record(z.string(), z.unknown())
@@ -37,10 +37,10 @@ const patchSchema = z.object({
   intentId: z.string().min(1).max(300),
 });
 
-function intentErrorResponse(err: ExecutionIntentError) {
+async function intentErrorResponse(err: ExecutionIntentError) {
   const status = err.reason === "not_found" ? 404 : 409;
   return NextResponse.json(
-    { error: err.message, code: err.code, reason: err.reason },
+    { error: await publicErrorText(err, "api.err.executionIntentFailed"), code: err.code, reason: err.reason },
     { status }
   );
 }

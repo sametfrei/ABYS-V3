@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
-import { localizedError, localizedErrorWith, permissionDenied, rateLimitText, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, permissionDenied, rateLimitText, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { parseBody } from "@/lib/validation";
@@ -86,7 +86,6 @@ export async function POST(req: NextRequest) {
     // WP8: senaryo brifingi kayıtlı veriye dayanmaz; AI taslağı olarak işaretlenir.
     return NextResponse.json(markAiDraft(briefing, provider.id));
   } catch (err) {
-    const message = err instanceof Error ? err.message : await apiErrorText("api.err.unknown");
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json({ error: await publicErrorText(err, "api.err.aiProviderFailed") }, { status: 502 });
   }
 }

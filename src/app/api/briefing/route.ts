@@ -10,7 +10,7 @@ import { enforceAiRate } from "@/lib/ai/rate";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { localizedError, requestLocale, permissionDenied, rateLimitText, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, requestLocale, permissionDenied, rateLimitText, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 import { AiGateError } from "@/lib/ai/gate";
 import { buildExecutiveBriefingContext } from "@/lib/ai/executive-briefing-context";
 import {
@@ -229,7 +229,6 @@ async function anonymousBriefing(req: NextRequest) {
     });
     return NextResponse.json({ briefing });
   } catch (err) {
-    const message = err instanceof Error ? err.message : await apiErrorText("api.err.unknown");
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json({ error: await publicErrorText(err, "api.err.aiProviderFailed") }, { status: 502 });
   }
 }

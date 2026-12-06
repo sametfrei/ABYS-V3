@@ -12,7 +12,7 @@ import {
 } from "@/lib/db/repos/decision-lifecycle";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import type { ExpectedEconomicImpact } from "@/lib/decision-economics";
-import { localizedError, permissionDenied } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, publicErrorText } from "@/lib/api-i18n";
 
 const expectedImpactSchema = z
   .object({
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
       if (err.reason === "case_not_decidable") {
         return localizedError(req, "api.decisions.caseNotDecidable", 409);
       }
-      return NextResponse.json({ error: err.message }, { status: 404 });
+      return NextResponse.json({ error: await publicErrorText(err, "api.err.decisionFailed") }, { status: 404 });
     }
     throw err;
   }

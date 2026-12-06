@@ -5,7 +5,7 @@ import { authenticateApiKey, hasScope } from "@/lib/integrations/api-key";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { integrationEventSchema, integrationSourceSchema } from "@/lib/validation";
 import { checkApiKeyRate } from "@/lib/rate-limit";
-import { localizedError, localizedErrorWith, apiErrorText, rateLimitText } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, apiErrorText, rateLimitText, localizedServerText } from "@/lib/api-i18n";
 
 /**
  * Integration Gateway — olay alıcısı (Faz 1).
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
   const body = parsed as { source?: string; events?: IncomingEvent[] } & IncomingEvent;
   const sourceResult = integrationSourceSchema.safeParse((body.source ?? "portal").toString());
   if (!sourceResult.success) {
-    return NextResponse.json({ error: await apiErrorText("api.err.invalidSource", { value: sourceResult.error.issues[0].message }) }, { status: 400 });
+    return NextResponse.json({ error: await apiErrorText("api.err.invalidSource", { value: await localizedServerText(sourceResult.error.issues[0].message) }) }, { status: 400 });
   }
   const source = sourceResult.data;
   const incoming: IncomingEvent[] = Array.isArray(body.events) ? body.events : [body];

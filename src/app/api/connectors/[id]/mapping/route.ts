@@ -10,7 +10,7 @@ import { getAdapter } from "@/lib/connectors/registry";
 import type { CanonicalEntity, ConnectorConfig } from "@/lib/connectors/types";
 import { canonicalFieldName, type MappingSuggestion } from "@/lib/connectors/contracts";
 import { resolveKpiSpec } from "@/lib/industry/packs";
-import { localizedError, localizedErrorWith, requestLocale, permissionDenied } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, requestLocale, permissionDenied, apiErrorText } from "@/lib/api-i18n";
 import { t } from "@/lib/i18n";
 import {
   ConnectorMappingConflictError,
@@ -297,7 +297,7 @@ export async function POST(
   } catch (err) {
     if (err instanceof ConnectorMappingConflictError) {
       return NextResponse.json(
-        { error: err.message, code: err.code, currentVersion: err.currentVersion },
+        { error: await apiErrorText("api.err.mappingConflict"), code: err.code, currentVersion: err.currentVersion },
         { status: 409 }
       );
     }

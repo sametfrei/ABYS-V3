@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { addSignalNote, listSignalNotes } from "@/lib/db/repos/data";
-import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const store = await cookies();
@@ -37,6 +37,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       ? NextResponse.json({ noteId }, { status: 201 })
       : NextResponse.json({ error: await apiErrorText("api.err.signalNotFound") }, { status: 404 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not add signal note." }, { status: 422 });
+    return NextResponse.json({ error: await publicErrorText(error, "api.err.signalNoteFailed") }, { status: 422 });
   }
 }

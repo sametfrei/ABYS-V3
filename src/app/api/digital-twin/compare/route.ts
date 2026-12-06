@@ -10,7 +10,7 @@ import {
   MAX_DIGITAL_TWIN_ADJUSTMENT,
   compareDigitalTwinScenario,
 } from "@/lib/digital-twin-comparison";
-import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 const adjustmentNumber = z
   .number()
@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
     );
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : await apiErrorText("api.err.scenarioCompareInvalid") },
+      { error: await publicErrorText(err, "api.err.scenarioCompareInvalid") },
       { status: 400 }
     );
   }

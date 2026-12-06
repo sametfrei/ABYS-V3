@@ -2,7 +2,9 @@ import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { getDb, migrate } from "@/lib/db/client";
 import { getSession } from "@/lib/auth/core";
-import { hasPermission } from "@/lib/auth/permissions";
+import { hasPermission, localizedPermissionError } from "@/lib/auth/permissions";
+import { resolveServerLocale } from "@/lib/api-i18n";
+import { t } from "@/lib/i18n";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 
 /**
@@ -23,12 +25,15 @@ const MAX_DURATION_MS = 30 * 60 * 1000;
 export async function GET(req: NextRequest) {
   const store = await cookies();
   const session = await getSession(store.get(SESSION_COOKIE)?.value);
+  const locale = await resolveServerLocale(req);
   if (!session) {
-    return new Response("Oturum gerekli.", { status: 401 });
+    return new Response(t(locale, "api.auth.sessionRequired"), { status: 401 });
   }
   if (!hasPermission(session.role, "view_decisions")) {
-    return new Response("Bu işlem için yetkiniz yok: view_decisions gerekli.", { status: 403 });
+    return new Response(localizedPermissionError("view_decisions", locale), { status: 403 });
   }
+  // Yoklama hatası istemciye ham (SQL/sürücü) metin olarak gitmez; ayrıntı sunucu günlüğünde.
+  const pollFailedText = t(locale, "api.err.streamPollFailed");
 
   const orgId = session.orgId;
   const encoder = new TextEncoder();
@@ -108,8 +113,8 @@ export async function GET(req: NextRequest) {
             send({ type: "event", data: row });
           }
         } catch (err) {
-          const message = err instanceof Error ? err.message : "Bilinmeyen hata.";
-          send({ type: "error", error: message });
+          console.error("[integration/stream] yoklama hatası:", err);
+          send({ type: "error", error: pollFailedText });
         } finally {
           pollInFlight = false;
         }

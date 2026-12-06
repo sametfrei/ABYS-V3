@@ -10,7 +10,7 @@ import {
   startSyncRun,
 } from "@/lib/db/repos/connectors";
 import { executeConnectorSync } from "@/lib/connectors/sync-execution";
-import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 /**
  * POST /api/connectors/[id]/sync — konnektörü çalıştırır.
@@ -49,12 +49,12 @@ export async function POST(
   } catch (err) {
     if (err instanceof ConnectorSyncBusyError) {
       return NextResponse.json(
-        { error: err.message, code: err.code, runId: err.runId },
+        { error: await apiErrorText("api.err.syncBusy"), code: err.code, runId: err.runId },
         { status: 409 }
       );
     }
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : await apiErrorText("api.err.syncStartFailed") },
+      { error: await publicErrorText(err, "api.err.syncStartFailed") },
       { status: 500 }
     );
   }

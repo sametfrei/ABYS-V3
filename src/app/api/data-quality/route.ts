@@ -15,7 +15,7 @@ import {
   type QualityStatus,
 } from "@/lib/db/repos/data-quality";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError, permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 /**
  * Veri kalitesi karantinası — yalnızca ingest_data izni (veri yöneticisi).
@@ -159,7 +159,7 @@ export async function PATCH(req: NextRequest) {
             : err.code === "NOT_IDENTITY_CONFLICT" || err.code === "INVALID_PAYLOAD"
               ? 400
               : 409;
-        return NextResponse.json({ error: err.message, code: err.code }, { status });
+        return NextResponse.json({ error: await publicErrorText(err, "api.err.identityConflictFailed"), code: err.code }, { status });
       }
       throw err;
     }

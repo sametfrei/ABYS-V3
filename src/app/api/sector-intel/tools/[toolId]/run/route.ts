@@ -6,7 +6,7 @@ import { recordSolutionRun, type SolutionDataSource } from "@/lib/db/repos/secto
 import { buildConnectedRows, CONNECTED_REQUIREMENTS, supportsConnectedData, withDatasetEvidence, type ConnectedDataset } from "@/lib/sector-intel/connected-data";
 import { checkOrgRate } from "@/lib/rate-limit";
 import { requireSession } from "../../../session";
-import { apiErrorText, rateLimitText } from "@/lib/api-i18n";
+import { apiErrorText, rateLimitText, publicErrorText } from "@/lib/api-i18n";
 
 const MAX_ROWS = 20_000;
 /** Kurum başına dakikada en fazla çalıştırma (5 MB dosya ayrıştırma CPU koruması). */
@@ -55,7 +55,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ toolId:
     try {
       rows = parseUploadedRows(Buffer.from(await file.arrayBuffer()), file.type || "", file.name).rows;
     } catch (err) {
-      return NextResponse.json({ error: err instanceof Error ? err.message : await apiErrorText("api.err.fileParseFailed") }, { status: 400 });
+      return NextResponse.json({ error: await publicErrorText(err, "api.err.fileParseFailed") }, { status: 400 });
     }
     dataSource = "upload";
     sourceName = file.name.slice(0, 200);

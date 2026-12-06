@@ -12,8 +12,7 @@ import {
   OIDC_NONCE_COOKIE,
   OIDC_COOKIE_TTL_SECONDS,
 } from "@/lib/auth/oidc";
-import { localizedError, requestLocale } from "@/lib/api-i18n";
-import { t } from "@/lib/i18n";
+import { localizedError, publicErrorText } from "@/lib/api-i18n";
 
 /** GET /api/auth/oidc/start — yetkilendirme URL'ine yönlendirir. SSO yapılandırılmamışsa 404. */
 export async function GET(req: NextRequest) {
@@ -28,10 +27,8 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     return NextResponse.json(
       {
-        error:
-          err instanceof Error
-            ? err.message
-            : t(requestLocale(req), "login.error.ssoDiscovery"),
+        // Keşif hatası (ağ/IdP yanıtı) istemciye ham gitmez; ayrıntı sunucu günlüğünde.
+        error: await publicErrorText(err, "login.error.ssoDiscovery", req),
       },
       { status: 502 }
     );

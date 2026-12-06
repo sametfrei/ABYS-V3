@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { LOCALE_COOKIE, parseLocale, t, type Locale, type ShellKey } from "@/lib/i18n";
 import { localizedPermissionError, type Permission } from "@/lib/auth/permissions";
 import type { RateVerdict } from "@/lib/rate-limit";
+import { localizeServerMessage } from "@/lib/server-messages";
 
 function cookieFromHeader(header: string | null, name: string): string | undefined {
   if (!header) return undefined;
@@ -104,4 +105,24 @@ export async function apiErrorText(
 export async function rateLimitText(verdict: RateVerdict, req?: Request): Promise<string | undefined> {
   if (!verdict.messageKey) return verdict.message;
   return t(await resolveServerLocale(req), verdict.messageKey, verdict.messageParams);
+}
+
+/**
+ * Yakalanan hatanın istemciye gidecek metni. Yalnızca katalogdaki bilinen
+ * sunucu mesajları (alan/doğrulama) TR/EN olarak döner; bilinmeyen mesaj
+ * (altyapı, kütüphane, sağlayıcı, SQL …) istemciye gitmez — yerine
+ * `fallbackKey` metni döner ve ayrıntı yalnızca sunucu günlüğüne yazılır.
+ */
+export async function publicErrorText(err: unknown, fallbackKey: ShellKey, req?: Request): Promise<string> {
+  const locale = await resolveServerLocale(req);
+  const message = err instanceof Error ? err.message : undefined;
+  const known = message ? localizeServerMessage(message, locale) : null;
+  if (known !== null) return known;
+  console.error("[api] istemciye gösterilmeyen hata ayrıntısı:", err);
+  return t(locale, fallbackKey);
+}
+
+/** Değer olarak taşınan mesaj (ör. zod issue): katalogdaysa çevrilir, değilse aynen kalır. */
+export async function localizedServerText(message: string, req?: Request): Promise<string> {
+  return localizeServerMessage(message, await resolveServerLocale(req)) ?? message;
 }

@@ -124,6 +124,32 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "api.err.signalUpdateFailed"
+  | "api.err.signalNoteFailed"
+  | "api.err.externalContextLinkFailed"
+  | "api.err.externalContextIngestFailed"
+  | "api.err.externalContextReviewFailed"
+  | "api.err.kpiValidationFailed"
+  | "api.err.kpiApprovalFailed"
+  | "api.err.reportSaveFailed"
+  | "api.err.streamPollFailed"
+  | "api.err.actionUpdateFailed"
+  | "api.err.executionIntentFailed"
+  | "api.err.outcomeMeasureFailed"
+  | "api.err.aiProviderFailed"
+  | "api.err.businessProfileFailed"
+  | "api.err.survivorshipFailed"
+  | "api.err.identityConflictFailed"
+  | "api.err.decisionFailed"
+  | "api.err.caseSignalFailed"
+  | "api.err.mappingConflict"
+  | "api.err.syncBusy"
+  | "api.err.solutionCaseFailed"
+  | "api.err.requestTimeout15"
+  | "api.err.requestFailed"
+  | "api.err.queryTimeout10"
+  | "api.err.queryFailed"
+  | "api.err.headerPathPlaceholder"
   | "api.err.requestBodyTooLarge"
   | "api.err.invalidRequestBody"
   | "api.err.bodyPathPlaceholder"
@@ -2793,6 +2819,32 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "api.err.signalUpdateFailed": { tr: "Sinyal planı güncellenemedi.", en: "Signal plan update failed." },
+  "api.err.signalNoteFailed": { tr: "Sinyal notu eklenemedi.", en: "Could not add signal note." },
+  "api.err.externalContextLinkFailed": { tr: "Dış bağlam bağlanamadı.", en: "External context link failed." },
+  "api.err.externalContextIngestFailed": { tr: "Dış bağlam verisi alınamadı.", en: "External context ingestion failed." },
+  "api.err.externalContextReviewFailed": { tr: "Dış bağlam incelemesi kaydedilemedi.", en: "External context review failed." },
+  "api.err.kpiValidationFailed": { tr: "KPI tanımı doğrulanamadı.", en: "Validation failed." },
+  "api.err.kpiApprovalFailed": { tr: "KPI tanımı onaylanamadı.", en: "Approval failed." },
+  "api.err.reportSaveFailed": { tr: "Rapor kaydedilemedi.", en: "Could not save report." },
+  "api.err.streamPollFailed": { tr: "Olay akışı okunamadı; yeniden denenecek.", en: "The event stream could not be read; it will be retried." },
+  "api.err.actionUpdateFailed": { tr: "Aksiyon güncellenemedi.", en: "The action could not be updated." },
+  "api.err.executionIntentFailed": { tr: "Yürütme hazırlığı işlenemedi.", en: "The execution preparation could not be processed." },
+  "api.err.outcomeMeasureFailed": { tr: "Sonuç ölçülemedi.", en: "The outcome could not be measured." },
+  "api.err.aiProviderFailed": { tr: "AI sağlayıcısı yanıt üretemedi; daha sonra tekrar deneyin.", en: "The AI provider could not produce a response; try again later." },
+  "api.err.businessProfileFailed": { tr: "İş profili işlenemedi.", en: "The business profile could not be processed." },
+  "api.err.survivorshipFailed": { tr: "Güven sırası politikası kaydedilemedi.", en: "The survivorship policy could not be saved." },
+  "api.err.identityConflictFailed": { tr: "Kimlik çakışması çözülemedi.", en: "The identity conflict could not be resolved." },
+  "api.err.decisionFailed": { tr: "Karar kaydedilemedi.", en: "The decision could not be recorded." },
+  "api.err.caseSignalFailed": { tr: "Vaka ile sinyal bağlanamadı.", en: "The case and signal could not be linked." },
+  "api.err.mappingConflict": { tr: "Konnektör konfigürasyonu bu sırada değişti. Güncel eşlemeyi yeniden yükleyin.", en: "The connector configuration changed in the meantime. Reload the current mapping." },
+  "api.err.syncBusy": { tr: "Bu konnektör için zaten çalışan bir senkronizasyon var.", en: "A sync is already running for this connector." },
+  "api.err.solutionCaseFailed": { tr: "Analiz karar vakasına dönüştürülemedi.", en: "The analysis could not be turned into a decision case." },
+  "api.err.requestTimeout15": { tr: "İstek zaman aşımına uğradı (15sn).", en: "The request timed out (15 s)." },
+  "api.err.requestFailed": { tr: "İstek başarısız oldu.", en: "The request failed." },
+  "api.err.queryTimeout10": { tr: "Sorgu zaman aşımına uğradı (10sn).", en: "The query timed out (10 s)." },
+  "api.err.queryFailed": { tr: "Sorgu çalıştırılamadı.", en: "The query could not be run." },
+  "api.err.headerPathPlaceholder": { tr: "başlık", en: "title" },
   "api.err.requestBodyTooLarge": { tr: "İstek gövdesi çok büyük.", en: "The request body is too large." },
   "api.err.invalidRequestBody": { tr: "Geçersiz istek gövdesi.", en: "Invalid request body." },
   "api.err.bodyPathPlaceholder": { tr: "gövde", en: "body" },

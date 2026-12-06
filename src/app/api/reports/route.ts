@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { createSavedReport, listSavedReports } from "@/lib/db/repos/reports";
-import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 export async function GET() {
   const store = await cookies();
@@ -35,6 +35,6 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ id }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not save report." }, { status: 422 });
+    return NextResponse.json({ error: await publicErrorText(error, "api.err.reportSaveFailed") }, { status: 422 });
   }
 }

@@ -183,7 +183,7 @@ export async function POST(req: NextRequest) {
         (err instanceof Error && /timeout/i.test(err.message)) ||
         (typeof err === "object" && err !== null && "code" in err && (err as { code?: string }).code === "57014");
       return NextResponse.json(
-        { error: timedOut ? "Sorgu zaman aşımına uğradı (10sn)." : "Sorgu çalıştırılamadı." },
+        { error: await apiErrorText(timedOut ? "api.err.queryTimeout10" : "api.err.queryFailed") },
         { status: 502 }
       );
     }

@@ -13,7 +13,7 @@ import {
   SurvivorshipPolicyError,
 } from "@/lib/db/repos/canonical-records";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedError, localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
+import { localizedError, localizedErrorFromCookies, permissionDenied, publicErrorText } from "@/lib/api-i18n";
 
 const ENTITY = z.enum(CANONICAL_ENTITY_NAMES);
 
@@ -84,7 +84,7 @@ export async function PUT(req: NextRequest) {
   } catch (err) {
     if (err instanceof SurvivorshipPolicyError) {
       return NextResponse.json(
-        { error: err.message, code: err.code },
+        { error: await publicErrorText(err, "api.err.survivorshipFailed"), code: err.code },
         { status: err.code === "DUPLICATE_PRIORITY" ? 409 : 400 }
       );
     }

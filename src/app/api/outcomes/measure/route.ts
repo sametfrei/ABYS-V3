@@ -10,7 +10,7 @@ import {
   previewKpiOutcome,
   recordVerifiedKpiOutcome,
 } from "@/lib/db/repos/kpi-outcomes";
-import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 const postSchema = z.object({
   decisionId: z.string().min(1).max(300),
@@ -76,15 +76,15 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof KpiOutcomeError) {
       if (err.reason === "not_found") {
-        return NextResponse.json({ error: err.message, reason: err.reason }, { status: 404 });
+        return NextResponse.json({ error: await publicErrorText(err, "api.err.outcomeMeasureFailed"), reason: err.reason }, { status: 404 });
       }
       if (err.reason === "already_measured") {
         return NextResponse.json(
-          { error: err.message, reason: err.reason, outcomeId: err.outcomeId },
+          { error: await publicErrorText(err, "api.err.outcomeMeasureFailed"), reason: err.reason, outcomeId: err.outcomeId },
           { status: 409 }
         );
       }
-      return NextResponse.json({ error: err.message, reason: err.reason }, { status: 422 });
+      return NextResponse.json({ error: await publicErrorText(err, "api.err.outcomeMeasureFailed"), reason: err.reason }, { status: 422 });
     }
     throw err;
   }

@@ -13,7 +13,7 @@ import {
   transitionAction,
   updateActionPlan,
 } from "@/lib/db/repos/actions";
-import { localizedError, permissionDenied } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, publicErrorText } from "@/lib/api-i18n";
 
 const patchSchema = z
   .object({
@@ -105,7 +105,7 @@ export async function PATCH(req: NextRequest) {
             : 409;
       return NextResponse.json(
         {
-          error: err.message,
+          error: await publicErrorText(err, "api.err.actionUpdateFailed"),
           code: err.code,
           reason: err.reason,
           currentStatus: err.currentStatus ?? null,

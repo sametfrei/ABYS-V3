@@ -6,7 +6,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { parseBody } from "@/lib/validation";
 import { linkCaseSignal, listCaseSignals } from "@/lib/db/repos/decision-signals";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { localizedError, permissionDenied } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, publicErrorText } from "@/lib/api-i18n";
 
 const linkSchema = z.object({
   signalId: z.string().min(1).max(300),
@@ -53,7 +53,7 @@ export async function POST(
     return NextResponse.json(result, { status: result.created ? 201 : 200 });
   } catch (err) {
     if (err instanceof Error && err.message === "Vaka veya sinyal bulunamadı.") {
-      return NextResponse.json({ error: err.message }, { status: 404 });
+      return NextResponse.json({ error: await publicErrorText(err, "api.err.caseSignalFailed") }, { status: 404 });
     }
     throw err;
   }

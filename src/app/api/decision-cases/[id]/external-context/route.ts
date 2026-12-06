@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { linkExternalContextToCase, listLinkedExternalContext } from "@/lib/db/repos/external-context";
-import { permissionDenied, apiErrorText } from "@/lib/api-i18n";
+import { permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const store = await cookies();
@@ -39,6 +39,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       ? NextResponse.json({ linked: true })
       : NextResponse.json({ error: await apiErrorText("api.err.observationNotAccepted") }, { status: 409 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "External context link failed." }, { status: 422 });
+    return NextResponse.json({ error: await publicErrorText(error, "api.err.externalContextLinkFailed") }, { status: 422 });
   }
 }
