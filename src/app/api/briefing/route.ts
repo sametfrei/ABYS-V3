@@ -10,7 +10,7 @@ import { enforceAiRate } from "@/lib/ai/rate";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { SESSION_COOKIE } from "@/lib/auth/core";
-import { localizedError, requestLocale, permissionDenied, rateLimitText, apiErrorText, publicErrorText } from "@/lib/api-i18n";
+import { localizedError, requestLocale, permissionDenied, rateLimitText, publicErrorText } from "@/lib/api-i18n";
 import { AiGateError } from "@/lib/ai/gate";
 import { buildExecutiveBriefingContext } from "@/lib/ai/executive-briefing-context";
 import {

@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
-import { localizedError, localizedErrorWith, permissionDenied, rateLimitText, apiErrorText, publicErrorText } from "@/lib/api-i18n";
+import { localizedError, localizedErrorWith, permissionDenied, rateLimitText, publicErrorText } from "@/lib/api-i18n";
 import { checkAnonymousRate } from "@/lib/rate-limit";
 import { isPublicDemoEnabled } from "@/lib/public-demo";
 import { parseBody } from "@/lib/validation";

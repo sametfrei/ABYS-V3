@@ -4,6 +4,7 @@ import { LOCALE_COOKIE, parseLocale, t, type Locale, type ShellKey } from "@/lib
 import { localizedPermissionError, type Permission } from "@/lib/auth/permissions";
 import type { RateVerdict } from "@/lib/rate-limit";
 import { localizeServerMessage } from "@/lib/server-messages";
+import { logSafeServerError } from "@/lib/server-diagnostics";
 
 function cookieFromHeader(header: string | null, name: string): string | undefined {
   if (!header) return undefined;
@@ -118,11 +119,19 @@ export async function publicErrorText(err: unknown, fallbackKey: ShellKey, req?:
   const message = err instanceof Error ? err.message : undefined;
   const known = message ? localizeServerMessage(message, locale) : null;
   if (known !== null) return known;
-  console.error("[api] istemciye gösterilmeyen hata ayrıntısı:", err);
+  logSafeServerError("api", err, fallbackKey);
   return t(locale, fallbackKey);
 }
 
 /** Değer olarak taşınan mesaj (ör. zod issue): katalogdaysa çevrilir, değilse aynen kalır. */
 export async function localizedServerText(message: string, req?: Request): Promise<string> {
   return localizeServerMessage(message, await resolveServerLocale(req)) ?? message;
+}
+
+/**
+ * Kalıcı Bitrix24 senkron hata metninin istemci karşılığı: katalogdaki mesaj
+ * istek dilinde, bilinmeyen (eski kayıtlardaki ham sağlayıcı/SQL metni) → sabit yedek.
+ */
+export function publicBitrixMessage(message: string, locale: Locale): string {
+  return localizeServerMessage(message, locale) ?? t(locale, "api.err.bitrixSyncFailed");
 }

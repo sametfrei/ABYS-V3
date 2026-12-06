@@ -12,7 +12,7 @@ import {
   MAX_OPTIMIZATION_VALUE_PER_UNIT,
   optimizeResourceAllocation,
 } from "@/lib/optimization";
-import { localizedError, permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, publicErrorText } from "@/lib/api-i18n";
 
 const resourcesPerUnitSchema = z
   .record(

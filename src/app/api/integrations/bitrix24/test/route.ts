@@ -6,7 +6,7 @@ import { SESSION_COOKIE } from "@/lib/auth/core";
 import { resolveBitrixConfig } from "@/lib/integrations/bitrix24/config";
 import { testConnection } from "@/lib/integrations/bitrix24/client";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied, publicBitrixMessage, resolveServerLocale } from "@/lib/api-i18n";
 
 /**
  * Yalnızca LIVE mod + kimlik bilgisi varsa gerçek bağlantı testi yapar.
@@ -30,8 +30,9 @@ export async function POST() {
     actor: session.displayName,
     type: "bitrix24_connection_test",
     summary: `Bitrix24 bağlantı testi: ${result.ok ? "başarılı" : result.reason ?? "başarısız"}`,
-    detail: result.message,
+    detail: result.message, // Türkçe kaynak katalog metni (kaynakta temizlendi)
   });
 
-  return NextResponse.json(result);
+  // Denetim kaydı Türkçe kaynak (katalog) metnini tutar; yanıt istek dilinde, `ok`/`reason` sözleşmesi aynen.
+  return NextResponse.json({ ...result, message: publicBitrixMessage(result.message, await resolveServerLocale()) });
 }

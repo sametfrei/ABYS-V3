@@ -19,6 +19,7 @@ import { recordSyncIntelligence } from "@/lib/db/repos/connectors";
 import { runKpiIntelligenceSafely, type KpiIntelligenceResult } from "./kpi-intelligence";
 import { runPostIngest } from "@/lib/learning/post-ingest";
 import { runAutoOutcomeFollowUpsSafely, type AutoFollowupSummary } from "@/lib/sector-intel/auto-followup";
+import { sanitizeDiagnosticText } from "@/lib/server-diagnostics";
 
 export type ConnectorIntelligenceResult = KpiIntelligenceResult;
 
@@ -62,7 +63,8 @@ export class ConnectorSyncExecutionError extends Error {
 
 function syncErrorMessage(err: unknown): string {
   if (err instanceof SsrfError) return err.message;
-  if (err instanceof Error && err.message.trim()) return err.message;
+  // Kalıcı çalıştırma kaydına yazılır: ilk satır, sırlar maskeli, uzunluk sınırlı (yığın yok).
+  if (err instanceof Error && err.message.trim()) return sanitizeDiagnosticText(err.message) || "Senkron başarısız oldu.";
   return "Senkron başarısız oldu.";
 }
 

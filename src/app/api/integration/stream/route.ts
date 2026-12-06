@@ -6,6 +6,7 @@ import { hasPermission, localizedPermissionError } from "@/lib/auth/permissions"
 import { resolveServerLocale } from "@/lib/api-i18n";
 import { t } from "@/lib/i18n";
 import { SESSION_COOKIE } from "@/lib/auth/core";
+import { logSafeServerError } from "@/lib/server-diagnostics";
 
 /**
  * Canlı olay akışı (SSE). GET /api/integration/stream
@@ -113,7 +114,7 @@ export async function GET(req: NextRequest) {
             send({ type: "event", data: row });
           }
         } catch (err) {
-          console.error("[integration/stream] yoklama hatası:", err);
+          logSafeServerError("integration/stream", err, "api.err.streamPollFailed");
           send({ type: "error", error: pollFailedText });
         } finally {
           pollInFlight = false;

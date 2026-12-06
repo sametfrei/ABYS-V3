@@ -10,6 +10,7 @@
 import { resolveServerLocale } from "@/lib/api-i18n";
 import { t } from "@/lib/i18n";
 import { localizeServerMessage } from "@/lib/server-messages";
+import { logSafeServerError } from "@/lib/server-diagnostics";
 
 export function streamedJsonResponse<T>(work: () => Promise<T>): Response {
   const encoder = new TextEncoder();
@@ -35,7 +36,7 @@ export function streamedJsonResponse<T>(work: () => Promise<T>): Response {
         // sağlayıcı/altyapı ham hatası sunucu günlüğünde kalır.
         const locale = await localePromise;
         const known = err instanceof Error ? localizeServerMessage(err.message, locale) : null;
-        if (known === null) console.error("[ai-stream] istemciye gösterilmeyen hata ayrıntısı:", err);
+        if (known === null) logSafeServerError("ai-stream", err, "api.err.aiProviderFailed");
         send({ type: "error", error: known ?? t(locale, "api.err.aiProviderFailed") });
       } finally {
         clearInterval(heartbeat);

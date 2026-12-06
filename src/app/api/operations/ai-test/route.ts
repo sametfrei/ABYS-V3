@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSession, SESSION_COOKIE } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
-import { localizedErrorFromCookies, permissionDenied, rateLimitText } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied, rateLimitText, apiErrorText } from "@/lib/api-i18n";
 import { getLoggedProvider } from "@/lib/ai/instrumented";
 import { checkApiKeyRate } from "@/lib/rate-limit";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { describeAiProviderConfig, withAiReachability } from "@/lib/operations/status";
+import { logSafeServerError, sanitizeDiagnosticText } from "@/lib/server-diagnostics";
 
 /**
  * POST — AI sağlayıcıya GERÇEK, küçük bir test isteği gönderir.
@@ -82,14 +83,19 @@ export async function POST() {
       checkedAt: new Date().toISOString(),
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    // Sağlayıcı teşhisi yalnızca kurulum yöneticisine (manage_users) maskeli ve sınırlı döner;
+    // diğer yetkili roller (run_analysis) sabit yerelleştirilmiş metin alır. Ham nesne günlüğe yazılmaz.
+    logSafeServerError("operations/ai-test", error);
+    const message = hasPermission(session.role, "manage_users") && error instanceof Error
+      ? sanitizeDiagnosticText(redactSecrets(error.message), 240)
+      : await apiErrorText("api.err.aiProviderFailed");
     return NextResponse.json(
       {
         ok: false,
         state: "error",
         policy: config.policy,
         latencyMs: Date.now() - started,
-        error: redactSecrets(message).slice(0, 240),
+        error: message,
       },
       { status: 502 }
     );

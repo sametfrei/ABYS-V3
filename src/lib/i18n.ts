@@ -124,6 +124,8 @@ export type ShellKey =
   | "login.error.ssoVerify"
   | "login.error.ssoUnknownUser"
   | "api.auth.sessionRequired"
+  | "api.err.bitrixSyncFailed"
+  | "api.err.connectorRunFailed"
   | "api.err.signalUpdateFailed"
   | "api.err.signalNoteFailed"
   | "api.err.externalContextLinkFailed"
@@ -2819,6 +2821,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "This email is not registered in ABYS; contact your administrator.",
   },
   "api.auth.sessionRequired": { tr: "Oturum gerekli.", en: "Sign-in required." },
+  "api.err.bitrixSyncFailed": { tr: "Bitrix24 senkron adımı başarısız oldu; ayrıntı sunucu günlüğünde.", en: "A Bitrix24 sync step failed; details are in the server log." },
+  "api.err.connectorRunFailed": { tr: "Konnektör çalıştırması başarısız oldu; ayrıntı yetkili yöneticiye açıktır.", en: "The connector run failed; details are available to authorized administrators." },
   "api.err.signalUpdateFailed": { tr: "Sinyal planı güncellenemedi.", en: "Signal plan update failed." },
   "api.err.signalNoteFailed": { tr: "Sinyal notu eklenemedi.", en: "Could not add signal note." },
   "api.err.externalContextLinkFailed": { tr: "Dış bağlam bağlanamadı.", en: "External context link failed." },

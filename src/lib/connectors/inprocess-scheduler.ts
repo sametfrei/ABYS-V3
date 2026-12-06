@@ -12,6 +12,7 @@
  * `runDueConnectorSyncs` her konnektörü veritabanında atomik olarak talep eder
  * (due claim), aynı iş iki kez yürütülmez.
  */
+import { logSafeServerError } from "@/lib/server-diagnostics";
 
 export type SchedulerMode = "in_process" | "external_token" | "none";
 
@@ -102,10 +103,7 @@ export function startInProcessSchedulerFromEnv(env: Env = process.env): Schedule
     },
     onError: (error) => {
       // Sır içermeyen kısa hata; ayrıntı senkron çalıştırma kaydındadır.
-      console.error(
-        "[abys] uygulama içi zamanlayıcı tik'i başarısız:",
-        error instanceof Error ? error.message : String(error)
-      );
+      logSafeServerError("inprocess-scheduler", error);
     },
   });
   registry[GLOBAL_KEY] = handle;

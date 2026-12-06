@@ -10,7 +10,7 @@ import {
   MAX_DIGITAL_TWIN_ADJUSTMENT,
   compareDigitalTwinScenario,
 } from "@/lib/digital-twin-comparison";
-import { localizedError, permissionDenied, apiErrorText, publicErrorText } from "@/lib/api-i18n";
+import { localizedError, permissionDenied, publicErrorText } from "@/lib/api-i18n";
 
 const adjustmentNumber = z
   .number()

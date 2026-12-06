@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import { safeBitrixErrorMessage } from "./safe-error";
 import { checkLiveCredentials, type BitrixConnectorConfig } from "./config";
 import {
   fetchActivities,
@@ -421,7 +422,7 @@ export async function runLiveSync(config: BitrixConnectorConfig, previousCursor:
       cursor[key] = computeCursor(deduped.items, previousCursor[key] ?? null);
       canonicalRecords.push(...recordsFor(key, deduped.items, startedAt));
     } catch (err) {
-      errors.push({ entity: key, message: err instanceof Error ? err.message : "bilinmeyen hata" });
+      errors.push({ entity: key, message: safeBitrixErrorMessage(err) });
     }
   }
 
@@ -459,3 +460,5 @@ export async function runLiveSync(config: BitrixConnectorConfig, previousCursor:
     canonicalRecords,
   };
 }
+
+export { safeBitrixErrorMessage };

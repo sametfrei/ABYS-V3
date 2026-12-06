@@ -11,6 +11,7 @@ import {
 import { getConnectorPromotionCounts } from "@/lib/db/repos/connector-promotion";
 import { classifyConnectorError, summarizeConnectorRuns } from "@/lib/connector-run-health";
 import { localizedError, permissionDenied } from "@/lib/api-i18n";
+import { sanitizeDiagnosticText } from "@/lib/server-diagnostics";
 
 /** GET — konnektörün son senkron çalıştırmaları ve kanonik kayıt sayıları. */
 export async function GET(
@@ -35,10 +36,19 @@ export async function GET(
   ]);
 
   const health = summarizeConnectorRuns(runs);
+  // Hata sınıfı (failureKind) ham metinden hesaplanır; metnin kendisi yalnızca konnektör
+  // operatörüne (ingest_data: data_admin) maskelenmiş ve sınırlı olarak döner. Diğer rollerde
+  // alan biçimi korunur (string|null), değer null. Eski kayıtlar da okumada yeniden maskelenir.
+  const canSeeDiagnostics = hasPermission(session.role, "ingest_data");
+  const diagnostic = (text: string | null) => (text && canSeeDiagnostics ? sanitizeDiagnosticText(text) : null);
   return NextResponse.json({
-    runs,
+    runs: runs.map((run) => ({ ...run, error: diagnostic(run.error) })),
     records,
     promotion,
-    health: { ...health, failureKind: classifyConnectorError(health.lastErrorMessage) },
+    health: {
+      ...health,
+      lastErrorMessage: diagnostic(health.lastErrorMessage),
+      failureKind: classifyConnectorError(health.lastErrorMessage),
+    },
   });
 }

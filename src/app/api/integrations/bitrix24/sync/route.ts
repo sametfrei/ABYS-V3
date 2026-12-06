@@ -12,7 +12,8 @@ import {
 } from "@/lib/db/repos/bitrix24";
 import { quarantineIssue } from "@/lib/db/repos/data-quality";
 import { upsertCanonicalRecords } from "@/lib/db/repos/connectors";
-import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
+import { localizedErrorFromCookies, permissionDenied, publicBitrixMessage, resolveServerLocale } from "@/lib/api-i18n";
+import { logSafeServerError } from "@/lib/server-diagnostics";
 import { localizeServerMessage } from "@/lib/server-messages";
 
 /**
@@ -78,6 +79,7 @@ export async function POST() {
     }
   }
 
+  const locale = await resolveServerLocale();
   const publicResult = {
     runId: result.runId,
     mode: result.mode,
@@ -85,14 +87,16 @@ export async function POST() {
     finishedAt: result.finishedAt,
     status: result.status,
     importedCounts: result.importedCounts,
-    errors: result.errors,
+    // Kalıcı kayıt Türkçe kaynak metni korur; yanıt istek dilinde, bilinmeyen metin yedek anahtarla.
+    errors: result.errors.map((e) => ({ ...e, message: publicBitrixMessage(e.message, locale) })),
     cursor: result.cursor,
   };
   return NextResponse.json({ ...publicResult, persistedCount, quarantined });
 }
 
 function knownDetail(err: unknown): string {
+  // Kalıcı kayıtta Türkçe kaynak metin tutulur (yalnızca katalogdaki mesaj); yanıtta istek diline çevrilir.
   if (err instanceof Error && localizeServerMessage(err.message, "tr") !== null) return err.message;
-  console.error("[bitrix24/sync] kanonik kayıt hatası:", err);
+  logSafeServerError("bitrix24/sync", err);
   return "bilinmeyen hata";
 }

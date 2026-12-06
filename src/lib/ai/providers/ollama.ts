@@ -29,6 +29,7 @@ import {
   type ExecutiveBriefingDraft,
   type ExecutiveBriefingParams,
 } from "../executive-briefing";
+import { logSafeServerError } from "@/lib/server-diagnostics";
 
 /**
  * Yerel AI sağlayıcı: Ollama üzerinde çalışan açık kaynak model.
@@ -416,11 +417,8 @@ async function analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecis
     try {
       optionsResult = await requestOptions(optionsPrompt);
     } catch (err) {
-      console.warn(
-        `[ai-two-stage] seçenek üretimi iki denemede de başarısız oldu, options=[] ile devam ediliyor: ${
-          err instanceof Error ? err.message : String(err)
-        }`
-      );
+      console.warn("[ai-two-stage] seçenek üretimi iki denemede de başarısız oldu, options=[] ile devam ediliyor.");
+      logSafeServerError("ai-two-stage", err);
       optionsResult = { options: [], recommendedOptionRank: 0 };
     }
   }

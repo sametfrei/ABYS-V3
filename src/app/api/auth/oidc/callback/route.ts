@@ -14,6 +14,7 @@ import {
   OIDC_NONCE_COOKIE,
 } from "@/lib/auth/oidc";
 import { LOCALE_COOKIE, parseLocale, t } from "@/lib/i18n";
+import { logSafeServerError } from "@/lib/server-diagnostics";
 
 /**
  * State/verifier çerezlerini SİLİNDİĞİ path ile temizler. `cookies.delete`
@@ -83,7 +84,7 @@ export async function GET(req: NextRequest) {
   try {
     discovery = await getDiscoveryDocument(config.issuer);
   } catch (err) {
-    console.error("OIDC discovery hatası:", err instanceof Error ? err.message : err);
+    logSafeServerError("oidc/discovery", err);
     return redirectWithError(req, t(locale, "login.error.ssoDiscovery"));
   }
 
@@ -99,7 +100,7 @@ export async function GET(req: NextRequest) {
     });
     idToken = tokenResult.idToken;
   } catch (err) {
-    console.error("OIDC token değişimi hatası:", err instanceof Error ? err.message : err);
+    logSafeServerError("oidc/token", err);
     return redirectWithError(req, t(locale, "login.error.ssoExchange"));
   }
 
@@ -112,7 +113,7 @@ export async function GET(req: NextRequest) {
       nonce: expectedNonce,
     });
   } catch (err) {
-    console.error("OIDC id_token doğrulama hatası:", err instanceof Error ? err.message : err);
+    logSafeServerError("oidc/id-token", err);
     return redirectWithError(req, t(locale, "login.error.ssoVerify"));
   }
 

@@ -12,6 +12,7 @@ import type {
   BitrixTaskRaw,
   BitrixUserRaw,
 } from "./types";
+import { safeBitrixErrorMessage } from "./safe-error";
 
 /**
  * Bitrix24 REST istemcisi — LIVE mod hazırlığı. checkLiveCredentials()
@@ -168,8 +169,7 @@ export async function testConnection(config: BitrixConnectorConfig): Promise<Con
     await requestBitrixMethod(config, "profile");
     return { ok: true, message: "Bağlantı başarılı." };
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Bilinmeyen hata";
-    return { ok: false, reason: "connection_failed", message };
+    return { ok: false, reason: "connection_failed", message: safeBitrixErrorMessage(err, "bitrix24/test") };
   }
 }
 

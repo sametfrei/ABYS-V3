@@ -6,6 +6,7 @@ import { localizedError, permissionDenied, apiErrorText, publicErrorText } from 
 import { FILE_MAX_BYTES, parseUploadedRows } from "@/lib/connectors/file-adapter";
 import { executeConnectorSync } from "@/lib/connectors/sync-execution";
 import { ConnectorSyncBusyError, getConnectorConfig, startSyncRun } from "@/lib/db/repos/connectors";
+import { sanitizeDiagnosticText } from "@/lib/server-diagnostics";
 
 /**
  * POST /api/connectors/[id]/import — dosya konnektörüne CSV / TSV / XLSX /
@@ -92,7 +93,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
     return NextResponse.json({ ...result, source: { fileName: file.name, format, rows: rows.length } });
   } catch (err) {
-    const message = err instanceof Error ? err.message : await apiErrorText("api.err.importFailed");
+    // Yalnızca ingest_data (data_admin) bu yola ulaşır: maskelenmiş, tek satır, sınırlı teşhis (çalıştırma kaydıyla aynı metin).
+    const diagnostic = err instanceof Error ? sanitizeDiagnosticText(err.message) : "";
+    const message = diagnostic || (await apiErrorText("api.err.importFailed"));
     return NextResponse.json({ runId, status: "failed", error: message }, { status: 422 });
   }
 }

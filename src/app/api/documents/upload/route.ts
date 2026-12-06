@@ -50,12 +50,12 @@ export async function POST(req: NextRequest) {
   );
   if (!titleParsed.success) {
     const headerLabel = await apiErrorText("api.err.headerPathPlaceholder");
-    const message = (
+    const localizedDetails = (
       await Promise.all(
         titleParsed.error.issues.map(async (issue) => `${issue.path.join(".") || headerLabel}: ${await localizedServerText(issue.message)}`)
       )
     ).join("; ");
-    return localizedErrorWith(req, "api.documents.invalidTitle", 400, { details: message });
+    return localizedErrorWith(req, "api.documents.invalidTitle", 400, { details: localizedDetails });
   }
   const title = titleParsed.data;
 
