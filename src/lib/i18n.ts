@@ -1985,6 +1985,10 @@ export type ShellKey =
   | "organization.forbidden"
   | "organization.loadFailed"
   | "organization.loadFailedHttp"
+  | "organization.consolidationLoading"
+  | "organization.consolidationLoadFailed"
+  | "organization.consolidationLoadFailedHttp"
+  | "organization.retry"
   | "organization.loading"
   | "organization.empty"
   | "organization.topDecisions"
@@ -5951,6 +5955,16 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "organization.forbidden": { tr: "Organizasyon görünümü için yetkiniz yok.", en: "You are not authorized for the organization view." },
   "organization.loadFailed": { tr: "Yükleme başarısız.", en: "Loading failed." },
   "organization.loadFailedHttp": { tr: "Organizasyon verisi yüklenemedi (HTTP {status}).", en: "Organization data could not be loaded (HTTP {status})." },
+  "organization.consolidationLoading": { tr: "Konsolide sayılar yükleniyor…", en: "Loading consolidated figures…" },
+  "organization.consolidationLoadFailed": {
+    tr: "Konsolide sayılar yüklenemedi; sıfır olarak gösterilmiyor. Lütfen yeniden deneyin.",
+    en: "Consolidated figures could not be loaded; they are not shown as zero. Please try again.",
+  },
+  "organization.consolidationLoadFailedHttp": {
+    tr: "Konsolide sayılar yüklenemedi (HTTP {status}); sıfır olarak gösterilmiyor.",
+    en: "Consolidated figures could not be loaded (HTTP {status}); they are not shown as zero.",
+  },
+  "organization.retry": { tr: "Yeniden dene", en: "Try again" },
   "organization.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "organization.empty": { tr: "Organizasyon kaydı bulunamadı.", en: "No organization records found." },
   "organization.topDecisions": { tr: "BUGÜNÜN ÖNCELİKLİ KARARLARI", en: "TODAY'S PRIORITY DECISIONS" },

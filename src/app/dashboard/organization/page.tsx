@@ -10,6 +10,13 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import {
+  consolidationAfterLoad,
+  consolidationErrorMessage,
+  consolidationLoadStart,
+  loadConsolidation,
+  type ConsolidationState,
+} from "@/lib/organization-consolidation-load";
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -48,40 +55,6 @@ interface OrgRow {
   depth: number;
 }
 
-interface ConsolidationRow {
-  id: string;
-  name: string;
-  kind: "group" | "company" | "branch";
-  currency: string;
-  openSignals: number;
-  openDecisions: number;
-  openActions: number;
-  overdueActions: number;
-}
-
-interface Totals {
-  openSignals: number;
-  openDecisions: number;
-  openActions: number;
-  overdueActions: number;
-}
-
-interface PriorityDecision {
-  id: string;
-  orgId: string;
-  orgName: string;
-  title: string;
-  severity: string;
-  confidence: number;
-  createdAt: string;
-}
-
-const EMPTY_TOTALS: Totals = {
-  openSignals: 0,
-  openDecisions: 0,
-  openActions: 0,
-  overdueActions: 0,
-};
 
 /**
  * Organizasyon hiyerarşisi + konsolide görünüm. Kapsam sunucuda belirlenir
@@ -90,9 +63,10 @@ const EMPTY_TOTALS: Totals = {
 export default function OrganizationPage() {
   const locale = useLocale();
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
-  const [metrics, setMetrics] = useState<Record<string, ConsolidationRow>>({});
-  const [totals, setTotals] = useState<Totals>(EMPTY_TOTALS);
-  const [topDecisions, setTopDecisions] = useState<PriorityDecision[]>([]);
+  // Konsolide sayılar ayrı yüklenir: hata veya bozuk yanıt sıfır toplam olarak gösterilmez.
+  const [consolidation, setConsolidation] = useState<ConsolidationState>(consolidationLoadStart);
+  const [consolidationReloadKey, setConsolidationReloadKey] = useState(0);
+  const { totals, metrics, topDecisions } = consolidation;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [rootOrgId, setRootOrgId] = useState<string | null>(null);
@@ -101,10 +75,7 @@ export default function OrganizationPage() {
     let cancelled = false;
     (async () => {
       try {
-        const [orgRes, conRes] = await Promise.all([
-          fetch("/api/organizations", { cache: "no-store" }),
-          fetch("/api/organizations/consolidation", { cache: "no-store" }),
-        ]);
+        const orgRes = await fetch("/api/organizations", { cache: "no-store" });
         if (!orgRes.ok) {
           if (orgRes.status === 401) throw new Error(t(readLocale(), "organization.sessionRequired"));
           if (orgRes.status === 403) throw new Error(t(readLocale(), "organization.forbidden"));
@@ -114,22 +85,10 @@ export default function OrganizationPage() {
           rootOrgId?: string;
           organizations?: OrgRow[];
         };
-        const conData = conRes.ok
-          ? ((await conRes.json()) as {
-              organizations?: ConsolidationRow[];
-              totals?: Totals;
-              topDecisions?: PriorityDecision[];
-            })
-          : {};
 
         if (cancelled) return;
         setRootOrgId(orgData.rootOrgId ?? null);
         setOrgs(Array.isArray(orgData.organizations) ? orgData.organizations : []);
-        const map: Record<string, ConsolidationRow> = {};
-        for (const row of conData.organizations ?? []) map[row.id] = row;
-        setMetrics(map);
-        setTotals(conData.totals ?? EMPTY_TOTALS);
-        setTopDecisions(Array.isArray(conData.topDecisions) ? conData.topDecisions : []);
       } catch (err) {
         if (!cancelled) setError(
           err instanceof Error ? err.message : t(readLocale(), "organization.loadFailed")
@@ -142,6 +101,20 @@ export default function OrganizationPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      // İlk açılış ve yeniden deneme: eski toplam ve kararlar gösterilmez.
+      setConsolidation(consolidationLoadStart());
+      const result = await loadConsolidation(fetch, controller.signal);
+      if (controller.signal.aborted || (!result.ok && result.aborted)) return;
+      setConsolidation(consolidationAfterLoad(result));
+    })();
+    return () => controller.abort();
+  }, [consolidationReloadKey]);
+
+  const consolidationError = consolidation.error ? consolidationErrorMessage(consolidation.error) : null;
 
   return (
     <div>
@@ -163,6 +136,24 @@ export default function OrganizationPage() {
           </p>
         ) : (
           <>
+            {consolidation.status === "loading" && (
+              <p className="text-sm text-abys-muted mb-6" role="status">
+                {t(locale, "organization.consolidationLoading")}
+              </p>
+            )}
+            {consolidation.status === "failed" && consolidationError && (
+              <div role="alert" className="mb-6 rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
+                <p>{formatMessage(locale, consolidationError.key as ShellKey, consolidationError.values ?? {})}</p>
+                <button
+                  type="button"
+                  onClick={() => setConsolidationReloadKey((k) => k + 1)}
+                  className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60 transition-colors"
+                >
+                  {t(locale, "organization.retry")}
+                </button>
+              </div>
+            )}
+            {consolidation.status === "ready" && totals && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
               {[
                 ["organization.totals.signals", totals.openSignals],
@@ -181,8 +172,9 @@ export default function OrganizationPage() {
                 </div>
               ))}
             </div>
+            )}
 
-            {topDecisions.length > 0 && (
+            {consolidation.status === "ready" && topDecisions.length > 0 && (
               <section className="mb-6" aria-labelledby="top-decisions-title">
                 <h2
                   id="top-decisions-title"
