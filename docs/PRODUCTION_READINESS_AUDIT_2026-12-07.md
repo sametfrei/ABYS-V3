@@ -212,3 +212,17 @@ Doğrulama:
 - EVREN sağlayıcısının raporladığı sekiz çağrı maliyeti toplamı yaklaşık 0,0515 kredi. Bu gerçek sağlayıcı kullanım ölçümüdür; test girdilerinin tamamı sentetiktir.
 
 Kalan kapsam sınırı: Bu sonuçlar kod, üretim derlemesi ve EVREN API kabulünü doğrular; gerçek müşteri WSDL/ERP bağlantısı, yönetilen PostgreSQL ve PITR provası, gerçek üretim ortamına dağıtım, müşteri kabulü/pentest, imzalı Windows kurulum sertifikası, izleme/SLO ve hukuki saklama politikası yerine geçmez. Canlı 3100 sunucusu ve üretim DB'si değiştirilmedi. Commit/push yapılmadı.
+
+
+### 7 Aralık 2026 — Ask R2 canlı EVREN kabulü yeniden denendi ve geçti
+
+Önceden açık kalan üç isimli belge sentezi testi, tek gerçek EVREN çağrısıyla yeniden çalıştırıldı. Uygulama kopyası testin kendi geçici PGlite veritabanını kullandı; yalnızca sentetik satış KPI'ları ve sentetik dokümanlar yer aldı.
+
+- Test: `ABYS_LIVE_ASK_R2_TEST=1`, `ABYS_LIVE_ASK_R2_CREDIT_CAP=0.05`; tek çağrı, eşzamanlılık 1, 8.192 token bütçesi, `deepseek-v4.1-flash`, reasoning `low`.
+- Sonuç: **PASS** — HTTP 200, `synthesis=llm`, `synthesisProvider=evren`, dolu nihai yanıt.
+- İstenen üç belge başlığı kaynak listesinde doğrulandı; yanıt kaynakları ve ifade kaynakları boş değil.
+- Model koşusu kaydında tam bir çağrı, `output_valid=true` ve gerçek ücret sınırın altında.
+- Gerçek sağlayıcı akış tanısı: 3.429 prompt token, 3.595 completion token (3.140 reasoning), 151.417 ms, **0,0202 CR**.
+- 0,05 CR test üst sınırı aşılmadı. Bu sonuç canlı sağlayıcıyla ölçüldü; gerçek müşteri verisi kullanılmadı.
+
+Bu sonuç, 5 Aralık notundaki R2 belirsizliğini günceller: belge erişimi ve canlı LLM sentezi artık tek seferlik kontrollü kabulde doğrulandı. Tüm müşteri sistemlerinin/ERP uçlarının entegrasyonunu veya üretim ortamına dağıtımı kanıtlamaz.
