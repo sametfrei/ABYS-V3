@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { pickDefaultForecastLabel } from "@/lib/forecast-default";
+import { anomaliesView, loadAnomalies } from "@/lib/forecast-anomalies-load";
 import { localizeServerText } from "@/lib/server-text-i18n";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
@@ -263,6 +264,9 @@ export default function ForecastPage() {
   const [selectedScope, setSelectedScope] = useState<string | null>(null);
   const [data, setData] = useState<ForecastData | null>(null);
   const [alerts, setAlerts] = useState<AnomalySummary[] | null>(null);
+  // Başarısız yükleme "erken uyarı yok" gibi gösterilmez.
+  const [alertsFailed, setAlertsFailed] = useState(false);
+  const [alertsReloadKey, setAlertsReloadKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [signalBusy, setSignalBusy] = useState(false);
@@ -308,21 +312,17 @@ export default function ForecastPage() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    fetch("/api/anomalies", { cache: "no-store" })
-      .then(async (res) =>
-        res.ok ? (((await res.json()) as { results: AnomalySummary[] }).results ?? []) : []
-      )
-      .then((results) => {
-        if (!cancelled) setAlerts(results);
-      })
-      .catch(() => {
-        if (!cancelled) setAlerts([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const controller = new AbortController();
+    void (async () => {
+      setAlerts(null);
+      setAlertsFailed(false);
+      const result = await loadAnomalies(fetch, controller.signal);
+      if (controller.signal.aborted || (!result.ok && result.aborted)) return;
+      if (result.ok) setAlerts(result.results);
+      else setAlertsFailed(true);
+    })();
+    return () => controller.abort();
+  }, [alertsReloadKey]);
 
   async function persistSignals() {
     setSignalBusy(true);
@@ -432,7 +432,19 @@ export default function ForecastPage() {
           </div>
         )}
 
-        {alerts && alerts.length > 0 && (
+        {anomaliesView(alerts, alertsFailed) === "failed" && (
+          <div role="alert" className="rounded-xl border border-abys-critical/30 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
+            <p>{t(locale, "forecast.anomaliesLoadFailed")}</p>
+            <button
+              type="button"
+              onClick={() => setAlertsReloadKey((k) => k + 1)}
+              className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60"
+            >
+              {t(locale, "forecast.retry")}
+            </button>
+          </div>
+        )}
+        {anomaliesView(alerts, alertsFailed) === "alerts" && alerts && (
           <div className="rounded-xl border border-abys-critical/30 bg-abys-critical-soft px-4 py-3">
             <p className="text-xs tracking-widest text-abys-critical font-semibold mb-1">
               {t(locale, "forecast.earlyWarning")

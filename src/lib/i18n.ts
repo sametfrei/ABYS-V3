@@ -939,6 +939,8 @@ export type ShellKey =
   | "forecast.forbidden"
   | "forecast.kpiListLoadFailedHttp"
   | "forecast.loadFailed"
+  | "forecast.anomaliesLoadFailed"
+  | "forecast.retry"
   | "forecast.noSeries"
   | "forecast.kpiDataLink"
   | "forecast.noSeriesHelp"
@@ -4402,6 +4404,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "KPI list could not be loaded (HTTP {status}).",
   },
   "forecast.loadFailed": { tr: "Yükleme başarısız.", en: "Loading failed." },
+  "forecast.anomaliesLoadFailed": {
+    tr: "Erken uyarılar yüklenemedi. Bu, uyarı olmadığı anlamına gelmez.",
+    en: "Early warnings could not be loaded. This does not mean there are none.",
+  },
+  "forecast.retry": { tr: "Yeniden dene", en: "Try again" },
   "forecast.noSeries": { tr: "Henüz KPI serisi bulunmuyor.", en: "No KPI series yet." },
   "forecast.kpiDataLink": { tr: "KPI Verisi", en: "KPI Data" },
   "forecast.noSeriesHelp": {
