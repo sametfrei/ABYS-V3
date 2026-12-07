@@ -2100,6 +2100,10 @@ export type ShellKey =
   | "advisors.titleAccent"
   | "advisors.subtitle"
   | "advisors.loadFailed"
+  | "advisors.loadFailedHttp"
+  | "advisors.forbidden"
+  | "advisors.rateLimited"
+  | "advisors.retry"
   | "advisors.timelineFailed"
   | "advisors.sessionRequired"
   | "advisors.loading"
@@ -6082,6 +6086,13 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "advisors.titleAccent": { tr: "performans metrikleri.", en: "performance metrics." },
   "advisors.subtitle": { tr: "Portal iş olaylarından deterministik hesaplanan aktif/boşta süreleri, müdahale hızı ve satış döngüsü.", en: "Active/idle time, response speed and sales cycle computed deterministically from portal work events." },
   "advisors.loadFailed": { tr: "Danışman verileri alınamadı.", en: "Advisor data could not be loaded." },
+  "advisors.loadFailedHttp": {
+    tr: "Danışman verileri alınamadı (HTTP {status}); boş liste olarak gösterilmiyor.",
+    en: "Advisor data could not be loaded (HTTP {status}); it is not shown as an empty list.",
+  },
+  "advisors.forbidden": { tr: "Danışman analitiği için yetkiniz yok.", en: "You are not authorized for advisor analytics." },
+  "advisors.rateLimited": { tr: "Çok fazla istek gönderildi; lütfen biraz sonra yeniden deneyin.", en: "Too many requests; please try again shortly." },
+  "advisors.retry": { tr: "Yeniden dene", en: "Try again" },
   "advisors.timelineFailed": { tr: "Zaman çizelgesi alınamadı.", en: "Timeline could not be loaded." },
   "advisors.sessionRequired": { tr: "Bu sayfa kurumsal oturum gerektirir.", en: "This page requires an enterprise session." },
   "advisors.loading": { tr: "Yükleniyor…", en: "Loading…" },

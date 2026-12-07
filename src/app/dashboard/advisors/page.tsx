@@ -12,6 +12,14 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import {
+  advisorsAfterLoad,
+  advisorsErrorMessage,
+  advisorsLoadStart,
+  loadAdvisors,
+  type AdvisorMetrics,
+  type AdvisorsState,
+} from "@/lib/advisors-load";
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -26,25 +34,6 @@ function formatMessage(
     (text, [name, value]) => text.replace(`{${name}}`, String(value)),
     t(locale, key)
   );
-}
-
-interface AdvisorMetrics {
-  advisorRef: string;
-  eventCount: number;
-  firstEventAt: string | null;
-  lastEventAt: string | null;
-  spanMinutes: number;
-  activeMinutes: number;
-  gapMinutes: number;
-  unknownMinutes: number | null;
-  /** @deprecated gapMinutes kullanın */
-  idleMinutes: number;
-  avgFirstResponseMinutes: number | null;
-  avgNoteAfterCallMinutes: number | null;
-  avgSaleCycleMinutes: number | null;
-  abandonedCount: number;
-  counts: Record<string, number>;
-  idleThresholdMinutes: number;
 }
 
 interface TimelineEntry {
@@ -75,8 +64,10 @@ function formatTime(locale: Locale, iso: string): string {
 export default function AdvisorsPage() {
   const locale = useLocale();
   const session = useSession();
-  const [advisors, setAdvisors] = useState<AdvisorMetrics[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Metrikler doğrulanarak yüklenir: hata veya bozuk yanıt "danışman yok" olarak gösterilmez.
+  const [state, setState] = useState<AdvisorsState>(advisorsLoadStart);
+  const [reloadKey, setReloadKey] = useState(0);
+  const { advisors } = state;
   const [selected, setSelected] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<TimelineEntry[] | null>(null);
   const [timelineError, setTimelineError] = useState<string | null>(null);
@@ -84,25 +75,18 @@ export default function AdvisorsPage() {
 
   useEffect(() => {
     if (!session) return;
-    let cancelled = false;
-    fetch("/api/integration/advisors")
-      .then(async (r) => {
-        if (cancelled) return;
-        const j = await r.json();
-        if (!r.ok) {
-          setError(j.error ?? t(readLocale(), "advisors.loadFailed"));
-          return;
-        }
-        setError(null);
-        setAdvisors(j.advisors ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setError(t(readLocale(), "advisors.loadFailed"));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session]);
+    const controller = new AbortController();
+    void (async () => {
+      // İlk açılış ve yeniden deneme: eski danışman kartları gösterilmez.
+      setState(advisorsLoadStart());
+      const result = await loadAdvisors(fetch, controller.signal);
+      if (controller.signal.aborted || (!result.ok && result.aborted)) return;
+      setState(advisorsAfterLoad(result));
+    })();
+    return () => controller.abort();
+  }, [session, reloadKey]);
+
+  const loadError = state.error ? advisorsErrorMessage(state.error) : null;
 
   function openTimeline(advisorRef: string) {
     setSelected(advisorRef);
@@ -138,23 +122,33 @@ export default function AdvisorsPage() {
           </p>
         )}
 
-        {session && error && (
-          <p className="text-sm text-abys-critical bg-abys-critical-soft rounded-lg p-3 mb-6 max-w-xl">
-            {error}
-          </p>
+        {session && state.status === "failed" && loadError && (
+          <div
+            role="alert"
+            className="text-sm text-abys-critical bg-abys-critical-soft rounded-lg p-3 mb-6 max-w-xl"
+          >
+            <p>{formatMessage(locale, loadError.key as ShellKey, loadError.values ?? {})}</p>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60 transition-colors"
+            >
+              {t(locale, "advisors.retry")}
+            </button>
+          </div>
         )}
 
-        {session && !error && advisors === null && (
-          <p className="text-sm text-abys-muted">{t(locale, "advisors.loading")}</p>
+        {session && state.status === "loading" && (
+          <p className="text-sm text-abys-muted" role="status">{t(locale, "advisors.loading")}</p>
         )}
 
-        {session && !error && advisors !== null && advisors.length === 0 && (
+        {session && state.status === "ready" && advisors !== null && advisors.length === 0 && (
           <p className="text-sm text-abys-muted max-w-xl">
             {t(locale, "advisors.empty")}
           </p>
         )}
 
-        {session && !error && advisors !== null && advisors.length > 0 && (
+        {session && state.status === "ready" && advisors !== null && advisors.length > 0 && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {advisors.map((a) => (
               <AdvisorCard key={a.advisorRef} metrics={a} onOpenTimeline={() => openTimeline(a.advisorRef)} />
