@@ -120,9 +120,12 @@ jobs:
           }
           trap cleanup EXIT
 
+          # /api/health hiçbir dosya oluşturmaz: boş DB dizininde varsayılan (auto) modda
+          # sürekli 503 db=missing döner. Migration'ları açılışta uygulatıp şemayı hazırla.
           docker run -d --name "$CONTAINER" \
             -p 127.0.0.1:3187:3000 \
             -e ABYS_DB_DIR=/app/.data/abys-db \
+            -e ABYS_MIGRATION_MODE=startup \
             -e ABYS_BOOTSTRAP_TOKEN="$TOKEN" \
             -e ABYS_MIGRATION_18_APPROVED=true \
             "$IMAGE"
@@ -135,7 +138,11 @@ jobs:
             fi
             sleep 2
           done
-          test "$READY" = true
+          if [ "$READY" != true ]; then
+            echo "Health never became ready; last response:" >&2
+            curl --silent --show-error http://127.0.0.1:3187/api/health >&2 || true
+            exit 1
+          fi
 
           node - "$HEALTH_FILE" "$EXPECTED_SHA" <<'NODE'
           const fs = require("node:fs");
