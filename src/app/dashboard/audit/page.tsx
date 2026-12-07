@@ -11,6 +11,7 @@ import {
   type Locale,
   type ShellKey,
 } from "@/lib/i18n";
+import { auditErrorForStatus, auditListView, auditLoadStart, loadAuditEvents, type AuditLoadError } from "@/lib/audit-load";
 
 interface AuditEvent {
   id: string;
@@ -33,17 +34,7 @@ interface VerifyResult {
 const LIMIT_OPTIONS = [25, 100, 500] as const;
 type AuditLimit = (typeof LIMIT_OPTIONS)[number];
 
-type AuditError =
-  | {
-      kind:
-        | "unauthorized"
-        | "forbidden"
-        | "invalidRequest"
-        | "loadFailed"
-        | "verifyMissing"
-        | "verifyFailed";
-    }
-  | { kind: "http"; status: number; serverError?: string };
+type AuditError = AuditLoadError;
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -62,13 +53,6 @@ function formatMessage(
 
 function formatNumber(value: number, locale: Locale): string {
   return value.toLocaleString(locale);
-}
-
-function errorForStatus(status: number, serverError?: string): AuditError {
-  if (status === 401) return { kind: "unauthorized" };
-  if (status === 403) return { kind: "forbidden" };
-  if (status === 400) return { kind: "invalidRequest" };
-  return { kind: "http", status, serverError };
 }
 
 function auditErrorMessage(locale: Locale, error: AuditError): string {
@@ -98,37 +82,28 @@ export default function AuditPage() {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AuditError | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState<AuditError | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
     const controller = new AbortController();
-    fetch(`/api/audit?limit=${limit}`, { signal: controller.signal })
-      .then(async (res) => {
-        const body = await res.json().catch(() => null);
-        if (!res.ok) throw errorForStatus(res.status, body?.error);
-        return Array.isArray(body?.events) ? (body.events as AuditEvent[]) : [];
-      })
-      .then((rows) => {
-        if (!cancelled) setEvents(rows);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setEvents([]);
-        setError(isAuditError(err) ? err : { kind: "loadFailed" });
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [limit]);
+    void (async () => {
+      // Limit değişimi ve yeniden deneme: önceki olaylar/hata gösterilmez.
+      const start = auditLoadStart<AuditEvent>();
+      setLoading(start.loading);
+      setError(start.error);
+      setEvents(start.events);
+      const result = await loadAuditEvents<AuditEvent>(limit, fetch, controller.signal);
+      if (controller.signal.aborted || (!result.ok && result.aborted)) return;
+      if (result.ok) setEvents(result.events);
+      else setError(result.error);
+      setLoading(false);
+    })();
+    return () => controller.abort();
+  }, [limit, reloadKey]);
 
   async function verifyChain() {
     setVerifying(true);
@@ -137,7 +112,7 @@ export default function AuditPage() {
     try {
       const res = await fetch("/api/audit?verify=1");
       const body = await res.json().catch(() => null);
-      if (!res.ok) throw errorForStatus(res.status, body?.error);
+      if (!res.ok) throw auditErrorForStatus(res.status, body?.error);
       if (!body?.verify) throw { kind: "verifyMissing" } satisfies AuditError;
       setVerifyResult(body.verify as VerifyResult);
     } catch (err) {
@@ -168,11 +143,7 @@ export default function AuditPage() {
             <select
               id="audit-limit"
               value={limit}
-              onChange={(e) => {
-                setLoading(true);
-                setError(null);
-                setLimit(Number(e.target.value) as AuditLimit);
-              }}
+              onChange={(e) => setLimit(Number(e.target.value) as AuditLimit)}
               className="rounded-lg border border-abys-cream-border bg-abys-cream px-3 py-2 text-sm text-abys-ink focus:outline-none focus:ring-2 focus:ring-abys-accent"
             >
               {LIMIT_OPTIONS.map((option) => (
@@ -216,13 +187,20 @@ export default function AuditPage() {
             {t(locale, "audit.eventsHeading")}
           </h2>
 
-          {loading ? (
-            <p className="text-sm text-abys-muted">{t(locale, "audit.loading")}</p>
+          {auditListView(loading, error !== null, events.length) === "loading" ? (
+            <p role="status" className="text-sm text-abys-muted">{t(locale, "audit.loading")}</p>
           ) : error ? (
-            <p role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
-              {auditErrorMessage(locale, error)}
-            </p>
-          ) : events.length === 0 ? (
+            <div role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
+              <p>{auditErrorMessage(locale, error)}</p>
+              <button
+                type="button"
+                onClick={() => setReloadKey((k) => k + 1)}
+                className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60 transition-colors"
+              >
+                {t(locale, "audit.retry")}
+              </button>
+            </div>
+          ) : auditListView(loading, false, events.length) === "empty" ? (
             <p className="text-sm text-abys-muted">{t(locale, "audit.empty")}</p>
           ) : (
             <div className="rounded-xl border border-abys-cream-border bg-abys-cream overflow-hidden">

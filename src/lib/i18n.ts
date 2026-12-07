@@ -1146,6 +1146,7 @@ export type ShellKey =
   | "audit.forbidden"
   | "audit.invalidRequest"
   | "audit.loadFailed"
+  | "audit.retry"
   | "audit.loadFailedHttp"
   | "audit.verifyMissing"
   | "audit.verifyFailed"
@@ -4808,6 +4809,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Denetim olayları yüklenemedi.",
     en: "Audit events could not be loaded.",
   },
+  "audit.retry": { tr: "Yeniden dene", en: "Try again" },
   "audit.loadFailedHttp": {
     tr: "Denetim verisi yüklenemedi (HTTP {status}).",
     en: "Audit data could not be loaded (HTTP {status}).",
