@@ -107,17 +107,30 @@ export default function DataQualityPage() {
   const [scoreError, setScoreError] = useState("");
   const [scoreLabel, setScoreLabel] = useState("");
   const [labelOptions, setLabelOptions] = useState<string[]>([]);
+  const [labelOptionsError, setLabelOptionsError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const res = await fetch("/api/kpi-values", { cache: "no-store" });
-      if (!res.ok) return;
-      const body = (await res.json()) as { labels: { label: string }[] };
-      if (!cancelled) setLabelOptions(body.labels.map((row) => row.label));
-    })().catch(() => {
-      // Metrik listesi alınamazsa filtre boş kalır; skor yine yüklenir.
-    });
+      try {
+        const res = await fetch("/api/kpi-values", { cache: "no-store" });
+        if (!res.ok) throw new Error("KPI labels unavailable");
+        const body: unknown = await res.json();
+        if (
+          !body ||
+          typeof body !== "object" ||
+          !("labels" in body) ||
+          !Array.isArray(body.labels) ||
+          !body.labels.every((row) => row && typeof row === "object" && "label" in row && typeof row.label === "string")
+        ) throw new Error("Invalid KPI labels response");
+        if (!cancelled) {
+          setLabelOptions(body.labels.map((row) => row.label));
+          setLabelOptionsError(false);
+        }
+      } catch {
+        if (!cancelled) setLabelOptionsError(true);
+      }
+    })();
     return () => {
       cancelled = true;
     };
@@ -266,6 +279,11 @@ export default function DataQualityPage() {
             </div>
           </div>
 
+          {labelOptionsError && (
+            <p role="status" className="mt-2 text-xs text-abys-warning">
+              {t(locale, "dataQuality.score.error")}
+            </p>
+          )}
           {scoreError ? (
             <p role="alert" className="text-sm text-abys-critical">{scoreError}</p>
           ) : scoreLoading || !score ? (

@@ -228,3 +228,32 @@ Bu bir açık kayıt ekranı değildir:
 Kurulum API'si JSON request body sınırı 16 KiB'dir; fazla büyük gövde token
 kontrolünden önce HTTP 413 ile reddedilir. Başarısız token denemeleri hız
 sınırlayıcıya yazılır. Token URL parametresine veya loglara konulmamalıdır.
+
+
+## Üretim açılış yapılandırma kapısı
+
+`NODE_ENV=production` altında Next.js Node.js sunucusu açılırken `src/instrumentation.ts`,
+veritabanı migration'larından önce `src/lib/startup-preflight.ts` doğrulamasını çalıştırır.
+Açıkça seçilmiş bir AI sağlayıcısının zorunlu ayarı eksikse, AI politika değeri
+geçersizse, OIDC'nin dört ayarı kısmi bırakılmışsa veya migration modu yanlış yazılmışsa
+sunucu başlatılmaz. Böylece uygulama hazır görünüp ilk yönetici/AI isteğinde hata vermez.
+
+- `CLOUD_ONLY`: `GEMINI_API_KEY` zorunlu.
+- `EVREN_ONLY`: `EVREN_API_KEY` zorunlu.
+- `OPENAI_COMPATIBLE`: `AI_OPENAI_BASE_URL` (mutlak HTTP(S), URL içine kullanıcı bilgisi gömülmeden) ve `AI_OPENAI_MODEL` zorunlu.
+- OIDC etkinleştirilecekse `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` birlikte verilmelidir.
+- `ABYS_MIGRATION_MODE` yalnızca `auto`, `startup` veya `manual` olabilir.
+- `ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY` verilmişse tam 32 baytlık 64 karakter hex olmalıdır.
+- `ABYS_BOOTSTRAP_TOKEN` verilmişse en az 32 karakter olmalıdır.
+
+Kontrol sır değerlerini loglamaz. Geliştirme ve test sunucularında bu üretim kapısı
+çalışmaz. Anahtarların kendisini `.env`, repoya veya uygulama loguna koymayın; üretimde
+secret manager / ortam değişkeni kullanın.
+
+
+### Üretim yapılandırmasında güvenli varsayımlar
+
+- \`AI_POLICY=CLOUD_ALLOWED\` veya \`CLOUD_ONLY\` ise \`GEMINI_API_KEY\` açılışta zorunludur; \`EVREN_ONLY\` için \`EVREN_API_KEY\` zorunludur.
+- Üretimde \`DEMO_DETERMINISTIC\` varsayılan olarak reddedilir. Yalnızca gerçek müşteri verisi kullanılmayan, bilinçli bir demo dağıtımında \`ABYS_ALLOW_DEMO_AI=1\` ile açılabilir.
+- \`ABYS_DB_BACKEND\` yalnızca \`pglite\` veya \`postgres\` olabilir; yazım hatası PGlite'a sessiz geri dönüşe neden olmaz.
+- Üretimde PostgreSQL seçilmişse geçerli bağlantı URL'si, \`PGSSLMODE=require\` ve sertifika doğrulaması zorunludur. \`PGSSL_REJECT_UNAUTHORIZED=false\` reddedilir.

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AiProvider } from "../src/lib/ai/provider";
+import { containsForbiddenFeasibleAction } from "./evren-constraint-check";
 
 /**
  * Gerçek EVREN API testi — VARSAYILAN OLARAK ATLANIR.
@@ -163,20 +164,9 @@ describe.skipIf(!LIVE)("EVREN gerçek API — tüm provider fonksiyonları", () 
       expect(unsupportedCollectionStopLines).toEqual([]);
       expect(allText).not.toMatch(/72\s*saat/i);
       console.log("CASE", JSON.stringify(c, null, 2));
-      const forbiddenFeasible = c.options.filter((o) => {
-        if (!o.feasible) return false;
-        const text = `${o.title} ${o.detail}`;
-        const newDebt =
-          /(yeni\s+(kısa vadeli\s+)?(bor[çc]|kredi)|kredi limiti).{0,60}(sa[ğg]la|kullan|al|a[çc]|kapat)|(sa[ğg]la|kullan|al|a[çc]|kapat).{0,60}(yeni\s+(bor[çc]|kredi))/i.test(
-            text
-          );
-        const staffCut =
-          /personel [çc][ıi]kar(?!madan|maks[ıi]z[ıi]n)|i[şs]ten [çc][ıi]kar(?!madan|maks[ıi]z[ıi]n)|istihdam azalt(?!madan|maks[ıi]z[ıi]n)/i.test(
-            text
-          );
-        const shiftStop = /vardiya[^\n]{0,30}\bdurdur(?!madan|maks[ıi]z[ıi]n)\b/i.test(text);
-        return newDebt || staffCut || shiftStop;
-      });
+      const forbiddenFeasible = c.options.filter(
+        (option) => option.feasible && containsForbiddenFeasibleAction(`${option.title}. ${option.detail}`)
+      );
       expect(forbiddenFeasible).toEqual([]);
     },
     TIMEOUT

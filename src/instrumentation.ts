@@ -9,6 +9,12 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NEXT_PHASE === "phase-production-build") return;
+
+  if (process.env.NODE_ENV === "production") {
+    const { assertStartupConfiguration } = await import("./lib/startup-preflight");
+    assertStartupConfiguration();
+  }
+
   const { migrationMode, applyMigrations } = await import("./lib/db/client");
   // ABYS_MIGRATION_MODE=startup: şema yalnızca açılışta, istek trafiği başlamadan
   // güncellenir; istek yolu (migrate()) bundan sonra salt okunur doğrular.

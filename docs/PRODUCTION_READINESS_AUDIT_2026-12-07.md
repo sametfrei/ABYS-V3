@@ -151,3 +151,64 @@ Yeni override'lar ve lock ile Windows NSIS paketlemesi push'tan sonra doğruland
 **`85d38f0` → `5e51197` sonrası:** PR Docker imaj derleme + smoke işi eklendi ve düzeltildi; altı panel sayfasında (Kararlar, KPI, Sektörel İstihbarat, Denetim, Organizasyon, Tahmin erken uyarıları) başarısız veya bozuk yanıt artık boş liste ya da sıfır olarak gösterilmiyor. Her dilim commit öncesi son birleşik ağaçta izole production build (exit 0) ve tam Vitest (exit 0; son koşu 275+ dosya, 3.573+ test geçti) ile doğrulandı. Boş/yükleniyor/hata durumları ve erişilebilirlik **PARTIAL** kalıyor (kalan sayfalar §1; tarayıcıda doğrulanmadı).
 
 Bu bölüm üretim sürümü onayı değildir. §5'teki **10** dış engel açık (BLOCKED).
+
+
+## 7 Aralık 2026 — sessiz hata durumları ve son kabul kanıtı
+
+Bu devam turunda dört ekrandaki sessiz/yanıltıcı boş durumlar sertleştirildi:
+
+- Karar Defteri: HTTP 200 gövdesinde `summary` veya `entries` eksik/bozuksa artık boş kayıt gösterilmez; hata durumu gösterilir.
+- Keşif: kanonik kayıt, dijital ikiz veya konnektör kaynağı servisleri başarısızsa ilgili panel boş veri gibi gösterilmez; açık hata durumu gösterilir.
+- Veri Kalitesi: KPI etiket filtresi yüklenemez veya yanıt şekli bozuksa filtre bağımlılığı kullanıcıya görünür biçimde bildirilir.
+- Tahmin: snapshot ve saklama politikası yüklemeleri HTTP/şema hatalarını artık yutmaz; panel hata durumunu gösterir.
+
+Doğrulama kanıtı:
+- `npm run verify`: TypeScript ve ESLint başarılı.
+- `npm test -- --maxWorkers=2`: 277 test dosyası geçti, 2 dosya atlandı; 3.599 test geçti, 17 test atlandı; başarısız test yok. Atlananlar: gerçek EVREN canlı testleri (5) ve onay kapılı organizasyon testleri (10), ayrıca test paketindeki diğer skip'ler.
+- İzole production build: Next.js 16.4.6, TypeScript başarılı, 140 statik sayfa üretildi, exit 0.
+- İzole tarayıcı hata-durumu kabulü: 4/4 (bozuk Karar Defteri 200 yanıtı; Veri Kalitesi KPI filtre servisi 503; Keşif ikincil servisleri 503; Tahmin sayfası tarayıcı hatası yok).
+- `git diff --check`: başarılı.
+
+Kapsam sınırı: Bu kanıtlar yerel release adayı doğrulamasıdır; üretim dağıtımı, gerçek müşteri ERP/WSDL, gerçek EVREN üretim hesabı/kredisi, yönetilen PostgreSQL, imzalı Windows kurulum ve gerçek kullanıcı kabulünün yerine geçmez. Bu işlemler için dış sistem erişimi, kimlik bilgisi, sertifika veya müşteri kabulü gerekir. Üretim veritabanına ve mevcut 3100 servisine dokunulmadı; test sunucusu kapatıldı.
+
+
+## 7 Aralık 2026 — üretim açılış yapılandırma kapısı
+
+Bu devam turunda, ilk AI isteğine kadar gizli kalabilen açık yapılandırma hatalarını
+üretim sunucusunun başlangıcına taşıdım:
+
+- `src/lib/startup-preflight.ts`: seçilen AI politikasını ve zorunlu Gemini/EVREN/OpenAI uyumlu ayarlarını doğrular; eski `AI_PROVIDER=gemini` seçimini de dikkate alır.
+- OIDC dört değişkeninin ya birlikte ya da hiç tanımlanmamasını sağlar; issuer ve callback URL'lerinin mutlak HTTP(S) adresi olmasını ve URL içine kullanıcı bilgisi gömülmemesini denetler.
+- Migration modu yazım hatalarını (yanlışlıkla varsayılan `auto`'ya düşmeyi) reddeder.
+- Verilmiş webhook şifreleme anahtarının 64 hex karakter olduğunu ve bootstrap token'ın en az 32 karakter olduğunu doğrular.
+- `src/instrumentation.ts` bu kapıyı yalnızca üretim Node.js sunucusu açılırken, migration öncesinde çağırır. Hata mesajları sır değerlerini içermez. Geliştirme/test ve build aşaması etkilenmez.
+
+Kanıt:
+- Yeni açılış kapısı testleri: 10/10 başarılı.
+- `npm run verify`: TypeScript + ESLint başarılı.
+- İzole production build (çalışan 3100 örneğine ve ana DB'ye dokunmadan): Next.js 16.4.6 derlemesi, TypeScript ve 140 statik sayfa başarılı; 157 rota derleme çıktısında mevcut.
+- Bu turda `git diff --check` tekrar çalıştırıldı.
+
+Bu değişiklik gerçek EVREN hesabı, WSDL, yönetilen PostgreSQL, üretim sunucusu/alan adı,
+imzalı masaüstü sertifikası veya gerçek kullanıcı kabulü yerine geçmez. Bu dış engeller
+önceki §5'teki gibi açık kalır. Bu yerel değişiklik commit edilmedi ve push edilmedi.
+
+
+## 7 Aralık 2026 — nihai yerel doğrulama ve canlı EVREN kabulü
+
+Ek üretim korumaları:
+- `CLOUD_ALLOWED` için Gemini anahtarı da zorunlu hale getirildi; uzak AI ve OIDC uçları üretimde HTTPS kullanmak zorunda (HTTP yalnızca loopback için).
+- Üretimde deterministik demo AI açıkça `ABYS_ALLOW_DEMO_AI=1` verilmeden başlatılamaz.
+- Veritabanı backend yazım hatası sessiz PGlite fallback'ına yol açmaz; PostgreSQL seçildiyse geçerli bağlantı ve TLS doğrulaması zorunludur.
+
+Doğrulama:
+- Tam Vitest: 278 dosya geçti / 2 dosya atlandı; 3.614 test geçti / 17 test atlandı; sıfır başarısızlık (280 dosya, 3.631 test).
+- Startup preflight: 15/15; Türkçe hard-constraint kabul eşleştiricisi: 3/3; ortak son hedefli koşu 18/18.
+- `npm run verify` (önceki doğrulama) ve son değişikliklerden sonra `npx tsc --noEmit`, ilgili ESLint dosyaları ve `git diff --check`: başarılı.
+- Güncel izole üretim derlemesi: Next.js 16.4.6, TypeScript başarılı, 140/140 statik sayfa üretildi, 157 rota listelendi, exit 0.
+- Canlı EVREN `/v1/models`: HTTP 200, 15 model; DeepSeek ve Qwen chat modelleri mevcut.
+- Sentetik veriyle beş canlı sağlayıcı fonksiyonunun beşi de geçti: `generateBriefing`, `generateDailyBriefing`, `extractData`, `assessRisk`, `analyzeDecisionCases`. Son fonksiyonun ilk çalıştırmasında kabul testi Türkçe olumsuz cümleyi yanlışlıkla yasak eylem saydı; test eşleştiricisi olumsuzluğu cümle bazında ayırt edecek şekilde düzeltildi ve canlı çağrı yeniden geçerek tamamlandı.
+- Canlı karar vakasında yeni borçlanma seçeneği `feasible=false`; iki uygulanabilir seçenek tahsilat ve ödeme takvimi görüşmesiyle sınırlı. Personel çıkarma veya vardiya durdurma uygulanabilir öneri olarak sunulmadı.
+- EVREN sağlayıcısının raporladığı sekiz çağrı maliyeti toplamı yaklaşık 0,0515 kredi. Bu gerçek sağlayıcı kullanım ölçümüdür; test girdilerinin tamamı sentetiktir.
+
+Kalan kapsam sınırı: Bu sonuçlar kod, üretim derlemesi ve EVREN API kabulünü doğrular; gerçek müşteri WSDL/ERP bağlantısı, yönetilen PostgreSQL ve PITR provası, gerçek üretim ortamına dağıtım, müşteri kabulü/pentest, imzalı Windows kurulum sertifikası, izleme/SLO ve hukuki saklama politikası yerine geçmez. Canlı 3100 sunucusu ve üretim DB'si değiştirilmedi. Commit/push yapılmadı.

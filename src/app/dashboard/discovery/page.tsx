@@ -290,7 +290,10 @@ export default function DiscoveryPage() {
   const [draftAcknowledge, setDraftAcknowledge] = useState(false);
   const [draftBusy, setDraftBusy] = useState(false);
   const [goldenRecords, setGoldenRecords] = useState<GoldenRecordSummary[]>([]);
+  const [goldenRecordsError, setGoldenRecordsError] = useState(false);
   const [digitalTwin, setDigitalTwin] = useState<DigitalTwinState | null>(null);
+  const [digitalTwinError, setDigitalTwinError] = useState(false);
+  const [sourcesError, setSourcesError] = useState(false);
   const [twinAsOf, setTwinAsOf] = useState("");
   const [sources, setSources] = useState<ConnectorSource[]>([]);
   const [policies, setPolicies] = useState<SurvivorshipPolicy[]>([]);
@@ -319,7 +322,12 @@ export default function DiscoveryPage() {
   async function loadDigitalTwin(asOf: string) {
     const query = asOf ? `?asOf=${encodeURIComponent(new Date(asOf).toISOString())}` : "";
     const res = await fetch(`/api/digital-twin${query}`, { cache: "no-store" });
-    if (res.ok) setDigitalTwin((await res.json()) as DigitalTwinState);
+    if (!res.ok) {
+      setDigitalTwinError(true);
+      return;
+    }
+    setDigitalTwin((await res.json()) as DigitalTwinState);
+    setDigitalTwinError(false);
   }
 
   useEffect(() => {
@@ -360,15 +368,36 @@ export default function DiscoveryPage() {
         ]);
         if (res.ok) {
           const body = (await res.json()) as { records?: GoldenRecordSummary[] };
-          if (!cancelled) setGoldenRecords(body.records ?? []);
+          if (!Array.isArray(body.records)) throw new Error("Invalid canonical records response");
+          if (!cancelled) {
+            setGoldenRecords(body.records);
+            setGoldenRecordsError(false);
+          }
+        } else if (!cancelled) {
+          setGoldenRecordsError(true);
         }
-        if (twinRes.ok && !cancelled) setDigitalTwin((await twinRes.json()) as DigitalTwinState);
+        if (twinRes.ok) {
+          const twinBody = (await twinRes.json()) as DigitalTwinState;
+          if (!cancelled) {
+            setDigitalTwin(twinBody);
+            setDigitalTwinError(false);
+          }
+        } else if (!cancelled) {
+          setDigitalTwinError(true);
+        }
         if (connectorRes.ok) {
           const connectorBody = (await connectorRes.json()) as { configs?: ConnectorSource[] };
-          if (!cancelled) setSources(connectorBody.configs ?? []);
+          if (!Array.isArray(connectorBody.configs)) throw new Error("Invalid connector sources response");
+          if (!cancelled) setSources(connectorBody.configs);
+        } else if (!cancelled) {
+          setSourcesError(true);
         }
       } catch {
-        // Keşif ekranı altın kayıt servisi olmadan da çalışmaya devam eder.
+        if (!cancelled) {
+          setGoldenRecordsError(true);
+          setDigitalTwinError(true);
+          setSourcesError(true);
+        }
       }
     })();
     return () => {
@@ -1026,7 +1055,9 @@ export default function DiscoveryPage() {
                 <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
                   {t(locale, "discovery.goldenHeading")}
                 </p>
-                {goldenRecords.length === 0 ? (
+                {goldenRecordsError ? (
+                  <p role="alert" className="text-sm text-abys-critical">{t(locale, "discovery.loadFailed")}</p>
+                ) : goldenRecords.length === 0 ? (
                   <p className="text-sm text-abys-muted">{t(locale, "discovery.goldenEmpty")}</p>
                 ) : (
                   <div className="space-y-3">
@@ -1091,7 +1122,9 @@ export default function DiscoveryPage() {
                     ))}
                   </select>
                 </div>
-                {entitySources.length === 0 ? (
+                {sourcesError ? (
+                  <p role="alert" className="mt-3 text-sm text-abys-critical">{t(locale, "discovery.loadFailed")}</p>
+                ) : entitySources.length === 0 ? (
                   <p className="text-sm text-abys-muted mt-3">
                     {t(locale, "discovery.policyNoSources")}
                   </p>
@@ -1171,7 +1204,9 @@ export default function DiscoveryPage() {
                   </label>
                 </div>
                 {!digitalTwin ? (
-                  <p className="text-sm text-abys-muted">{t(locale, "discovery.twinEmpty")}</p>
+                  <p role={digitalTwinError ? "alert" : "status"} className={digitalTwinError ? "text-sm text-abys-critical" : "text-sm text-abys-muted"}>
+                    {digitalTwinError ? t(locale, "discovery.loadFailed") : t(locale, "discovery.twinEmpty")}
+                  </p>
                 ) : (
                   <>
                     <div className="grid grid-cols-3 gap-2 text-center">

@@ -305,10 +305,21 @@ export default function DecisionLedgerPage() {
           if (!cancelled) setError({ kind: "http", status: res.status });
           return;
         }
-        const data = (await res.json()) as { summary?: Summary; entries?: LedgerEntry[] };
+        const data: unknown = await res.json();
+        if (
+          !data ||
+          typeof data !== "object" ||
+          !("summary" in data) ||
+          !data.summary ||
+          typeof data.summary !== "object" ||
+          !("entries" in data) ||
+          !Array.isArray(data.entries)
+        ) {
+          throw new Error("Invalid decision ledger response");
+        }
         if (cancelled) return;
-        setSummary(data.summary ?? null);
-        setEntries(Array.isArray(data.entries) ? data.entries : []);
+        setSummary(data.summary as Summary);
+        setEntries(data.entries as LedgerEntry[]);
       } catch {
         if (!cancelled) setError({ kind: "loadFailed" });
       } finally {

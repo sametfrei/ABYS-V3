@@ -696,54 +696,65 @@ function ForecastSnapshotPanel({ label, scope }: { label: string; scope: string 
 
   async function load() {
     const res = await fetch(`/api/forecast/snapshots?label=${encodeURIComponent(label)}`, { cache: "no-store" });
-    if (!res.ok) return;
-    const body = (await res.json()) as { snapshots?: SnapshotRow[]; summary?: SnapshotSummary };
-    setSnapshots(Array.isArray(body.snapshots) ? body.snapshots : []);
-    setSummary(body.summary ?? null);
+    if (!res.ok) throw new Error(t(locale, "forecast.loadFailed"));
+    const body: unknown = await res.json();
+    if (!body || typeof body !== "object" || !("snapshots" in body) || !Array.isArray(body.snapshots) || !("summary" in body) || !body.summary) {
+      throw new Error(t(locale, "forecast.loadFailed"));
+    }
+    setSnapshots(body.snapshots as SnapshotRow[]);
+    setSummary(body.summary as SnapshotSummary);
+    setError("");
   }
 
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/forecast/snapshots?label=${encodeURIComponent(label)}`, { cache: "no-store" })
-      .then(async (res) =>
-        res.ok ? ((await res.json()) as { snapshots?: SnapshotRow[]; summary?: SnapshotSummary }) : null
-      )
-      .then((body) => {
-        if (cancelled || !body) return;
-        setSnapshots(Array.isArray(body.snapshots) ? body.snapshots : []);
-        setSummary(body.summary ?? null);
+      .then(async (res) => {
+        if (!res.ok) throw new Error(t(locale, "forecast.loadFailed"));
+        const body: unknown = await res.json();
+        if (!body || typeof body !== "object" || !("snapshots" in body) || !Array.isArray(body.snapshots) || !("summary" in body) || !body.summary) {
+          throw new Error(t(locale, "forecast.loadFailed"));
+        }
+        return body as { snapshots: SnapshotRow[]; summary: SnapshotSummary };
       })
-      .catch(() => {});
+      .then((body) => {
+        if (cancelled) return;
+        setSnapshots(body.snapshots);
+        setSummary(body.summary);
+        setError("");
+      })
+      .catch(() => {
+        if (!cancelled) setError(t(locale, "forecast.loadFailed"));
+      });
     return () => {
       cancelled = true;
     };
-  }, [label]);
+  }, [label, locale]);
 
   useEffect(() => {
     let cancelled = false;
     fetch("/api/forecast/snapshots/retention", { cache: "no-store" })
-      .then(async (res) =>
-        res.ok
-          ? ((await res.json()) as {
-              total?: number;
-              archiveCount?: number;
-              policy?: { maxAgeDays: number; maxPerLabel: number };
-            })
-          : null
-      )
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Retention policy unavailable");
+        const body: unknown = await res.json();
+        if (!body || typeof body !== "object" || !("policy" in body) || !body.policy) throw new Error("Invalid retention response");
+        return body as { total?: number; archiveCount?: number; policy: { maxAgeDays: number; maxPerLabel: number } };
+      })
       .then((body) => {
-        if (cancelled || !body || !body.policy) return;
+        if (cancelled) return;
         setRetention({
           total: body.total ?? 0,
           archiveCount: body.archiveCount ?? 0,
           policy: body.policy,
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setError(t(locale, "forecast.loadFailed"));
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [locale]);
 
   async function save() {
     if (busy) return;
