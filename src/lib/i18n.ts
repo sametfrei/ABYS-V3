@@ -2399,6 +2399,7 @@ export type ShellKey =
   | "si.subtitle"
   | "si.loading"
   | "si.loadFailed"
+  | "si.retry"
   | "si.step1"
   | "si.step2"
   | "si.step3"
@@ -6471,6 +6472,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "si.subtitle": { tr: "NACE Rev. 2'nin tüm sektörleri. Her sorun kaynağıyla birlikte; çözülebilir olanı işletme verinizle analiz edip karar ve aksiyona dönüştürün.", en: "Every NACE Rev. 2 sector. Each problem with its source; analyse the solvable ones with your own data and turn them into decisions and actions." },
   "si.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "si.loadFailed": { tr: "Sektör verisi yüklenemedi.", en: "Sector data could not be loaded." },
+  "si.retry": { tr: "Yeniden dene", en: "Try again" },
   "si.step1": { tr: "1 · Sektörünüz", en: "1 · Your sector" },
   "si.step2": { tr: "2 · İşletmeniz", en: "2 · Your business" },
   "si.step3": { tr: "3 · Önceliğiniz", en: "3 · Your priority" },

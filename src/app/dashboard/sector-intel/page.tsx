@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { PageHeader } from "@/components/PageHeader";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale, t, type Locale, type ShellKey } from "@/lib/i18n";
 import { searchSectorCatalog } from "@/lib/sector-intel/search";
+import { loadSectorCatalog, loadSectorView, sectorViewState, type SectorLoadStatus } from "@/lib/sector-intel-load";
 
 type Evidence = "verified" | "inference" | "hypothesis";
 interface CatalogItem {
@@ -325,6 +326,9 @@ function Wizard({ locale, catalog, initialCode, onSaved }: { locale: Locale; cat
   const [scale, setScale] = useState("small");
   const [model, setModel] = useState("b2b");
   const [view, setView] = useState<SectorView | null>(null);
+  // Kod değişince önceki sektörün görünümü gösterilmez; hata boş veri sayılmaz.
+  const [viewStatus, setViewStatus] = useState<SectorLoadStatus>(initialCode ? "loading" : "idle");
+  const [viewReloadKey, setViewReloadKey] = useState(0);
   const [priorities, setPriorities] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -334,13 +338,18 @@ function Wizard({ locale, catalog, initialCode, onSaved }: { locale: Locale; cat
 
   useEffect(() => {
     if (!code) return;
-    let cancelled = false;
-    fetch(`/api/sector-intel/${encodeURIComponent(code)}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((v: SectorView | null) => { if (!cancelled) { setView(v); setPriorities([]); } })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [code]);
+    const controller = new AbortController();
+    void (async () => {
+      setView(null);
+      setPriorities([]);
+      setViewStatus("loading");
+      const result = await loadSectorView<SectorView>(code, fetch, controller.signal);
+      if (controller.signal.aborted) return;
+      setView(result.ok ? result.value : null);
+      setViewStatus(result.ok ? "ready" : "failed");
+    })();
+    return () => controller.abort();
+  }, [code, viewReloadKey]);
 
   async function save() {
     if (!code) return;
@@ -410,7 +419,16 @@ function Wizard({ locale, catalog, initialCode, onSaved }: { locale: Locale; cat
         </section>
       )}
 
-      {view && (
+      {sectorViewState(viewStatus, view !== null) === "loading" && (
+        <p role="status" className="text-sm text-abys-muted">{tx(locale, "si.loading")}</p>
+      )}
+      {sectorViewState(viewStatus, view !== null) === "failed" && (
+        <div role="alert" className="rounded-lg bg-abys-critical-soft p-3 text-sm text-abys-critical">
+          <p>{tx(locale, "si.loadFailed")}</p>
+          <button type="button" onClick={() => setViewReloadKey((k) => k + 1)} className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60">{tx(locale, "si.retry")}</button>
+        </div>
+      )}
+      {sectorViewState(viewStatus, view !== null) === "ready" && view && (
         <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
           <h2 className="text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.step3")}</h2>
           <p className="text-sm text-abys-ink">{view.dossier.summary}</p>
@@ -446,7 +464,11 @@ export default function SectorIntelPage() {
   const [openTool, setOpenTool] = useState<{ problemId: string | null; toolId: string } | null>(null);
   const [recent, setRecent] = useState<{ id: string; toolId: string; dataSource: string; ok: boolean; caseId: string | null; createdAt: string }[]>([]);
   const [baselines, setBaselines] = useState<Baseline[]>([]);
-  const [error, setError] = useState("");
+  // Katalog ve sektör görünümü hataları ayrı tutulur; boş veri gibi gösterilmez.
+  const [catalogFailed, setCatalogFailed] = useState(false);
+  const [catalogReloadKey, setCatalogReloadKey] = useState(0);
+  const [viewStatus, setViewStatus] = useState<SectorLoadStatus>("idle");
+  const [viewReloadKey, setViewReloadKey] = useState(0);
 
   const loadCatalog = useCallback(async () => {
     const res = await fetch("/api/sector-intel", { cache: "no-store" });
@@ -456,23 +478,38 @@ export default function SectorIntelPage() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    loadCatalog()
-      .then((body) => { if (!cancelled) { setCatalog(body.catalog); setFocus(body.focus); setRecent(body.recentRuns); setBaselines(body.measurableBaselines ?? []); } })
-      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : "error"); });
-    return () => { cancelled = true; };
-  }, [loadCatalog]);
+    const controller = new AbortController();
+    void (async () => {
+      setCatalogFailed(false);
+      const result = await loadSectorCatalog<CatalogItem, Focus, (typeof recent)[number], Baseline>(fetch, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!result.ok) {
+        setCatalogFailed(true);
+        return;
+      }
+      setCatalog(result.value.catalog);
+      setFocus(result.value.focus);
+      setRecent(result.value.recentRuns);
+      setBaselines(result.value.measurableBaselines);
+    })();
+    return () => controller.abort();
+  }, [catalogReloadKey]);
 
   const activeCode = browseCode ?? focus?.naceCode ?? null;
   useEffect(() => {
     if (!activeCode) return;
-    let cancelled = false;
-    fetch(`/api/sector-intel/${encodeURIComponent(activeCode)}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(tx(readLocale(), "si.loadFailed")))))
-      .then((v: SectorView) => { if (!cancelled) setView(v); })
-      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : "error"); });
-    return () => { cancelled = true; };
-  }, [activeCode]);
+    const controller = new AbortController();
+    void (async () => {
+      // Sektör değişince önceki sektörün görünümü yeni yanıt gelene kadar gösterilmez.
+      setView(null);
+      setViewStatus("loading");
+      const result = await loadSectorView<SectorView>(activeCode, fetch, controller.signal);
+      if (controller.signal.aborted) return;
+      setView(result.ok ? result.value : null);
+      setViewStatus(result.ok ? "ready" : "failed");
+    })();
+    return () => controller.abort();
+  }, [activeCode, viewReloadKey]);
 
   const refreshRecent = () => { loadCatalog().then((b) => { setRecent(b.recentRuns); setBaselines(b.measurableBaselines ?? []); }).catch(() => {}); };
   const sources = useMemo(() => new Map((view?.sources ?? []).map((s) => [s.id, s])), [view]);
@@ -508,14 +545,28 @@ export default function SectorIntelPage() {
     <div>
       <PageHeader eyebrow={tx(locale, "si.eyebrow")} title={tx(locale, "si.title")} accent={tx(locale, "si.titleAccent")} desc={tx(locale, "si.subtitle")} />
       <div className="max-w-5xl space-y-5 px-4 pb-16 sm:px-6 lg:px-10">
-        {error && <p role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">{error}</p>}
-        {catalog === null && !error && <p className="text-sm text-abys-muted">{tx(locale, "si.loading")}</p>}
+        {catalogFailed && (
+          <div role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
+            <p>{tx(locale, "si.loadFailed")}</p>
+            <button type="button" onClick={() => setCatalogReloadKey((k) => k + 1)} className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60">{tx(locale, "si.retry")}</button>
+          </div>
+        )}
+        {catalog === null && !catalogFailed && <p role="status" className="text-sm text-abys-muted">{tx(locale, "si.loading")}</p>}
 
         {showWizard && catalog && (
           <Wizard locale={locale} catalog={catalog} initialCode={focus?.naceCode ?? null} onSaved={(f) => { setFocus(f); setEditing(false); setBrowseCode(null); }} />
         )}
 
-        {!showWizard && view && (
+        {!showWizard && activeCode && sectorViewState(viewStatus, view !== null) === "loading" && (
+          <p role="status" className="text-sm text-abys-muted">{tx(locale, "si.loading")}</p>
+        )}
+        {!showWizard && activeCode && sectorViewState(viewStatus, view !== null) === "failed" && (
+          <div role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
+            <p>{tx(locale, "si.loadFailed")}</p>
+            <button type="button" onClick={() => setViewReloadKey((k) => k + 1)} className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60">{tx(locale, "si.retry")}</button>
+          </div>
+        )}
+        {!showWizard && sectorViewState(viewStatus, view !== null) === "ready" && view && (
           <>
             <section className="rounded-2xl border border-abys-cream-border bg-abys-cream/60 p-5 space-y-3" data-testid="si-overview">
               <div className="flex flex-wrap items-start justify-between gap-3">
