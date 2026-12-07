@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { PageHeader } from "@/components/PageHeader";
 import { useSession } from "@/lib/use-session";
@@ -17,8 +17,14 @@ import {
   advisorsErrorMessage,
   advisorsLoadStart,
   loadAdvisors,
+  loadTimeline,
+  timelineAfterLoad,
+  timelineLoadStart,
   type AdvisorMetrics,
+  type AdvisorsError,
   type AdvisorsState,
+  type TimelineEntry,
+  type TimelineState,
 } from "@/lib/advisors-load";
 
 function useLocale(): Locale {
@@ -36,12 +42,10 @@ function formatMessage(
   );
 }
 
-interface TimelineEntry {
-  at: string;
-  eventType: string;
-  subjectRef: string | null;
-  gapMinutesBefore: number | null;
-  isIdleGap: boolean;
+function errorText(locale: Locale, error: AdvisorsError, scope: "list" | "timeline"): string {
+  const message = advisorsErrorMessage(error, scope);
+  if ("text" in message) return message.text;
+  return formatMessage(locale, message.key as ShellKey, message.values ?? {});
 }
 
 function formatMinutes(locale: Locale, m: number | null): string {
@@ -68,10 +72,9 @@ export default function AdvisorsPage() {
   const [state, setState] = useState<AdvisorsState>(advisorsLoadStart);
   const [reloadKey, setReloadKey] = useState(0);
   const { advisors } = state;
-  const [selected, setSelected] = useState<string | null>(null);
-  const [timeline, setTimeline] = useState<TimelineEntry[] | null>(null);
-  const [timelineError, setTimelineError] = useState<string | null>(null);
-  const [timelineLoading, setTimelineLoading] = useState(false);
+  // Zaman çizelgesi: açık danışmana bağlı tek durum; her açılış/yeniden deneme önceki isteği iptal eder.
+  const [timelineState, setTimelineState] = useState<TimelineState | null>(null);
+  const timelineRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!session) return;
@@ -86,24 +89,26 @@ export default function AdvisorsPage() {
     return () => controller.abort();
   }, [session, reloadKey]);
 
-  const loadError = state.error ? advisorsErrorMessage(state.error) : null;
+  const closeTimeline = useCallback(() => {
+    timelineRequest.current?.abort();
+    timelineRequest.current = null;
+    setTimelineState(null);
+  }, []);
+
+  // Oturum değişince veya sayfa kapanınca açık zaman çizelgesi isteği iptal edilir, modal kapanır.
+  useEffect(() => closeTimeline, [session, closeTimeline]);
 
   function openTimeline(advisorRef: string) {
-    setSelected(advisorRef);
-    setTimeline(null);
-    setTimelineError(null);
-    setTimelineLoading(true);
-    fetch(`/api/integration/advisors?timeline=1&advisor=${encodeURIComponent(advisorRef)}`)
-      .then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) {
-          setTimelineError(j.error ?? t(readLocale(), "advisors.timelineFailed"));
-          return;
-        }
-        setTimeline(j.timeline ?? []);
-      })
-      .catch(() => setTimelineError(t(readLocale(), "advisors.timelineFailed")))
-      .finally(() => setTimelineLoading(false));
+    timelineRequest.current?.abort();
+    const controller = new AbortController();
+    timelineRequest.current = controller;
+    setTimelineState(timelineLoadStart(advisorRef));
+    void loadTimeline(advisorRef, fetch, controller.signal).then((result) => {
+      // Geç gelen yanıt (başka danışman açıldı, modal kapandı, yeniden denendi) yok sayılır.
+      if (controller.signal.aborted || timelineRequest.current !== controller) return;
+      timelineRequest.current = null;
+      setTimelineState((current) => timelineAfterLoad(current, advisorRef, result));
+    });
   }
 
   return (
@@ -122,12 +127,12 @@ export default function AdvisorsPage() {
           </p>
         )}
 
-        {session && state.status === "failed" && loadError && (
+        {session && state.status === "failed" && state.error && (
           <div
             role="alert"
             className="text-sm text-abys-critical bg-abys-critical-soft rounded-lg p-3 mb-6 max-w-xl"
           >
-            <p>{formatMessage(locale, loadError.key as ShellKey, loadError.values ?? {})}</p>
+            <p>{errorText(locale, state.error, "list")}</p>
             <button
               type="button"
               onClick={() => setReloadKey((k) => k + 1)}
@@ -157,17 +162,14 @@ export default function AdvisorsPage() {
         )}
       </div>
 
-      {selected && (
+      {timelineState && (
         <TimelineModal
-          advisorRef={selected}
-          entries={timeline}
-          loading={timelineLoading}
-          error={timelineError}
-          onClose={() => {
-            setSelected(null);
-            setTimeline(null);
-            setTimelineError(null);
-          }}
+          advisorRef={timelineState.advisorRef}
+          entries={timelineState.timeline}
+          loading={timelineState.status === "loading"}
+          error={timelineState.error ? errorText(locale, timelineState.error, "timeline") : null}
+          onRetry={() => openTimeline(timelineState.advisorRef)}
+          onClose={closeTimeline}
         />
       )}
     </div>
@@ -256,12 +258,14 @@ function TimelineModal({
   entries,
   loading,
   error,
+  onRetry,
   onClose,
 }: {
   advisorRef: string;
   entries: TimelineEntry[] | null;
   loading: boolean;
   error: string | null;
+  onRetry: () => void;
   onClose: () => void;
 }) {
   const locale = useLocale();
@@ -295,8 +299,27 @@ function TimelineModal({
           </button>
         </div>
 
-        {loading && <p className="text-sm text-abys-muted">{t(locale, "advisors.loading")}</p>}
-        {error && <p className="text-sm text-abys-critical bg-abys-critical-soft rounded-lg p-3">{error}</p>}
+        {loading && (
+          <p className="text-sm text-abys-muted" role="status">
+            {t(locale, "advisors.loading")}
+          </p>
+        )}
+        {!loading && error && (
+          <div role="alert" className="text-sm text-abys-critical bg-abys-critical-soft rounded-lg p-3">
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={() => {
+                // Düğme yükleme durumunda kaybolur; odak diyalogda kalsın (Tab tuzağı ve Escape sürer).
+                dialogRef.current?.focus();
+                onRetry();
+              }}
+              className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60 transition-colors"
+            >
+              {t(locale, "advisors.timelineRetry")}
+            </button>
+          </div>
+        )}
         {!loading && !error && entries !== null && entries.length === 0 && (
           <p className="text-sm text-abys-muted">{t(locale, "advisors.modalEmpty")}</p>
         )}

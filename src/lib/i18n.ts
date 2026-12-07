@@ -2105,6 +2105,8 @@ export type ShellKey =
   | "advisors.rateLimited"
   | "advisors.retry"
   | "advisors.timelineFailed"
+  | "advisors.timelineFailedHttp"
+  | "advisors.timelineRetry"
   | "advisors.sessionRequired"
   | "advisors.loading"
   | "advisors.empty"
@@ -6094,6 +6096,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "advisors.rateLimited": { tr: "Çok fazla istek gönderildi; lütfen biraz sonra yeniden deneyin.", en: "Too many requests; please try again shortly." },
   "advisors.retry": { tr: "Yeniden dene", en: "Try again" },
   "advisors.timelineFailed": { tr: "Zaman çizelgesi alınamadı.", en: "Timeline could not be loaded." },
+  "advisors.timelineFailedHttp": {
+    tr: "Zaman çizelgesi alınamadı (HTTP {status}); boş çizelge olarak gösterilmiyor.",
+    en: "Timeline could not be loaded (HTTP {status}); it is not shown as an empty timeline.",
+  },
+  "advisors.timelineRetry": { tr: "Zaman çizelgesini yeniden dene", en: "Retry timeline" },
   "advisors.sessionRequired": { tr: "Bu sayfa kurumsal oturum gerektirir.", en: "This page requires an enterprise session." },
   "advisors.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "advisors.empty": { tr: "Portal entegrasyonu bağlandığında burada danışman metrikleri görünecek.", en: "Advisor metrics appear here once the portal integration is connected." },
