@@ -41,8 +41,19 @@ jobs:
       - name: Validate KPI training data controls and baselines
         run: '"$RUNNER_TEMP/abys-ml-venv/bin/python" -m unittest scripts.ml.test_pipeline -v'
 
-      - name: Validate Docker Compose configuration
-        run: docker compose config --quiet
+      - name: Validate Docker Compose configuration and startup migration mode
+        run: |
+          docker compose config --quiet
+          docker compose config --format json > "$RUNNER_TEMP/compose-config.json"
+          node - "$RUNNER_TEMP/compose-config.json" <<'NODE'
+          const fs = require("node:fs");
+          const config = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          const mode = config.services?.abys?.environment?.ABYS_MIGRATION_MODE;
+          if (mode !== "startup") {
+            throw new Error(`Compose must default ABYS_MIGRATION_MODE to startup; got ${mode}`);
+          }
+          console.log("Compose startup migration mode:", mode);
+          NODE
 
       - name: ESLint
         run: npm run lint
