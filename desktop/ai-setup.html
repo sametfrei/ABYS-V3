@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'">
+<title>ABYS — AI sağlayıcısı</title>
+<style>
+  body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; background: #f3efe6; color: #1f2a24; margin: 0; padding: 24px 28px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { margin: 0 0 16px; color: #5d6660; }
+  fieldset { border: 1px solid #d6cfbf; border-radius: 12px; padding: 12px 16px; margin: 0 0 14px; background: #fbf9f4; }
+  legend { font-weight: 600; padding: 0 6px; }
+  label.choice { display: block; margin: 6px 0; cursor: pointer; }
+  label.choice small { display: block; color: #5d6660; margin-left: 24px; }
+  .field { margin: 8px 0; }
+  .field label { display: block; font-weight: 600; margin-bottom: 2px; }
+  .field input { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #c9c1ae; border-radius: 8px; font: inherit; background: #fff; }
+  .field .hint { color: #5d6660; font-size: 12px; }
+  .field .err { color: #a3261c; font-size: 12px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  button { font: inherit; padding: 7px 16px; border-radius: 999px; border: 1px solid #1f2a24; background: #fff; cursor: pointer; }
+  button.primary { background: #1f2a24; color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { margin-top: 12px; padding: 8px 12px; border-radius: 8px; display: none; }
+  #status.ok { display: block; background: #e3f1e6; color: #1d5c2e; }
+  #status.err { display: block; background: #f8e1de; color: #a3261c; }
+  #status.info { display: block; background: #ece7da; color: #1f2a24; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>AI sağlayıcısını seçin</h1>
+<p class="lead">ABYS'nin analiz ve soru-cevap özellikleri bir dil modeli kullanır. Kurumunuzun politikasına uygun sağlayıcıyı seçin; ayarı daha sonra menüden değiştirebilirsiniz.</p>
+
+<form id="form" novalidate>
+  <fieldset>
+    <legend>Sağlayıcı</legend>
+    <label class="choice"><input type="radio" name="provider" value="evren"> EVREN LLM API
+      <small>Kurumsal bulut LLM hizmeti. API anahtarı gerekir; veriler EVREN'e gönderilir.</small></label>
+    <label class="choice"><input type="radio" name="provider" value="ollama"> Yerel model (Ollama)
+      <small>Model bu bilgisayarda veya kurum ağınızda çalışır; veri dışarı çıkmaz.</small></label>
+    <label class="choice"><input type="radio" name="provider" value="demo"> Demo (model yok)
+      <small>Deterministik örnek çıktı. Gerçek analiz için kullanmayın.</small></label>
+  </fieldset>
+
+  <fieldset id="evren" hidden>
+    <legend>EVREN bağlantısı</legend>
+    <div class="field"><label for="evrenBaseUrl">API adresi</label>
+      <input id="evrenBaseUrl" name="evrenBaseUrl" autocomplete="off" spellcheck="false">
+      <div class="err" data-err="evrenBaseUrl"></div></div>
+    <div class="field"><label for="evrenModel">Model</label>
+      <input id="evrenModel" name="evrenModel" autocomplete="off" spellcheck="false">
+      <div class="err" data-err="evrenModel"></div></div>
+    <div class="field"><label for="apiKey">API anahtarı</label>
+      <input id="apiKey" name="apiKey" type="password" autocomplete="off" spellcheck="false">
+      <div class="hint" id="keyHint">Anahtar Windows'un şifreli depolamasıyla (DPAPI) korunur; düz metin olarak diske yazılmaz.</div>
+      <div class="err" data-err="apiKey"></div></div>
+  </fieldset>
+
+  <fieldset id="ollama" hidden>
+    <legend>Ollama bağlantısı</legend>
+    <div class="field"><label for="ollamaUrl">Ollama adresi</label>
+      <input id="ollamaUrl" name="ollamaUrl" autocomplete="off" spellcheck="false">
+      <div class="err" data-err="ollamaUrl"></div></div>
+    <div class="field"><label for="ollamaModel">Model</label>
+      <input id="ollamaModel" name="ollamaModel" autocomplete="off" spellcheck="false">
+      <div class="hint">Örnek: qwen3:4b-instruct. Model önce <code>ollama pull</code> ile indirilmiş olmalıdır.</div>
+      <div class="err" data-err="ollamaModel"></div></div>
+  </fieldset>
+
+  <div class="actions">
+    <button type="button" id="test">Bağlantıyı dene</button>
+    <button type="submit" id="save" class="primary">Kaydet ve devam et</button>
+    <button type="button" id="cancel">Şimdilik demo ile devam et</button>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+</form>
+<script src="ai-setup.js"></script>
+</body>
+</html>

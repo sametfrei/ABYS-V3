@@ -98,6 +98,10 @@
     "files": [
       "desktop/main.cjs",
       "desktop/desktop-config.cjs",
+      "desktop/ai-config.cjs",
+      "desktop/ai-setup-preload.cjs",
+      "desktop/ai-setup.html",
+      "desktop/ai-setup.js",
       "desktop/assets/**/*",
       "package.json"
     ],

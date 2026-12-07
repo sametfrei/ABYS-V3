@@ -21,6 +21,23 @@ ABYS WINDOWS MASAÜSTÜ
   belirleyin. Sonraki açılışlarda doğrudan giriş ekranı gelir.
 - E-posta büyük/küçük harfe duyarsızdır; baştaki/sondaki boşluklar temizlenir.
 
+2a) AI sağlayıcısı (ilk açılış)
+------------------------------
+- İlk açılışta, uygulama hizmeti başlamadan önce "AI sağlayıcısını seçin"
+  penceresi açılır:
+  * EVREN LLM API: API adresi, model ve API anahtarı girilir.
+  * Yerel model (Ollama): Ollama adresi ve model girilir; veri dışarı çıkmaz.
+  * Demo: model çağrılmaz, deterministik örnek çıktı üretilir.
+- "Bağlantıyı dene" yalnızca model listesini okur; ücretli model çağrısı yapmaz.
+- API anahtarı Windows'un şifreli depolamasıyla (DPAPI) korunur; düz metin
+  olarak diske veya günlüğe yazılmaz. Ayar %APPDATA%\ABYS\ai-config.json
+  dosyasında yalnızca şifreli anahtarla saklanır.
+- Pencere seçim yapılmadan kapatılırsa o oturum demo sağlayıcıyla açılır ve
+  sonraki açılışta yeniden sorulur.
+- Ayarı daha sonra değiştirmek için: menü çubuğunda (Alt tuşu) ABYS >
+  "AI sağlayıcısını yapılandır…". Kayıttan sonra yerel hizmet yeni ayarla
+  yeniden başlar. Etkin sağlayıcı ve veri modu Ayarlar ekranında görünür.
+
 3) Önceki "TAIS ABYS" sürümünden yükseltme
 -----------------------------------------
 - Yükseltme mevcut verinizi silmez veya sıfırlamaz; mevcut hesaplar çalışmaya devam eder.

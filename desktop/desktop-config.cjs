@@ -16,6 +16,7 @@
  */
 
 const path = require("node:path");
+const { AI_ENV_KEYS } = require("./ai-config.cjs");
 
 const APP_DISPLAY_NAME = "ABYS";
 const LEGACY_APP_NAME = "TAIS ABYS";
@@ -51,11 +52,16 @@ const STRIPPED_DEMO_ENV = [
  * çalışan mevcut /setup akışının (ABYS_BOOTSTRAP_TOKEN) tek kullanımlık anahtarıdır.
  *
  * @param {{ baseEnv: Record<string, string | undefined>, port: number, dataDirectory: string,
- *   nodePath: string, config: Record<string, string>, bootstrapToken: string }} input
+ *   nodePath: string, config: Record<string, string>, bootstrapToken: string,
+ *   aiEnv?: Record<string, string> | null }} input
+ *   aiEnv: kullanıcının masaüstünde seçtiği AI sağlayıcısının değişkenleri
+ *   (ai-config.cjs aiConfigToEnv). Verildiğinde üst süreçten ve .env.example'dan
+ *   gelen tüm AI değişkenleri yok sayılır; yalnızca seçilen sağlayıcı aktarılır.
  */
-function buildServiceEnv({ baseEnv, port, dataDirectory, nodePath, config, bootstrapToken }) {
+function buildServiceEnv({ baseEnv, port, dataDirectory, nodePath, config, bootstrapToken, aiEnv = null }) {
   const env = { ...baseEnv };
   for (const name of STRIPPED_DEMO_ENV) delete env[name];
+  if (aiEnv) for (const name of AI_ENV_KEYS) delete env[name];
   return {
     ...env,
     NODE_ENV: "production",
@@ -67,6 +73,7 @@ function buildServiceEnv({ baseEnv, port, dataDirectory, nodePath, config, boots
     AI_POLICY: config.AI_POLICY || "DEMO_DETERMINISTIC",
     BITRIX24_MODE: config.BITRIX24_MODE || "demo",
     ABYS_BOOTSTRAP_TOKEN: bootstrapToken,
+    ...(aiEnv || {}),
   };
 }
 

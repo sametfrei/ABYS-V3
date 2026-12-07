@@ -1215,6 +1215,22 @@ export type ShellKey =
   | "settings.roleLabel"
   | "settings.dataMode"
   | "settings.demoData"
+  | "settings.dataMode.demo"
+  | "settings.dataMode.local"
+  | "settings.dataMode.live"
+  | "settings.dataMode.connectors"
+  | "settings.aiModeLabel"
+  | "settings.aiMode.evren"
+  | "settings.aiMode.local"
+  | "settings.aiMode.cloud"
+  | "settings.aiMode.openaiCompatible"
+  | "settings.aiMode.demo"
+  | "settings.dbBackendLabel"
+  | "settings.dbBackend.pglite"
+  | "settings.dbBackend.postgres"
+  | "settings.runtimeLoading"
+  | "settings.runtimeLoadFailed"
+  | "settings.runtimeRetry"
   | "settings.profileTitle"
   | "settings.profileAccent"
   | "settings.profileSubtitle"
@@ -4911,6 +4927,22 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Bitrix24 uyumlu demo verisi",
     en: "Bitrix24-compatible demo data",
   },
+  "settings.dataMode.demo": { tr: "Demo (sentetik TAIS demo verisi)", en: "Demo (synthetic TAIS demo data)" },
+  "settings.dataMode.local": { tr: "Yerel (elle girilen veya CSV/Excel ile yüklenen kurum verisi)", en: "Local (organization data entered manually or uploaded via CSV/Excel)" },
+  "settings.dataMode.live": { tr: "Canlı (etkin veri bağlantısı üzerinden kurum verisi)", en: "Live (organization data via an active data connection)" },
+  "settings.dataMode.connectors": { tr: "Etkin veri bağlantısı: {count}", en: "Active data connections: {count}" },
+  "settings.aiModeLabel": { tr: "AI sağlayıcısı:", en: "AI provider:" },
+  "settings.aiMode.evren": { tr: "EVREN LLM API", en: "EVREN LLM API" },
+  "settings.aiMode.local": { tr: "Yerel model (Ollama)", en: "Local model (Ollama)" },
+  "settings.aiMode.cloud": { tr: "Bulut sağlayıcı (Gemini)", en: "Cloud provider (Gemini)" },
+  "settings.aiMode.openaiCompatible": { tr: "OpenAI uyumlu uç nokta", en: "OpenAI-compatible endpoint" },
+  "settings.aiMode.demo": { tr: "Demo (deterministik; model çağrılmaz)", en: "Demo (deterministic; no model is called)" },
+  "settings.dbBackendLabel": { tr: "Veritabanı:", en: "Database:" },
+  "settings.dbBackend.pglite": { tr: "Bu bilgisayarda yerel veritabanı", en: "Local database on this computer" },
+  "settings.dbBackend.postgres": { tr: "PostgreSQL sunucusu", en: "PostgreSQL server" },
+  "settings.runtimeLoading": { tr: "Çalışma modu yükleniyor…", en: "Loading runtime mode…" },
+  "settings.runtimeLoadFailed": { tr: "Çalışma modu okunamadı.", en: "Could not read the runtime mode." },
+  "settings.runtimeRetry": { tr: "Yeniden dene", en: "Retry" },
   "settings.profileTitle": { tr: "Profilinizi", en: "Manage your" },
   "settings.profileAccent": { tr: "yönetin.", en: "profile." },
   "settings.profileSubtitle": {

@@ -1,9 +1,16 @@
 "use strict";
 /* eslint-disable @typescript-eslint/no-require-imports */
 
-const { app, BrowserWindow, clipboard, dialog, Menu } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage } = require("electron");
 const { randomBytes } = require("node:crypto");
-const { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
@@ -15,6 +22,15 @@ const {
   isUninitializedHealth,
   resolveUserDataDir,
 } = require("./desktop-config.cjs");
+const {
+  aiConfigToEnv,
+  buildStoredConfig,
+  connectionTestRequest,
+  interpretConnectionTest,
+  parseStoredConfig,
+  setupViewModel,
+  validateAiSetup,
+} = require("./ai-config.cjs");
 
 // Görünen ad "ABYS". Veri dizini ise uyumluluk için açıkça seçilir: eski
 // "%APPDATA%\TAIS ABYS" varsa (mevcut kurulum) o kullanılmaya devam eder,
@@ -39,6 +55,9 @@ let serverPort = null;
 let quitting = false;
 let logFile = null;
 let bootstrapToken = null;
+let restartingServer = false;
+let aiSetupWindow = null;
+let initialAiSetupActive = false;
 
 function log(message) {
   const line = `${new Date().toISOString()} ${message}\n`;
@@ -156,6 +175,240 @@ function stopServer() {
   serverProcess = null;
 }
 
+// ---------------------------------------------------------------------------
+// AI sağlayıcı yapılandırması (ilk açılış ve menüden yeniden yapılandırma).
+// Kayıt: userData/ai-config.json. API anahtarı yalnızca safeStorage ile
+// (Windows DPAPI / macOS Keychain) şifrelenmiş olarak saklanır; düz metin
+// anahtar diske, günlüğe veya kurulum sayfasına hiçbir zaman yazılmaz.
+// ---------------------------------------------------------------------------
+
+function aiConfigPath() {
+  return path.join(app.getPath("userData"), "ai-config.json");
+}
+
+function readStoredAiConfig() {
+  const file = aiConfigPath();
+  if (!existsSync(file)) return null;
+  try {
+    return parseStoredConfig(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredAiConfig(record) {
+  const file = aiConfigPath();
+  const temp = `${file}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(record, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  renameSync(temp, file);
+}
+
+function encryptionAvailable() {
+  try {
+    return safeStorage.isEncryptionAvailable();
+  } catch {
+    return false;
+  }
+}
+
+function decryptStoredKey(stored) {
+  if (!stored?.encryptedApiKey || !encryptionAvailable()) return null;
+  try {
+    return safeStorage.decryptString(Buffer.from(stored.encryptedApiKey, "base64"));
+  } catch {
+    return null;
+  }
+}
+
+/** Hizmete aktarılacak AI ortamı; kayıt yoksa null (.env.example varsayılanı korunur). */
+function resolveAiEnv() {
+  const stored = readStoredAiConfig();
+  if (!stored) return null;
+  const apiKey = stored.provider === "evren" ? decryptStoredKey(stored) : null;
+  if (stored.provider === "evren" && !apiKey) {
+    log("AI config: EVREN key could not be decrypted; falling back to demo provider");
+  }
+  const env = aiConfigToEnv(stored, apiKey);
+  log(`AI config: provider=${stored.provider} policy=${env.AI_POLICY}`);
+  return env;
+}
+
+async function testAiConnection(form) {
+  const stored = readStoredAiConfig();
+  const validated = validateAiSetup(form, { hasStoredKey: Boolean(stored?.encryptedApiKey) });
+  if (!validated.ok) return { ok: false, errors: validated.errors };
+  if (validated.config.provider === "demo") return { ok: true, code: "ok" };
+  let apiKey = validated.apiKey;
+  if (validated.config.provider === "evren" && !apiKey) {
+    apiKey = decryptStoredKey(stored);
+    if (!apiKey) return { ok: false, code: "noKey" };
+  }
+  const request = connectionTestRequest(validated.config, apiKey);
+  try {
+    const response = await fetch(request.url, {
+      headers: request.headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+    });
+    const body = (await response.text()).slice(0, 1_000_000);
+    const result = interpretConnectionTest(validated.config, response.status, body);
+    log(`AI connection test provider=${validated.config.provider} result=${result.code}`);
+    return result;
+  } catch (error) {
+    const code = error?.name === "TimeoutError" ? "timeout" : "network";
+    log(`AI connection test provider=${validated.config.provider} result=${code}`);
+    return { ok: false, code };
+  }
+}
+
+function saveAiConfig(form) {
+  const stored = readStoredAiConfig();
+  const validated = validateAiSetup(form, { hasStoredKey: Boolean(stored?.encryptedApiKey) });
+  if (!validated.ok) return { ok: false, errors: validated.errors };
+  let encrypted = stored?.encryptedApiKey ?? null;
+  if (validated.apiKey) {
+    if (!encryptionAvailable()) return { ok: false, code: "encryptionUnavailable" };
+    encrypted = safeStorage.encryptString(validated.apiKey).toString("base64");
+  }
+  writeStoredAiConfig(buildStoredConfig(validated.config, encrypted));
+  log(`AI config saved provider=${validated.config.provider}`);
+  return { ok: true };
+}
+
+/**
+ * Kurulum penceresini açar; pencere kapanınca "saved" veya "cancelled" döner.
+ * @param {{ firstRun: boolean }} options
+ */
+function runAiSetup({ firstRun }) {
+  if (aiSetupWindow && !aiSetupWindow.isDestroyed()) {
+    aiSetupWindow.focus();
+    return Promise.resolve("cancelled");
+  }
+  return new Promise((resolve) => {
+    let outcome = "cancelled";
+    const window = new BrowserWindow({
+      width: 620,
+      height: 720,
+      resizable: true,
+      minimizable: false,
+      maximizable: false,
+      title: "ABYS — AI sağlayıcısı",
+      backgroundColor: "#f3efe6",
+      parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+      modal: Boolean(mainWindow && !mainWindow.isDestroyed()),
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: path.join(__dirname, "ai-setup-preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    aiSetupWindow = window;
+    window.setMenu(null);
+    window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    window.webContents.on("will-navigate", (event) => event.preventDefault());
+
+    const handlers = {
+      "abys-ai-setup:load": () =>
+        setupViewModel(readStoredAiConfig(), { encryptionAvailable: encryptionAvailable(), firstRun }),
+      "abys-ai-setup:test": (_event, form) => testAiConnection(form),
+      "abys-ai-setup:save": (_event, form) => {
+        const result = saveAiConfig(form);
+        if (result.ok) {
+          outcome = "saved";
+          setImmediate(() => !window.isDestroyed() && window.close());
+        }
+        return result;
+      },
+      "abys-ai-setup:cancel": () => {
+        setImmediate(() => !window.isDestroyed() && window.close());
+        return true;
+      },
+    };
+    for (const [channel, handler] of Object.entries(handlers)) {
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, ...args) => {
+        // Yalnızca kurulum penceresinden gelen çağrılar kabul edilir.
+        if (event.sender !== window.webContents) throw new Error("unauthorized sender");
+        return handler(event, ...args);
+      });
+    }
+    window.once("closed", () => {
+      for (const channel of Object.keys(handlers)) ipcMain.removeHandler(channel);
+      aiSetupWindow = null;
+      resolve(outcome);
+    });
+    window.loadFile(path.join(__dirname, "ai-setup.html"));
+  });
+}
+
+function waitForExit(child, timeoutMs = 15000) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+/** Yeni AI ayarlarıyla yerel hizmeti yeniden başlatır ve pencereyi yeniler. */
+async function restartServerWithNewAiConfig() {
+  restartingServer = true;
+  try {
+    const previous = serverProcess;
+    stopServer();
+    await waitForExit(previous);
+    const { url } = await startServer();
+    if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(`${url}/dashboard/settings`);
+  } finally {
+    restartingServer = false;
+  }
+}
+
+async function reconfigureAi() {
+  const outcome = await runAiSetup({ firstRun: false });
+  if (outcome !== "saved") return;
+  try {
+    await restartServerWithNewAiConfig();
+  } catch (error) {
+    log(`AI reconfigure restart failed: ${error?.stack || error}`);
+    dialog.showErrorBox(
+      "ABYS yeniden başlatılamadı",
+      "Yeni AI ayarlarıyla yerel hizmet başlatılamadı. Ayrıntılar uygulama günlüklerindedir."
+    );
+    app.quit();
+  }
+}
+
+function buildApplicationMenu() {
+  const template = [
+    {
+      label: APP_DISPLAY_NAME,
+      submenu: [
+        { label: "AI sağlayıcısını yapılandır…", click: () => void reconfigureAi() },
+        { type: "separator" },
+        { label: "Çıkış", role: "quit" },
+      ],
+    },
+    {
+      label: "Düzen",
+      submenu: [
+        { role: "undo", label: "Geri al" },
+        { role: "redo", label: "Yinele" },
+        { type: "separator" },
+        { role: "cut", label: "Kes" },
+        { role: "copy", label: "Kopyala" },
+        { role: "paste", label: "Yapıştır" },
+        { role: "selectAll", label: "Tümünü seç" },
+      ],
+    },
+  ];
+  return Menu.buildFromTemplate(template);
+}
+
 async function startServer() {
   const paths = getRuntimePaths();
   const config = parseEnvExample(paths.envExample);
@@ -176,6 +429,7 @@ async function startServer() {
     nodePath: path.join(path.dirname(paths.serverEntry), "runtime-modules"),
     config,
     bootstrapToken,
+    aiEnv: resolveAiEnv(),
   });
 
   serverProcess = spawn(paths.nodeExecutable, [paths.serverEntry], {
@@ -188,7 +442,7 @@ async function startServer() {
   serverProcess.stderr.on("data", (chunk) => log(`[service:error] ${chunk.toString().trimEnd()}`));
   serverProcess.once("exit", (code, signal) => {
     log(`Local service exited code=${code} signal=${signal || "none"}`);
-    if (!quitting && mainWindow && !mainWindow.isDestroyed()) {
+    if (!quitting && !restartingServer && mainWindow && !mainWindow.isDestroyed()) {
       if (!process.env.ABYS_DESKTOP_QA_FILE) {
         dialog.showErrorBox(
           "ABYS hizmet hatası",
@@ -357,8 +611,20 @@ async function runQaIfRequested() {
 }
 
 async function createWindow() {
+  // İlk açılış: AI sağlayıcısı henüz seçilmediyse hizmetten önce sorulur.
+  // Pencere seçim yapılmadan kapatılırsa bu oturum demo sağlayıcıyla açılır
+  // ve bir sonraki açılışta yeniden sorulur.
+  if (!process.env.ABYS_DESKTOP_QA_FILE && !existsSync(aiConfigPath())) {
+    initialAiSetupActive = true;
+    try {
+      const outcome = await runAiSetup({ firstRun: true });
+      log(`Initial AI setup outcome=${outcome}`);
+    } finally {
+      initialAiSetupActive = false;
+    }
+  }
   const { url, icon } = await startServer();
-  Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(buildApplicationMenu());
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 960,
@@ -399,7 +665,11 @@ app.on("before-quit", () => {
   stopServer();
 });
 
-app.on("window-all-closed", () => app.quit());
+app.on("window-all-closed", () => {
+  // İlk açılış kurulum penceresi ana pencereden önce tek başına açılır;
+  // kapanması uygulamayı kapatmamalı (ardından ana pencere açılır).
+  if (!initialAiSetupActive) app.quit();
+});
 
 if (lock) {
   app.whenReady().then(async () => {
