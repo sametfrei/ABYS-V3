@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { NextRequest } from "next/server";
@@ -52,10 +53,12 @@ const OTHER = "org-ask-gaps-other";
 const ENV_KEYS = ["AI_POLICY", "EVREN_API_KEY", "EVREN_BASE_URL", "EVREN_MODEL", "EVREN_REASONING_EFFORT", "EVREN_MAX_TOKENS", "ABYS_ASK_MAX_TOKENS", "ABYS_AI_PAID_CALLS"] as const;
 const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 const originalFetch = global.fetch;
+const LIVE_R2 = process.env.ABYS_LIVE_ASK_R2_TEST === "1";
 
 interface AskBody {
   answer: string;
   synthesis: string;
+  synthesisProvider?: string;
   note?: string;
   answerSources?: string[];
   statements: { label: string; text: string; source: string; derived?: boolean; sourceRef?: string }[];
@@ -419,6 +422,50 @@ describe("R2 canlı bulgusu (2026-12-05) — düşünme bütçesi tükenmesi", (
     delete process.env.ABYS_ASK_MAX_TOKENS;
     delete process.env.EVREN_MAX_TOKENS;
   });
+
+  it.skipIf(!LIVE_R2)("gerçek EVREN R2: üç isimli sentetik belgeyi Ask yanıtında kaynaklarıyla sentezler (tek çağrı)", async () => {
+    const envFile = path.join(os.homedir(), ".config", "evren", "env");
+    if (fs.existsSync(envFile)) {
+      for (const line of fs.readFileSync(envFile, "utf8").split(/\r?\n/)) {
+        const match = line.match(/^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
+        if (!match || process.env[match[1]] !== undefined) continue;
+        process.env[match[1]] = match[2].replace(/^['\"]|['\"]$/g, "");
+      }
+    }
+    if (!process.env.EVREN_API_KEY) throw new Error("EVREN_API_KEY yok; canlı R2 testi çalıştırılamaz");
+    const creditCap = Number(process.env.ABYS_LIVE_ASK_R2_CREDIT_CAP);
+    if (!Number.isFinite(creditCap) || creditCap <= 0) throw new Error("Canlı R2 testi için pozitif ABYS_LIVE_ASK_R2_CREDIT_CAP zorunlu");
+    process.env.AI_POLICY = "EVREN_ONLY";
+    process.env.EVREN_MAX_TOKENS = "8192";
+    process.env.ABYS_ASK_MAX_TOKENS = "8192";
+    process.env.EVREN_REASONING_EFFORT = "low";
+    process.env.ABYS_AI_PAID_CALLS = "enabled";
+    process.env.ABYS_AI_MAX_CONCURRENCY = "1";
+    process.env.ABYS_AI_DAILY_CALL_BUDGET = "1";
+    process.env.ABYS_AI_GLOBAL_DAILY_CALL_BUDGET = "1";
+    process.env.ABYS_AI_DAILY_CREDIT_BUDGET = String(creditCap);
+
+    global.fetch = originalFetch;
+    const response = await ask(req(question));
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as AskBody;
+    expect(body.synthesis).toBe("llm");
+    expect(body.synthesisProvider).toBe("evren");
+    expect(body.answer.trim().length).toBeGreaterThan(20);
+    const sourceTitles = body.sources.filter((source) => source.kind === "document").map((source) => source.title);
+    for (const title of docs.map((document) => document.replace(" · parça 1", ""))) expect(sourceTitles).toContain(title);
+    expect(body.answerSources?.length).toBeGreaterThan(0);
+    expect(body.statements.length).toBeGreaterThan(0);
+    for (const statement of body.statements) expect(statement.source.trim().length).toBeGreaterThan(0);
+
+    const { rows } = await getDb().query<{ calls: number; credits: number; output_valid: boolean }>(
+      "SELECT COALESCE(SUM(call_count), 0)::int AS calls, COALESCE(SUM(credits_charged), 0)::float AS credits, bool_and(output_valid) AS output_valid FROM model_runs WHERE org_id = $1 AND task_type = 'ask_grounded_answer'",
+      [ORG]
+    );
+    expect(Number(rows[0]?.calls ?? 0)).toBe(1);
+    expect(Number(rows[0]?.credits ?? 0)).toBeLessThanOrEqual(creditCap);
+    expect(rows[0]?.output_valid).toBe(true);
+  }, 600_000);
 });
 
 describe("AI kapısı reddi notu isteğin dilinde", () => {
