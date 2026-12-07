@@ -23,10 +23,10 @@ Etiketler: **DONE** (kod + test kanıtı var) · **PARTIAL** (çalışıyor, kan
 | Veri kalitesi ve yönetişim | DONE | `api/data-quality`, `governance`, karantina; 4 + 4 test dosyası | — |
 | Denetim kaydı | DONE | `audit-chain.test.ts` (zincir bütünlüğü), `audit-export` | — |
 | i18n (TR/EN) | DONE | `src/lib/i18n.ts` sözlüğü, `server-messages`/`server-text-i18n`; 17 test dosyası | — |
-| Boş, yükleniyor ve hata durumları | PARTIAL | `src/app/error.tsx`, `not-found.tsx`, sayfa içi boş durumlar; bu denetimde kök düzen sınırı `src/app/global-error.tsx` eklendi (TR/EN, teknik ayrıntı göstermez) | `489a105`: `src/app/dashboard/loading.tsx` rota geçişlerini kapsıyor; Raporlar sayfasında yükleniyor / yeniden denemeli hata / boş durumları ayrıldı (başarısız istek artık "rapor yok" gibi görünmüyor). Kalan: alerts, external-sources gibi sayfalarda açık yükleniyor/hata durumu tek tek incelenmedi |
+| Boş, yükleniyor ve hata durumları | PARTIAL | `src/app/error.tsx`, `not-found.tsx`, sayfa içi boş durumlar; bu denetimde kök düzen sınırı `src/app/global-error.tsx` eklendi (TR/EN, teknik ayrıntı göstermez) | `489a105`: `src/app/dashboard/loading.tsx` rota geçişlerini kapsıyor; Raporlar sayfasında yükleniyor / yeniden denemeli hata / boş durumları ayrıldı (başarısız istek artık "rapor yok" gibi görünmüyor). `c7c114e`: Uyarılar ve küresel sektör istihbaratı sayfalarında da başarısız yükleme boş liste gibi gösterilmiyor (yükleniyor / yeniden denemeli hata / boş; başarısız yüklemede eski veriler temizleniyor; maruziyet okunamazsa form gizleniyor). `da5e8b8`: istihbarat sayfasında ana yükleme hatasında eski sonuçlar temizleniyor. Kalan: öteki sayfalar tek tek incelenmedi; tarayıcıda doğrulanmadı |
 | Onboarding ve ayarlar | DONE | `/setup` (tek seferlik token), `/onboarding`, `dashboard/settings`; `first-use-browser-smoke` | — |
 | Masaüstü (Electron/NSIS) | PARTIAL | `desktop/main.cjs`, `desktop-package.test.ts`; Windows CI NSIS kurulum dosyası `a693f01` ve `f164401` için başarılı | Kod imzalama yapılandırılmadı: kurulum dosyası imzasız (BLOCKED: sertifika) |
-| Erişilebilirlik | PARTIAL | Bileşenlerin bir kısmında `aria-*` ve etiketler var. `489a105`: advisors ve decisions modalları `role="dialog"`, `aria-modal`, başlık etiketi; advisors Escape ile kapanıyor; mağaza tablosu etiketli `region`; `jsx-a11y` etkileşim/odak kuralları ESLint'te zorunlu (`tests/a11y-lint-rules.test.ts`) | Otomatik axe testi yok (açık devDependency gerekir); modallarda odak tuzağı ve odak geri dönüşü yok; tarayıcıda klavye/ekran okuyucu doğrulaması yapılmadı |
+| Erişilebilirlik | PARTIAL | Bileşenlerin bir kısmında `aria-*` ve etiketler var. `489a105`: advisors ve decisions modalları `role="dialog"`, `aria-modal`, başlık etiketi; advisors Escape ile kapanıyor; mağaza tablosu etiketli `region`; `jsx-a11y` etkileşim/odak kuralları ESLint'te zorunlu (`tests/a11y-lint-rules.test.ts`) | `da5e8b8`: iki modalda odak yönetimi (`useDialogFocus`: açılışta ilk kontrole odak, Tab/Shift+Tab tuzağı, Escape, kapanışta açan öğeye dönüş); karar mantığı saf birim testli (`tests/dialog-focus.test.ts`). Eksik: tarayıcıda odak doğrulaması yapılmadı (deneme masaüstü güvenlik kontrollerine takıldı); otomatik axe testi yok (açık devDependency gerekir); ekran okuyucu doğrulaması yok |
 | Duyarlı tasarım | PARTIAL | `browser-smoke.mjs` görünüm alanı denetimleri | Mobil kırılım kabul ölçütü yok |
 | Performans | MISSING | — | Yük testi, performans bütçesi ve Web Vitals hedefi yok |
 
@@ -105,10 +105,12 @@ Etiketler: **DONE** (kod + test kanıtı var) · **PARTIAL** (çalışıyor, kan
 |---|---|---|
 | `a693f01` | success | success |
 | `f164401` | success | success |
+| `da5e8b8` (diyalog odak yönetimi; istihbarat sayfasında eski verinin temizlenmesi) | success — run 47718810574 (`pull_request`) | success — run 47718810536 (`pull_request`) ve 47718806892 (`push`) |
+| `c7c114e` (uyarılar ve istihbarat sayfalarında yükleme/hata/boş ayrımı) | success — run 47717907577 (`pull_request`) | success — run 47717907593 (`pull_request`) ve 47717902553 (`push`) |
 | `489a105` (erişilebilirlik ve rapor yükleme durumları) | success — run 47715907325 (`pull_request`): tam Vitest, Migration 18, prod ve tam bağımlılık audit'leri, standalone build | success — run 47715907313 (`pull_request`) ve 47715902960 (`push`): kurulum derleme, SHA-256 doğrulama, yükleme |
 | `fbdc4a6` (bu turun 6 commit'i; yeni lock ve override'lar) | success — run 47712881203 (`pull_request`), adım 13 "Full dependency audit" dahil tüm adımlar başarılı | success — run 47712881120 (`pull_request`) ve 47712874852 (`push`); kurulum, NSIS derleme, SHA-256 doğrulama ve yükleme adımları başarılı |
 
-`fbdc4a6` ve `489a105` için "Publish versioned image to GHCR" işi **atlandı** (yalnız main'e push'ta koşuyor). Docker imajı bu yüzden CI'da derlenmedi; yalnız `docker compose config` doğrulandı.
+`fbdc4a6`, `489a105`, `c7c114e` ve `da5e8b8` için "Publish versioned image to GHCR" işi **atlandı** (yalnız main'e push'ta koşuyor). Docker imajı bu yüzden CI'da derlenmedi; yalnız `docker compose config` doğrulandı.
 
 ## 7. Son doğrulama (bu turun commit'lerinin içeriği; commit öncesi çalışma ağacında koşuldu)
 
@@ -134,5 +136,7 @@ ABYS kodu `AI_AGENT`'ı okumuyor (yalnız Vitest'in `std-env`'i); iki tam koşun
 Yeni override'lar ve lock ile Windows NSIS paketlemesi push'tan sonra doğrulandı (§6, `fbdc4a6`).
 
 **`489a105` sonrası:** erişilebilirlik ve rapor yükleme dilimi CI'da doğrulandı (§6). Erişilebilirlik ve yükleniyor/hata durumları **PARTIAL** kalıyor (§1). Docker/GHCR imaj derlemesi bu dalda hâlâ doğrulanmadı.
+
+**`c7c114e` ve `da5e8b8` sonrası:** yükleme/hata ayrımı Uyarılar ve istihbarat sayfalarına, odak yönetimi iki modala genişletildi; CI'da doğrulandı (§6). Erişilebilirlik **PARTIAL** kalıyor (tarayıcıda odak doğrulaması yapılmadı). Docker/GHCR imaj derlemesi bu dalda hâlâ doğrulanmadı.
 
 Bu bölüm üretim sürümü onayı değildir. §5'teki dış engeller açık.
