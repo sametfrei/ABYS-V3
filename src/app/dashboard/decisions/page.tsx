@@ -22,6 +22,7 @@ import {
 import { constraintsToPrompt, type Constraint } from "@/lib/constraints";
 import { getScenarios } from "@/lib/scenarios";
 import type { AiDecisionCase } from "@/lib/ai/provider";
+import { casesLoadState, defaultShowAnalyzer, loadDecisionCases, showNoOpenCases, type CasesLoadStatus } from "@/lib/decision-cases-load";
 import { postJsonStreamed } from "@/lib/ndjson-client";
 import {
   DEFAULT_LOCALE,
@@ -115,19 +116,8 @@ export default function DecisionsPage() {
   const sector = session ? getSector(session.sectorId) ?? getSector("other") ?? null : null;
   const [serverCases, setServerCases] = useState<DecisionCase[] | null>(null);
   const [calibration, setCalibration] = useState<CalibrationSummary | null>(null);
-  useEffect(() => {
-    if (!session) return;
-    let cancelled = false;
-    fetch("/api/decision-cases")
-      .then(async (r) => (r.ok ? ((await r.json()) as { calibration?: CalibrationSummary }) : null))
-      .then((data) => {
-        if (!cancelled && data?.calibration) setCalibration(data.calibration);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [session]);
+  // Başarısız yükleme "Açık karar vakası yok" gibi gösterilmez.
+  const [casesStatus, setCasesStatus] = useState<CasesLoadStatus>("loading");
   const [serverReloadKey, setServerReloadKey] = useState(0);
   const [savedNotice, setSavedNotice] = useState<DecisionSaved | null>(null);
   useEffect(() => {
@@ -136,28 +126,36 @@ export default function DecisionsPage() {
     // Vakalar kurum düzeyinde listelenir: onaylı iş profili sektörü hizaladığında
     // (ör. "other" → "food") önceki sektörde açılan vakalar kaybolmaz; her vaka
     // açıldığı sektörü korur.
-    fetch("/api/decision-cases")
-      .then(async (r) => (r.ok ? (await r.json()).cases : []))
-      .then((rows: { id: string; sectorId?: string; decisionId?: string; status: string; case: AiDecisionCase; owner?: CaseOwnerSummary | null }[]) => {
-        if (cancelled) return;
-        setServerCases(
-          rows.map((row) => ({
-            ...toDecisionCase(row.sectorId ?? sector.id, row.case),
-            id: row.id,
-            decisionId: row.decisionId,
-            status: row.status as DecisionCase["status"],
-            owner: row.owner ?? null,
-          }))
-        );
-      })
-      .catch(() => {});
+    type CaseRow = { id: string; sectorId?: string; decisionId?: string; status: string; case: AiDecisionCase; owner?: CaseOwnerSummary | null };
+    void (async () => {
+      // Oturum/sektör değişiminde veya yeniden yüklemede önceki vakalar ve
+      // kalibrasyon yeni yanıt gelene kadar gösterilmez.
+      setServerCases(null);
+      setCalibration(null);
+      setCasesStatus("loading");
+      const next = casesLoadState(await loadDecisionCases<CaseRow, CalibrationSummary>(fetch));
+      if (cancelled) return;
+      setServerCases(
+        next.rows === null
+          ? null
+          : next.rows.map((row) => ({
+              ...toDecisionCase(row.sectorId ?? sector.id, row.case),
+              id: row.id,
+              decisionId: row.decisionId,
+              status: row.status as DecisionCase["status"],
+              owner: row.owner ?? null,
+            }))
+      );
+      setCalibration(next.calibration);
+      setCasesStatus(next.status);
+    })();
     return () => {
       cancelled = true;
     };
   }, [session, sector, serverReloadKey]);
 
   const cases = session ? serverCases ?? [] : [];
-  const showAnalyzer = analyzerOverride ?? cases.length === 0;
+  const showAnalyzer = analyzerOverride ?? defaultShowAnalyzer(casesStatus, cases.length);
   const setShowAnalyzer = (v: boolean) => setAnalyzerOverride(v);
 
   if (!sector) return null;
@@ -259,7 +257,25 @@ export default function DecisionsPage() {
           />
         )}
 
-        {openCases.length === 0 && !showAnalyzer && (
+        {casesStatus === "loading" && (
+          <p className="text-sm text-abys-muted" role="status">{t(locale, "decisions.casesLoading")}</p>
+        )}
+        {casesStatus === "error" && (
+          <div className="rounded-lg bg-abys-critical-soft p-3 text-sm text-abys-critical" role="alert">
+            <p>{t(locale, "decisions.casesLoadFailed")}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setCasesStatus("loading");
+                setServerReloadKey((key) => key + 1);
+              }}
+              className="mt-2 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60 transition-colors"
+            >
+              {t(locale, "decisions.casesRetry")}
+            </button>
+          </div>
+        )}
+        {showNoOpenCases(casesStatus, openCases.length, showAnalyzer) && (
           <p className="text-sm text-abys-muted">
             {t(locale, "decisions.noOpenCases")}
           </p>

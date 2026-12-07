@@ -1690,6 +1690,9 @@ export type ShellKey =
   | "decisions.subtitle"
   | "decisions.loading"
   | "decisions.noOpenCases"
+  | "decisions.casesLoading"
+  | "decisions.casesLoadFailed"
+  | "decisions.casesRetry"
   | "decisions.closeAnalyzer"
   | "decisions.openAnalyzer"
   | "decisions.caseCounts"
@@ -2320,6 +2323,7 @@ export type ShellKey =
   | "kpi.titleAccent"
   | "kpi.subtitle"
   | "kpi.loadFailed"
+  | "kpi.retry"
   | "kpi.needMetricAndValue"
   | "kpi.saveFailedHttp"
   | "kpi.saveFailed"
@@ -5568,6 +5572,12 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.titleAccent": { tr: "ne yapmalı.", en: "what to do." },
   "decisions.subtitle": { tr: "ABYS operasyonel veriyi kanıt zinciri, güven skoru, karşı senaryo ve kısıt-farkındalıklı seçeneklerle karar vakalarına dönüştürür. Karar sizde kalır — sistem her kararı hafızasına işler.", en: "ABYS turns operational data into decision cases with an evidence chain, confidence score, counterfactual and constraint-aware options. The decision stays with you — the system records every decision in its memory." },
   "decisions.loading": { tr: "Yükleniyor…", en: "Loading…" },
+  "decisions.casesLoading": { tr: "Karar vakaları yükleniyor…", en: "Loading decision cases…" },
+  "decisions.casesLoadFailed": {
+    tr: "Karar vakaları yüklenemedi. Bu, vaka olmadığı anlamına gelmez; lütfen yeniden deneyin.",
+    en: "Decision cases could not be loaded. This does not mean there are no cases; please try again.",
+  },
+  "decisions.casesRetry": { tr: "Yeniden dene", en: "Try again" },
   "decisions.noOpenCases": { tr: "Açık karar vakası yok. Operasyonel veri girerek yeni analiz çalıştırın.", en: "No open decision cases. Run a new analysis by entering operational data." },
   "decisions.closeAnalyzer": { tr: "Analiz panelini kapat", en: "Close the analysis panel" },
   "decisions.openAnalyzer": { tr: "Yeni analiz çalıştır", en: "Run new analysis" },
@@ -6385,6 +6395,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.titleAccent": { tr: "hangi geçmişle?", en: "with which history?" },
   "kpi.subtitle": { tr: "Tahmin ve erken uyarı, kurumun gerçek zaman serisinden beslenir. Metriği tanımlayın, geçmiş değerleri tek tek veya toplu yapıştırarak ekleyin. Buradaki her nokta denetim kaydına ve veri soyuna bağlanır.", en: "Forecasting and early warning are fed by the institution's real time series. Define the metric, then add historical values one by one or by pasting a batch. Every point here is tied to the audit trail and data lineage." },
   "kpi.loadFailed": { tr: "KPI verisi yüklenemedi.", en: "KPI data could not be loaded." },
+  "kpi.retry": { tr: "Yeniden dene", en: "Try again" },
   "kpi.needMetricAndValue": { tr: "Metrik adı ve en az bir değer gerekir.", en: "A metric name and at least one value are required." },
   "kpi.saveFailedHttp": { tr: "Kaydetme başarısız (HTTP {status}).", en: "Save failed (HTTP {status})." },
   "kpi.saveFailed": { tr: "Kaydetme başarısız.", en: "Save failed." },

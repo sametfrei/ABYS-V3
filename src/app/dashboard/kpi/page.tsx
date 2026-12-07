@@ -1,6 +1,7 @@
 "use client";
 
 import { KpiAggregateProvenance } from "@/components/KpiAggregateProvenance";
+import { definitionsAfterLoad, definitionsView, listView, loadKpiDefinitions, loadKpiLabels, loadKpiPoints } from "@/lib/kpi-view-state";
 import { KpiDenominatorConfigPanel } from "@/components/KpiDenominatorConfigPanel";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -67,6 +68,7 @@ interface Definition {
 }
 
 interface GovernanceCapabilities { canValidate: boolean; canApprove: boolean; fourEyesKpiApproval?: boolean; }
+const NO_GOVERNANCE_CAPABILITIES: GovernanceCapabilities = { canValidate: false, canApprove: false };
 
 interface DefinitionDraft {
   name: string;
@@ -220,6 +222,12 @@ export default function KpiDataPage() {
   const locale = useLocale();
   const [labels, setLabels] = useState<LabelRow[] | null>(null);
   const [definitions, setDefinitions] = useState<Definition[]>([]);
+  // Başarısız yüklemeler "boş" veya sonsuz "yükleniyor" olarak gösterilmez.
+  const [labelsFailed, setLabelsFailed] = useState(false);
+  const [definitionsFailed, setDefinitionsFailed] = useState(false);
+  // İlk istek bitene kadar "tanım yok" gösterilmez.
+  const [definitionsLoading, setDefinitionsLoading] = useState(true);
+  const [pointsFailed, setPointsFailed] = useState(false);
   const [governanceCapabilities, setGovernanceCapabilities] = useState<GovernanceCapabilities>({ canValidate: false, canApprove: false });
   const [metric, setMetric] = useState("");
   const [value, setValue] = useState("");
@@ -231,43 +239,45 @@ export default function KpiDataPage() {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<DefinitionDraft>(EMPTY_DRAFT);
 
+  function applyDefinitions(next: { definitions: Definition[]; capabilities: GovernanceCapabilities; failed: boolean }) {
+    setDefinitions(next.definitions);
+    setGovernanceCapabilities(next.capabilities);
+    setDefinitionsFailed(next.failed);
+  }
+
   async function reloadLabels() {
-    const res = await fetch("/api/kpi-values", { cache: "no-store" });
-    if (!res.ok) return;
-    const body = (await res.json()) as { labels: LabelRow[] };
-    setLabels(body.labels);
+    const result = await loadKpiLabels<LabelRow>();
+    if (result.ok) {
+      setLabels(result.value);
+      setLabelsFailed(false);
+    } else {
+      setLabelsFailed(true);
+    }
   }
 
   useEffect(() => {
-    const effectLocale = readLocale();
     let cancelled = false;
     // Komuta Merkezi'nin "tanımsız KPI" bildirimi ?define=<metrik> ile gelir.
     const requested = new URLSearchParams(window.location.search).get("define")?.trim();
     (async () => {
-      try {
-        const [labelsRes, defsRes] = await Promise.all([
-          fetch("/api/kpi-values", { cache: "no-store" }),
-          fetch("/api/kpi-definitions", { cache: "no-store" }),
-        ]);
-        if (!labelsRes.ok) {
-          if (!cancelled) setError(t(effectLocale, "kpi.loadFailed"));
-          return;
-        }
-        const labelsBody = (await labelsRes.json()) as { labels: LabelRow[] };
-        if (!cancelled) setLabels(labelsBody.labels);
-        if (defsRes.ok) {
-          const defsBody = (await defsRes.json()) as { definitions: Definition[]; capabilities?: GovernanceCapabilities };
-          if (!cancelled) {
-            setDefinitions(defsBody.definitions);
-            setGovernanceCapabilities(defsBody.capabilities ?? { canValidate: false, canApprove: false });
-          }
-        }
-        if (requested && !cancelled) {
-          setDraft({ ...EMPTY_DRAFT, name: requested.slice(0, 300) });
-          setTimeout(() => document.getElementById("kpi-define")?.scrollIntoView({ block: "start" }), 0);
-        }
-      } catch {
-        if (!cancelled) setError(t(effectLocale, "kpi.loadFailed"));
+      // Metrik listesi ve tanımlar bağımsız yüklenir: birinin hatası diğerini
+      // "başarılı/boş" göstermez.
+      const [labelsResult, defsResult] = await Promise.all([
+        loadKpiLabels<LabelRow>(),
+        loadKpiDefinitions<Definition, GovernanceCapabilities>(),
+      ]);
+      if (cancelled) return;
+      if (labelsResult.ok) {
+        setLabels(labelsResult.value);
+        setLabelsFailed(false);
+      } else {
+        setLabelsFailed(true);
+      }
+      applyDefinitions(definitionsAfterLoad(defsResult, NO_GOVERNANCE_CAPABILITIES));
+      setDefinitionsLoading(false);
+      if (requested) {
+        setDraft({ ...EMPTY_DRAFT, name: requested.slice(0, 300) });
+        setTimeout(() => document.getElementById("kpi-define")?.scrollIntoView({ block: "start" }), 0);
       }
     })();
     return () => {
@@ -280,13 +290,16 @@ export default function KpiDataPage() {
       setPoints(null);
       return;
     }
-    const res = await fetch(`/api/kpi-values?label=${encodeURIComponent(label)}`, { cache: "no-store" });
-    if (!res.ok) {
-      setPoints([]);
-      return;
+    // Yeni metrik yüklenirken önceki metriğin noktaları gösterilmez.
+    setPoints(null);
+    setPointsFailed(false);
+    const result = await loadKpiPoints<Point>(label);
+    if (result.ok) {
+      setPoints(result.value);
+    } else {
+      // Başarısız yükleme "bu metrik için nokta yok" olarak gösterilmez.
+      setPointsFailed(true);
     }
-    const body = (await res.json()) as { points: Point[] };
-    setPoints(body.points);
   }
 
   async function save(entries: { value: number; observedAt: string }[]) {
@@ -376,11 +389,12 @@ export default function KpiDataPage() {
   }
 
   async function reloadDefinitions() {
-    const res = await fetch("/api/kpi-definitions", { cache: "no-store" });
-    if (!res.ok) return;
-    const body = (await res.json()) as { definitions: Definition[]; capabilities?: GovernanceCapabilities };
-    setDefinitions(body.definitions);
-    setGovernanceCapabilities(body.capabilities ?? { canValidate: false, canApprove: false });
+    setDefinitionsLoading(true);
+    try {
+      applyDefinitions(definitionsAfterLoad(await loadKpiDefinitions<Definition, GovernanceCapabilities>(), NO_GOVERNANCE_CAPABILITIES));
+    } finally {
+      setDefinitionsLoading(false);
+    }
   }
 
   async function createDefinition() {
@@ -455,8 +469,17 @@ export default function KpiDataPage() {
         <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
           <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpi.govHeading")}</h2>
           <p className="text-sm text-abys-muted">{t(locale, "kpi.govHelp")}</p>
-          {definitions.length === 0 && <p className="text-sm text-abys-muted">{t(locale, "kpi.govEmpty")}</p>}
-          {definitions.map((item) => (
+          {definitionsView(definitionsLoading, definitionsFailed, definitions.length) === "loading" && (
+            <p role="status" className="text-sm text-abys-muted">{t(locale, "kpi.loading")}</p>
+          )}
+          {definitionsView(definitionsLoading, definitionsFailed, definitions.length) === "failed" && (
+            <div role="alert" className="text-sm text-abys-critical">
+              <p>{t(locale, "kpi.loadFailed")}</p>
+              <button type="button" onClick={() => void reloadDefinitions()} className="mt-1 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60">{t(locale, "kpi.retry")}</button>
+            </div>
+          )}
+          {definitionsView(definitionsLoading, definitionsFailed, definitions.length) === "empty" && <p className="text-sm text-abys-muted">{t(locale, "kpi.govEmpty")}</p>}
+          {definitionsView(definitionsLoading, definitionsFailed, definitions.length) === "list" && definitions.map((item) => (
             <div key={item.id} data-governance-state={item.governanceState} className="flex flex-wrap items-center justify-between gap-3 border-t border-abys-cream-border pt-3 text-sm">
               <div className="min-w-0">
                 {/* Kayıtlı ad tanımın kimliğidir (eşleme/seri etiketi); yalnızca paket
@@ -673,7 +696,12 @@ export default function KpiDataPage() {
               {t(locale, "kpi.goForecast")}
             </Link>
           </div>
-          {labels === null ? (
+          {listView(labels, labelsFailed) === "failed" ? (
+            <div role="alert" className="text-sm text-abys-critical">
+              <p>{t(locale, "kpi.loadFailed")}</p>
+              <button type="button" onClick={() => void reloadLabels()} className="mt-1 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60">{t(locale, "kpi.retry")}</button>
+            </div>
+          ) : labels === null ? (
             <p className="text-sm text-abys-muted">{t(locale, "kpi.loading")}</p>
           ) : labels.length === 0 ? (
             <p className="text-sm text-abys-muted">{t(locale, "kpi.emptyLabels")}</p>
@@ -706,12 +734,17 @@ export default function KpiDataPage() {
           )}
         </div>
 
-        {metric.trim() && points && (
+        {metric.trim() && (points || pointsFailed) && (
           <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
             <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
               {formatMessage(locale, "kpi.latestPoints", { label: metric.trim() })}
             </p>
-            {points.length === 0 ? (
+            {pointsFailed || !points ? (
+              <div role="alert" className="text-sm text-abys-critical">
+                <p>{t(locale, "kpi.loadFailed")}</p>
+                <button type="button" onClick={() => void loadPoints(metric.trim())} className="mt-1 text-xs rounded-full border border-abys-ink/15 px-3 py-1.5 text-abys-ink hover:bg-white/60">{t(locale, "kpi.retry")}</button>
+              </div>
+            ) : points.length === 0 ? (
               <p className="text-sm text-abys-muted">{t(locale, "kpi.emptyPoints")}</p>
             ) : (
               <table className="w-full text-sm">
