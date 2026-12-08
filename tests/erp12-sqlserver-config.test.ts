@@ -15,7 +15,7 @@ const asConfig = (c: Conn) => ({ kind: "sql", driver: "mssql", connectionStringE
 
 describe("ERP12 SQL Server şablonu", () => {
   it("dürüst durum taşır ve sır içermez", () => {
-    expect(doc.status).toBe("SCHEMA_OBSERVED_UNRECONCILED");
+    expect(doc.status).toBe("RECONCILED_BY_OPERATOR");
     expect(JSON.stringify(doc)).not.toMatch(/Password=[^<]/);
   });
 

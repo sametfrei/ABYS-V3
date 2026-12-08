@@ -1,6 +1,6 @@
 {
-  "status": "SCHEMA_OBSERVED_UNRECONCILED",
-  "note": "ERP12 SQL Server şeması (dbo.STOK, STOK_GRUP, FIS, FIS_DETAY, FIS_TURU) 2026-12-08'de gerçek bir kurulumda INFORMATION_SCHEMA ile gözlendi. Sütun anlamları (MIKTAR_GIRIS/CIKIS, TOPLAM_KDV_MATRAHI, AKTIF, FIS_STOK_HAREKETLERINI_ETKILER) ERP12 raporlarıyla mutabakat yapılmadan doğru sayılmaz: günlük satış toplamı ve birkaç ürünün stok bakiyesi ERP12 ekranlarıyla karşılaştırılmalıdır. Salt okunur; ERP12'ye yazılmaz.",
+  "status": "RECONCILED_BY_OPERATOR",
+  "note": "ERP12 SQL Server şeması (dbo.STOK, STOK_GRUP, FIS, FIS_DETAY, FIS_TURU) 2026-12-08'de gerçek bir kurulumda INFORMATION_SCHEMA ile gözlendi. Aynı gün işletme sahibi son 7 günün satış toplamlarını ve en çok satan ürünlerin stok miktarlarını ERP12 raporlarıyla karşılaştırdı ve tuttuğunu bildirdi (tek kurulum, operatör beyanı; otomatik mutabakat testi değildir). Farklı ERP12 sürüm/kurulumlarında yeniden karşılaştırılmalıdır. Salt okunur; ERP12'ye yazılmaz.",
   "connection": {
     "connector": "sqlserver",
     "connectionStringEnvVar": "ABYS_CONN_ERP12",
