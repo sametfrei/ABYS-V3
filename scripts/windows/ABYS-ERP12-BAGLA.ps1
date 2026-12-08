@@ -30,7 +30,12 @@ function Call($session, $method, $path, $body) {
 function Login($email, $password) {
   $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
   $r = Call $s 'POST' '/api/auth/login' @{ email = $email; password = $password }
-  if (-not $r.ok) { return $null }
+  if (-not $r.ok) {
+    $detail = $r.error
+    try { $detail = ($r.error | ConvertFrom-Json).error } catch { }
+    Say "ABYS girisi reddetti (HTTP $($r.status)): $detail" Yellow
+    return $null
+  }
   return $s
 }
 
@@ -56,7 +61,7 @@ $secure = Read-Host 'ABYS sifreniz' -AsSecureString
 $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
 $admin = Login $email $plain
 Remove-Variable plain
-if (-not $admin) { Say 'Giris basarisiz: e-posta veya sifre hatali. Betigi yeniden calistirip tekrar deneyin.' Red; return }
+if (-not $admin) { Say "Giris basarisiz. Girilen e-posta: '$email'. Ayni bilgilerle ABYS penceresinden giris yapabildiginizi kontrol edin." Red; return }
 $me = Call $admin 'GET' '/api/auth/me' $null
 $role = $me.data.user.role
 Say "Giris tamam: $($me.data.user.displayName) ($role)." Green
