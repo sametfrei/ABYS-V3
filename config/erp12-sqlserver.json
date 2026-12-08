@@ -1,0 +1,61 @@
+{
+  "status": "SCHEMA_OBSERVED_UNRECONCILED",
+  "note": "ERP12 SQL Server şeması (dbo.STOK, STOK_GRUP, FIS, FIS_DETAY, FIS_TURU) 2026-12-08'de gerçek bir kurulumda INFORMATION_SCHEMA ile gözlendi. Sütun anlamları (MIKTAR_GIRIS/CIKIS, TOPLAM_KDV_MATRAHI, AKTIF, FIS_STOK_HAREKETLERINI_ETKILER) ERP12 raporlarıyla mutabakat yapılmadan doğru sayılmaz: günlük satış toplamı ve birkaç ürünün stok bakiyesi ERP12 ekranlarıyla karşılaştırılmalıdır. Salt okunur; ERP12'ye yazılmaz.",
+  "connection": {
+    "connector": "sqlserver",
+    "connectionStringEnvVar": "ABYS_CONN_ERP12",
+    "connectionStringShape": "Server=127.0.0.1,<port>;Database=<db>;User Id=<yalnızca db_datareader kullanıcı>;Password=<...>;Encrypt=false",
+    "requiredEnv": [
+      "ABYS_CONN_ERP12",
+      "ABYS_SQL_CONNECTOR_ALLOWED_HOSTS=127.0.0.1:<port>",
+      "ABYS_CONNECTOR_SECRET_STRICT_SCOPE=0 (tek kurumlu masaüstü)"
+    ],
+    "tlsNote": "SQL Server 2014 RTM TLS 1.2 desteklemez; aynı makinede (127.0.0.1) Encrypt=false kullanılır."
+  },
+  "connectors": [
+    {
+      "name": "ERP12 ürünler",
+      "entity": "product",
+      "idField": "id",
+      "checkpointParam": false,
+      "query": "SELECT CAST(s.ID AS nvarchar(20)) AS id, s.AD AS name, s.KOD AS sku, g.AD AS category, s.SON_ALIS_FIYAT AS unit_cost, 'TRY' AS currency FROM dbo.STOK s LEFT JOIN dbo.STOK_GRUP g ON g.ID = s.STOK_GRUP",
+      "fieldMap": {
+        "name": "name",
+        "sku": "sku",
+        "category": "category",
+        "unit_cost": "unit_cost",
+        "currency": "currency"
+      }
+    },
+    {
+      "name": "ERP12 günlük ürün satışları",
+      "entity": "order_line",
+      "idField": "id",
+      "checkpointParam": true,
+      "updatedAtField": "order_date",
+      "query": "SELECT TOP (4000) CONCAT(CAST(d.STOK AS nvarchar(20)), '-', CONVERT(char(8), CAST(f.FIS_TARIHI AS date), 112)) AS id, CAST(d.STOK AS nvarchar(20)) AS product_id, CAST(CAST(f.FIS_TARIHI AS date) AS datetime) AS order_date, SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) AS quantity, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS line_amount, CASE WHEN SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) <> 0 THEN SUM((d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) * d.BELGE_TARIHINDEKI_SON_ALIS_FIYATI) / SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) END AS unit_cost, 'TRY' AS currency FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.FIS_TURU t ON t.ID = f.FIS_TURU WHERE f.AKTIF = 1 AND d.STOK IS NOT NULL AND f.FIS_TURU IN (2, 4, 11, 12, 20, 22, 35) AND f.FIS_TARIHI >= ISNULL(@p1, DATEADD(month, -12, GETDATE())) GROUP BY d.STOK, CAST(f.FIS_TARIHI AS date) ORDER BY CAST(f.FIS_TARIHI AS date)",
+      "fieldMap": {
+        "productId": "product_id",
+        "order_date": "order_date",
+        "quantity": "quantity",
+        "line_amount": "line_amount",
+        "unit_cost": "unit_cost",
+        "currency": "currency"
+      },
+      "syncNote": "Her çalışmada en fazla 4000 gün×ürün satırı okunur ve kontrol noktası ilerler; ilk 12 ayın tamamı birkaç ardışık senkronla gelir. Son gün her çalışmada yeniden toplanır (aynı kimlikle güncellenir)."
+    },
+    {
+      "name": "ERP12 stok bakiyeleri",
+      "entity": "inventory",
+      "idField": "id",
+      "checkpointParam": false,
+      "query": "SELECT CAST(d.STOK AS nvarchar(20)) AS id, CAST(d.STOK AS nvarchar(20)) AS product_id, SUM(d.MIKTAR_GIRIS - d.MIKTAR_CIKIS) AS quantity, MAX(s.SON_ALIS_FIYAT) AS unit_cost, 'TRY' AS currency FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.STOK s ON s.ID = d.STOK WHERE f.AKTIF = 1 AND f.FIS_STOK_HAREKETLERINI_ETKILER = 1 GROUP BY d.STOK",
+      "fieldMap": {
+        "productId": "product_id",
+        "quantity": "quantity",
+        "unit_cost": "unit_cost",
+        "currency": "currency"
+      }
+    }
+  ]
+}
