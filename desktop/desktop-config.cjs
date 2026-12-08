@@ -53,7 +53,8 @@ const STRIPPED_DEMO_ENV = [
  *
  * @param {{ baseEnv: Record<string, string | undefined>, port: number, dataDirectory: string,
  *   nodePath: string, config: Record<string, string>, bootstrapToken: string,
- *   aiEnv?: Record<string, string> | null, migration18Approved?: boolean }} input
+ *   aiEnv?: Record<string, string> | null, migration18Approved?: boolean,
+ *   erpEnv?: Record<string, string> | null, desktopToken?: string | null }} input
  *   aiEnv: kullanıcının masaüstünde seçtiği AI sağlayıcısının değişkenleri
  *   (ai-config.cjs aiConfigToEnv). Verildiğinde üst süreçten ve .env.example'dan
  *   gelen tüm AI değişkenleri yok sayılır; yalnızca seçilen sağlayıcı aktarılır.
@@ -67,6 +68,8 @@ function buildServiceEnv({
   bootstrapToken,
   aiEnv = null,
   migration18Approved = false,
+  erpEnv = null,
+  desktopToken = null,
 }) {
   const env = { ...baseEnv };
   for (const name of STRIPPED_DEMO_ENV) delete env[name];
@@ -89,6 +92,10 @@ function buildServiceEnv({
     // ya da yedek alındıktan sonra kullanıcının pencerede verdiği onaydan gelir.
     ...(migration18Approved ? { ABYS_MIGRATION_18_APPROVED: "true" } : {}),
     ...(aiEnv || {}),
+    // Kayıtlı ERP bağlantısı, kullanıcı ortamındaki eski elle ayarlanmış değerlerin önüne geçer.
+    ...(erpEnv || {}),
+    // Masaüstü ana sürecinin yerel uçlara (ör. /api/desktop/erp12) erişim anahtarı.
+    ...(desktopToken ? { ABYS_DESKTOP_TOKEN: desktopToken } : {}),
   };
 }
 

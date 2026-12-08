@@ -102,6 +102,10 @@
       "desktop/ai-setup-preload.cjs",
       "desktop/ai-setup.html",
       "desktop/ai-setup.js",
+      "desktop/erp-config.cjs",
+      "desktop/erp-setup-preload.cjs",
+      "desktop/erp-setup.html",
+      "desktop/erp-setup.js",
       "desktop/assets/**/*",
       "package.json"
     ],

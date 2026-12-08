@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'">
+<title>ABYS — ERP12 bağlantısı</title>
+<style>
+  body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; background: #f3efe6; color: #1f2a24; margin: 0; padding: 24px 28px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { margin: 0 0 16px; color: #5d6660; }
+  button { font: inherit; padding: 8px 18px; border-radius: 999px; border: 1px solid #1f2a24; background: #fff; cursor: pointer; }
+  button.primary { background: #1f2a24; color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  #log { margin: 14px 0; padding: 10px 12px; border-radius: 10px; background: #fbf9f4; border: 1px solid #d6cfbf; min-height: 120px; max-height: 260px; overflow: auto; font-size: 13px; }
+  #log div.ok { color: #1d5c2e; } #log div.err { color: #a3261c; } #log div.info { color: #1f2a24; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  td { padding: 4px 6px; border-bottom: 1px solid #e3dccb; }
+  details { margin-top: 14px; } summary { cursor: pointer; font-weight: 600; }
+  .field { margin: 6px 0; } .field label { display: block; font-weight: 600; font-size: 13px; }
+  .field input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #c9c1ae; border-radius: 8px; font: inherit; }
+  .err { color: #a3261c; font-size: 12px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+</style>
+</head>
+<body>
+<h1>ERP12 bağlantısı</h1>
+<p class="lead">ABYS, ERP12'deki ürün, stok ve satış verilerini <strong>yalnızca okur</strong>; ERP12'de hiçbir şeyi değiştirmez. Bu bilgisayarda ERP12'nin SQL Server'ı çalışıyorsa tek düğmeyle bağlanır.</p>
+
+<div class="actions">
+  <button id="auto" class="primary">Otomatik bul ve bağla</button>
+  <button id="close">Kapat</button>
+</div>
+
+<div id="log" role="status" aria-live="polite"></div>
+<table id="progress" hidden>
+  <tr><td>Ürünler</td><td id="p-products">—</td></tr>
+  <tr><td>Stok bakiyeleri</td><td id="p-inventory">—</td></tr>
+  <tr><td>Günlük satışlar (son 12 ay)</td><td id="p-sales">—</td></tr>
+</table>
+
+<details id="manualBox">
+  <summary>Elle bağlan (SQL Server başka bilgisayardaysa veya otomatik bulma çalışmazsa)</summary>
+  <form id="manual" novalidate>
+    <div class="field"><label for="host">Sunucu adresi</label><input id="host" name="host" placeholder="127.0.0.1"><div class="err" data-err="host"></div></div>
+    <div class="field"><label for="instance">Örnek adı (varsa)</label><input id="instance" name="instance" placeholder="SQLR2"><div class="err" data-err="instance"></div></div>
+    <div class="field"><label for="port">TCP portu (biliniyorsa)</label><input id="port" name="port" placeholder="7506"><div class="err" data-err="port"></div></div>
+    <div class="field"><label for="database">Veritabanı</label><input id="database" name="database" placeholder="EYMEK2026"><div class="err" data-err="database"></div></div>
+    <div class="field"><label for="user">Salt okunur SQL kullanıcısı</label><input id="user" name="user" autocomplete="off"><div class="err" data-err="user"></div></div>
+    <div class="field"><label for="password">Parola</label><input id="password" name="password" type="password" autocomplete="off"><div class="err" data-err="password"></div></div>
+    <div class="actions"><button type="submit">Kaydet ve bağla</button></div>
+  </form>
+</details>
+<script src="erp-setup.js"></script>
+</body>
+</html>

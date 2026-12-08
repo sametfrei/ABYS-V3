@@ -1,0 +1,87 @@
+import type { SqlConnectorConfig } from "../types";
+
+/**
+ * ERP12 (Microsoft SQL Server) salt okunur bağlantı şablonu.
+ * Şema 2026-12-08'de gerçek bir kurulumda gözlendi; satış toplamları ve stok miktarları
+ * işletme sahibince ERP12 raporlarıyla karşılaştırıldı (operatör beyanı, tek kurulum).
+ * config/erp12-sqlserver.json ve scripts/windows/ABYS-ERP12-BAGLA.ps1 bu modülle aynı
+ * sorguları kullanır (testle doğrulanır). ERP12'ye hiçbir koşulda yazılmaz.
+ */
+
+export const ERP12_CONNECTION_ENV = "ABYS_CONN_ERP12";
+
+export interface Erp12ConnectorTemplate {
+  key: "products" | "inventory" | "sales";
+  name: string;
+  scheduleIntervalMinutes: number;
+  config: SqlConnectorConfig;
+}
+
+export const ERP12_SALES_BATCH_ROWS = 4000;
+
+export const ERP12_TEMPLATES: Erp12ConnectorTemplate[] = [
+  {
+    key: "products",
+    name: "ERP12 ürünler",
+    scheduleIntervalMinutes: 1440,
+    config: {
+      "kind": "sql",
+      "driver": "mssql",
+      "connectionStringEnvVar": ERP12_CONNECTION_ENV,
+      "query": "SELECT CAST(s.ID AS nvarchar(20)) AS id, s.AD AS name, s.KOD AS sku, g.AD AS category, s.SON_ALIS_FIYAT AS unit_cost, 'TRY' AS currency FROM dbo.STOK s LEFT JOIN dbo.STOK_GRUP g ON g.ID = s.STOK_GRUP",
+      "checkpointParam": false,
+      "entity": "product",
+      "idField": "id",
+      "fieldMap": {
+        "name": "name",
+        "sku": "sku",
+        "category": "category",
+        "unit_cost": "unit_cost",
+        "currency": "currency"
+      }
+    },
+  },
+  {
+    key: "inventory",
+    name: "ERP12 stok bakiyeleri",
+    scheduleIntervalMinutes: 60,
+    config: {
+      "kind": "sql",
+      "driver": "mssql",
+      "connectionStringEnvVar": ERP12_CONNECTION_ENV,
+      "query": "SELECT CAST(d.STOK AS nvarchar(20)) AS id, CAST(d.STOK AS nvarchar(20)) AS product_id, SUM(d.MIKTAR_GIRIS - d.MIKTAR_CIKIS) AS quantity, MAX(s.SON_ALIS_FIYAT) AS unit_cost, 'TRY' AS currency FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.STOK s ON s.ID = d.STOK WHERE f.AKTIF = 1 AND f.FIS_STOK_HAREKETLERINI_ETKILER = 1 GROUP BY d.STOK",
+      "checkpointParam": false,
+      "entity": "inventory",
+      "idField": "id",
+      "fieldMap": {
+        "productId": "product_id",
+        "quantity": "quantity",
+        "unit_cost": "unit_cost",
+        "currency": "currency"
+      }
+    },
+  },
+  {
+    key: "sales",
+    name: "ERP12 günlük ürün satışları",
+    scheduleIntervalMinutes: 30,
+    config: {
+      "kind": "sql",
+      "driver": "mssql",
+      "connectionStringEnvVar": ERP12_CONNECTION_ENV,
+      "query": "SELECT TOP (4000) CONCAT(CAST(d.STOK AS nvarchar(20)), '-', CONVERT(char(8), CAST(f.FIS_TARIHI AS date), 112)) AS id, CAST(d.STOK AS nvarchar(20)) AS product_id, CAST(CAST(f.FIS_TARIHI AS date) AS datetime) AS order_date, SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) AS quantity, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS line_amount, CASE WHEN SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) <> 0 THEN SUM((d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) * d.BELGE_TARIHINDEKI_SON_ALIS_FIYATI) / SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) END AS unit_cost, 'TRY' AS currency FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.FIS_TURU t ON t.ID = f.FIS_TURU WHERE f.AKTIF = 1 AND d.STOK IS NOT NULL AND f.FIS_TURU IN (2, 4, 11, 12, 20, 22, 35) AND f.FIS_TARIHI >= ISNULL(@p1, DATEADD(month, -12, GETDATE())) GROUP BY d.STOK, CAST(f.FIS_TARIHI AS date) ORDER BY CAST(f.FIS_TARIHI AS date)",
+      "checkpointParam": true,
+      "entity": "order_line",
+      "idField": "id",
+      "updatedAtField": "order_date",
+      "fieldMap": {
+        "productId": "product_id",
+        "order_date": "order_date",
+        "quantity": "quantity",
+        "line_amount": "line_amount",
+        "unit_cost": "unit_cost",
+        "currency": "currency"
+      }
+    },
+  },
+];

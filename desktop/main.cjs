@@ -16,7 +16,7 @@ const {
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
-const { spawn, spawnSync } = require("node:child_process");
+const { execFile, spawn, spawnSync } = require("node:child_process");
 const {
   APP_DISPLAY_NAME,
   buildServiceEnv,
@@ -35,6 +35,7 @@ const {
   setupViewModel,
   validateAiSetup,
 } = require("./ai-config.cjs");
+const erpConfig = require("./erp-config.cjs");
 
 // Görünen ad "ABYS". Veri dizini ise uyumluluk için açıkça seçilir: eski
 // "%APPDATA%\TAIS ABYS" varsa (mevcut kurulum) o kullanılmaya devam eder,
@@ -62,6 +63,8 @@ let bootstrapToken = null;
 let restartingServer = false;
 let aiSetupWindow = null;
 let initialAiSetupActive = false;
+let erpSetupWindow = null;
+let desktopToken = null;
 
 function log(message) {
   const line = `${new Date().toISOString()} ${message}\n`;
@@ -347,6 +350,297 @@ function runAiSetup({ firstRun }) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// ERP12 bağlantısı. Kayıt: userData/erp-config.json. SQL parolası yalnızca
+// safeStorage ile şifreli saklanır; bağlantı dizesi yalnızca yerel hizmetin
+// ortamına bellekte aktarılır, diske/günlüğe/sayfaya yazılmaz.
+// ---------------------------------------------------------------------------
+
+function erpConfigPath() {
+  return path.join(app.getPath("userData"), "erp-config.json");
+}
+
+function readStoredErpConfig() {
+  const file = erpConfigPath();
+  if (!existsSync(file)) return null;
+  try {
+    return erpConfig.parseStoredErpConfig(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function resolveErpEnv() {
+  const stored = readStoredErpConfig();
+  if (!stored || !encryptionAvailable()) return null;
+  try {
+    const password = safeStorage.decryptString(Buffer.from(stored.encryptedPassword, "base64"));
+    log(`ERP config: erp12 method=${stored.method} database=${stored.database}`);
+    return erpConfig.erpConfigToEnv(stored, password);
+  } catch {
+    log("ERP config: password could not be decrypted; ERP12 connection disabled");
+    return null;
+  }
+}
+
+function saveErpConfig(config, password) {
+  if (!encryptionAvailable()) throw new Error("Bu bilgisayarda güvenli parola saklama kullanılamıyor.");
+  const encrypted = safeStorage.encryptString(password).toString("base64");
+  const record = erpConfig.buildStoredErpConfig(config, encrypted);
+  const file = erpConfigPath();
+  writeFileSync(`${file}.tmp`, `${JSON.stringify(record, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  renameSync(`${file}.tmp`, file);
+  log(`ERP config saved method=${config.method} database=${config.database}`);
+}
+
+function runTool(file, args, { input, timeoutMs = 30000 } = {}) {
+  return new Promise((resolve) => {
+    const child = execFile(
+      file,
+      args,
+      { windowsHide: true, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 },
+      (error, stdout, stderr) => resolve({ ok: !error, stdout: String(stdout), stderr: String(stderr), error })
+    );
+    if (input !== undefined) {
+      child.stdin.end(input);
+    }
+  });
+}
+
+/** sqlcmd: PATH'te yoksa SQL Server'ın bilinen kurulum dizinlerinde aranır. */
+function findSqlcmd() {
+  const roots = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"]].filter(Boolean);
+  const candidates = [];
+  for (const root of roots) {
+    const base = path.join(root, "Microsoft SQL Server");
+    if (!existsSync(base)) continue;
+    const odbc = path.join(base, "Client SDK", "ODBC");
+    if (existsSync(odbc)) {
+      for (const v of readdirSync(odbc)) candidates.push(path.join(odbc, v, "Tools", "Binn", "SQLCMD.EXE"));
+    }
+    for (const v of readdirSync(base)) candidates.push(path.join(base, v, "Tools", "Binn", "SQLCMD.EXE"));
+  }
+  return candidates.find((c) => existsSync(c)) || "sqlcmd";
+}
+
+/** Windows oturumuyla (yerel yönetici) T-SQL çalıştırır; betik stdin'den verilir (parola komut satırında görünmez). */
+async function sqlcmd(tool, server, sql) {
+  const result = await runTool(tool, ["-S", server, "-E", "-b", "-h", "-1", "-W", "-l", "15"], {
+    input: `${sql}\nGO\n`,
+  });
+  if (!result.ok) {
+    const detail = erpConfig.outputLines(`${result.stdout}\n${result.stderr}`).slice(-2).join(" ");
+    throw new Error(detail || (result.error && result.error.code === "ENOENT" ? "sqlcmd bulunamadı" : "sqlcmd hatası"));
+  }
+  return erpConfig.outputLines(result.stdout);
+}
+
+function erpProgress(kind, text) {
+  if (erpSetupWindow && !erpSetupWindow.isDestroyed()) erpSetupWindow.webContents.send("abys-erp:progress", { kind, text });
+}
+
+/**
+ * Bu bilgisayardaki SQL Server'da ERP12 veritabanını bulur ve yalnızca okuma yetkili
+ * abys_okuma girişini (yeni rastgele parolayla) hazırlar. ERP12 verisine dokunulmaz.
+ */
+async function autoDetectErp12() {
+  if (process.platform !== "win32") {
+    return { ok: false, error: "Otomatik bulma yalnızca Windows'ta çalışır.", suggestManual: true };
+  }
+  erpProgress("info", "SQL Server hizmetleri aranıyor…");
+  const services = await runTool("powershell.exe", [
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    "Get-Service -Name 'MSSQL*' | Where-Object { $_.Status -eq 'Running' } | ForEach-Object { $_.Name }",
+  ]);
+  const instances = erpConfig.parseServiceNames(services.stdout);
+  if (!instances.length) {
+    return { ok: false, error: "Bu bilgisayarda çalışan SQL Server bulunamadı.", suggestManual: true };
+  }
+  const tool = findSqlcmd();
+  const candidates = [];
+  const failures = [];
+  for (const { instance } of instances) {
+    const server = erpConfig.localServerSpec(instance);
+    try {
+      const databases = await sqlcmd(tool, server, erpConfig.LIST_DATABASES_SQL);
+      for (const database of databases) {
+        try {
+          const [count] = await sqlcmd(tool, server, erpConfig.erp12TableCheckSql(database));
+          if (Number(count) !== erpConfig.ERP12_REQUIRED_TABLES.length) continue;
+          const [latest] = await sqlcmd(tool, server, erpConfig.erp12LatestDateSql(database));
+          candidates.push({ instance, database, latest });
+        } catch {
+          // Erişilemeyen veritabanı atlanır.
+        }
+      }
+    } catch (error) {
+      failures.push(`${server}: ${error.message}`);
+    }
+  }
+  const chosen = erpConfig.pickErp12Candidate(candidates);
+  if (!chosen) {
+    log(`ERP12 auto-detect: no database found (${failures.join(" | ").slice(0, 300)})`);
+    return {
+      ok: false,
+      error:
+        failures.length && failures.length === instances.length
+          ? "SQL Server'a Windows oturumuyla bağlanılamadı. Bilgisayarı yöneten Windows hesabıyla deneyin veya elle bağlanın."
+          : "SQL Server'da ERP12 veritabanı bulunamadı.",
+      suggestManual: true,
+    };
+  }
+  erpProgress("ok", `ERP12 veritabanı bulundu: ${chosen.database} (son fiş ${chosen.latest}).`);
+  const server = erpConfig.localServerSpec(chosen.instance);
+  const [integratedOnly] = await sqlcmd(tool, server, erpConfig.INTEGRATED_ONLY_SQL);
+  if (Number(integratedOnly) === 1) {
+    return {
+      ok: false,
+      error: "SQL Server yalnızca Windows kimlik doğrulamasına açık; ABYS'nin okuma kullanıcısı için karma kimlik doğrulama gerekir.",
+      suggestManual: true,
+    };
+  }
+  const [canCreate] = await sqlcmd(tool, server, erpConfig.CAN_CREATE_LOGIN_SQL);
+  if (!(Number(canCreate) > 0)) {
+    return {
+      ok: false,
+      error: "Bu Windows hesabının SQL Server'da kullanıcı açma yetkisi yok. Yönetici hesabıyla deneyin veya elle bağlanın.",
+      suggestManual: true,
+    };
+  }
+  let port = null;
+  try {
+    port = erpConfig.parseListeningPort((await sqlcmd(tool, server, erpConfig.LISTENING_PORT_SQL)).join("\n"));
+  } catch {
+    port = null;
+  }
+  if (!port && !chosen.instance) port = 1433;
+  const password = erpConfig.generatePassword(randomBytes);
+  erpProgress("info", `Salt okunur kullanıcı (${erpConfig.ERP_LOGIN}) hazırlanıyor…`);
+  await sqlcmd(tool, server, erpConfig.provisionReadOnlyLoginSql(chosen.database, password));
+  return {
+    ok: true,
+    config: {
+      method: "auto",
+      host: "127.0.0.1",
+      instance: chosen.instance,
+      port,
+      useInstanceName: Boolean(chosen.instance && !port),
+      database: chosen.database,
+      user: erpConfig.ERP_LOGIN,
+    },
+    password,
+  };
+}
+
+const ERP_INSTALL_ERRORS = {
+  no_org: "Önce ABYS ilk kurulumunu (kurum ve yönetici hesabı) tamamlayın, sonra yeniden deneyin.",
+  multiple_orgs: "Bu kurulumda birden fazla kurum var; otomatik ERP12 kurulumu tek kurumlu masaüstü içindir.",
+  invalid_template: "ERP12 bağlantı şablonu bu sürümde doğrulanamadı. Ayrıntılar uygulama günlüklerindedir.",
+  erp12_install_failed: "ERP12 kurulumu başlatılamadı. Ayrıntılar uygulama günlüklerindedir.",
+};
+
+async function desktopApi(method) {
+  const response = await fetch(`http://127.0.0.1:${serverPort}/api/desktop/erp12`, {
+    method,
+    headers: { "x-abys-desktop-token": desktopToken },
+    signal: AbortSignal.timeout(60000),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(ERP_INSTALL_ERRORS[body.error] || `ABYS yerel hizmeti yanıt vermedi (HTTP ${response.status}).`);
+  return body;
+}
+
+/** Bağlantıyı kaydeder, hizmeti yeni ortamla yeniden başlatır ve ilk aktarımı başlatır. */
+async function applyErpConnection(config, password) {
+  saveErpConfig(config, password);
+  erpProgress("info", "ABYS yeni bağlantıyla yeniden başlatılıyor…");
+  await restartServerWithNewAiConfig("/dashboard");
+  return { ok: true, progress: await desktopApi("POST") };
+}
+
+function runErpSetup() {
+  if (erpSetupWindow && !erpSetupWindow.isDestroyed()) {
+    erpSetupWindow.focus();
+    return;
+  }
+  const window = new BrowserWindow({
+    width: 640,
+    height: 680,
+    minimizable: false,
+    maximizable: false,
+    title: "ABYS — ERP12 bağlantısı",
+    backgroundColor: "#f3efe6",
+    parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "erp-setup-preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  erpSetupWindow = window;
+  window.setMenu(null);
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+
+  const guard = async (work) => {
+    try {
+      return await work();
+    } catch (error) {
+      log(`ERP12 setup failed: ${error?.message || error}`);
+      return { ok: false, error: String(error?.message || error).slice(0, 300), suggestManual: true };
+    }
+  };
+  const handlers = {
+    "abys-erp:load": async () => {
+      const stored = readStoredErpConfig();
+      let progress = null;
+      try {
+        progress = await desktopApi("GET");
+      } catch {
+        progress = null;
+      }
+      return {
+        configured: Boolean(stored),
+        summary: stored ? `${stored.database} (${stored.instance || stored.host})` : null,
+        progress,
+      };
+    },
+    "abys-erp:auto": () =>
+      guard(async () => {
+        const detected = await autoDetectErp12();
+        if (!detected.ok) return detected;
+        return applyErpConnection(detected.config, detected.password);
+      }),
+    "abys-erp:manual": (_event, form) =>
+      guard(async () => {
+        const validated = erpConfig.validateManualErp(form);
+        if (!validated.ok) return { ok: false, errors: validated.errors };
+        return applyErpConnection(validated.config, validated.password);
+      }),
+    "abys-erp:status": () => guard(() => desktopApi("GET")),
+    "abys-erp:close": () => {
+      setImmediate(() => !window.isDestroyed() && window.close());
+      return true;
+    },
+  };
+  for (const [channel, handler] of Object.entries(handlers)) {
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, (event, ...args) => {
+      if (event.sender !== window.webContents) throw new Error("unauthorized sender");
+      return handler(event, ...args);
+    });
+  }
+  window.once("closed", () => {
+    for (const channel of Object.keys(handlers)) ipcMain.removeHandler(channel);
+    erpSetupWindow = null;
+  });
+  window.loadFile(path.join(__dirname, "erp-setup.html"));
+}
+
 function waitForExit(child, timeoutMs = 15000) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   return new Promise((resolve) => {
@@ -359,14 +653,14 @@ function waitForExit(child, timeoutMs = 15000) {
 }
 
 /** Yeni AI ayarlarıyla yerel hizmeti yeniden başlatır ve pencereyi yeniler. */
-async function restartServerWithNewAiConfig() {
+async function restartServerWithNewAiConfig(page = "/dashboard/settings") {
   restartingServer = true;
   try {
     const previous = serverProcess;
     stopServer();
     await waitForExit(previous);
     const { url } = await startServer();
-    if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(`${url}/dashboard/settings`);
+    if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(`${url}${page}`);
   } finally {
     restartingServer = false;
   }
@@ -393,6 +687,7 @@ function buildApplicationMenu() {
       label: APP_DISPLAY_NAME,
       submenu: [
         { label: "AI sağlayıcısını yapılandır…", click: () => void reconfigureAi() },
+        { label: "ERP12 bağlantısı…", click: () => runErpSetup() },
         { type: "separator" },
         { label: "Çıkış", role: "quit" },
       ],
@@ -490,6 +785,8 @@ async function startServer() {
   // oturuma özgü rastgele anahtar yalnızca boş veritabanında çalışan mevcut
   // /setup (ABYS_BOOTSTRAP_TOKEN) akışını açar; günlüğe yazılmaz.
   bootstrapToken = createBootstrapToken(randomBytes);
+  // Ana sürecin yerel masaüstü uçlarına erişim anahtarı (sayfaya verilmez, günlüğe yazılmaz).
+  desktopToken = createBootstrapToken(randomBytes);
   const env = buildServiceEnv({
     baseEnv: process.env,
     port: serverPort,
@@ -499,6 +796,8 @@ async function startServer() {
     bootstrapToken,
     aiEnv: resolveAiEnv(),
     migration18Approved,
+    erpEnv: resolveErpEnv(),
+    desktopToken,
   });
 
   serverProcess = spawn(paths.nodeExecutable, [paths.serverEntry], {

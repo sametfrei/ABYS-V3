@@ -54,3 +54,15 @@ describe("ERP12 Windows bağlantı betiği", () => {
     expect(script).toContain("connectionStringEnvVar = 'ABYS_CONN_ERP12'");
   });
 });
+
+describe("ERP12 şablon modülü", () => {
+  it("JSON şablonu ve sunucu modülü aynı sorguları ve eşlemeleri kullanır", async () => {
+    const { ERP12_TEMPLATES } = await import("@/lib/connectors/templates/erp12-sqlserver");
+    for (const c of conns) {
+      const t = ERP12_TEMPLATES.find((x) => x.config.entity === c.entity)!;
+      expect(t.config.query).toBe(c.query);
+      expect(t.config.fieldMap).toEqual(c.fieldMap);
+      expect(validateSqlConfig(t.config)).toEqual([]);
+    }
+  });
+});
