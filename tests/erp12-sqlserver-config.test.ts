@@ -44,3 +44,13 @@ describe("ERP12 SQL Server şablonu", () => {
     }
   });
 });
+
+describe("ERP12 Windows bağlantı betiği", () => {
+  const script = readFileSync(path.resolve(__dirname, "../scripts/windows/ABYS-ERP12-BAGLA.ps1"), "utf8");
+  it("şablondaki sorguların aynısını kullanır ve sır yazmaz", () => {
+    for (const c of conns) expect(script, c.name).toContain(c.query);
+    expect(script).toContain("Read-Host 'ABYS sifreniz' -AsSecureString");
+    expect(script).not.toMatch(/Write-Host[^\n]*(\$plain|\$dataPassword|Password=)/);
+    expect(script).toContain("connectionStringEnvVar = 'ABYS_CONN_ERP12'");
+  });
+});
