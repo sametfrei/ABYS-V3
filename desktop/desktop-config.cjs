@@ -53,12 +53,21 @@ const STRIPPED_DEMO_ENV = [
  *
  * @param {{ baseEnv: Record<string, string | undefined>, port: number, dataDirectory: string,
  *   nodePath: string, config: Record<string, string>, bootstrapToken: string,
- *   aiEnv?: Record<string, string> | null }} input
+ *   aiEnv?: Record<string, string> | null, migration18Approved?: boolean }} input
  *   aiEnv: kullanıcının masaüstünde seçtiği AI sağlayıcısının değişkenleri
  *   (ai-config.cjs aiConfigToEnv). Verildiğinde üst süreçten ve .env.example'dan
  *   gelen tüm AI değişkenleri yok sayılır; yalnızca seçilen sağlayıcı aktarılır.
  */
-function buildServiceEnv({ baseEnv, port, dataDirectory, nodePath, config, bootstrapToken, aiEnv = null }) {
+function buildServiceEnv({
+  baseEnv,
+  port,
+  dataDirectory,
+  nodePath,
+  config,
+  bootstrapToken,
+  aiEnv = null,
+  migration18Approved = false,
+}) {
   const env = { ...baseEnv };
   for (const name of STRIPPED_DEMO_ENV) delete env[name];
   if (aiEnv) for (const name of AI_ENV_KEYS) delete env[name];
@@ -73,6 +82,12 @@ function buildServiceEnv({ baseEnv, port, dataDirectory, nodePath, config, boots
     AI_POLICY: config.AI_POLICY || "DEMO_DETERMINISTIC",
     BITRIX24_MODE: config.BITRIX24_MODE || "demo",
     ABYS_BOOTSTRAP_TOKEN: bootstrapToken,
+    // Masaüstü tek kurumludur ve ayrı bir zamanlayıcı süreci yoktur: bağlı veri
+    // kaynakları (ERP) uygulama içi zamanlayıcıyla kendiliğinden güncellenir.
+    ABYS_INPROCESS_SCHEDULER: env.ABYS_INPROCESS_SCHEDULER || "1",
+    // Migration 18 açık onay ister. Masaüstünde onay ya boş (yeni) veritabanından
+    // ya da yedek alındıktan sonra kullanıcının pencerede verdiği onaydan gelir.
+    ...(migration18Approved ? { ABYS_MIGRATION_18_APPROVED: "true" } : {}),
     ...(aiEnv || {}),
   };
 }
@@ -83,6 +98,30 @@ function buildServiceEnv({ baseEnv, port, dataDirectory, nodePath, config, boots
  */
 function createBootstrapToken(randomBytes) {
   return randomBytes(32).toString("hex");
+}
+
+/**
+ * Veri dizini boş mu (yeni kurulum)? Boş veritabanında Migration 18'i uygulamak
+ * hiçbir mevcut veriyi değiştirmez; bu yüzden onay kendiliğinden verilir.
+ * @param {{ exists: (p: string) => boolean, list: (p: string) => string[] }} fs
+ */
+function isFreshDataDirectory(dir, fs) {
+  if (!fs.exists(dir)) return true;
+  try {
+    return fs.list(dir).length === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** desktop-state.json: masaüstüne ait küçük durum kaydı; bozuksa boş kabul edilir. */
+function parseDesktopState(text) {
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
 }
 
 /** Taze kurulumda sağlık ucu 503 db:"missing" döner; hizmet ayaktadır. */
@@ -96,6 +135,8 @@ function isUninitializedHealth(statusCode, body) {
 }
 
 module.exports = {
+  isFreshDataDirectory,
+  parseDesktopState,
   isUninitializedHealth,
   APP_DISPLAY_NAME,
   LEGACY_APP_NAME,

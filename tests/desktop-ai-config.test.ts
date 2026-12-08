@@ -152,3 +152,40 @@ describe("masaüstü AI sağlayıcı yapılandırması", () => {
     expect(html).toContain('type="password"');
   });
 });
+
+describe("masaüstü ilk kurulum: Migration 18 ve zamanlayıcı", () => {
+  const input = { baseEnv: { PATH: "/bin" }, port: 1, dataDirectory: "/d", nodePath: "/n", config: {}, bootstrapToken: "t" };
+
+  it("Migration 18 onayı yalnızca açıkça verildiğinde aktarılır", () => {
+    expect(desktopConfig.buildServiceEnv(input).ABYS_MIGRATION_18_APPROVED).toBeUndefined();
+    expect(desktopConfig.buildServiceEnv({ ...input, migration18Approved: true }).ABYS_MIGRATION_18_APPROVED).toBe("true");
+    // Üst süreçten gelen onay da korunur (operatör ortamı).
+    expect(desktopConfig.buildServiceEnv({ ...input, baseEnv: { ABYS_MIGRATION_18_APPROVED: "true" } }).ABYS_MIGRATION_18_APPROVED).toBe("true");
+  });
+
+  it("uygulama içi zamanlayıcı varsayılan açıktır, operatör kapatabilir", () => {
+    expect(desktopConfig.buildServiceEnv(input).ABYS_INPROCESS_SCHEDULER).toBe("1");
+    expect(desktopConfig.buildServiceEnv({ ...input, baseEnv: { ABYS_INPROCESS_SCHEDULER: "0" } }).ABYS_INPROCESS_SCHEDULER).toBe("0");
+  });
+
+  it("boş veya olmayan veri dizini yeni kurulumdur", () => {
+    const fs = (entries: Record<string, string[]>) => ({
+      exists: (p: string) => p in entries,
+      list: (p: string) => entries[p],
+    });
+    expect(desktopConfig.isFreshDataDirectory("/d", fs({}))).toBe(true);
+    expect(desktopConfig.isFreshDataDirectory("/d", fs({ "/d": [] }))).toBe(true);
+    expect(desktopConfig.isFreshDataDirectory("/d", fs({ "/d": ["PG_VERSION"] }))).toBe(false);
+    expect(desktopConfig.isFreshDataDirectory("/d", { exists: () => true, list: () => { throw new Error("EACCES"); } })).toBe(false);
+  });
+
+  it("verisi olan kurulumda onay soğuk yedekten sonra ve bir kez kaydedilir", () => {
+    const main = read("desktop/main.cjs");
+    const fn = main.slice(main.indexOf("async function resolveMigration18Approval"), main.indexOf("async function startServer"));
+    expect(fn.indexOf("cpSync(dataDirectory, backup")).toBeGreaterThan(0);
+    expect(fn.indexOf("cpSync(dataDirectory, backup")).toBeLessThan(fn.lastIndexOf("migration18Approved: true"));
+    expect(main.indexOf("resolveMigration18Approval(dataDirectory)")).toBeLessThan(main.indexOf("serverProcess = spawn("));
+    expect(desktopConfig.parseDesktopState("{bozuk")).toEqual({});
+    expect(desktopConfig.parseDesktopState('{"migration18Approved":true}')).toEqual({ migration18Approved: true });
+  });
+});

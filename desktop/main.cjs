@@ -5,8 +5,10 @@ const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage } = re
 const { randomBytes } = require("node:crypto");
 const {
   appendFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   writeFileSync,
@@ -19,7 +21,9 @@ const {
   APP_DISPLAY_NAME,
   buildServiceEnv,
   createBootstrapToken,
+  isFreshDataDirectory,
   isUninitializedHealth,
+  parseDesktopState,
   resolveUserDataDir,
 } = require("./desktop-config.cjs");
 const {
@@ -409,6 +413,68 @@ function buildApplicationMenu() {
   return Menu.buildFromTemplate(template);
 }
 
+function desktopStatePath() {
+  return path.join(app.getPath("userData"), "desktop-state.json");
+}
+
+function readDesktopState() {
+  const file = desktopStatePath();
+  return existsSync(file) ? parseDesktopState(readFileSync(file, "utf8")) : {};
+}
+
+function writeDesktopState(patch) {
+  const next = { ...readDesktopState(), ...patch };
+  const file = desktopStatePath();
+  writeFileSync(`${file}.tmp`, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+  renameSync(`${file}.tmp`, file);
+}
+
+/**
+ * Migration 18 onayı. Yeni (boş) veritabanında kendiliğinden verilir. Verisi olan
+ * kurulumda hizmet başlamadan önce (soğuk) yedek alınır ve kullanıcıya sorulur;
+ * onay bir kez kaydedilir. QA modunda soru sorulmaz, onay da verilmez.
+ */
+async function resolveMigration18Approval(dataDirectory) {
+  const state = readDesktopState();
+  if (state.migration18Approved === true) return true;
+  if (isFreshDataDirectory(dataDirectory, { exists: existsSync, list: readdirSync })) {
+    writeDesktopState({ migration18Approved: true, migration18ApprovedAt: new Date().toISOString(), migration18Reason: "fresh-database" });
+    log("Migration 18 approved automatically: fresh database");
+    return true;
+  }
+  if (process.env.ABYS_DESKTOP_QA_FILE) return false;
+  const { response } = await dialog.showMessageBox({
+    type: "question",
+    buttons: ["Yedek al ve güncelle", "Şimdi değil"],
+    defaultId: 0,
+    cancelId: 1,
+    title: "ABYS veritabanı güncellemesi",
+    message: "ABYS veritabanının yapısı güncellenecek (kurum hiyerarşisi ve para birimi).",
+    detail:
+      "Güncellemeden önce mevcut veritabanının tam bir yedeği alınır. " +
+      "Güncelleme yapılmazsa bazı ekranlar ve ilk kurulum çalışmaz.",
+  });
+  if (response !== 0) {
+    log("Migration 18 approval declined by user");
+    return false;
+  }
+  const backup = path.join(
+    app.getPath("userData"),
+    "backups",
+    `abys-db-before-m18-${new Date().toISOString().replace(/[:.]/g, "-")}`
+  );
+  mkdirSync(path.dirname(backup), { recursive: true });
+  cpSync(dataDirectory, backup, { recursive: true });
+  writeDesktopState({
+    migration18Approved: true,
+    migration18ApprovedAt: new Date().toISOString(),
+    migration18Reason: "user-approved-after-backup",
+    migration18Backup: backup,
+  });
+  log(`Migration 18 approved by user after cold backup to ${backup}`);
+  return true;
+}
+
 async function startServer() {
   const paths = getRuntimePaths();
   const config = parseEnvExample(paths.envExample);
@@ -416,6 +482,8 @@ async function startServer() {
   serverPort = await getAvailablePort();
   const userData = app.getPath("userData");
   const dataDirectory = path.join(userData, "data", "abys-db");
+  // Onay kararı dizin oluşturulmadan önce verilir: boş dizin = yeni kurulum.
+  const migration18Approved = await resolveMigration18Approval(dataDirectory);
   mkdirSync(dataDirectory, { recursive: true });
 
   // Demo bootstrap/reset kapalıdır ve hiçbir hesap bilgisi aktarılmaz. Bu
@@ -430,6 +498,7 @@ async function startServer() {
     config,
     bootstrapToken,
     aiEnv: resolveAiEnv(),
+    migration18Approved,
   });
 
   serverProcess = spawn(paths.nodeExecutable, [paths.serverEntry], {

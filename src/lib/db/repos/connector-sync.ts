@@ -44,11 +44,32 @@ export interface ConnectorSyncCommitResult {
   warnings: string[];
 }
 
+/** Kayıt başına kimlik aramaları yapılan tablolar (planlayıcı istatistiği gerekir). */
+const PER_RECORD_LOOKUP_TABLES = [
+  "connector_records",
+  "connector_record_history",
+  "canonical_entity_links",
+  "data_quality_issues",
+];
+
+/**
+ * Gömülü PGlite'ta autovacuum/autoanalyze çalışmaz: istatistik hiç oluşmazsa planlayıcı
+ * tabloyu boş sanır ve kayıt başına kimlik aramasında benzersiz indeks yerine
+ * (org_id, entity) indeksini seçip tüm satırları süzer. Senkron süresi o zaman veri
+ * büyüdükçe doğrusal artar (ölçüm: 4000 satırlık turlar 3,9 sn → 17 sn). Her senkrondan
+ * önce istatistik tazelenir; PostgreSQL sunucusunda autovacuum bunu zaten yapar.
+ */
+export async function refreshLookupStatistics(db: object = getDb()): Promise<void> {
+  if (typeof (db as { withMigrationLock?: unknown }).withMigrationLock === "function") return;
+  await (db as { query: (sql: string) => Promise<unknown> }).query(`ANALYZE ${PER_RECORD_LOOKUP_TABLES.join(", ")}`);
+}
+
 export async function commitConnectorSync(
   input: ConnectorSyncCommitInput
 ): Promise<ConnectorSyncCommitResult> {
   await migrate();
   const db = getDb();
+  await refreshLookupStatistics(db);
   return db.transaction(async (tx) => {
     const run = await tx.query<{ config_id: string; status: string }>(
       `SELECT config_id, status FROM connector_sync_runs

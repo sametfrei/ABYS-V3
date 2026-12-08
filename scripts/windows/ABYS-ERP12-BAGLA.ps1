@@ -13,7 +13,7 @@ function NewSecret() {
   return ([Convert]::ToBase64String($b) -replace '[^A-Za-z0-9]', '') + 'Ab7'
 }
 function Call($session, $method, $path, $body) {
-  $req = @{ Uri = "$script:base$path"; Method = $method; WebSession = $session; UseBasicParsing = $true; TimeoutSec = 120 }
+  $req = @{ Uri = "$script:base$path"; Method = $method; WebSession = $session; UseBasicParsing = $true; TimeoutSec = 900 }
   if ($null -ne $body) {
     $req.Body = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 8 -Compress))
     $req.ContentType = 'application/json; charset=utf-8'
