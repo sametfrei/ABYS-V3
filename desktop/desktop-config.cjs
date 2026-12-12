@@ -74,6 +74,7 @@ function buildServiceEnv({
   const env = { ...baseEnv };
   for (const name of STRIPPED_DEMO_ENV) delete env[name];
   if (aiEnv) for (const name of AI_ENV_KEYS) delete env[name];
+  const aiPolicy = (aiEnv && aiEnv.AI_POLICY) || env.AI_POLICY || config.AI_POLICY || "DEMO_DETERMINISTIC";
   return {
     ...env,
     NODE_ENV: "production",
@@ -92,6 +93,10 @@ function buildServiceEnv({
     // ya da yedek alındıktan sonra kullanıcının pencerede verdiği onaydan gelir.
     ...(migration18Approved ? { ABYS_MIGRATION_18_APPROVED: "true" } : {}),
     ...(aiEnv || {}),
+    // Üretim ön denetimi deterministik demo AI'yı açık izin olmadan reddeder ve hizmet
+    // hiç açılmaz. Masaüstünde demo ya kullanıcının bilinçli seçimidir ya da AI anahtarı
+    // çözülemediğinde güvenli geri dönüştür; her iki durumda da uygulama açılmalıdır.
+    ...(aiPolicy === "DEMO_DETERMINISTIC" ? { ABYS_ALLOW_DEMO_AI: "1" } : {}),
     // Kayıtlı ERP bağlantısı, kullanıcı ortamındaki eski elle ayarlanmış değerlerin önüne geçer.
     ...(erpEnv || {}),
     // Masaüstü ana sürecinin yerel uçlara (ör. /api/desktop/erp12) erişim anahtarı.

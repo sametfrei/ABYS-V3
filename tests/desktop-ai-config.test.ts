@@ -189,3 +189,20 @@ describe("masaüstü ilk kurulum: Migration 18 ve zamanlayıcı", () => {
     expect(desktopConfig.parseDesktopState('{"migration18Approved":true}')).toEqual({ migration18Approved: true });
   });
 });
+
+describe("masaüstü: demo AI ile hizmet açılır", () => {
+  it("demo seçimi veya yapılandırma yoksa üretim ön denetimi geçer", async () => {
+    const { startupConfigurationErrors } = await import("@/lib/startup-preflight");
+    const base = { baseEnv: {}, port: 1, dataDirectory: "/d", nodePath: "/n", config: { AI_POLICY: "DEMO_DETERMINISTIC" }, bootstrapToken: "b".repeat(64) };
+    for (const aiEnv of [null, { AI_POLICY: "DEMO_DETERMINISTIC" }]) {
+      const env = desktopConfig.buildServiceEnv({ ...base, aiEnv });
+      expect(env.ABYS_ALLOW_DEMO_AI).toBe("1");
+      expect(startupConfigurationErrors(env)).toEqual([]);
+    }
+    const evren = desktopConfig.buildServiceEnv({
+      ...base,
+      aiEnv: { AI_POLICY: "EVREN_ONLY", EVREN_BASE_URL: "https://api.evren.example/v1", EVREN_MODEL: "m", EVREN_API_KEY: "k" },
+    });
+    expect(evren.ABYS_ALLOW_DEMO_AI).toBeUndefined();
+  });
+});
