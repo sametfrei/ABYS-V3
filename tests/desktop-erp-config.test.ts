@@ -44,6 +44,18 @@ describe("masaüstü ERP12 bağlantı yardımcıları", () => {
     expect(() => erp.provisionReadOnlyLoginSql("EYMEK2026", "kisa'")).toThrow();
   });
 
+  it("mevcut okuma kullanıcısının fazladan yetkileri sayılır; kurulum bunu sağlamadan sonra denetler", () => {
+    const sql = erp.extraPrivilegeCountSql("EYMEK2026");
+    for (const view of ["sys.server_role_members", "sys.server_permissions", "sys.database_role_members", "sys.database_permissions"]) {
+      expect(sql).toContain(view);
+    }
+    expect(sql).toContain("r.name <> 'db_datareader'");
+    expect(sql).not.toMatch(/\b(REVOKE|DROP|ALTER|GRANT)\b/);
+    expect(() => erp.extraPrivilegeCountSql("x]; DROP")).toThrow();
+    const main = read("desktop/main.cjs");
+    expect(main.indexOf("extraPrivilegeCountSql")).toBeGreaterThan(main.indexOf("provisionReadOnlyLoginSql(chosen.database"));
+  });
+
   it("bağlantı dizesi mssql tarafından doğru ayrıştırılır (özel karakterli parola dahil)", () => {
     const base = { host: "127.0.0.1", instance: "SQLR2", database: "EYMEK2026", user: "abys_okuma" };
     const byPort = mssql.ConnectionPool.parseConnectionString(
@@ -58,7 +70,8 @@ describe("masaüstü ERP12 bağlantı yardımcıları", () => {
     const remote = mssql.ConnectionPool.parseConnectionString(
       erp.buildConnectionString({ ...base, host: "10.0.0.5", port: 1433, useInstanceName: false }, "abc")
     );
-    expect(remote.options).toMatchObject({ encrypt: true });
+    expect(remote.options).toMatchObject({ encrypt: true, trustServerCertificate: false });
+    expect(byPort.options).toMatchObject({ trustServerCertificate: true });
   });
 
   it("hizmet ortamı: kayıtlı ERP bağlantısı eski elle ayarlanmış değerlerin önüne geçer", () => {

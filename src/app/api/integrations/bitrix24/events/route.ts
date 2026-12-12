@@ -9,6 +9,7 @@ import {
   MAX_EVENT_PAYLOAD_BYTES,
 } from "@/lib/integrations/bitrix24/events";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
+import { readBodyCapped } from "@/lib/integrations/webhook";
 import { localizedError, localizedErrorWith, apiErrorText } from "@/lib/api-i18n";
 
 const AUDIT_TYPE = "bitrix24_webhook_event";
@@ -31,8 +32,13 @@ export async function POST(req: NextRequest) {
     return localizedError(req, "api.bitrix.orgIdRequired", 400);
   }
 
-  const rawBody = await req.text();
-  if (Buffer.byteLength(rawBody, "utf-8") > MAX_EVENT_PAYLOAD_BYTES) {
+  // Kimlik doğrulamasından önce gövde sınırsız okunmaz: bildirilen uzunluk ve akış sınırlı.
+  const declaredLength = Number(req.headers.get("content-length") ?? "0");
+  const rawBody =
+    Number.isFinite(declaredLength) && declaredLength > MAX_EVENT_PAYLOAD_BYTES
+      ? null
+      : await readBodyCapped(req, MAX_EVENT_PAYLOAD_BYTES);
+  if (rawBody === null) {
     return localizedErrorWith(req, "api.bitrix.payloadTooLarge", 413, { max: MAX_EVENT_PAYLOAD_BYTES });
   }
 

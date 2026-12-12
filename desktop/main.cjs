@@ -519,6 +519,17 @@ async function autoDetectErp12() {
   const password = erpConfig.generatePassword(randomBytes);
   erpProgress("info", `Salt okunur kullanıcı (${erpConfig.ERP_LOGIN}) hazırlanıyor…`);
   await sqlcmd(tool, server, erpConfig.provisionReadOnlyLoginSql(chosen.database, password));
+  const [extra] = await sqlcmd(tool, server, erpConfig.extraPrivilegeCountSql(chosen.database));
+  if (Number(extra) !== 0) {
+    log(`ERP12 auto-detect: ${erpConfig.ERP_LOGIN} has ${extra} non-read privileges; stopped`);
+    return {
+      ok: false,
+      error:
+        `SQL Server'daki ${erpConfig.ERP_LOGIN} kullanıcısında okuma dışında yetkiler var. Güvenlik için kurulum durduruldu; ` +
+        "SQL yöneticinizden bu kullanıcının yalnızca okuma (db_datareader) yetkisiyle kalmasını isteyin.",
+      suggestManual: false,
+    };
+  }
   return {
     ok: true,
     config: {

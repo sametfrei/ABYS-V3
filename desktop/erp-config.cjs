@@ -95,6 +95,26 @@ function provisionReadOnlyLoginSql(database, password) {
   ].join(" ");
 }
 
+/**
+ * abys_okuma girişinin okuma dışındaki yetkilerinin sayısı (sunucu rolü, sunucu izni,
+ * db_datareader dışındaki veritabanı rolü, veritabanı izni). Hesap daha önce elle
+ * oluşturulup fazladan yetki verilmişse kurulum durdurulur; yetkiler kendiliğinden
+ * geri alınmaz (kurumun SQL yapılandırması değiştirilmez).
+ */
+function extraPrivilegeCountSql(database) {
+  const db = quoteIdent(database);
+  const me = `N'${ERP_LOGIN}'`;
+  return [
+    "SET NOCOUNT ON;",
+    `USE ${db};`,
+    "SELECT",
+    `  (SELECT COUNT(*) FROM sys.server_role_members m JOIN sys.server_principals p ON p.principal_id = m.member_principal_id WHERE p.name = ${me})`,
+    `  + (SELECT COUNT(*) FROM sys.server_permissions sp JOIN sys.server_principals p ON p.principal_id = sp.grantee_principal_id WHERE p.name = ${me} AND sp.state IN ('G', 'W') AND sp.permission_name <> 'CONNECT SQL')`,
+    `  + (SELECT COUNT(*) FROM sys.database_role_members m JOIN sys.database_principals p ON p.principal_id = m.member_principal_id JOIN sys.database_principals r ON r.principal_id = m.role_principal_id WHERE p.name = ${me} AND r.name <> 'db_datareader')`,
+    `  + (SELECT COUNT(*) FROM sys.database_permissions dp JOIN sys.database_principals p ON p.principal_id = dp.grantee_principal_id WHERE p.name = ${me} AND dp.state IN ('G', 'W') AND dp.permission_name <> 'CONNECT')`,
+  ].join(" ");
+}
+
 /** Rastgele, harf/rakam parola (24 bayt). */
 function generatePassword(randomBytes) {
   return randomBytes(24).toString("base64").replace(/[^A-Za-z0-9]/g, "") + "Ab7";
@@ -111,14 +131,17 @@ function braceValue(value) {
  */
 function buildConnectionString(cfg, password) {
   const host = cfg.host || "127.0.0.1";
+  const remote = !isLoopback(host);
   const server = cfg.instance && cfg.useInstanceName ? `${host}\\${cfg.instance}` : cfg.port ? `${host},${cfg.port}` : host;
   return [
     `Server=${server}`,
     `Database=${braceValue(cfg.database)}`,
     `User Id=${braceValue(cfg.user)}`,
     `Password=${braceValue(password)}`,
-    `Encrypt=${cfg.host && !isLoopback(cfg.host) ? "true" : "false"}`,
-    "TrustServerCertificate=true",
+    // Aynı bilgisayar içinde (127.0.0.1) şifreleme kapalıdır. Uzak sunucuda bağlantı
+    // şifrelenir ve sertifika doğrulanır (araya girme saldırısına karşı).
+    `Encrypt=${remote ? "true" : "false"}`,
+    `TrustServerCertificate=${remote ? "false" : "true"}`,
   ].join(";");
 }
 
@@ -205,6 +228,7 @@ module.exports = {
   erp12LatestDateSql,
   erp12TableCheckSql,
   erpConfigToEnv,
+  extraPrivilegeCountSql,
   generatePassword,
   localServerSpec,
   outputLines,
