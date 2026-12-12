@@ -158,6 +158,12 @@ export interface SqlConnectorConfig {
   entity: CanonicalEntity;
   idField: string;
   updatedAtField?: string;
+  /**
+   * Kontrol noktasını taşıyan alan; yoksa updatedAtField kullanılır. Toplulaştırılmış
+   * kaynaklarda (ör. ürün-gün satış özeti) iş tarihi kontrol noktasıdır, kayıt sürümü
+   * ise okuma zamanıdır: aynı günün satırı gün içinde değişince güncelleme reddedilmez.
+   */
+  checkpointField?: string;
   fieldMap: FieldMapping;
   kpiFieldMap?: Record<string, string>;
   computedKpiMap?: Record<string, string>;

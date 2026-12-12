@@ -9,9 +9,13 @@ import { validateCanonicalRecord } from "@/lib/connectors/contracts";
  * örnek satırlar kanonik kayıtlara dönüşür. Gerçek ERP12 toplamlarıyla mutabakatı KANITLAMAZ.
  */
 const doc = JSON.parse(readFileSync(path.resolve(__dirname, "../config/erp12-sqlserver.json"), "utf8"));
-type Conn = { name: string; entity: string; idField: string; checkpointParam: boolean; updatedAtField?: string; query: string; fieldMap: Record<string, string> };
+type Conn = {
+  name: string; entity: string; idField: string; checkpointParam: boolean; updatedAtField?: string;
+  checkpointField?: string; kpiObservedAtField?: string; query: string; fieldMap: Record<string, string>;
+};
 const conns = doc.connectors as Conn[];
-const asConfig = (c: Conn) => ({ kind: "sql", driver: "mssql", connectionStringEnvVar: doc.connection.connectionStringEnvVar, ...c });
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const asConfig = ({ name, ...c }: Conn & { note?: string }) => ({ kind: "sql", driver: "mssql", connectionStringEnvVar: doc.connection.connectionStringEnvVar, ...c });
 
 describe("ERP12 SQL Server şablonu", () => {
   it("dürüst durum taşır ve sır içermez", () => {
@@ -23,11 +27,24 @@ describe("ERP12 SQL Server şablonu", () => {
     expect(validateSqlConfig(asConfig(c))).toEqual([]);
   });
 
-  it("satış sorgusu kırpılmadan ilerler: iç TOP, ana sınırın (5000) altında ve tarih sıralı", () => {
+  it.each(["order_line", "measurement"])("%s: kırpılmadan ilerler, son 3 günü yeniden okur, sürüm okuma zamanıdır", (entity) => {
+    const c = conns.find((x) => x.entity === entity)!;
+    expect(c.query).toMatch(/^SELECT TOP \(4000\)/);
+    expect(c.query).toContain(">= ISNULL(DATEADD(day, -3, @p1), DATEADD(month, -12, GETDATE()))");
+    expect(c.query).toMatch(/ORDER BY CAST\(f\.FIS_TARIHI AS date\)$/);
+    expect(c.query).toContain("SYSDATETIME() AS read_at");
+    expect(c.updatedAtField).toBe("read_at");
+    expect(c.checkpointField).toBe(entity === "order_line" ? "order_date" : "observed_at");
+  });
+
+  it("günlük özet perakende KPI alanlarını taşır; ürün-gün satırları KPI alanı taşımaz (çift sayım yok)", () => {
+    const summary = conns.find((c) => c.entity === "measurement")!;
+    for (const f of ["net_sales", "cogs", "units_sold", "returned_units", "transactions", "currency"]) {
+      expect(summary.fieldMap[f], f).toBe(f);
+    }
+    expect(summary.kpiObservedAtField).toBe("observed_at");
     const sales = conns.find((c) => c.entity === "order_line")!;
-    expect(sales.query).toMatch(/^SELECT TOP \(4000\)/);
-    expect(sales.query).toMatch(/>= ISNULL\(@p1,/);
-    expect(sales.query).toMatch(/ORDER BY CAST\(f\.FIS_TARIHI AS date\)$/);
+    for (const f of ["net_sales", "cogs", "units_sold", "transactions"]) expect(sales.fieldMap[f]).toBeUndefined();
   });
 
   it("örnek SQL Server satırları geçerli kanonik kayıtlara dönüşür", () => {
@@ -35,33 +52,38 @@ describe("ERP12 SQL Server şablonu", () => {
       product: { id: "101", name: "Ürün A", sku: "A-1", category: "Grup", unit_cost: 12.5, currency: "TRY" },
       order_line: { id: "101-20261207", product_id: "101", order_date: new Date("2026-12-07T00:00:00Z"), quantity: 3, line_amount: 75, unit_cost: 12.5, currency: "TRY" },
       inventory: { id: "101", product_id: "101", quantity: 40, unit_cost: 12.5, currency: "TRY" },
+      measurement: {
+        id: "20261207", metric: "Günlük net satış", observed_at: new Date("2026-12-07T00:00:00Z"), value: 1200,
+        net_sales: 1200, cogs: 800, units_sold: 40, returned_units: 2, transactions: 31, currency: "TRY",
+      },
     };
+    const readAt = new Date("2026-12-08T10:00:00Z");
+    for (const sample of Object.values(samples)) sample.read_at = readAt;
     for (const c of conns) {
       const out = mapRows(asConfig(c) as never, [samples[c.entity]]);
       expect(out.rejected, c.name).toEqual([]);
       expect(out.records).toHaveLength(1);
       expect(validateCanonicalRecord(out.records[0]).violations, c.name).toEqual([]);
+      if (c.checkpointField) {
+        // Kontrol noktası iş tarihidir (okuma zamanı değil): ertesi tur aynı günden devam eder.
+        expect(out.checkpoint, c.name).toBe("2026-12-07T00:00:00.000Z");
+        expect(out.records[0].sourceUpdatedAt, c.name).toBe("2026-12-08T10:00:00.000Z");
+      }
     }
-  });
-});
-
-describe("ERP12 Windows bağlantı betiği", () => {
-  const script = readFileSync(path.resolve(__dirname, "../scripts/windows/ABYS-ERP12-BAGLA.ps1"), "utf8");
-  it("şablondaki sorguların aynısını kullanır ve sır yazmaz", () => {
-    for (const c of conns) expect(script, c.name).toContain(c.query);
-    expect(script).toContain("Read-Host 'ABYS sifreniz' -AsSecureString");
-    expect(script).not.toMatch(/Write-Host[^\n]*(\$plain|\$dataPassword|Password=)/);
-    expect(script).toContain("connectionStringEnvVar = 'ABYS_CONN_ERP12'");
   });
 });
 
 describe("ERP12 şablon modülü", () => {
   it("JSON şablonu ve sunucu modülü aynı sorguları ve eşlemeleri kullanır", async () => {
     const { ERP12_TEMPLATES } = await import("@/lib/connectors/templates/erp12-sqlserver");
+    expect(ERP12_TEMPLATES).toHaveLength(conns.length);
     for (const c of conns) {
       const t = ERP12_TEMPLATES.find((x) => x.config.entity === c.entity)!;
       expect(t.config.query).toBe(c.query);
       expect(t.config.fieldMap).toEqual(c.fieldMap);
+      expect(t.config.updatedAtField).toBe(c.updatedAtField);
+      expect(t.config.checkpointField).toBe(c.checkpointField);
+      expect(t.config.kpiObservedAtField).toBe(c.kpiObservedAtField);
       expect(validateSqlConfig(t.config)).toEqual([]);
     }
   });

@@ -28,23 +28,6 @@
       }
     },
     {
-      "name": "ERP12 günlük ürün satışları",
-      "entity": "order_line",
-      "idField": "id",
-      "checkpointParam": true,
-      "updatedAtField": "order_date",
-      "query": "SELECT TOP (4000) CONCAT(CAST(d.STOK AS nvarchar(20)), '-', CONVERT(char(8), CAST(f.FIS_TARIHI AS date), 112)) AS id, CAST(d.STOK AS nvarchar(20)) AS product_id, CAST(CAST(f.FIS_TARIHI AS date) AS datetime) AS order_date, SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) AS quantity, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS line_amount, CASE WHEN SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) <> 0 THEN SUM((d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) * d.BELGE_TARIHINDEKI_SON_ALIS_FIYATI) / SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) END AS unit_cost, 'TRY' AS currency FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.FIS_TURU t ON t.ID = f.FIS_TURU WHERE f.AKTIF = 1 AND d.STOK IS NOT NULL AND f.FIS_TURU IN (2, 4, 11, 12, 20, 22, 35) AND f.FIS_TARIHI >= ISNULL(@p1, DATEADD(month, -12, GETDATE())) GROUP BY d.STOK, CAST(f.FIS_TARIHI AS date) ORDER BY CAST(f.FIS_TARIHI AS date)",
-      "fieldMap": {
-        "productId": "product_id",
-        "order_date": "order_date",
-        "quantity": "quantity",
-        "line_amount": "line_amount",
-        "unit_cost": "unit_cost",
-        "currency": "currency"
-      },
-      "syncNote": "Her çalışmada en fazla 4000 gün×ürün satırı okunur ve kontrol noktası ilerler; ilk 12 ayın tamamı birkaç ardışık senkronla gelir. Son gün her çalışmada yeniden toplanır (aynı kimlikle güncellenir)."
-    },
-    {
       "name": "ERP12 stok bakiyeleri",
       "entity": "inventory",
       "idField": "id",
@@ -56,6 +39,47 @@
         "unit_cost": "unit_cost",
         "currency": "currency"
       }
+    },
+    {
+      "name": "ERP12 günlük satış özeti",
+      "entity": "measurement",
+      "checkpointParam": true,
+      "idField": "id",
+      "updatedAtField": "read_at",
+      "checkpointField": "observed_at",
+      "kpiObservedAtField": "observed_at",
+      "query": "SELECT TOP (4000) CONVERT(char(8), CAST(f.FIS_TARIHI AS date), 112) AS id, N'Günlük net satış' AS metric, CAST(CAST(f.FIS_TARIHI AS date) AS datetime) AS observed_at, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS value, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS net_sales, SUM((d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) * d.BELGE_TARIHINDEKI_SON_ALIS_FIYATI) AS cogs, SUM(CASE WHEN t.IADE = 1 THEN 0 ELSE d.MIKTAR_CIKIS - d.MIKTAR_GIRIS END) AS units_sold, SUM(CASE WHEN t.IADE = 1 THEN d.MIKTAR_GIRIS - d.MIKTAR_CIKIS ELSE 0 END) AS returned_units, COUNT(DISTINCT CASE WHEN t.IADE = 1 THEN NULL ELSE f.ID END) AS transactions, 'TRY' AS currency, SYSDATETIME() AS read_at FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.FIS_TURU t ON t.ID = f.FIS_TURU WHERE f.AKTIF = 1 AND d.STOK IS NOT NULL AND f.FIS_TURU IN (2, 4, 11, 12, 20, 22, 35) AND f.FIS_TARIHI >= ISNULL(DATEADD(day, -3, @p1), DATEADD(month, -12, GETDATE())) GROUP BY CAST(f.FIS_TARIHI AS date) ORDER BY CAST(f.FIS_TARIHI AS date)",
+      "fieldMap": {
+        "metric": "metric",
+        "observed_at": "observed_at",
+        "value": "value",
+        "net_sales": "net_sales",
+        "cogs": "cogs",
+        "units_sold": "units_sold",
+        "returned_units": "returned_units",
+        "transactions": "transactions",
+        "currency": "currency"
+      },
+      "note": "Mağaza geneli günlük toplam (gün başına tek satır). Perakende paketi KPI'ları (brüt kâr marjı, ortalama sepet, iade oranı) bu satırlardan aylık hesaplanır; ürün-gün satırları KPI için toplanmaz (çift sayım ve kayıt sınırı olmaz). value = net satış (günlük ciro anomalisi için)."
+    },
+    {
+      "name": "ERP12 günlük ürün satışları",
+      "entity": "order_line",
+      "idField": "id",
+      "checkpointParam": true,
+      "updatedAtField": "read_at",
+      "query": "SELECT TOP (4000) CONCAT(CAST(d.STOK AS nvarchar(20)), '-', CONVERT(char(8), CAST(f.FIS_TARIHI AS date), 112)) AS id, CAST(d.STOK AS nvarchar(20)) AS product_id, CAST(CAST(f.FIS_TARIHI AS date) AS datetime) AS order_date, SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) AS quantity, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS line_amount, CASE WHEN SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) <> 0 THEN SUM((d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) * d.BELGE_TARIHINDEKI_SON_ALIS_FIYATI) / SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) END AS unit_cost, 'TRY' AS currency, SYSDATETIME() AS read_at FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.FIS_TURU t ON t.ID = f.FIS_TURU WHERE f.AKTIF = 1 AND d.STOK IS NOT NULL AND f.FIS_TURU IN (2, 4, 11, 12, 20, 22, 35) AND f.FIS_TARIHI >= ISNULL(DATEADD(day, -3, @p1), DATEADD(month, -12, GETDATE())) GROUP BY d.STOK, CAST(f.FIS_TARIHI AS date) ORDER BY CAST(f.FIS_TARIHI AS date)",
+      "fieldMap": {
+        "productId": "product_id",
+        "order_date": "order_date",
+        "quantity": "quantity",
+        "line_amount": "line_amount",
+        "unit_cost": "unit_cost",
+        "currency": "currency"
+      },
+      "syncNote": "Her çalışmada en fazla 4000 gün×ürün satırı okunur ve kontrol noktası ilerler; ilk 12 ayın tamamı birkaç ardışık senkronla gelir. Son gün her çalışmada yeniden toplanır (aynı kimlikle güncellenir).",
+      "checkpointField": "order_date",
+      "note": "Ürün-gün satış özeti. Kayıt sürümü okuma zamanıdır (read_at); kontrol noktası satış günüdür (order_date). Son 3 gün her senkronda yeniden okunur: gün içindeki yeni satışlar ve geç girilen fişler güncellenir."
     }
   ]
 }

@@ -64,9 +64,21 @@ describe("/api/desktop/erp12", () => {
       orgId: "org-betik", connectorId: "sqlserver", name: "ERP12 gunluk urun satislari",
       config: template.config, createdBy: "betik", scheduleIntervalMinutes: 30,
     });
+    const legacyConfig = { ...template.config, query: "SELECT TOP (4000) eski_sorgu FROM dbo.FIS WHERE x >= ISNULL(@p1, GETDATE())" };
+    const { approveConnectorMapping, getConnectorConfig } = await import("../src/lib/db/repos/connectors");
+    await approveConnectorMapping({
+      orgId: "org-betik", configId: legacy, expectedVersion: 1, config: legacyConfig as never,
+      changeSummary: "eski sürüm", actor: "betik", audit: { type: "t", summary: "t", detail: "t" },
+    });
     const ids = await ensureErp12Connectors("org-betik");
     expect(ids.sales).toBe(legacy);
-    expect((await listConnectorConfigs("org-betik")).length).toBe(3);
+    expect((await listConnectorConfigs("org-betik")).length).toBe(ERP12_TEMPLATES.length);
+    // Eski şablonla kurulmuş bağlantı güncel şablona yükseltilir (sürüm geçmişiyle).
+    const upgraded = (await getConnectorConfig("org-betik", legacy))!;
+    expect(upgraded.configVersion).toBe(3);
+    expect(upgraded.config).toEqual(template.config);
+    await ensureErp12Connectors("org-betik");
+    expect((await getConnectorConfig("org-betik", legacy))!.configVersion).toBe(3);
   });
 
   it("birden fazla kök kurumda kurulum yapılmaz", async () => {

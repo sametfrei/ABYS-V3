@@ -1,5 +1,6 @@
 import { getDb, migrate } from "@/lib/db/client";
 import {
+  approveConnectorMapping,
   ConnectorSyncBusyError,
   createConnectorConfig,
   getConnectorConfig,
@@ -7,6 +8,7 @@ import {
   startSyncRun,
 } from "@/lib/db/repos/connectors";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
+import { confirmBusinessProfile, getConfirmedBusinessProfile } from "@/lib/db/repos/business-context";
 import { executeConnectorSync } from "./sync-execution";
 import { connectorConfigSecretErrors } from "./secret-policy";
 import { getAdapter } from "./registry";
@@ -14,13 +16,14 @@ import {
   ERP12_CONNECTION_ENV,
   ERP12_SALES_BATCH_ROWS,
   ERP12_TEMPLATES,
-  type Erp12ConnectorTemplate,
+  type Erp12TemplateKey,
 } from "./templates/erp12-sqlserver";
 import type { SqlConnectorConfig } from "./types";
 
 /**
- * Masaüstü ERP12 kurulumu: şablondaki üç salt okunur SQL Server bağlantısını tek kurumlu
- * masaüstü kurulumunun kök kurumunda oluşturur ve ilk aktarımı arka planda yürütür.
+ * Masaüstü ERP12 kurulumu: şablondaki salt okunur SQL Server bağlantılarını tek kurumlu
+ * masaüstü kurulumunun kök kurumunda oluşturur (eski sürüm bağlantıları şablona
+ * günceller) ve ilk aktarımı arka planda yürütür.
  * Kullanıcı rolüne bağlı değildir; yalnızca masaüstü ana sürecinin o açılışa özel
  * anahtarıyla çağrılır (bkz. /api/desktop/erp12).
  */
@@ -45,7 +48,9 @@ export interface Erp12InstallProgress {
   orgId: string | null;
   startedAt: string | null;
   finishedAt: string | null;
-  steps: Record<Erp12ConnectorTemplate["key"], { status: Erp12StepStatus; rounds: number; written: number; lastDate: string | null }>;
+  steps: Record<Erp12TemplateKey, { status: Erp12StepStatus; rounds: number; written: number; lastDate: string | null }>;
+  /** Perakende iş profili: KPI'lar (brüt kâr, sepet, iade) yalnızca onaylı profille hesaplanır. */
+  profile: "pending" | "confirmed" | "existing" | "skipped";
   error: string | null;
 }
 
@@ -58,7 +63,8 @@ function emptyProgress(): Erp12InstallProgress {
     orgId: null,
     startedAt: null,
     finishedAt: null,
-    steps: { products: step(), inventory: step(), sales: step() },
+    steps: { products: step(), inventory: step(), summary: step(), sales: step() },
+    profile: "pending",
     error: null,
   };
 }
@@ -87,10 +93,27 @@ export async function resolveDesktopOrgId(): Promise<string> {
   return roots.rows[0].id;
 }
 
-/** Eksik bağlantıları oluşturur (adına göre; tekrar çağrılması güvenlidir). */
-export async function ensureErp12Connectors(orgId: string): Promise<Record<Erp12ConnectorTemplate["key"], string>> {
+/** Şablonun sorgu/eşleme alanları; mevcut bağlantının güncel olup olmadığı bunlarla karşılaştırılır. */
+function templateFingerprint(config: Partial<SqlConnectorConfig>): string {
+  return JSON.stringify([
+    config.query,
+    config.checkpointParam ?? false,
+    config.idField,
+    config.updatedAtField ?? null,
+    config.checkpointField ?? null,
+    config.kpiObservedAtField ?? null,
+    // JSONB anahtar sırasını değiştirir; karşılaştırma sıradan bağımsız olmalı.
+    Object.entries(config.fieldMap ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+  ]);
+}
+
+/**
+ * Eksik bağlantıları oluşturur, eski sürüm şablonla kurulmuş olanları günceller
+ * (sürüm geçmişi ve denetim kaydıyla). Tekrar çağrılması güvenlidir.
+ */
+export async function ensureErp12Connectors(orgId: string): Promise<Record<Erp12TemplateKey, string>> {
   const existing = await listConnectorConfigs(orgId);
-  const ids = {} as Record<Erp12ConnectorTemplate["key"], string>;
+  const ids = {} as Record<Erp12TemplateKey, string>;
   for (const template of ERP12_TEMPLATES) {
     // Ada değil işleve göre eşleştirilir: elle/betikle (ASCII adla) kurulmuş bağlantılar
     // yeniden kullanılır, aynı veri ikinci bir bağlantıyla çift sayılmaz.
@@ -103,16 +126,28 @@ export async function ensureErp12Connectors(orgId: string): Promise<Record<Erp12
         cfg.connectionStringEnvVar === ERP12_CONNECTION_ENV
       );
     });
-    if (found) {
-      ids[template.key] = found.id;
-      continue;
-    }
     const adapter = getAdapter("sqlserver");
     const errors = [
       ...(adapter ? adapter.validate(template.config) : ["SQL Server adaptörü yok."]),
       ...connectorConfigSecretErrors(template.config, orgId),
     ];
     if (errors.length) throw new Erp12InstallError("invalid_template", `${template.name}: ${errors.join(" ")}`);
+    if (found) {
+      ids[template.key] = found.id;
+      if (templateFingerprint(found.config as Partial<SqlConnectorConfig>) !== templateFingerprint(template.config)) {
+        const summary = `ERP12 şablonu güncellendi: ${found.name} (sürüm ${found.configVersion + 1})`;
+        await approveConnectorMapping({
+          orgId,
+          configId: found.id,
+          expectedVersion: found.configVersion,
+          config: template.config,
+          changeSummary: summary,
+          actor: ERP12_ACTOR,
+          audit: { type: "connector_config_updated", summary, detail: found.id },
+        });
+      }
+      continue;
+    }
     ids[template.key] = await createConnectorConfig({
       orgId,
       connectorId: "sqlserver",
@@ -151,13 +186,51 @@ async function syncOnce(orgId: string, configId: string) {
   }
 }
 
+/** Kontrol noktalı bağlantıyı son 12 aya kadar, en fazla ERP12_SALES_BATCH_ROWS satırlık turlarla tamamlar. */
+async function catchUp(orgId: string, configId: string, step: Erp12InstallProgress["steps"][Erp12TemplateKey]) {
+  step.status = "running";
+  let previous: string | null = null;
+  for (let round = 1; round <= MAX_SALES_ROUNDS; round++) {
+    const result = await syncOnce(orgId, configId);
+    step.rounds = round;
+    step.written += result.writtenCount;
+    step.lastDate = result.checkpoint;
+    if (result.readCount < ERP12_SALES_BATCH_ROWS || result.checkpoint === previous) break;
+    previous = result.checkpoint;
+  }
+  step.status = "done";
+}
+
 /**
- * Ürünler → stok → satışlar sırasıyla aktarır. Satışlar, kontrol noktasıyla en fazla
- * ERP12_SALES_BATCH_ROWS satırlık turlarla son 12 aya kadar tamamlanır.
+ * ERP12 bir perakende/toptan satış ERP'sidir. Kurum ilk kurulumda perakende sektörünü
+ * seçtiyse ve henüz onaylı iş profili yoksa perakende paketi onaylanır; aksi halde
+ * kullanıcının seçimine dokunulmaz (Keşif ekranından elle onaylanabilir).
+ */
+async function ensureRetailProfile(orgId: string): Promise<Erp12InstallProgress["profile"]> {
+  if (await getConfirmedBusinessProfile(orgId)) return "existing";
+  const org = await getDb().query<{ sector_id: string | null }>("SELECT sector_id FROM organizations WHERE id = $1", [orgId]);
+  if (org.rows[0]?.sector_id !== "retail") return "skipped";
+  const confirmed = await confirmBusinessProfile({ orgId, packId: "retail", acknowledgeConfidence: true, actor: ERP12_ACTOR });
+  if (!confirmed.idempotent) {
+    await recordAuditEvent({
+      orgId,
+      actor: ERP12_ACTOR,
+      type: "business_profile_confirmed",
+      summary: `İş profili onaylandı: ${confirmed.profile.industryPackId} v${confirmed.profile.industryPackVersion} (ERP12 kurulumu; kurum sektörü perakende)`,
+      detail: JSON.stringify({ profileId: confirmed.profile.id, activatedKpis: confirmed.activation.createdCount }),
+    });
+  }
+  return "confirmed";
+}
+
+/**
+ * Ürünler → stok → günlük satış özeti → ürün-gün satışları sırasıyla aktarır; ardından
+ * perakende profilini onaylar ve özet bağlantısını bir kez daha senkronlayarak aylık
+ * KPI'ları (brüt kâr marjı, ortalama sepet, iade oranı) tüm geçmişten hesaplatır.
  */
 export async function runErp12InitialImport(
   orgId: string,
-  ids: Record<Erp12ConnectorTemplate["key"], string>,
+  ids: Record<Erp12TemplateKey, string>,
   progress: Erp12InstallProgress
 ): Promise<void> {
   for (const key of ["products", "inventory"] as const) {
@@ -165,18 +238,15 @@ export async function runErp12InitialImport(
     const result = await syncOnce(orgId, ids[key]);
     progress.steps[key] = { status: "done", rounds: 1, written: result.writtenCount, lastDate: null };
   }
-  const sales = progress.steps.sales;
-  sales.status = "running";
-  let previous: string | null = null;
-  for (let round = 1; round <= MAX_SALES_ROUNDS; round++) {
-    const result = await syncOnce(orgId, ids.sales);
-    sales.rounds = round;
-    sales.written += result.writtenCount;
-    sales.lastDate = result.checkpoint;
-    if (result.readCount < ERP12_SALES_BATCH_ROWS || result.checkpoint === previous) break;
-    previous = result.checkpoint;
+  await catchUp(orgId, ids.summary, progress.steps.summary);
+  await catchUp(orgId, ids.sales, progress.steps.sales);
+  try {
+    progress.profile = await ensureRetailProfile(orgId);
+  } catch {
+    // Profil onayı aktarımı bozmaz; Keşif ekranından elle onaylanabilir.
+    progress.profile = "skipped";
   }
-  sales.status = "done";
+  if (progress.profile === "confirmed") await syncOnce(orgId, ids.summary);
 }
 
 /** Kurulumu başlatır; zaten çalışıyorsa mevcut durumu döner. Aktarım arka planda sürer. */

@@ -31,15 +31,20 @@
   function renderProgress(p) {
     if (!p || p.state === "idle") return;
     document.getElementById("progress").hidden = false;
-    for (const key of ["products", "inventory", "sales"]) {
+    for (const key of ["products", "inventory", "summary", "sales"]) {
       const s = p.steps[key];
       let text = STEP_TEXT[s.status] || s.status;
       if (s.written) text += ` — ${s.written.toLocaleString("tr-TR")} kayıt`;
-      if (key === "sales" && s.lastDate) text += ` (son gün ${s.lastDate.slice(0, 10)})`;
+      if ((key === "sales" || key === "summary") && s.lastDate) text += ` (son gün ${s.lastDate.slice(0, 10)})`;
       document.getElementById(`p-${key}`).textContent = text;
     }
     if (p.state === "done") {
       line("ok", "Aktarım tamamlandı. Bundan sonra ERP12'deki yeni satışlar ve stok değişiklikleri kendiliğinden gelir.");
+      if (p.profile === "confirmed" || p.profile === "existing") {
+        line("ok", "Ciro, brüt kâr marjı, ortalama sepet ve iade oranı aylık olarak hesaplanıyor; Yönetim Merkezi'nde görebilirsiniz.");
+      } else if (p.profile === "skipped") {
+        line("info", "KPI'ların hesaplanması için Keşif ekranından sektör paketinizi onaylayın.");
+      }
       stopPolling();
       busy(false);
     } else if (p.state === "failed") {

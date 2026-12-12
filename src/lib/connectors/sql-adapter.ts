@@ -137,6 +137,13 @@ export function validateSqlConfig(input: unknown): string[] {
   }
   if (!config.entity || !ENTITIES.includes(config.entity)) errors.push("Geçerli bir kanonik varlık seçilmeli.");
   if (!config.idField || typeof config.idField !== "string") errors.push("idField gerekli.");
+  if (config.checkpointField !== undefined) {
+    if (typeof config.checkpointField !== "string" || !config.checkpointField.trim()) {
+      errors.push("checkpointField boş olamaz.");
+    } else if (!config.updatedAtField) {
+      errors.push("checkpointField yalnızca updatedAtField (kayıt sürümü) ile birlikte kullanılabilir.");
+    }
+  }
   if (!config.fieldMap || typeof config.fieldMap !== "object" || Object.keys(config.fieldMap).length === 0) {
     errors.push("En az bir kanonik alan eşlemesi gerekli.");
   }
@@ -365,7 +372,8 @@ async function queryRows(
 }
 
 /** Satır tabanlı kaynaklar (SQL, dosya) için ortak eşleme ve sözleşme doğrulaması. */
-export type RowMappingConfig = Pick<SqlConnectorConfig, "entity" | "idField" | "updatedAtField" | "fieldMap">;
+export type RowMappingConfig = Pick<SqlConnectorConfig, "entity" | "idField" | "updatedAtField" | "fieldMap"> &
+  Partial<Pick<SqlConnectorConfig, "checkpointField">>;
 
 export function mapRows(
   config: RowMappingConfig,
@@ -426,7 +434,18 @@ export function mapRows(
       skipped++;
       continue;
     }
-    if (sourceUpdatedAt && (!checkpoint || sourceUpdatedAt > checkpoint)) checkpoint = sourceUpdatedAt;
+    const checkpointValue = config.checkpointField ? toIso(getPath(row, config.checkpointField)) : sourceUpdatedAt;
+    if (config.checkpointField && checkpointValue === null) {
+      rejected.push({
+        entity: config.entity,
+        sourceRef: externalId,
+        code: "INVALID_SOURCE_UPDATED_AT",
+        reason: `'${config.checkpointField}' geçerli bir tarih değil.`,
+      });
+      skipped++;
+      continue;
+    }
+    if (checkpointValue && (!checkpoint || checkpointValue > checkpoint)) checkpoint = checkpointValue;
 
     const validation = validateCanonicalRecord({
       entity: config.entity,
