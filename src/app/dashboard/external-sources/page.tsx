@@ -196,7 +196,8 @@ export default function ExternalSourcesPage() {
 
   async function refresh(provider?: string) {
     setBusy(provider ?? "all"); setError(null); setNotice(null);
-    const res = await fetch("/api/external-intel/refresh", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(provider ? { provider } : {}) });
+    const res = await fetch("/api/external-intel/refresh", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(provider ? { provider } : {}) }).catch(() => null);
+    if (!res) { setError(L.errLoad); setBusy(null); return; }
     if (res.status === 403) { setCanWrite(false); setError(L.readOnly); }
     else if (!res.ok) setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? L.errLoad);
     reload();
@@ -216,7 +217,8 @@ export default function ExternalSourcesPage() {
       else if (f.kind === "text") { if (String(v ?? "").trim() !== "") config[f.key] = String(v).trim(); }
       else config[f.key] = v;
     }
-    const res = await fetch("/api/external-intel/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: p.id, enabled: d.enabled, intervalMinutes: d.interval, config }) });
+    const res = await fetch("/api/external-intel/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: p.id, enabled: d.enabled, intervalMinutes: d.interval, config }) }).catch(() => null);
+    if (!res) { setError(L.errLoad); setBusy(null); return; }
     if (res.status === 403) { setCanWrite(false); setError(L.readOnly); }
     else if (!res.ok) { const b = (await res.json().catch(() => ({}))) as { error?: string; details?: string[] }; setError([b.error, ...(b.details ?? [])].filter(Boolean).join(" ")); }
     else { setNotice(L.saved); setDrafts((prev) => { const n = { ...prev }; delete n[p.id]; return n; }); reload(); }
@@ -239,7 +241,8 @@ export default function ExternalSourcesPage() {
       softwareComponents: lines(String(ex.software)).map((l) => { const [ecosystem, name, version] = l.split("|").map((t) => t.trim()); return { ecosystem, name, version: version || null }; }),
       vendors: csv(String(ex.vendors)), extraSectors: Array.isArray(ex.sectors) ? ex.sectors : [],
     };
-    const res = await fetch("/api/external-intel/exposure", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch("/api/external-intel/exposure", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    if (!res) { setError(L.errLoad); setBusy(null); return; }
     if (res.status === 403) { setCanWrite(false); setError(L.readOnly); }
     else if (!res.ok) { const b = (await res.json().catch(() => ({}))) as { error?: string; details?: string[] }; setError([b.error, ...(b.details ?? [])].filter(Boolean).join(" ")); }
     else { setNotice(L.saved); setExpDraft(null); reload(); }

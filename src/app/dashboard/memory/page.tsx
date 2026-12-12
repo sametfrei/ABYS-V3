@@ -437,6 +437,9 @@ function DocumentsTab() {
       setText("");
       setRestrictRole("");
       setReloadKey((k) => k + 1);
+    } catch {
+      // Ağ kesintisi veya JSON olmayan yanıt: ham tarayıcı metni yerine yerel mesaj.
+      setError(t(readLocale(), "memory.docs.addFailed"));
     } finally {
       setBusy(false);
     }

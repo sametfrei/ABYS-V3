@@ -25,6 +25,7 @@ export default function ReportsPage() {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [reloadKey, setReloadKey] = useState(0);
   const [printTarget, setPrintTarget] = useState<SavedReportView | null>(null);
+  const [actionError, setActionError] = useState("");
 
   useEffect(() => {
     if (!session?.orgId) return;
@@ -55,8 +56,15 @@ export default function ReportsPage() {
   if (session === undefined || session === null) return null;
 
   async function remove(id: string) {
-    const response = await fetch(`/api/reports/${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (response.ok) setReports((current) => current.filter((report) => report.id !== id));
+    if (!window.confirm(t(locale, "reports.deleteConfirm"))) return;
+    setActionError("");
+    const response = await fetch(`/api/reports/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
+    if (response?.ok) {
+      setReports((current) => current.filter((report) => report.id !== id));
+      return;
+    }
+    const body = response ? ((await response.json().catch(() => ({}))) as { error?: string }) : {};
+    setActionError(body.error ?? t(locale, "reports.deleteFailed"));
   }
 
   return (
@@ -71,6 +79,9 @@ export default function ReportsPage() {
 
         <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-3xl space-y-12">
            <p className="text-sm text-abys-muted">{t(locale, "reports.kpi.serverSourceHint")}</p>
+           {actionError && (
+             <p role="alert" className="text-sm text-abys-critical bg-abys-critical-soft rounded-lg p-3">{actionError}</p>
+           )}
 
            <div>
             <p className="text-xs tracking-widest text-abys-muted font-semibold mb-4">

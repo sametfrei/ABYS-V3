@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { ExecutionAttemptStatus } from "@/components/ExecutionAttemptStatus";
 import { OutcomeHistory, OUTCOME_META } from "@/components/OutcomeHistory";
@@ -419,7 +420,7 @@ function ActionCard({
       setShowPlan(false);
       onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "actions.planSaveFailed"));
+      setError(clientErrorMessage(err, t(locale, "actions.planSaveFailed")));
     } finally {
       setBusy(false);
     }
@@ -445,7 +446,7 @@ function ActionCard({
       }
       onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "actions.updateFailed"));
+      setError(clientErrorMessage(err, t(locale, "actions.updateFailed")));
     } finally {
       setBusy(false);
     }
@@ -716,7 +717,7 @@ function ExecutionIntentPanel({ actionId }: { actionId: string }) {
     } catch (err) {
       setError({
         key: "actions.prepCreateFailed",
-        serverMessage: err instanceof Error ? err.message : undefined,
+        serverMessage: clientErrorMessage(err, undefined),
       });
     } finally {
       setBusy(false);
@@ -741,7 +742,7 @@ function ExecutionIntentPanel({ actionId }: { actionId: string }) {
     } catch (err) {
       setError({
         key: "actions.prepApproveFailed",
-        serverMessage: err instanceof Error ? err.message : undefined,
+        serverMessage: clientErrorMessage(err, undefined),
       });
     } finally {
       setBusy(false);

@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   DEFAULT_LOCALE,
@@ -19,6 +20,7 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/password-policy"
  * uygulanır. Aşağıdaki rol listesi yalnızca seçenek etiketleridir.
  */
 const ROLE_OPTIONS = [
+  "owner",
   "board",
   "ceo",
   "clevel",
@@ -140,7 +142,7 @@ export function UserManagement() {
         setLoadState("ready");
       } catch (err) {
         if (cancelled) return;
-        setLoadError(err instanceof Error ? err.message : t(locale, "settings.users.network"));
+        setLoadError(clientErrorMessage(err, t(locale, "settings.users.network")));
         setLoadState("error");
       }
     })();

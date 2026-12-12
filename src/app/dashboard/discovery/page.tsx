@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
@@ -348,7 +349,7 @@ export default function DiscoveryPage() {
       } catch (err) {
         if (!cancelled)
             setError(
-              err instanceof Error ? err.message : t(readLocale(), "discovery.loadFailed")
+              clientErrorMessage(err, t(readLocale(), "discovery.loadFailed"))
             );
       }
     })();
@@ -466,7 +467,7 @@ export default function DiscoveryPage() {
       }
       if (twinRes.ok) setDigitalTwin((await twinRes.json()) as DigitalTwinState);
     } catch (err) {
-      setPolicyFeedback({ kind: "error", text: err instanceof Error ? err.message : t(readLocale(), "discovery.policySaveFailed", { status: "-" }) });
+      setPolicyFeedback({ kind: "error", text: clientErrorMessage(err, t(readLocale(), "discovery.policySaveFailed", { status: "-" })) });
     } finally {
       setPolicyBusy(false);
     }
@@ -504,7 +505,7 @@ export default function DiscoveryPage() {
       await loadDiscovery();
     } catch (err) {
       setError(
-          err instanceof Error ? err.message : t(readLocale(), "discovery.confirmFailed")
+          clientErrorMessage(err, t(readLocale(), "discovery.confirmFailed"))
         );
     } finally {
       setBusy(false);
@@ -538,7 +539,7 @@ export default function DiscoveryPage() {
       await loadDiscovery();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : t(readLocale(), "discovery.draftFailed")
+        clientErrorMessage(err, t(readLocale(), "discovery.draftFailed"))
       );
     } finally {
       setDraftBusy(false);

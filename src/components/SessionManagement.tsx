@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   DEFAULT_LOCALE,
@@ -90,7 +91,7 @@ export function SessionManagement() {
         setError("");
       } catch (err) {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : t(locale, "settings.sessions.network"));
+        setError(clientErrorMessage(err, t(locale, "settings.sessions.network")));
       } finally {
         if (!cancelled) setLoading(false);
       }

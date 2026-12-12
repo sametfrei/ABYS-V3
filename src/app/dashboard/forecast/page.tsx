@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { pickDefaultForecastLabel } from "@/lib/forecast-default";
 import { anomaliesView, loadAnomalies } from "@/lib/forecast-anomalies-load";
@@ -302,7 +303,7 @@ export default function ForecastPage() {
       .catch((err) => {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : t(effectLocale, "forecast.loadFailed")
+            clientErrorMessage(err, t(effectLocale, "forecast.loadFailed"))
           );
         }
       });
@@ -346,7 +347,7 @@ export default function ForecastPage() {
       );
     } catch (err) {
       setSignalError(
-        err instanceof Error ? err.message : t(locale, "forecast.signalsFailed")
+        clientErrorMessage(err, t(locale, "forecast.signalsFailed"))
       );
     } finally {
       setSignalBusy(false);
@@ -372,7 +373,7 @@ export default function ForecastPage() {
       }
       setData(body as ForecastData);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "forecast.forecastLoadFailed"));
+      setError(clientErrorMessage(err, t(locale, "forecast.forecastLoadFailed")));
       setData(null);
     } finally {
       setLoading(false);
@@ -774,7 +775,7 @@ function ForecastSnapshotPanel({ label, scope }: { label: string; scope: string 
       setNote(t(locale, "forecast.snapshotSaved"));
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "forecast.snapshotSaveFailed"));
+      setError(clientErrorMessage(err, t(locale, "forecast.snapshotSaveFailed")));
     } finally {
       setBusy(false);
     }

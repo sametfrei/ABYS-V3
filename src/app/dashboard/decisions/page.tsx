@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { CaseAssignmentPanel } from "@/components/CaseAssignmentPanel";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
@@ -376,7 +377,7 @@ function Analyzer({ sector, onDone }: { sector: Sector; onDone: () => void }) {
       // The API persists cases and audit events within the authenticated tenant.
       onDone();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(readLocale(), "decisions.unknownError"));
+      setError(clientErrorMessage(err, t(readLocale(), "decisions.unknownError")));
     } finally {
       setBusy(false);
     }
@@ -862,7 +863,7 @@ function CausalPanel({ c, serverMode }: { c: DecisionCase; serverMode: boolean }
         setLinks(linksBody.links as CausalLink[]);
         setCandidates(suggestionsBody.candidates as CausalCandidate[]);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : t(readLocale(), "decisions.causal.loadFailed")));
+      .catch((err) => setError(clientErrorMessage(err, t(readLocale(), "decisions.causal.loadFailed"))));
   }
 
   useEffect(() => {
@@ -910,7 +911,7 @@ function CausalPanel({ c, serverMode }: { c: DecisionCase; serverMode: boolean }
       setShowForm(false);
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(readLocale(), "decisions.unknownError"));
+      setError(clientErrorMessage(err, t(readLocale(), "decisions.unknownError")));
     } finally {
       setBusy(false);
     }
@@ -940,7 +941,7 @@ function CausalPanel({ c, serverMode }: { c: DecisionCase; serverMode: boolean }
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? t(readLocale(), "decisions.causal.addFailed"));
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(readLocale(), "decisions.causal.addFailed"));
+      setError(clientErrorMessage(err, t(readLocale(), "decisions.causal.addFailed")));
     } finally {
       setBusy(false);
     }
@@ -960,7 +961,7 @@ function CausalPanel({ c, serverMode }: { c: DecisionCase; serverMode: boolean }
         );
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(readLocale(), "decisions.unknownError"));
+      setError(clientErrorMessage(err, t(readLocale(), "decisions.unknownError")));
     }
   }
 
@@ -1243,7 +1244,7 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
       })
       .catch((err) => {
         if (!cancelled)
-          setError(err instanceof Error ? err.message : t(readLocale(), "decisions.unknownError"));
+          setError(clientErrorMessage(err, t(readLocale(), "decisions.unknownError")));
       });
     return () => {
       cancelled = true;

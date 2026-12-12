@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -157,7 +158,7 @@ export default function DataQualityPage() {
       } catch (err) {
         if (!cancelled) {
           setScoreError(
-            err instanceof Error ? err.message : t(effectLocale, "dataQuality.score.error")
+            clientErrorMessage(err, t(effectLocale, "dataQuality.score.error"))
           );
         }
       } finally {
@@ -187,7 +188,7 @@ export default function DataQualityPage() {
         setError("");
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : t(locale, "dataQuality.errorLoadFailed"));
+          setError(clientErrorMessage(err, t(locale, "dataQuality.errorLoadFailed")));
         }
       } finally {
         if (!cancelled) setLoading(false);

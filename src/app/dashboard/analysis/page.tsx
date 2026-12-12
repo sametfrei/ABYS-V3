@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import type { AbysProfile } from "@/lib/profile";
@@ -116,6 +117,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ status: string; problem: string; action: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const role = profile ? getRole(profile.roleId) : null;
 
@@ -135,24 +137,37 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
       if (!res.ok) throw new Error(data.error ?? t(locale, "analysis.unknownError"));
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "analysis.unknownError"));
+      setError(clientErrorMessage(err, t(locale, "analysis.unknownError")));
     } finally {
       setLoading(false);
     }
   }
 
   async function saveAsReport() {
-    if (!result || !profile) return;
+    // Yanıt gelmeden ikinci tıklama ikinci raporu oluşturmasın.
+    if (!result || !profile || saving || saved) return;
+    setSaving(true);
+    setError("");
     const response = await fetch("/api/reports", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title: result.status,
         reportType: "analysis",
-        content: `Durum: ${result.status}\nNeden: ${result.problem}\nAksiyon: ${result.action}`,
+        content: [
+          `${t(locale, "analysis.result.status")}: ${result.status}`,
+          `${t(locale, "analysis.result.problem")}: ${result.problem}`,
+          `${t(locale, "analysis.result.action")}: ${result.action}`,
+        ].join("\n"),
       }),
-    });
-    if (response.ok) setSaved(true);
+    }).catch(() => null);
+    setSaving(false);
+    if (response?.ok) {
+      setSaved(true);
+      return;
+    }
+    const body = response ? ((await response.json().catch(() => ({}))) as { error?: string }) : {};
+    setError(body.error ?? t(locale, "analysis.saveReportFailed"));
   }
 
   if (!role) return null;
@@ -193,7 +208,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
 
           <button
             onClick={() => void saveAsReport()}
-            disabled={saved}
+            disabled={saved || saving}
             className="text-sm rounded-full border border-abys-ink/15 px-4 py-2 hover:bg-white/60 transition-colors disabled:opacity-50"
           >
             {saved ? t(locale, "analysis.savedReport") : t(locale, "analysis.saveReport")}

@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   DEFAULT_LOCALE,
@@ -68,7 +69,7 @@ export function GovernancePolicySettings() {
         setCanEdit(data.canEdit === true);
         setError("");
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : t(locale, "settings.governance.network"));
+        if (!cancelled) setError(clientErrorMessage(err, t(locale, "settings.governance.network")));
       } finally {
         if (!cancelled) setLoading(false);
       }

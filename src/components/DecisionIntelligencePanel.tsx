@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale, type Locale } from "@/lib/i18n";
 import { localizeServerText } from "@/lib/server-text-i18n";
@@ -196,7 +197,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
           }
         }
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : TEXT[readLocale()].loadFailed);
+        if (!cancelled) setError(clientErrorMessage(err, TEXT[readLocale()].loadFailed));
       }
     })();
     return () => {
@@ -223,7 +224,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
       setReason("");
       setReloadKey((key) => key + 1);
     } catch (err) {
-      setLinkError(err instanceof Error ? err.message : L.linkFailed);
+      setLinkError(clientErrorMessage(err, L.linkFailed));
     } finally {
       setLinking(false);
     }
@@ -240,7 +241,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
       if (!response.ok) throw new Error(body.error ?? L.reviewFailed);
       setReloadKey((key) => key + 1);
     } catch (err) {
-      setExternalActionError(err instanceof Error ? err.message : L.reviewFailed);
+      setExternalActionError(clientErrorMessage(err, L.reviewFailed));
     }
   }
 
@@ -255,7 +256,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
       if (!response.ok) throw new Error(body.error ?? L.externalLinkFailed);
       setReloadKey((key) => key + 1);
     } catch (err) {
-      setExternalActionError(err instanceof Error ? err.message : L.externalLinkFailed);
+      setExternalActionError(clientErrorMessage(err, L.externalLinkFailed));
     }
   }
 

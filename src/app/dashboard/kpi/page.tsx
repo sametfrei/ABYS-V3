@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { KpiAggregateProvenance } from "@/components/KpiAggregateProvenance";
 import { definitionsAfterLoad, definitionsView, listView, loadKpiDefinitions, loadKpiLabels, loadKpiPoints } from "@/lib/kpi-view-state";
 import { KpiDenominatorConfigPanel } from "@/components/KpiDenominatorConfigPanel";
@@ -330,7 +331,7 @@ export default function KpiDataPage() {
       await reloadLabels();
       await loadPoints(label);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(activeLocale, "kpi.saveFailed"));
+      setError(clientErrorMessage(err, t(activeLocale, "kpi.saveFailed")));
     } finally {
       setBusy(false);
     }
@@ -366,7 +367,7 @@ export default function KpiDataPage() {
       await loadPoints(metric.trim());
       await reloadLabels();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(activeLocale, "kpi.deleteFailed"));
+      setError(clientErrorMessage(err, t(activeLocale, "kpi.deleteFailed")));
     } finally {
       setBusy(false);
     }
@@ -374,17 +375,17 @@ export default function KpiDataPage() {
 
   async function validateDefinition(id: string) {
     setError("");
-    const res = await fetch(`/api/kpi-definitions/${encodeURIComponent(id)}/validate`, { method: "POST" });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) { setError(body.error ?? t(locale, "kpi.govValidateFailed")); return; }
+    const res = await fetch(`/api/kpi-definitions/${encodeURIComponent(id)}/validate`, { method: "POST" }).catch(() => null);
+    const body = res ? await res.json().catch(() => ({})) : {};
+    if (!res || !res.ok) { setError(body.error ?? t(locale, "kpi.govValidateFailed")); return; }
     setDefinitions((current) => current.map((item) => item.id === id ? { ...item, governanceState: "validated" } : item));
   }
 
   async function approveDefinition(id: string) {
     setError("");
-    const res = await fetch(`/api/kpi-definitions/${encodeURIComponent(id)}/approve`, { method: "POST" });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) { setError(body.error ?? t(locale, "kpi.govApproveFailed")); return; }
+    const res = await fetch(`/api/kpi-definitions/${encodeURIComponent(id)}/approve`, { method: "POST" }).catch(() => null);
+    const body = res ? await res.json().catch(() => ({})) : {};
+    if (!res || !res.ok) { setError(body.error ?? t(locale, "kpi.govApproveFailed")); return; }
     setDefinitions((current) => current.map((item) => item.id === id ? { ...item, governanceState: "approved" } : item));
   }
 
@@ -435,7 +436,7 @@ export default function KpiDataPage() {
       setDraft(EMPTY_DRAFT);
       await reloadDefinitions();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(activeLocale, "kpi.defineFailed"));
+      setError(clientErrorMessage(err, t(activeLocale, "kpi.defineFailed")));
     } finally {
       setBusy(false);
     }

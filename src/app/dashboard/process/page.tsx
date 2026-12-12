@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import {
@@ -92,7 +93,7 @@ export default function ProcessPage() {
       .catch((err) => {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : t(effectLocale, "process.errorLoadFailed")
+            clientErrorMessage(err, t(effectLocale, "process.errorLoadFailed"))
           );
         }
       });

@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
@@ -228,11 +229,17 @@ export default function AlertsPage() {
   if (session === undefined || session === null) return null;
 
   async function setStatus(signalId: string, status: SignalStatus) {
+    setCaseError("");
     const response = await fetch(`/api/signals/${encodeURIComponent(signalId)}/triage`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
-    });
-    if (!response.ok) return;
+    }).catch(() => null);
+    if (!response || !response.ok) {
+      // Sessiz kalmaz: yetki (403) veya bağlantı hatası kullanıcıya söylenir.
+      const body = response ? ((await response.json().catch(() => ({}))) as { error?: string }) : {};
+      setCaseError(body.error ?? t(locale, "alerts.statusFailed"));
+      return;
+    }
     setStatusOverrides((current) => ({ ...current, [signalId]: status }));
     setDbRows((current) => current?.map((row) => row.id === signalId ? { ...row, status } : row) ?? []);
   }
@@ -259,7 +266,7 @@ export default function AlertsPage() {
       );
     } catch (err) {
       setCaseError(
-        err instanceof Error ? err.message : t(locale, "alerts.caseDraftFailed")
+        clientErrorMessage(err, t(locale, "alerts.caseDraftFailed"))
       );
     } finally {
       setCaseBusy(false);
@@ -541,6 +548,7 @@ function WarRoom({ signalId }: { signalId: string }) {
   const [notes, setNotes] = useState<{ id: string; author: string; text: string; createdAt: string }[]>([]);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
 
   async function loadNotes() {
     const response = await fetch(`/api/signals/${encodeURIComponent(signalId)}/notes`, { cache: "no-store" });
@@ -561,19 +569,25 @@ function WarRoom({ signalId }: { signalId: string }) {
   }, [signalId]);
 
   async function add() {
-    if (!text.trim()) return;
+    // Enter + tıklama veya hızlı tekrar aynı notu iki kez yazmasın.
+    if (!text.trim() || sending) return;
     setError(null);
-    const response = await fetch(`/api/signals/${encodeURIComponent(signalId)}/notes`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ note: text.trim() }),
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      setError(body.error ?? t(locale, "alerts.noteSaveFailed"));
-      return;
+    setSending(true);
+    try {
+      const response = await fetch(`/api/signals/${encodeURIComponent(signalId)}/notes`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: text.trim() }),
+      }).catch(() => null);
+      if (!response || !response.ok) {
+        const body = response ? ((await response.json().catch(() => ({}))) as { error?: string }) : {};
+        setError(body.error ?? t(locale, "alerts.noteSaveFailed"));
+        return;
+      }
+      setText("");
+      await loadNotes();
+    } finally {
+      setSending(false);
     }
-    setText("");
-    await loadNotes();
   }
 
   return (
@@ -592,7 +606,7 @@ function WarRoom({ signalId }: { signalId: string }) {
       {error && <p role="alert" className="text-xs text-abys-critical mb-2">{error}</p>}
       <div className="flex gap-2">
         <input value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => event.key === "Enter" && void add()} placeholder={t(locale, "alerts.notePlaceholder")} className="flex-1 text-sm rounded-lg border border-abys-cream-border bg-white/60 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-abys-accent" />
-        <button onClick={() => void add()} className="text-sm rounded-lg bg-abys-navy text-white px-3 py-2">{t(locale, "alerts.send")}</button>
+        <button onClick={() => void add()} disabled={sending} className="text-sm rounded-lg bg-abys-navy text-white px-3 py-2 disabled:opacity-50">{t(locale, "alerts.send")}</button>
       </div>
     </div>
   );

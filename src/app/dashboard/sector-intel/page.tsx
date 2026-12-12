@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
@@ -140,7 +141,7 @@ function ToolPanel({ tool, naceCode, problemId, locale, onClose, onRun, baseline
       setMeasured({ baselineRunId: baseline.runId, note: body.note, result: body.result ?? "" });
       onRun();
     } catch (err) {
-      setError(err instanceof Error ? err.message : tx(locale, "si.tool.failed"));
+      setError(clientErrorMessage(err, tx(locale, "si.tool.failed")));
     } finally {
       setBusy(false);
     }
@@ -172,7 +173,7 @@ function ToolPanel({ tool, naceCode, problemId, locale, onClose, onRun, baseline
       setCanCase(Boolean(body.canCreateCase));
       onRun();
     } catch (err) {
-      setError(err instanceof Error ? err.message : tx(locale, "si.tool.failed"));
+      setError(clientErrorMessage(err, tx(locale, "si.tool.failed")));
     } finally {
       setBusy(false);
     }
@@ -189,7 +190,7 @@ function ToolPanel({ tool, naceCode, problemId, locale, onClose, onRun, baseline
       setCaseId(body.caseId);
       onRun();
     } catch (err) {
-      setError(err instanceof Error ? err.message : tx(locale, "si.tool.failed"));
+      setError(clientErrorMessage(err, tx(locale, "si.tool.failed")));
     } finally {
       setBusy(false);
     }
@@ -361,7 +362,7 @@ function Wizard({ locale, catalog, initialCode, onSaved }: { locale: Locale; cat
       if (!res.ok || !body.focus) throw new Error(body.error ?? tx(locale, "si.loadFailed"));
       onSaved(body.focus);
     } catch (err) {
-      setError(err instanceof Error ? err.message : tx(locale, "si.loadFailed"));
+      setError(clientErrorMessage(err, tx(locale, "si.loadFailed")));
     } finally {
       setBusy(false);
     }

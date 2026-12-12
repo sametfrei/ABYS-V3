@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import Link from "next/link";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale, t, type ShellKey } from "@/lib/i18n";
@@ -144,7 +145,7 @@ export default function OperationsPage() {
       if (!res.ok) throw new Error(opsCopy(readLocale() as Locale).httpError(res.status));
       setStatus((await res.json()) as OperationsStatus);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(clientErrorMessage(err, t(readLocale() as Locale, "ops.loadFailed")));
     } finally {
       setLoading(false);
     }
@@ -184,7 +185,7 @@ export default function OperationsPage() {
         });
       }
     } catch (err) {
-      setTestResult({ ok: false, text: `${c.testFail}: ${err instanceof Error ? err.message : String(err)}` });
+      setTestResult({ ok: false, text: `${clientErrorMessage(err, c.testFail)}` });
     } finally {
       setTesting(false);
       void load();

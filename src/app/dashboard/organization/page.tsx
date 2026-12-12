@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import {
@@ -91,7 +92,7 @@ export default function OrganizationPage() {
         setOrgs(Array.isArray(orgData.organizations) ? orgData.organizations : []);
       } catch (err) {
         if (!cancelled) setError(
-          err instanceof Error ? err.message : t(readLocale(), "organization.loadFailed")
+          clientErrorMessage(err, t(readLocale(), "organization.loadFailed"))
         );
       } finally {
         if (!cancelled) setLoading(false);

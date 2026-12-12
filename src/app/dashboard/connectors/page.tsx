@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { buildSoapConfigPayload, soapFieldsFromWsdl, type WsdlDiscoveryView } from "@/lib/connectors/soap-form";
@@ -379,7 +380,7 @@ export default function ConnectorsPage() {
       } catch (err) {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : t(effectLocale, "connectors.loadFailed")
+            clientErrorMessage(err, t(effectLocale, "connectors.loadFailed"))
           );
         }
       }
@@ -603,7 +604,7 @@ export default function ConnectorsPage() {
       setName("");
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "connectors.saveFailed"));
+      setError(clientErrorMessage(err, t(locale, "connectors.saveFailed")));
     } finally {
       setBusy(false);
     }
@@ -673,7 +674,7 @@ export default function ConnectorsPage() {
     try {
       await applySyncResponse(id, await fetch(`/api/connectors/${id}/sync`, { method: "POST" }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "connectors.syncFailed"));
+      setError(clientErrorMessage(err, t(locale, "connectors.syncFailed")));
     } finally {
       setBusy(false);
     }
@@ -691,7 +692,7 @@ export default function ConnectorsPage() {
         await fetch(`/api/connectors/${id}/import`, { method: "POST", body: form })
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "connectors.syncFailed"));
+      setError(clientErrorMessage(err, t(locale, "connectors.syncFailed")));
     } finally {
       setBusy(false);
     }
@@ -748,7 +749,7 @@ export default function ConnectorsPage() {
           observedFields: [],
           missingMappedFields: [],
           warnings: [],
-          error: err instanceof Error ? err.message : t(locale, "connectors.testConnectionFailedFallback"),
+          error: clientErrorMessage(err, t(locale, "connectors.testConnectionFailedFallback")),
         },
       }));
     } finally {
@@ -762,7 +763,7 @@ export default function ConnectorsPage() {
     try {
       await loadMapping(id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "connectors.mappingLoadFailed"));
+      setError(clientErrorMessage(err, t(locale, "connectors.mappingLoadFailed")));
     }
   }
 
@@ -820,7 +821,7 @@ export default function ConnectorsPage() {
         })
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "connectors.mappingApproveFailed"));
+      setError(clientErrorMessage(err, t(locale, "connectors.mappingApproveFailed")));
     } finally {
       setMappingBusyId(null);
     }
@@ -873,7 +874,7 @@ export default function ConnectorsPage() {
             })
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "connectors.scheduleUpdateFailed"));
+      setError(clientErrorMessage(err, t(locale, "connectors.scheduleUpdateFailed")));
     } finally {
       setScheduleBusyId(null);
     }
@@ -961,7 +962,7 @@ export default function ConnectorsPage() {
         })
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "connectors.schedulerRunFailed"));
+      setError(clientErrorMessage(err, t(locale, "connectors.schedulerRunFailed")));
     } finally {
       setSchedulerBusy(false);
     }

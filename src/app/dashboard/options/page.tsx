@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import {
@@ -188,7 +189,7 @@ export default function OptionsPage() {
       setResult(body);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : t(readLocale(), "options.evaluateFailed")
+        clientErrorMessage(err, t(readLocale(), "options.evaluateFailed"))
       );
       setResult(null);
     } finally {
@@ -235,7 +236,7 @@ export default function OptionsPage() {
       setOptimization(body as OptimizationResult);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : t(readLocale(), "options.optimizeFailed")
+        clientErrorMessage(err, t(readLocale(), "options.optimizeFailed"))
       );
       setOptimization(null);
     } finally {

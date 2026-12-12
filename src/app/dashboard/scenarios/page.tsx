@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import {
@@ -246,6 +247,9 @@ export default function ScenariosPage() {
       setError(null);
       setResult(j);
       setTwinComparison(null);
+    } catch {
+      // Ağ kesintisi veya JSON olmayan yanıt: düğme kilitli kalmaz, kullanıcı bilgilendirilir.
+      setError(t(locale, "scenarios.runFailed"));
     } finally {
       setBusy(false);
     }
@@ -297,7 +301,7 @@ export default function ScenariosPage() {
         );
       setTwinComparison(body as TwinComparison);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "scenarios.twinFailed"));
+      setError(clientErrorMessage(err, t(locale, "scenarios.twinFailed")));
       setTwinComparison(null);
     } finally {
       setTwinBusy(false);
