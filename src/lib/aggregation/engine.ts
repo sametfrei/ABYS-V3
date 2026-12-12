@@ -462,7 +462,8 @@ export function aggregateKpi(
       bump(work.excluded, "invalid_number");
       continue;
     }
-    if (Object.values(outcome.values).some((value) => value < 0)) {
+    const signed = contract.signedFields ?? [];
+    if (Object.entries(outcome.values).some(([field, value]) => value < 0 && !signed.includes(field))) {
       bump(work.excluded, "negative_value");
       continue;
     }
@@ -547,6 +548,9 @@ export function aggregateKpi(
       : compute(contract, spec, used);
     let value = currencyConflict || stockBlocked ? null : calculation.value;
     if (used.length === 0) value = null;
+    // Net akış alanının dönem toplamı eksiyse oran anlamsızdır (ör. ayın net satışı eksi).
+    const negativeTotal = (contract.signedFields ?? []).some((field) => (sums[field] ?? 0) < 0);
+    if (negativeTotal) value = null;
 
     let status: AggregateStatus;
     if (value === null) {
@@ -556,7 +560,8 @@ export function aggregateKpi(
       if (stockConflict) reasons.push("conflicting_snapshot");
       if (stockStale) reasons.push("stale_snapshot");
       if (!currencyConflict && !stockBlocked && used.length > 0) {
-        if (calculation.missingFields.length > 0) reasons.push("missing_inputs");
+        if (negativeTotal) reasons.push("negative_period_total");
+        else if (calculation.missingFields.length > 0) reasons.push("missing_inputs");
         else if (calculation.rejectedReason) reasons.push(calculation.rejectedReason);
         else if (calculation.denominatorZero) reasons.push("zero_denominator");
         else reasons.push("invalid_inputs");

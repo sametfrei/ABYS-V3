@@ -49,6 +49,23 @@ function round2(x: number): number {
   return Math.round(x * 100) / 100;
 }
 
+/**
+ * Serinin büyüklüğüne göre ondalık hassasiyet: 1'in altındaki seriler (ör. 0,18
+ * gibi oranlar) 2 basamağa yuvarlanınca tahmin ve aralık anlamını yitirir.
+ */
+function decimalsFor(series: number[]): number {
+  const mags = series.map((x) => Math.abs(x)).filter((x) => x > 0).sort((a, b) => a - b);
+  if (mags.length === 0) return 2;
+  const median = mags[Math.floor(mags.length / 2)];
+  if (median >= 1) return 2;
+  return Math.min(6, 2 + Math.ceil(-Math.log10(median)));
+}
+
+function roundTo(x: number, decimals: number): number {
+  const f = 10 ** decimals;
+  return Math.round(x * f) / f;
+}
+
 function mean(xs: number[]): number {
   return xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length;
 }
@@ -99,7 +116,7 @@ function metricsFrom(
   errors: number[],
   model: ForecastModelId,
   params: Record<string, number>
-): BacktestMetrics {
+): RankedMetrics {
   const abs = errors.map((e) => Math.abs(e));
   const mae = mean(abs);
   const rmse = Math.sqrt(mean(errors.map((e) => e * e)));
@@ -110,15 +127,20 @@ function metricsFrom(
       pct.push(Math.abs(errors[i] / actual));
     }
   }
+  const decimals = decimalsFor(series);
   return {
     model,
-    mae: round2(mae),
-    rmse: round2(rmse),
+    mae: roundTo(mae, decimals),
+    rmse: roundTo(rmse, decimals),
     mape: pct.length > 0 ? round2(mean(pct)) : null,
     points: errors.length,
     params,
+    rawMae: mae,
+    rawRmse: rmse,
   };
 }
+
+type RankedMetrics = BacktestMetrics & { rawMae: number; rawRmse: number };
 
 function quantile(sorted: number[], p: number): number {
   if (sorted.length === 0) return 0;
@@ -138,18 +160,23 @@ export function forecastSeries(series: number[], horizon = 1): ForecastResult | 
   if (clean.length < MIN_FORECAST_POINTS) return null;
   const h = Math.min(MAX_FORECAST_HORIZON, Math.max(1, Math.round(horizon)));
 
-  const candidates: BacktestMetrics[] = [];
+  const candidates: RankedMetrics[] = [];
   for (const model of ["naive", "linear-trend"] as const) {
     candidates.push(metricsFrom(clean, errorsFor(clean, model, 0), model, {}));
   }
-  let bestSes: BacktestMetrics | null = null;
+  let bestSes: RankedMetrics | null = null;
   for (const alpha of SES_ALPHAS) {
     const m = metricsFrom(clean, errorsFor(clean, "ses", alpha), "ses", { alpha });
-    if (!bestSes || m.mae < bestSes.mae) bestSes = m;
+    if (!bestSes || m.rawMae < bestSes.rawMae) bestSes = m;
   }
   if (bestSes) candidates.push(bestSes);
 
-  candidates.sort((a, b) => a.mae - b.mae || a.rmse - b.rmse);
+  // Seçim yuvarlanmamış hatayla yapılır; küçük ölçekli serilerde yuvarlama eşitlik üretir.
+  candidates.sort((a, b) => a.rawMae - b.rawMae || a.rawRmse - b.rawRmse);
+  const decimals = decimalsFor(clean);
+  // Geçmişte hiç eksi değer yoksa (satış, adet, oran) tahmin ve aralık 0'ın altına inmez.
+  const floor = clean.every((x) => x >= 0) ? 0 : -Infinity;
+  const out = (x: number) => roundTo(Math.max(floor, x), decimals);
   const selected = candidates[0];
   const alpha = selected.model === "ses" ? selected.params.alpha ?? 0.3 : 0;
   const residuals = errorsFor(clean, selected.model, alpha);
@@ -177,9 +204,9 @@ export function forecastSeries(series: number[], horizon = 1): ForecastResult | 
       const scale = Math.sqrt(step);
       points.push({
         step,
-        value: round2(v),
-        p10: round2(v + q10 * scale),
-        p90: round2(v + q90 * scale),
+        value: out(v),
+        p10: out(v + q10 * scale),
+        p90: out(v + q90 * scale),
       });
     }
   } else {
@@ -188,9 +215,9 @@ export function forecastSeries(series: number[], horizon = 1): ForecastResult | 
       const scale = Math.sqrt(step);
       points.push({
         step,
-        value: round2(v),
-        p10: round2(v + q10 * scale),
-        p90: round2(v + q90 * scale),
+        value: out(v),
+        p10: out(v + q10 * scale),
+        p90: out(v + q90 * scale),
       });
     }
   }
@@ -208,8 +235,12 @@ export function forecastSeries(series: number[], horizon = 1): ForecastResult | 
     horizon: h,
     points,
     backtest: candidates.map((c) => ({
-      ...c,
       model: c.model,
+      mae: c.mae,
+      rmse: c.rmse,
+      mape: c.mape,
+      points: c.points,
+      params: c.params,
     })),
     selectedMae: selected.mae,
     evidence,

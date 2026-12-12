@@ -507,3 +507,42 @@ describe("ek sektörler (tarım, müşteri operasyonları, enerji): akış KPI'l
     expect(only("customer_operations", "cx_csat_average", [at("Y", "2026-10-10T00:00:00.000Z", { csat_score_sum: -5, csat_responses: 10 })]).value).toBeNull();
   });
 });
+
+describe("perakende net akış alanları (iade yoğun gün)", () => {
+  const day = (id: string, observedAt: string, fields: AggregationRecord["fields"]) =>
+    rec("measurement", id, { currency: "TRY", ...fields }, { observedAt });
+
+  it("iadelerin satışı aştığı tek gün ayı seriden düşürmez; ay net toplamla hesaplanır", () => {
+    const records = [
+      day("20261001", "2026-10-01T09:00:00.000Z", { net_sales: 1000, cogs: 700, transactions: 10 }),
+      day("20261002", "2026-10-02T09:00:00.000Z", { net_sales: 1000, cogs: 700, transactions: 10 }),
+      day("20261003", "2026-10-03T09:00:00.000Z", { net_sales: -50, cogs: -30, transactions: 0 }),
+    ];
+    const margin = only("retail", "gross_margin", records);
+    expect(margin.status).toBe("complete");
+    expect(margin.recordsUsed).toBe(3);
+    expect(margin.value).toBeCloseTo(((1950 - 1370) / 1950) * 100, 6);
+    const basket = only("retail", "average_transaction_value", records);
+    expect(basket.status).toBe("complete");
+    expect(basket.value).toBeCloseTo(1950 / 20, 6);
+  });
+
+  it("ayın net satış toplamı eksiyse değer üretilmez ve nedeni açıkça yazılır", () => {
+    const observation = only("retail", "gross_margin", [
+      day("20261001", "2026-10-01T09:00:00.000Z", { net_sales: 100, cogs: 70 }),
+      day("20261002", "2026-10-02T09:00:00.000Z", { net_sales: -300, cogs: -200 }),
+    ]);
+    expect(observation.value).toBeNull();
+    expect(observation.status).toBe("not_calculable");
+    expect(observation.reasons).toContain("negative_period_total");
+  });
+
+  it("işaretli alan dışındaki eksi değerler hâlâ dışlanır", () => {
+    const observation = only("retail", "average_transaction_value", [
+      day("20261001", "2026-10-01T09:00:00.000Z", { net_sales: 100, transactions: 2 }),
+      day("20261002", "2026-10-02T09:00:00.000Z", { net_sales: 100, transactions: -1 }),
+    ]);
+    expect(observation.status).toBe("partial");
+    expect(observation.reasons).toContain("records_excluded");
+  });
+});

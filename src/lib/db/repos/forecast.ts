@@ -445,8 +445,8 @@ export async function getRecentScopedKpiObservations(
   limit = 2
 ): Promise<KpiScopedObservation[]> {
   await migrate();
-  const r = await getDb().query<{ value: string; created_at: string | Date; period: string | null }>(
-    `SELECT v.value, v.created_at, v.period
+  const r = await getDb().query<{ value: string; created_at: string | Date; period: string | null; external_id: string | null }>(
+    `SELECT v.value, v.created_at, v.period, v.external_id
        FROM kpi_values v
        JOIN datasets d ON d.id = v.dataset_id AND d.org_id = v.org_id
       WHERE v.org_id = $1 AND v.label = $2 AND ${SCOPE_SQL} = $3
@@ -457,7 +457,36 @@ export async function getRecentScopedKpiObservations(
       LIMIT $4`,
     [orgId, label, scope, Math.max(1, limit), JSON.stringify((await listInvalidAggregates(getDb(), orgId)).valueIds)]
   );
-  return r.rows.map((row) => ({ value: Number(row.value), observedAt: toIso(row.created_at), period: row.period }));
+  return r.rows.map((row) => {
+    const observedAt = toIso(row.created_at);
+    return { value: Number(row.value), observedAt, period: row.period ?? aggregatePeriodLabel(row.external_id, observedAt) };
+  });
+}
+
+/**
+ * Konnektör toplulaştırma satırı (external_id "aggregate:<ayrıntı>") dönem
+ * etiketi taşımaz; zamanı Europe/Istanbul dönem başlangıcıdır. Etiket bu
+ * başlangıcın yerel takvim döneminden türetilir (ör. "2026-11"), böylece Ask
+ * önceki dönemle karşılaştırabilir. Diğer satırlar için null.
+ */
+export function aggregatePeriodLabel(externalId: string | null, observedAt: string): string | null {
+  const m = /^aggregate:(day|month|quarter|year)$/.exec(externalId ?? "");
+  const ms = Date.parse(observedAt);
+  if (!m || !Number.isFinite(ms)) return null;
+  const d = new Date(ms + 3 * 3_600_000);
+  const y = d.getUTCFullYear();
+  const mo = d.getUTCMonth() + 1;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  switch (m[1]) {
+    case "day":
+      return `${y}-${pad(mo)}-${pad(d.getUTCDate())}`;
+    case "month":
+      return `${y}-${pad(mo)}`;
+    case "quarter":
+      return `${y}-Q${Math.floor((mo - 1) / 3) + 1}`;
+    default:
+      return String(y);
+  }
 }
 
 export async function listKpiLabels(orgId: string): Promise<KpiLabelSummary[]> {

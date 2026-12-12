@@ -75,6 +75,12 @@ export interface KpiAggregationContract {
   groupBy: string[];
   /** Parasal girdilerde dönem içinde tek para birimi zorunludur. */
   currencyField?: string;
+  /**
+   * Kayıt düzeyinde eksi olabilen net akış alanları (ör. iadelerin satışı aştığı
+   * günün net satışı). Bu alanlarda eksi kayıt dışlanmaz; dönem toplamı eksiyse
+   * dönem değeri hesaplanmaz (`negative_period_total`).
+   */
+  signedFields?: string[];
   /** Kanonik alan → KPI girdisi dönüşümünün ve birim kurallarının açıklaması. */
   unitRule: string;
   qualityConditions: string[];

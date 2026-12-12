@@ -102,6 +102,21 @@ export function parsePeriodLabel(label: string | null | undefined): ResolvedPeri
 /** Türkiye 2016'dan beri sabit UTC+3: gözlem anının yerel takvim dönemi. */
 const ISTANBUL_OFFSET_MS = 3 * 3_600_000;
 
+/** Gözlem anının İstanbul takvim tarihi (UTC dilimi bir gün önceyi gösterebilir). */
+export function localDateLabel(observedAt: string): string {
+  const ms = Date.parse(observedAt);
+  if (!Number.isFinite(ms)) return observedAt.slice(0, 10);
+  return new Date(ms + ISTANBUL_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** Metinde gösterilecek değer: kayan nokta kuyruğu olmadan, ölçeğe uygun basamakla. */
+export function displayNumber(value: number): string {
+  if (!Number.isFinite(value)) return String(value);
+  const abs = Math.abs(value);
+  const digits = abs >= 100 ? 1 : abs >= 1 ? 2 : abs === 0 ? 0 : Math.min(6, 2 + Math.ceil(-Math.log10(abs)));
+  return String(Number(value.toFixed(digits)));
+}
+
 function periodFromObservation(observedAt: string, granularity: PeriodGranularity): ResolvedPeriod | null {
   const ms = Date.parse(observedAt);
   if (!Number.isFinite(ms)) return null;
@@ -316,12 +331,13 @@ const DERIVED_PREFIX = "Hesaplanan (sunucu, deterministik): ";
 
 /** "%" birimli KPI'da değer "%2", değişim "yüzde puan"; diğerlerinde "80000 TL". */
 function withUnit(value: number, unit: string | null): string {
-  if (unit === "%") return `%${value}`;
-  return unit ? `${value} ${unit}` : String(value);
+  const shown = displayNumber(value);
+  if (unit === "%") return `%${shown}`;
+  return unit ? `${shown} ${unit}` : shown;
 }
 
 function signed(value: number): string {
-  return value > 0 ? `+${value}` : String(value);
+  return value > 0 ? `+${displayNumber(value)}` : displayNumber(value);
 }
 
 function changeText(value: number, unit: string | null): string {
@@ -344,8 +360,8 @@ export function comparisonStatements(c: KpiComparison): AskKpiStatement[] {
     out.push({
       label: "fact",
       text:
-        `${c.label} önceki dönem (${c.previous.period}, veri tarihi ${c.previous.observedAt.slice(0, 10)}): ` +
-        `${withUnit(c.previous.value, c.unit)}; güncel dönem ${c.current.period} (veri tarihi ${c.current.observedAt.slice(0, 10)}).`,
+        `${c.label} önceki dönem (${c.previous.period}, veri tarihi ${localDateLabel(c.previous.observedAt)}): ` +
+        `${withUnit(c.previous.value, c.unit)}; güncel dönem ${c.current.period} (veri tarihi ${localDateLabel(c.current.observedAt)}).`,
       source: c.seriesRef,
     });
   }
@@ -499,12 +515,12 @@ export async function buildAskKpiEvidence(orgId: string, question: string): Prom
         const name = source.kind === "org" ? ORG_SOURCE_LABEL : source.sourceLabel;
         statements.push({
           label: "fact",
-          text: `${label} — ${name}: son değer ${point.value} (${point.at.slice(0, 10)}).`,
+          text: `${label} — ${name}: son değer ${withUnit(point.value, definitions.get(label)?.unit ?? null)} (${localDateLabel(point.at)}).`,
           source: `kpi:${label}@${source.scope}`,
         });
         sources.push({ kind: "kpi_series", ref: `${label}@${source.scope}`, title: `${label} · ${name}` });
-        parts.push(`${name}: ${point.value}`);
-        points.push({ name, value: point.value, date: point.at.slice(0, 10) });
+        parts.push(`${name}: ${displayNumber(point.value)}`);
+        points.push({ name, value: point.value, date: localDateLabel(point.at) });
       }
       statements.push(sourceSpreadStatement(label, definitions.get(label)?.unit ?? null, points));
       statements.push({
@@ -527,7 +543,7 @@ export async function buildAskKpiEvidence(orgId: string, question: string): Prom
         : scope.sources.map((source) => (source.kind === "org" ? ORG_SOURCE_LABEL : source.sourceLabel)).join(" + ");
     statements.push({
       label: "fact",
-      text: `${label}: son değer ${point.value} (${point.at.slice(0, 10)}); kaynak: ${sourceText}.`,
+      text: `${label}: son değer ${withUnit(point.value, definitions.get(label)?.unit ?? null)} (${localDateLabel(point.at)}); kaynak: ${sourceText}.`,
       source: `kpi:${label}@${series.scope ?? scope.resolution}`,
     });
     sources.push({
@@ -535,7 +551,7 @@ export async function buildAskKpiEvidence(orgId: string, question: string): Prom
       ref: `${label}@${series.scope ?? scope.resolution}`,
       title: `${label} · ${sourceText}`,
     });
-    summaries.push(`${label} son değeri ${point.value}`);
+    summaries.push(`${label} son değeri ${withUnit(point.value, definitions.get(label)?.unit ?? null)}`);
 
     // Hedef ve önceki dönem yalnızca tek kaynaklı seride karşılaştırılır:
     // birleşik/çok kaynaklı seride dönem eşlemesi tek bir gözlem zinciri değildir.

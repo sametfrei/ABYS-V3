@@ -291,3 +291,23 @@ describe("GET /api/forecast", () => {
     expect(applyIntervalAdjustment(points, 1)).toBe(points);
   });
 });
+
+describe("küçük ölçekli ve eksi olamayan seriler", () => {
+  it("0,2 → 0,04 gibi azalan oran serisinde tahmin ve aralık 0'ın altına inmez", () => {
+    const series = [0.2, 0.19, 0.17, 0.16, 0.14, 0.12, 0.11, 0.09, 0.08, 0.06, 0.05, 0.04];
+    const result = forecastSeries(series, 6)!;
+    for (const point of result.points) {
+      expect(point.value).toBeGreaterThanOrEqual(0);
+      expect(point.p10).toBeGreaterThanOrEqual(0);
+      expect(point.p90).toBeGreaterThanOrEqual(point.p10);
+    }
+    // Hassasiyet serinin ölçeğine göre: hata ölçüsü 2 basamağa ezilip 0 görünmez.
+    expect(result.selectedMae).toBeGreaterThan(0);
+    expect(result.backtest.every((m) => !("rawMae" in m))).toBe(true);
+  });
+
+  it("geçmişte eksi değer varsa tahmin sıfırla kırpılmaz", () => {
+    const result = forecastSeries([5, 3, 1, -1, -3, -5, -7, -9], 2)!;
+    expect(result.points[0].value).toBeLessThan(0);
+  });
+});

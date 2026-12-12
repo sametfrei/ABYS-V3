@@ -753,11 +753,12 @@ function legacyFlow(
   fields: string[],
   numerator: string,
   denominator: string,
-  options: { currency?: boolean; method?: KpiAggregationContract["method"] } = {}
+  options: { currency?: boolean; method?: KpiAggregationContract["method"]; signed?: string[] } = {}
 ) {
   return contract(packId, kpiId, {
     entity: "*",
     mode: "flow",
+    ...(options.signed ? { signedFields: options.signed } : {}),
     timeField: "$observedAt",
     groupBy: [],
     method: options.method ?? "ratio_of_sums",
@@ -836,12 +837,12 @@ const LEGACY: KpiAggregationEntry[] = [
   legacyFlow("manufacturing", "unit_production_cost", ["production_cost", "total_units"], "Σ üretim maliyeti", "Σ üretilen birim", { currency: true, method: "sum_per_count" }),
   unsupported("manufacturing", "inventory_turnover", STOCK_AVERAGE, AVERAGE_INVENTORY),
   legacyFlow("manufacturing", "supplier_defect_rate", ["supplier_defect_units", "received_units"], "Σ hatalı gelen birim", "Σ gelen birim"),
-  legacyFlow("retail", "gross_margin", ["net_sales", "cogs"], "Σ net satış − Σ SMM", "Σ net satış", { currency: true }),
-  legacyFlow("retail", "average_transaction_value", ["net_sales", "transactions"], "Σ net satış", "Σ işlem", { currency: true, method: "sum_per_count" }),
+  legacyFlow("retail", "gross_margin", ["net_sales", "cogs"], "Σ net satış − Σ SMM", "Σ net satış", { currency: true, signed: ["net_sales", "cogs"] }),
+  legacyFlow("retail", "average_transaction_value", ["net_sales", "transactions"], "Σ net satış", "Σ işlem", { currency: true, method: "sum_per_count", signed: ["net_sales"] }),
   legacyFlow("retail", "conversion_rate", ["transactions", "footfall"], "Σ işlem", "Σ ziyaretçi"),
   unsupported("retail", "inventory_turnover", STOCK_AVERAGE, AVERAGE_INVENTORY),
   legacyFlow("retail", "stockout_rate", ["stockout_units", "demand_units"], "Σ stoksuz SKU-zaman", "Σ SKU-zaman"),
-  legacyFlow("retail", "shrinkage", ["shrink_value", "net_sales"], "Σ kayıp değeri", "Σ net satış", { currency: true }),
+  legacyFlow("retail", "shrinkage", ["shrink_value", "net_sales"], "Σ kayıp değeri", "Σ net satış", { currency: true, signed: ["net_sales"] }),
   unsupported("retail", "sales_per_store", "Akış (satış) ile mağaza sayısı kesitinin birleşimi; aktif mağaza sayısının dönem tanımı yapılandırılmalı.", {
     flowFields: ["net_sales"],
     stockField: "active_stores",
@@ -852,7 +853,7 @@ const LEGACY: KpiAggregationEntry[] = [
     allowedDenominatorModes: ["period_end_snapshot", "period_average"],
     currency: true,
   }),
-  legacyFlow("retail", "return_rate", ["returned_units", "units_sold"], "Σ iade birim", "Σ satılan birim"),
+  legacyFlow("retail", "return_rate", ["returned_units", "units_sold"], "Σ iade birim", "Σ satılan birim", { signed: ["units_sold"] }),
   unsupported("banking", "net_interest_margin", "Faiz akışı ile ortalama faiz getiren varlık bakiyesinin birleşimi; ortalama bakiye yöntemi yapılandırılmalı.", {
     flowFields: ["interest_income", "interest_expense"],
     stockField: "earning_assets",
