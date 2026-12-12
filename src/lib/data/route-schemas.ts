@@ -14,6 +14,7 @@ import { getSector } from "@/lib/sectors";
  * derleme hatası verir; liste sessizce eskimesin.
  */
 const ROLE_SET: Record<Role, true> = {
+  owner: true,
   board: true,
   ceo: true,
   clevel: true,

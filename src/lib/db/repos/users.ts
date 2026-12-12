@@ -164,12 +164,12 @@ export async function setUserPassword(params: {
   return r.rows[0] ? mapUser(r.rows[0]) : null;
 }
 
-/** Org'da rolü sys_admin ve durumu active olan kullanıcı sayısı. */
+/** Org'da kullanıcı yönetebilen (sys_admin veya owner) ve aktif kullanıcı sayısı. */
 export async function countActiveSysAdmins(orgId: string): Promise<number> {
   await migrate();
   const r = await getDb().query<{ count: number }>(
     `SELECT count(*)::int AS count FROM users
-     WHERE org_id = $1 AND role = 'sys_admin' AND status = 'active'`,
+     WHERE org_id = $1 AND role IN ('sys_admin', 'owner') AND status = 'active'`,
     [orgId]
   );
   return Number(r.rows[0]?.count ?? 0);

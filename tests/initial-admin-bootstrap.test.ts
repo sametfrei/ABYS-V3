@@ -69,7 +69,7 @@ describe("tek kullanımlık ilk kurum yöneticisi kurulumu", () => {
     expect(counts.rows[0]).toEqual({ organizations: 0, users: 0 });
   });
 
-  it("eşzamanlı kurulum isteklerinden yalnızca biri kurum ve sys_admin oluşturur", async () => {
+  it("eşzamanlı kurulum isteklerinden yalnızca biri kurum ve kurum sahibi (owner) oluşturur", async () => {
     const [first, second] = await Promise.all([
       POST(request(payload())),
       POST(request(payload())),
@@ -98,7 +98,7 @@ describe("tek kullanımlık ilk kurum yöneticisi kurulumu", () => {
       kind: "company",
       currency: "TRY",
       email: "initial-admin@example.test",
-      role: "sys_admin",
+      role: "owner",
       display_name: "Initial Admin",
     });
     expect(verifyPassword("not-a-real-password-123", result.rows[0].password_hash)).toBe(true);
@@ -122,7 +122,7 @@ describe("tek kullanımlık ilk kurum yöneticisi kurulumu", () => {
     expect(response.status).toBe(409);
 
     const users = await getDb().query("SELECT email, role FROM users");
-    expect(users.rows).toEqual([{ email: "initial-admin@example.test", role: "sys_admin" }]);
+    expect(users.rows).toEqual([{ email: "initial-admin@example.test", role: "owner" }]);
   });
 
   it("tamamlanmış kurulum kilidi doğrudan silinemez veya yeniden açılamaz", async () => {

@@ -72,7 +72,7 @@ export async function GET() {
   }
 }
 
-/** POST /api/auth/bootstrap — token korumalı, tek seferlik kurum + sys_admin oluşturur. */
+/** POST /api/auth/bootstrap — token korumalı, tek seferlik kurum + kurum sahibi (owner) oluşturur. */
 export async function POST(req: NextRequest) {
   const rate = checkLoginRate(req, RATE_KEY);
   if (!rate.allowed) {
@@ -145,7 +145,7 @@ export async function POST(req: NextRequest) {
       );
       await tx.query(
         `INSERT INTO users (id, org_id, email, display_name, role, password_hash, status)
-         VALUES ($1, $2, $3, $4, 'sys_admin', $5, 'active')`,
+         VALUES ($1, $2, $3, $4, 'owner', $5, 'active')`,
         [userId, organizationId, email, body.adminDisplayName, passwordHash]
       );
       await tx.query(
@@ -169,7 +169,7 @@ export async function POST(req: NextRequest) {
 
     resetLoginRate(req, RATE_KEY);
     return NextResponse.json(
-      { ok: true, organization: body.organizationName, adminEmail: email, role: "sys_admin" },
+      { ok: true, organization: body.organizationName, adminEmail: email, role: "owner" },
       { status: 201 }
     );
   } catch (error) {

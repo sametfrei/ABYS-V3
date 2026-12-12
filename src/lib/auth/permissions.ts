@@ -11,6 +11,7 @@
  */
 
 export type Role =
+  | "owner"
   | "board"
   | "ceo"
   | "clevel"
@@ -36,7 +37,20 @@ export type Permission =
   | "view_audit"       // denetim günlüğünü görme
   | "manage_users";    // kullanıcı/rol yönetimi
 
+const ALL_PERMISSIONS: Permission[] = [
+  "view_decisions", "run_analysis", "record_decision", "ingest_data", "edit_kpi",
+  "validate_kpi_definition", "approve_external_context", "triage_signals", "manage_reports",
+  "approve_kpi_definition", "confirm_business_profile", "view_audit", "manage_users",
+];
+
 const MATRIX: Record<Role, Permission[]> = {
+  /**
+   * Kurum sahibi: ilk kurulumda oluşturulan hesap. Tek kişilik işletmede (ör. dükkân
+   * masaüstü kurulumu) analiz, karar, veri ve kullanıcı yönetimini aynı kişi yapar;
+   * görev ayrılığı gereken kurumlarda sahip diğer rollerle kullanıcı açar. Dört göz
+   * kuralı açıksa sahibin kendi hazırladığı kaydı onaylaması yine reddedilir.
+   */
+  owner:        ALL_PERMISSIONS,
   board:        ["view_decisions", "view_audit"],
   ceo:          ["view_decisions", "run_analysis", "record_decision", "view_audit", "edit_kpi", "validate_kpi_definition", "approve_kpi_definition", "approve_external_context", "triage_signals", "manage_reports", "confirm_business_profile"],
   clevel:       ["view_decisions", "run_analysis", "record_decision", "view_audit", "edit_kpi", "validate_kpi_definition", "approve_kpi_definition", "approve_external_context", "triage_signals", "manage_reports", "confirm_business_profile"],

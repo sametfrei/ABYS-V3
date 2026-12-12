@@ -105,6 +105,14 @@ describe("belge izni (allowed_roles) — erişim yetki-farkındalıklı ve org-i
       expect(ids).toEqual([openDocId]);
     });
 
+    it("kurum sahibi (owner) kısıtlı belgeyi de görür; başka orgun belgesini görmez", async () => {
+      const docs = (await listDocuments(orgA, "owner")) as DocRow[];
+      expect(docs.map((d) => d.id).sort()).toEqual([openDocId, restrictedDocId].sort());
+      expect(docs.map((d) => d.title)).not.toContain("Diğer Org Belgesi");
+      const hits = await retrieveChunks({ orgId: orgA, role: "owner", query: "gizlibelgekelimesi" });
+      expect(hits.some((r) => r.documentId === restrictedDocId)).toBe(true);
+    });
+
     it("orgB'nin belgesi orgA listesinde hiçbir rolde görünmez", async () => {
       const asCeo = (await listDocuments(orgA, "ceo")) as DocRow[];
       const asAnalyst = (await listDocuments(orgA, "analyst")) as DocRow[];

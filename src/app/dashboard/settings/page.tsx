@@ -14,6 +14,7 @@ import {
   t,
   type Locale,
 } from "@/lib/i18n";
+import { hasPermission } from "@/lib/auth/permissions";
 import {
   AI_MODE_KEYS,
   DATA_MODE_KEYS,
@@ -94,7 +95,7 @@ export default function SettingsPage() {
       <ChangePassword />
       <SessionManagement />
       <GovernancePolicySettings />
-      {session.role === "sys_admin" && <UserManagement />}
+      {hasPermission(session.role, "manage_users") && <UserManagement />}
     </div>
   );
 }

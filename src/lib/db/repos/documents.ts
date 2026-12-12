@@ -5,7 +5,7 @@ import { embed, isEmbeddingAvailable, cosineSimilarity } from "@/lib/ai/embeddin
 /**
  * Kurumsal hafıza belge katmanı (Faz 5).
  * Belgeler parçalara bölünür; her parça atıf verilebilir en küçük birimdir.
- * Erişim yetki-farkındalıklıdır (allowed_roles) ve org-izolasyonludur.
+ * Erişim yetki-farkındalıklıdır (allowed_roles; kurum sahibi tümünü görür) ve org-izolasyonludur.
  *
  * Erişim şu an deterministik anahtar-kelime skorlamasıyla çalışır: hızlı,
  * açıklanabilir ve model gerektirmez. Semantik (embedding) sıralama
@@ -86,7 +86,7 @@ export async function listDocuments(orgId: string, role: string) {
     `SELECT id, title, source_type, byte_size, uploaded_by, version, created_at,
             (SELECT count(*)::int FROM document_chunks ch WHERE ch.document_id = d.id) AS chunk_count
      FROM documents d
-     WHERE org_id = $1 AND (allowed_roles IS NULL OR $2 = ANY(allowed_roles))
+     WHERE org_id = $1 AND (allowed_roles IS NULL OR $2 = 'owner' OR $2 = ANY(allowed_roles))
      ORDER BY created_at DESC`,
     [orgId, role]
   );
@@ -133,7 +133,7 @@ export async function retrieveChunks(params: {
   }>(
     `SELECT ch.document_id, d.title, ch.chunk_index, ch.text, ch.embedding
      FROM document_chunks ch JOIN documents d ON d.id = ch.document_id
-     WHERE ch.org_id = $1 AND (d.allowed_roles IS NULL OR $2 = ANY(d.allowed_roles))`,
+     WHERE ch.org_id = $1 AND (d.allowed_roles IS NULL OR $2 = 'owner' OR $2 = ANY(d.allowed_roles))`,
     [params.orgId, params.role]
   );
   if (r.rows.length === 0) return [];
@@ -305,7 +305,7 @@ export async function retrieveNamedDocumentChunks(params: {
   await migrate();
   const docs = await getDb().query<{ id: string; title: string }>(
     `SELECT id, title FROM documents
-      WHERE org_id = $1 AND (allowed_roles IS NULL OR $2 = ANY(allowed_roles))
+      WHERE org_id = $1 AND (allowed_roles IS NULL OR $2 = 'owner' OR $2 = ANY(allowed_roles))
       ORDER BY created_at DESC, id`,
     [params.orgId, params.role]
   );

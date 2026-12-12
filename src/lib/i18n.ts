@@ -1326,6 +1326,7 @@ export type ShellKey =
   | "settings.users.role.auditor"
   | "settings.users.role.data_admin"
   | "settings.users.role.sys_admin"
+  | "settings.users.role.owner"
   | "dataQuality.eyebrow"
   | "dataQuality.title"
   | "dataQuality.titleAccent"
@@ -1396,6 +1397,7 @@ export type ShellKey =
   | "alerts.warRoom"
   | "alerts.noNotes"
   | "alerts.notePlaceholder"
+  | "alerts.statusFailed"
   | "alerts.noteSaveFailed"
   | "alerts.send"
   | "alerts.you"
@@ -1589,6 +1591,8 @@ export type ShellKey =
   | "reports.retry"
   | "reports.downloadPdf"
   | "reports.delete"
+  | "reports.deleteFailed"
+  | "reports.deleteConfirm"
   | "reports.printHeader"
   | "reports.percent"
   | "reports.kpi.heading"
@@ -2160,6 +2164,7 @@ export type ShellKey =
   | "analysis.analyze"
   | "analysis.saveReport"
   | "analysis.savedReport"
+  | "analysis.saveReportFailed"
   | "analysis.result.status"
   | "analysis.result.problem"
   | "analysis.result.action"
@@ -2398,6 +2403,7 @@ export type ShellKey =
   | "kpiAgg.reason.coverage_truncated"
   | "kpiAgg.reason.no_valid_records"
   | "kpiAgg.reason.zero_denominator"
+  | "kpiAgg.reason.negative_period_total"
   | "kpiAgg.reason.incompatible_currency"
   | "kpiAgg.reason.share_out_of_range"
   | "kpiAgg.reason.negative_input"
@@ -2582,6 +2588,7 @@ export type ShellKey =
   | "ops.loading"
   | "ops.loadError"
   | "ops.httpError"
+  | "ops.loadFailed"
   | "notFound.title"
   | "notFound.body"
   | "notFound.dashboard"
@@ -5110,6 +5117,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "settings.users.role.auditor": { tr: "Denetçi", en: "Auditor" },
   "settings.users.role.data_admin": { tr: "Veri Yöneticisi", en: "Data Administrator" },
   "settings.users.role.sys_admin": { tr: "Sistem Yöneticisi", en: "System Administrator" },
+  "settings.users.role.owner": { tr: "Kurum Sahibi (tüm yetkiler)", en: "Owner (all permissions)" },
   "dataQuality.eyebrow": { tr: "VERİ KALİTESİ", en: "DATA QUALITY" },
   "dataQuality.title": { tr: "Karantina", en: "Quarantine" },
   "dataQuality.titleAccent": { tr: "kuyruğu.", en: "queue." },
@@ -5235,6 +5243,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "alerts.noNotes": { tr: "Henüz not yok.", en: "No notes yet." },
   "alerts.notePlaceholder": { tr: "Not ekle...", en: "Add a note..." },
   "alerts.noteSaveFailed": { tr: "War-room notu kaydedilemedi.", en: "Could not save the war-room note." },
+  "alerts.statusFailed": { tr: "Sinyal durumu güncellenemedi (yetki veya bağlantı sorunu).", en: "Could not update the signal status (permission or connection problem)." },
   "alerts.send": { tr: "Gönder", en: "Send" },
   "alerts.you": { tr: "Siz", en: "You" },
   "alerts.evidenceRef": { tr: "{type} kaydı: {id}", en: "{type} record: {id}" },
@@ -5502,6 +5511,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "reports.retry": { tr: "Yeniden dene", en: "Try again" },
   "reports.downloadPdf": { tr: "PDF olarak indir", en: "Download as PDF" },
   "reports.delete": { tr: "Sil", en: "Delete" },
+  "reports.deleteFailed": { tr: "Rapor silinemedi (yetki veya bağlantı sorunu).", en: "Could not delete the report (permission or connection problem)." },
+  "reports.deleteConfirm": { tr: "Bu rapor silinsin mi? Bu işlem geri alınamaz.", en: "Delete this report? This cannot be undone." },
   "reports.printHeader": { tr: "ABYS — RAPOR", en: "ABYS — REPORT" },
   "reports.percent": { tr: "%{value}", en: "{value}%" },
   "reports.kpi.heading": { tr: "TÜM KPI'LAR", en: "ALL KPIs" },
@@ -6181,6 +6192,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "analysis.analyze": { tr: "Analiz et →", en: "Analyze →" },
   "analysis.saveReport": { tr: "Rapor olarak kaydet", en: "Save as report" },
   "analysis.savedReport": { tr: "Rapor olarak kaydedildi ✓", en: "Saved as report ✓" },
+  "analysis.saveReportFailed": { tr: "Rapor kaydedilemedi (yetki veya bağlantı sorunu).", en: "Could not save the report (permission or connection problem)." },
   "analysis.result.status": { tr: "Durum", en: "Status" },
   "analysis.result.problem": { tr: "Sorun", en: "Problem" },
   "analysis.result.action": { tr: "Aksiyon", en: "Action" },
@@ -6515,6 +6527,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpiAgg.reason.coverage_truncated": { tr: "Kaynak kayıt kapsamı sınırlı", en: "Source coverage was truncated" },
   "kpiAgg.reason.no_valid_records": { tr: "Geçerli kayıt yok", en: "No valid records" },
   "kpiAgg.reason.zero_denominator": { tr: "Payda sıfır", en: "Zero denominator" },
+  "kpiAgg.reason.negative_period_total": { tr: "Dönemin net toplamı eksi (iadeler satışı aşmış)", en: "Net period total is negative (returns exceeded sales)" },
   "kpiAgg.reason.incompatible_currency": { tr: "Farklı para birimleri birleştirilemez", en: "Different currencies cannot be combined" },
   "kpiAgg.reason.share_out_of_range": { tr: "Pay paydayı aşıyor (dönem/kapsam uyuşmazlığı)", en: "Numerator exceeds denominator (period/scope mismatch)" },
   "kpiAgg.reason.negative_input": { tr: "Negatif girdi", en: "Negative input" },
@@ -6699,6 +6712,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ops.loading": { tr: "Durum yükleniyor…", en: "Loading status…" },
   "ops.loadError": { tr: "Durum alınamadı", en: "Status unavailable" },
   "ops.httpError": { tr: "Sunucu HTTP {status} döndürdü", en: "Server returned HTTP {status}" },
+  "ops.loadFailed": { tr: "Operasyon durumu yüklenemedi (bağlantı sorunu).", en: "Could not load operations status (connection problem)." },
   "notFound.title": { tr: "Bu sayfa bulunamadı.", en: "This page could not be found." },
   "notFound.body": { tr: "Aradığınız ekran taşınmış veya hiç var olmamış olabilir.", en: "The screen you are looking for may have moved or may never have existed." },
   "notFound.dashboard": { tr: "Yönetim merkezi", en: "Command Center" },

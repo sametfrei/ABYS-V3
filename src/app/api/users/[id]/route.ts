@@ -75,10 +75,12 @@ export async function PATCH(
   if (!parsed.ok) return parsed.response;
   const { role, status, password } = parsed.data;
 
+  // Kullanıcı yönetebilen son aktif hesap (sys_admin veya owner) bu yetkiyi kaybedemez.
+  const isAdminRole = (value: string) => value === "sys_admin" || value === "owner";
   const losesAdmin =
-    target.role === "sys_admin" &&
+    isAdminRole(target.role) &&
     target.status === "active" &&
-    ((role !== undefined && role !== "sys_admin") || status === "disabled");
+    ((role !== undefined && !isAdminRole(role)) || status === "disabled");
   if (losesAdmin) {
     const activeAdmins = await countActiveSysAdmins(auth.session.orgId);
     if (activeAdmins <= 1) {

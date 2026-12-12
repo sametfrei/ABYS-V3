@@ -4,6 +4,22 @@ import { hasPermission, permissionError, type Permission, type Role } from "../s
 // Beklenen matris burada ELLE yazılıyor (koddan tekrar üretilmiyor) — amaç,
 // permissions.ts içindeki matris yanlışlıkla gevşetilirse bu testin kırılması.
 const EXPECTED_MATRIX: Record<Role, Record<Permission, boolean>> = {
+  // Kurum sahibi (ilk kurulum hesabı): tek kişilik işletmede her izin aynı kişidedir.
+  owner: {
+    view_decisions: true,
+    run_analysis: true,
+    record_decision: true,
+    ingest_data: true,
+    edit_kpi: true,
+    validate_kpi_definition: true,
+    approve_external_context: true,
+    triage_signals: true,
+    manage_reports: true,
+    confirm_business_profile: true,
+    view_audit: true,
+    approve_kpi_definition: true,
+    manage_users: true,
+  },
   board: {
     view_decisions: true,
     run_analysis: false,
