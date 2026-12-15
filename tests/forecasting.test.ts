@@ -33,7 +33,7 @@ const { migrate, getDb } = await import("../src/lib/db/client");
 const { createSession, hashPassword } = await import("../src/lib/auth/core");
 const { SESSION_COOKIE } = await import("../src/lib/auth/core");
 const { GET } = await import("../src/app/api/forecast/route");
-const { forecastSeries, MIN_FORECAST_POINTS } = await import("../src/lib/forecasting");
+const { forecastSeries, MIN_FORECAST_POINTS, inferSeasonLength } = await import("../src/lib/forecasting");
 const { getKpiSeries } = await import("../src/lib/db/repos/forecast");
 const {
   computeIntervalAdjustment,
@@ -309,5 +309,40 @@ describe("küçük ölçekli ve eksi olamayan seriler", () => {
   it("geçmişte eksi değer varsa tahmin sıfırla kırpılmaz", () => {
     const result = forecastSeries([5, 3, 1, -1, -3, -5, -7, -9], 2)!;
     expect(result.points[0].value).toBeLessThan(0);
+  });
+});
+
+describe("mevsimsel modeller", () => {
+  // Her yıl 2. çeyrekte zirve yapan, yılda ~%4 büyüyen sentetik perakende serisi.
+  const shape = [1.0, 1.25, 1.02, 1.1];
+  const quarterly = Array.from({ length: 24 }, (_, i) => Math.round(3000 * shape[i % 4] * 1.04 ** Math.floor(i / 4) * 10) / 10);
+
+  it("dönem uzunluğu verilince mevsimsel model seçilir ve zirve çeyreği tahmin edilir", () => {
+    const result = forecastSeries(quarterly, 4, { seasonLength: 4 })!;
+    expect(result.model.startsWith("seasonal")).toBe(true);
+    const next = Array.from({ length: 4 }, (_, i) => 3000 * shape[i] * 1.04 ** 6);
+    result.points.forEach((point, i) => expect(Math.abs(point.value - next[i]) / next[i]).toBeLessThan(0.02));
+    expect(result.points[1].value).toBeGreaterThan(result.points[0].value);
+  });
+
+  it("dönem uzunluğu yoksa mevsimsel model denenmez (geriye uyumlu)", () => {
+    const result = forecastSeries(quarterly, 4)!;
+    expect(result.model.startsWith("seasonal")).toBe(false);
+    expect(result.backtest.some((m) => m.model.startsWith("seasonal"))).toBe(false);
+  });
+
+  it("iki tam yıl ve 4 test noktası yoksa mevsimsellik kullanılmaz", () => {
+    const result = forecastSeries(quarterly.slice(0, 10), 2, { seasonLength: 4 })!;
+    expect(result.backtest.some((m) => m.model.startsWith("seasonal"))).toBe(false);
+  });
+
+  it("gözlem aralığından mevsim uzunluğu çıkarılır", () => {
+    const q = ["2024-03-30", "2024-06-29", "2024-09-28", "2024-12-28", "2025-03-29"].map((d) => `${d}T12:00:00Z`);
+    const m = ["2024-01-31", "2024-02-29", "2024-03-31", "2024-04-30"].map((d) => `${d}T00:00:00Z`);
+    const w = ["2024-01-01", "2024-01-08", "2024-01-15", "2024-01-22"].map((d) => `${d}T00:00:00Z`);
+    expect(inferSeasonLength(q)).toBe(4);
+    expect(inferSeasonLength(m)).toBe(12);
+    expect(inferSeasonLength(w)).toBeNull();
+    expect(inferSeasonLength([])).toBeNull();
   });
 });

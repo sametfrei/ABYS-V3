@@ -1,5 +1,5 @@
 import type { KpiDirection } from "@/lib/kpi-direction";
-import { forecastSeries, MAX_FORECAST_HORIZON, type ForecastModelId } from "@/lib/forecasting";
+import { forecastSeries, MAX_FORECAST_HORIZON, type ForecastModelId, inferSeasonLength } from "@/lib/forecasting";
 
 /**
  * Tahmin → risk köprüsünün saf çekirdeği. Mevcut tahmincinin (`forecastSeries`)
@@ -103,7 +103,7 @@ export function detectForecastBreach(input: ForecastBreachInput): ForecastBreach
   if (cadence === null) return { status: "skipped", reason: "invalid_cadence" };
 
   const steps = Math.min(MAX_FORECAST_HORIZON, Math.max(1, Math.ceil(requested / cadence)));
-  const forecast = forecastSeries(input.values, steps);
+  const forecast = forecastSeries(input.values, steps, { seasonLength: inferSeasonLength(input.timestamps) });
   if (!forecast) return { status: "skipped", reason: "insufficient_points" };
 
   const lower = input.direction === "lower_is_better";

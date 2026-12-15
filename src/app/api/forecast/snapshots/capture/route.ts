@@ -12,7 +12,7 @@ import {
   snapshotSourceFromSeries,
 } from "@/lib/db/repos/forecast-snapshots";
 import { withOrgLock } from "@/lib/db/org-lock";
-import { MIN_FORECAST_POINTS, forecastSeries } from "@/lib/forecasting";
+import { MIN_FORECAST_POINTS, forecastSeries, inferSeasonLength } from "@/lib/forecasting";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedErrorFromCookies, permissionDenied } from "@/lib/api-i18n";
 
@@ -70,7 +70,7 @@ export async function POST() {
           out.push({ label: label.label, status: "skipped_recent", scope: source.seriesScope, sourceResolution });
           continue;
         }
-        const forecast = forecastSeries(series.values, 3);
+        const forecast = forecastSeries(series.values, 3, { seasonLength: inferSeasonLength(series.timestamps) });
         const first = forecast?.points[0];
         const lastObservedAt = series.timestamps[series.timestamps.length - 1];
         if (!forecast || !first || !lastObservedAt) {

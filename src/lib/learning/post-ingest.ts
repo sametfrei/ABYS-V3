@@ -9,7 +9,7 @@ import {
 } from "@/lib/db/repos/forecast-snapshots";
 import { KpiOutcomeError, recordVerifiedKpiOutcome } from "@/lib/db/repos/kpi-outcomes";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
-import { MIN_FORECAST_POINTS, forecastSeries } from "@/lib/forecasting";
+import { MIN_FORECAST_POINTS, forecastSeries, inferSeasonLength } from "@/lib/forecasting";
 
 /**
  * Veri girişi sonrası ortak öğrenme hattı (manuel/dosya/konnektör).
@@ -59,7 +59,7 @@ async function captureSnapshots(orgId: string, actor: string, summary: PostInges
       }
       const series = await getKpiSeries(orgId, label.label);
       const lastObservedAt = series.timestamps[series.timestamps.length - 1];
-      const forecast = forecastSeries(series.values, 3);
+      const forecast = forecastSeries(series.values, 3, { seasonLength: inferSeasonLength(series.timestamps) });
       const first = forecast?.points[0];
       if (!forecast || !first || !lastObservedAt) {
         summary.snapshotsSkipped += 1;

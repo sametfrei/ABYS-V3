@@ -12,7 +12,7 @@ import {
   snapshotSourceFromSeries,
   summarizeSnapshots,
 } from "@/lib/db/repos/forecast-snapshots";
-import { MAX_FORECAST_HORIZON, MIN_FORECAST_POINTS, forecastSeries } from "@/lib/forecasting";
+import { MAX_FORECAST_HORIZON, MIN_FORECAST_POINTS, forecastSeries, inferSeasonLength } from "@/lib/forecasting";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { parseListLimit } from "@/lib/data/route-schemas";
 import { localizedError, permissionDenied, apiErrorText, localizedServerText } from "@/lib/api-i18n";
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
       { status: 422 }
     );
   }
-  const forecast = forecastSeries(series.values, horizon);
+  const forecast = forecastSeries(series.values, horizon, { seasonLength: inferSeasonLength(series.timestamps) });
   if (!forecast) {
     return localizedError(req, "api.forecast.failed", 422);
   }

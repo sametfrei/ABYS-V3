@@ -979,6 +979,8 @@ export type ShellKey =
   | "forecast.modelNaive"
   | "forecast.modelSes"
   | "forecast.modelLinearTrend"
+  | "forecast.modelSeasonalNaive"
+  | "forecast.modelSeasonalGrowth"
   | "forecast.chartAria"
   | "forecast.insufficientData"
   | "forecast.ambiguousSources"
@@ -4518,6 +4520,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "forecast.modelNaive": { tr: "Naif (son değer)", en: "Naive (last value)" },
   "forecast.modelSes": { tr: "Üstel düzeltme (SES)", en: "Exponential smoothing (SES)" },
   "forecast.modelLinearTrend": { tr: "Doğrusal trend", en: "Linear trend" },
+  "forecast.modelSeasonalNaive": { tr: "Mevsimsel (geçen yılın aynı dönemi)", en: "Seasonal (same period last year)" },
+  "forecast.modelSeasonalGrowth": { tr: "Mevsimsel + yıllık büyüme", en: "Seasonal + annual growth" },
   "forecast.chartAria": { tr: "Geçmiş ve tahmin grafiği", en: "History and forecast chart" },
   "forecast.ambiguousSources": { tr: "Bu KPI birden fazla veri kaynağından geliyor ve birleştirme sözleşmesi yok. Kaynaklar karıştırılmaz; tahmin için bir kaynak seçin.", en: "This KPI comes from more than one data source and has no merge contract. Sources are not mixed; choose a source to forecast." },
   "forecast.sourceScope": { tr: "Veri kaynağı", en: "Data source" },

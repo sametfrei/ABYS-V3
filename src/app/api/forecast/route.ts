@@ -8,8 +8,7 @@ import { getDb } from "@/lib/db/client";
 import {
   MIN_FORECAST_POINTS,
   forecastSeries,
-  MAX_FORECAST_HORIZON,
-} from "@/lib/forecasting";
+  MAX_FORECAST_HORIZON, inferSeasonLength } from "@/lib/forecasting";
 import { listForecastSnapshots } from "@/lib/db/repos/forecast-snapshots";
 import { applyIntervalAdjustment, computeIntervalAdjustment } from "@/lib/forecast-calibration";
 import { localizedError, permissionDenied } from "@/lib/api-i18n";
@@ -76,7 +75,7 @@ export async function GET(req: NextRequest) {
   }
   const scope = rawScope ?? undefined;
   const series = await getKpiSeries(session.orgId, label, 120, { scope });
-  const forecast = forecastSeries(series.values, horizon);
+  const forecast = forecastSeries(series.values, horizon, { seasonLength: inferSeasonLength(series.timestamps) });
 
   // Aralık kalibrasyonu: bu etiketin geçmiş ölçülmüş tahminleri varsa,
   // P10–P90 gerçekleşen kapsamaya göre ölçeklenir. Ham model çıktısı
@@ -135,7 +134,7 @@ export async function GET(req: NextRequest) {
       numericPoints: series.numericPoints,
       excludedPoints: series.excludedPoints,
       lastAt: series.timestamps[series.timestamps.length - 1] ?? null,
-      engine: "forecasting.ts (naive / SES / linear-trend backtest)",
+      engine: "forecasting.ts (naive / SES / linear-trend / seasonal backtest)",
       assumptions: [
         `En az ${MIN_FORECAST_POINTS} sayısal gözlem gerekir; eksikse tahmin üretilmez.`,
         "Geçmiş sırası kayıt zamanına göredir (created_at ASC).",

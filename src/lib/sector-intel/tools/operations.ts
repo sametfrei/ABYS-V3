@@ -1,5 +1,5 @@
 import { detectAnomalies } from "@/lib/anomaly";
-import { forecastSeries, MIN_FORECAST_POINTS } from "@/lib/forecasting";
+import { forecastSeries, MIN_FORECAST_POINTS, inferSeasonLength } from "@/lib/forecasting";
 import { DAY_MS, emptyResult, fmt, parseRows, round, type SolutionTool } from "./framework";
 
 // ---------------------------------------------------------------- OEE
@@ -305,7 +305,7 @@ export const demandForecastTool: SolutionTool = {
     if (parsed.rows.length === 0) return emptyResult(DEM_METHOD, parsed.issues, parsed.rejected);
     const rows = [...parsed.rows].sort((a, b) => a.date - b.date);
     const series = rows.map((r) => r.value);
-    const forecast = forecastSeries(series, 4);
+    const forecast = forecastSeries(series, 4, { seasonLength: inferSeasonLength(rows.map((r) => new Date(r.date).toISOString())) });
     if (!forecast) return emptyResult(DEM_METHOD, [`Tahmin için en az ${MIN_FORECAST_POINTS} dönem gerekli (mevcut ${series.length}). Tahmin uydurulmadı.`], parsed.rejected);
     const anomalies = detectAnomalies(series, { timestamps: rows.map((r) => new Date(r.date).toISOString().slice(0, 10)) });
     const last = series[series.length - 1];

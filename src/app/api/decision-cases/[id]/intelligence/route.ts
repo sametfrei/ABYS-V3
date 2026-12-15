@@ -5,7 +5,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { getDb, migrate } from "@/lib/db/client";
 import { getKpiSeries } from "@/lib/db/repos/forecast";
-import { forecastSeries } from "@/lib/forecasting";
+import { forecastSeries, inferSeasonLength } from "@/lib/forecasting";
 import { kpiLabelForCasePayload } from "@/lib/measurement-plan";
 import { detectAnomalies } from "@/lib/anomaly";
 import { buildDecisionBrief, type BriefCase } from "@/lib/decision-brief";
@@ -108,7 +108,7 @@ export async function GET(
   let anomalies: ReturnType<typeof detectAnomalies> = [];
   if (metricLabel) {
     const series = await getKpiSeries(session.orgId, metricLabel);
-    const result = forecastSeries(series.values, 1);
+    const result = forecastSeries(series.values, 1, { seasonLength: inferSeasonLength(series.timestamps) });
     if (result) {
       const point = result.points[0];
       forecast = {

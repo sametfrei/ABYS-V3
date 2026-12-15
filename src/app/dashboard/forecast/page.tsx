@@ -106,6 +106,8 @@ const MODEL_LABEL: Record<string, ShellKey> = {
   naive: "forecast.modelNaive",
   ses: "forecast.modelSes",
   "linear-trend": "forecast.modelLinearTrend",
+  "seasonal-naive": "forecast.modelSeasonalNaive",
+  "seasonal-growth": "forecast.modelSeasonalGrowth",
 };
 
 function useLocale(): Locale {
