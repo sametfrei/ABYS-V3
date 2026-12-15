@@ -50,3 +50,28 @@ npx tsx scripts/backtest-financials.ts score  --out .data/backtest
 ```
 
 `freeze` var olan dondurulmuş dosyanın üzerine `--force` olmadan yazmaz.
+
+## Dış etkenler denemesi (src/lib/forecasting-factors.ts)
+
+Model: KPI'ın yıllık değişimi = a + b × (etkenin L çeyrek gecikmeli yıllık değişimi),
+L ∈ {1,2,3,4}. Etkenler FRED'den (emtia: kakao, şeker, buğday, kahve, petrol,
+doğalgaz, bakır, alüminyum, sığır eti; makro: ABD perakende satışları, TÜFE,
+sanayi üretimi, ÜFE, dolar endeksi) ve **sektöre göre önceden sabitlendi**.
+Kabul kuralı iki aşamalı: çift geçmişin ilk yarısında seçilir, seçimde
+kullanılmayan ikinci yarıda da hatayı ≥%10 azaltmalıdır.
+
+| Test yılı | ABYS + etkenler | ABYS (etkensiz) | Etkenin devreye girdiği gösterge | Bunlardan iyileşen |
+|---|---|---|---|---|
+| 2024 (tek aşamalı seçim, ilk deneme) | %10,5 | %8,7 | 53 | 16 |
+| 2024 (iki aşamalı seçim) | %9,0 | %8,7 | 16 | 5 |
+| 2025 (iki aşamalı, tek çalıştırma) | %9,6 | %9,6 | 10 | 5 |
+
+Sonuç: Kamuya açık makro/emtia serileri, ~24 çeyreklik geçmişle **tahmin
+isabetini artırmadı**. Bu yüzden ürün tahmininde varsayılan olarak kapalıdır.
+Hershey'in 2025 kakao şokunun yakalanamamasının nedeni: kakao 2019–2023'te hiç
+sıçramadı; geçmişte örneği olmayan ilişki istatistikle öğrenilemez. Böyle
+şoklar için öğrenilmiş korelasyon değil, bilinen maliyet yapısı (ürün reçetesi /
+alış fiyatı payı × hammadde fiyatı) üzerinden mekanik projeksiyon gerekir.
+
+Not: Makro serilerde (perakende satış, sanayi üretimi, TÜFE) FRED güncel
+revizyonu kullanılır; kesim anındaki ilk açıklanan değer değildir (küçük sızıntı).

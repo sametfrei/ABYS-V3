@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { forecastSeries, inferSeasonLength } from "../src/lib/forecasting";
+import { forecastWithFactors, type FactorSeries } from "../src/lib/forecasting-factors";
 
 const UA = "ABYS-backtest/1.0 research-test noreply@example.com";
 const HORIZON = 4;
@@ -41,6 +42,52 @@ const DEFAULT_TICKERS: Record<string, string[]> = {
   "Telekom": ["VZ", "T"],
   "Kimya / malzeme": ["SHW", "LIN"],
 };
+
+/**
+ * Dış etkenler (FRED, anahtarsız, aylık/günlük). Sektöre göre ÖNCEDEN sabitlenir;
+ * şirket bazında seçilmez (sonucu güzelleştirmemek için). Motor hangisinin işe
+ * yaradığına geriye dönük testle kendisi karar verir.
+ */
+const FACTOR_LABELS: Record<string, string> = {
+  PCOCOUSDM: "Kakao fiyatı", PSUGAISAUSDM: "Şeker fiyatı", PWHEAMTUSDM: "Buğday fiyatı", PCOFFOTMUSDM: "Kahve fiyatı",
+  POILWTIUSDM: "Ham petrol (WTI)", PNGASUSUSDM: "Doğalgaz (ABD)", PCOPPUSDM: "Bakır fiyatı", PALUMUSDM: "Alüminyum fiyatı",
+  PBEEFUSDM: "Sığır eti fiyatı", RSAFS: "ABD perakende satışları", CPIAUCSL: "ABD tüketici fiyatları",
+  INDPRO: "ABD sanayi üretimi", PPIACO: "ABD üretici fiyatları", DTWEXBGS: "Dolar endeksi",
+};
+const SECTOR_FACTORS: Record<string, string[]> = {
+  "Perakende / tüketici": ["RSAFS", "CPIAUCSL", "PBEEFUSDM", "DTWEXBGS"],
+  "Gıda / içecek": ["PCOCOUSDM", "PSUGAISAUSDM", "PWHEAMTUSDM", "PCOFFOTMUSDM"],
+  "Ev / kişisel bakım": ["POILWTIUSDM", "PPIACO", "CPIAUCSL", "DTWEXBGS"],
+  "Sanayi": ["INDPRO", "PCOPPUSDM", "PALUMUSDM", "PPIACO"],
+  "Lojistik": ["POILWTIUSDM", "INDPRO", "RSAFS"],
+  "Teknoloji": ["DTWEXBGS", "INDPRO", "RSAFS"],
+  "Sağlık": ["CPIAUCSL", "DTWEXBGS", "PPIACO"],
+  "Enerji": ["POILWTIUSDM", "PNGASUSUSDM"],
+  "Telekom": ["CPIAUCSL", "INDPRO"],
+  "Kimya / malzeme": ["POILWTIUSDM", "PNGASUSUSDM", "PCOPPUSDM", "INDPRO"],
+  Seçilen: ["RSAFS", "CPIAUCSL", "INDPRO", "POILWTIUSDM"],
+};
+
+/** FRED serisi; yalnızca kesimden ÖNCEKİ gözlemler istenir ve tutulur. */
+async function fredSeries(id: string, cutoff: string): Promise<FactorSeries> {
+  const end = new Date(Date.parse(cutoff) - 86_400_000).toISOString().slice(0, 10);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=2015-01-01&coed=${end}`, {
+      headers: { "User-Agent": UA },
+    }).catch(() => null);
+    if (res?.ok) {
+      const lines = (await res.text()).trim().split(/\r?\n/).slice(1);
+      const points = lines
+        .map((line) => line.split(","))
+        .filter(([d, v]) => d && d < cutoff && v && v !== "." && Number.isFinite(Number(v)))
+        // Aylık gözlem ay başına tarihlenir; değer ay sonunda bilinir.
+        .map(([d, v]) => ({ at: `${d}T00:00:00Z`, value: Number(v) }));
+      return { id, label: FACTOR_LABELS[id] ?? id, points };
+    }
+    await sleep(2000 * (attempt + 1));
+  }
+  throw new Error(`fred_failed ${id}`);
+}
 
 const METRICS = ["revenue", "net_income", "operating_margin", "gross_margin"] as const;
 type Metric = (typeof METRICS)[number];
@@ -136,6 +183,12 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 async function freeze(outDir: string, cutoff: string, tickers: Record<string, string[]>) {
   mkdirSync(outDir, { recursive: true });
   const ciks = await tickerMap();
+  const factorCache = new Map<string, FactorSeries>();
+  for (const id of new Set(Object.keys(tickers).flatMap((sector) => SECTOR_FACTORS[sector] ?? []))) {
+    factorCache.set(id, await fredSeries(id, cutoff));
+    const pts = factorCache.get(id)!.points;
+    console.log(`etken ${id.padEnd(13)} ${pts.length} gözlem, son ${pts.at(-1)?.at.slice(0, 10)}`);
+  }
   const companies: unknown[] = [];
   for (const [sector, list] of Object.entries(tickers)) {
     for (const ticker of list) {
@@ -153,8 +206,11 @@ async function freeze(outDir: string, cutoff: string, tickers: Record<string, st
         const recent = pts.slice(-8);
         if (recent.some((r, i) => i > 0 && (days(recent[i - 1].end, r.end) < 80 || days(recent[i - 1].end, r.end) > 100))) continue;
         const values = pts.map((r) => r[m]!);
-        const f = forecastSeries(values, HORIZON, { seasonLength: inferSeasonLength(pts.map((r) => `${r.end}T12:00:00Z`)) });
+        const stamps = pts.map((r) => `${r.end}T12:00:00Z`);
+        const f = forecastSeries(values, HORIZON, { seasonLength: inferSeasonLength(stamps) });
         if (!f) continue;
+        const sectorFactors = (SECTOR_FACTORS[sector] ?? []).map((id) => factorCache.get(id)!).filter(Boolean);
+        const ff = forecastWithFactors(values, stamps, HORIZON, sectorFactors);
         const last4 = values.slice(-4);
         const prev4 = values.slice(-8, -4);
         const isMargin = m.endsWith("margin");
@@ -163,6 +219,9 @@ async function freeze(outDir: string, cutoff: string, tickers: Record<string, st
           history: pts.length,
           lastEnd: pts[pts.length - 1].end,
           abys: { model: f.model, points: f.points },
+          abys_factors: ff
+            ? { model: ff.factor ? `${ff.factor.id}@L${ff.factor.lag}` : ff.model, points: ff.points, note: ff.factorNote }
+            : { model: f.model, points: f.points, note: "temel" },
           baselines: {
             seasonal_naive: last4,
             seasonal_growth: last4.map((v) => v * growth),
@@ -187,7 +246,12 @@ type Frozen = {
   frozenAt: string;
   companies: {
     ticker: string; cik: string; sector: string; entity: string;
-    metrics: Record<string, { lastEnd: string; abys: { model: string; points: { value: number; p10: number; p90: number }[] }; baselines: Record<string, number[]> }>;
+    metrics: Record<string, {
+      lastEnd: string;
+      abys: { model: string; points: { value: number; p10: number; p90: number }[] };
+      abys_factors?: { model: string; points: { value: number; p10: number; p90: number }[]; note: string };
+      baselines: Record<string, number[]>;
+    }>;
   }[];
 };
 
@@ -201,8 +265,8 @@ async function score(outDir: string) {
   const expected = readFileSync(path.join(outDir, "frozen.sha256"), "utf8").trim();
   if (sha(body) !== expected) throw new Error("frozen_tampered: dondurulmuş tahmin dosyası değişmiş");
   const frozen = JSON.parse(body) as Frozen;
-  const methods = ["abys", "seasonal_naive", "seasonal_growth", "naive"] as const;
-  type Res = { ticker: string; sector: string; metric: Metric; ape: Record<string, number>; coverage: number; model: string };
+  const methods = ["abys_factors", "abys", "seasonal_naive", "seasonal_growth", "naive"] as const;
+  type Res = { ticker: string; sector: string; metric: Metric; ape: Record<string, number>; coverage: number; coverageFactors: number; model: string; factorModel: string };
   const results: Res[] = [];
   for (const c of frozen.companies) {
     const facts = await getJson(`https://data.sec.gov/api/xbrl/companyfacts/CIK${c.cik}.json`);
@@ -214,9 +278,11 @@ async function score(outDir: string) {
       if (actual.length < frozen.horizon) continue;
       const a = actual.map((r) => r[m]!);
       const ape = (pred: number[]) => (pred.reduce((s, p, i) => s + Math.abs(p - a[i]) / Math.abs(a[i]), 0) / a.length) * 100;
-      const preds: Record<string, number[]> = { abys: fm.abys.points.map((p) => p.value), ...fm.baselines };
+      const fac = fm.abys_factors ?? { ...fm.abys, note: "" };
+      const preds: Record<string, number[]> = { abys: fm.abys.points.map((p) => p.value), abys_factors: fac.points.map((p) => p.value), ...fm.baselines };
       results.push({
-        ticker: c.ticker, sector: c.sector, metric: m, model: fm.abys.model,
+        ticker: c.ticker, sector: c.sector, metric: m, model: fm.abys.model, factorModel: fac.model,
+        coverageFactors: fac.points.filter((p, i) => p.p10 <= a[i] && a[i] <= p.p90).length,
         ape: Object.fromEntries(methods.map((k) => [k, ape(preds[k])])),
         coverage: fm.abys.points.filter((p, i) => p.p10 <= a[i] && a[i] <= p.p90).length,
       });
@@ -229,23 +295,33 @@ async function score(outDir: string) {
   lines.push(`- Kesim: ${frozen.cutoff} öncesi veriyle tahmin, sonraki ${frozen.horizon} çeyrekle karşılaştırma`);
   lines.push(`- Tahminler dondurulma anı: ${frozen.frozenAt} (sha256 ${expected.slice(0, 16)})`);
   lines.push(`- ${new Set(results.map((r) => r.ticker)).size} şirket, ${results.length} gösterge. Kaynak: SEC XBRL (ilk raporlanan değerler)`, "");
-  lines.push(`## Genel sonuç`, "", `| Yöntem | Medyan hata | Ortalama hata | ABYS'in eşit/daha iyi olduğu gösterge oranı |`, `|---|---|---|---|`);
+  lines.push(`## Genel sonuç`, "", `| Yöntem | Medyan hata | Ortalama hata | ABYS+etkenin eşit/daha iyi olduğu oran |`, `|---|---|---|---|`);
   for (const k of methods) {
     const xs = results.map((r) => r.ape[k]);
-    const win = k === "abys" ? "—" : `${Math.round((results.filter((r) => r.ape.abys <= r.ape[k] + 1e-9).length / results.length) * 100)}%`;
-    lines.push(`| ${{ abys: "**ABYS**", seasonal_naive: "Geçen yılın aynı çeyreği", seasonal_growth: "Aynı çeyrek × yıllık büyüme", naive: "Son değer" }[k]} | ${fmt(median(xs))} | ${fmt(xs.reduce((s, x) => s + x, 0) / xs.length)} | ${win} |`);
+    const win = k === "abys_factors" ? "—" : `${Math.round((results.filter((r) => r.ape.abys_factors <= r.ape[k] + 1e-9).length / results.length) * 100)}%`;
+    lines.push(`| ${{ abys_factors: "**ABYS + dış etkenler**", abys: "ABYS (yalnız kendi geçmişi)", seasonal_naive: "Geçen yılın aynı çeyreği", seasonal_growth: "Aynı çeyrek × yıllık büyüme", naive: "Son değer" }[k]} | ${fmt(median(xs))} | ${fmt(xs.reduce((s, x) => s + x, 0) / xs.length)} | ${win} |`);
   }
   const cov = results.reduce((s, r) => s + r.coverage, 0) / (results.length * frozen.horizon);
-  lines.push("", `P10–P90 aralığının gerçeği kapsama oranı: **${Math.round(cov * 100)}%** (iyi kalibre bir aralık için hedef ~%80).`, "");
-  lines.push(`## Göstergeye göre (medyan hata)`, "", `| Gösterge | N | ABYS | Geçen yıl aynı ç. | × büyüme |`, `|---|---|---|---|---|`);
+  const covF = results.reduce((s, r) => s + r.coverageFactors, 0) / (results.length * frozen.horizon);
+  lines.push("", `P10–P90 aralığının gerçeği kapsama oranı: ABYS ${Math.round(cov * 100)}%, ABYS + etkenler ${Math.round(covF * 100)}% (hedef ~%80).`, "");
+  const withFactor = results.filter((r) => r.factorModel.includes("@L"));
+  if (withFactor.length) {
+    const better = withFactor.filter((r) => r.ape.abys_factors < r.ape.abys - 1e-9).length;
+    lines.push(`Dış etken ${withFactor.length} göstergede devreye girdi; bunların ${better} tanesinde hata azaldı ` +
+      `(medyan hata etkenle ${fmt(median(withFactor.map((r) => r.ape.abys_factors)))}, etkensiz ${fmt(median(withFactor.map((r) => r.ape.abys)))}).`, "");
+    lines.push(`| Şirket | Gösterge | Etken@gecikme | Etkenle | Etkensiz | Geçen yıl aynı ç. |`, `|---|---|---|---|---|---|`);
+    for (const r of withFactor) lines.push(`| ${r.ticker} | ${METRIC_LABEL[r.metric]} | ${r.factorModel} | ${fmt(r.ape.abys_factors)} | ${fmt(r.ape.abys)} | ${fmt(r.ape.seasonal_naive)} |`);
+    lines.push("");
+  }
+  lines.push(`## Göstergeye göre (medyan hata)`, "", `| Gösterge | N | ABYS+etken | ABYS | Geçen yıl aynı ç. | × büyüme |`, `|---|---|---|---|---|---|`);
   for (const m of METRICS) {
     const rs = results.filter((r) => r.metric === m);
-    if (rs.length) lines.push(`| ${METRIC_LABEL[m]} | ${rs.length} | ${fmt(median(rs.map((r) => r.ape.abys)))} | ${fmt(median(rs.map((r) => r.ape.seasonal_naive)))} | ${fmt(median(rs.map((r) => r.ape.seasonal_growth)))} |`);
+    if (rs.length) lines.push(`| ${METRIC_LABEL[m]} | ${rs.length} | ${fmt(median(rs.map((r) => r.ape.abys_factors)))} | ${fmt(median(rs.map((r) => r.ape.abys)))} | ${fmt(median(rs.map((r) => r.ape.seasonal_naive)))} | ${fmt(median(rs.map((r) => r.ape.seasonal_growth)))} |`);
   }
-  lines.push("", `## Sektöre göre (medyan hata)`, "", `| Sektör | N | ABYS | Geçen yıl aynı ç. | × büyüme |`, `|---|---|---|---|---|`);
+  lines.push("", `## Sektöre göre (medyan hata)`, "", `| Sektör | N | ABYS+etken | ABYS | Geçen yıl aynı ç. | × büyüme |`, `|---|---|---|---|---|---|`);
   for (const s of [...new Set(results.map((r) => r.sector))]) {
     const rs = results.filter((r) => r.sector === s);
-    lines.push(`| ${s} | ${rs.length} | ${fmt(median(rs.map((r) => r.ape.abys)))} | ${fmt(median(rs.map((r) => r.ape.seasonal_naive)))} | ${fmt(median(rs.map((r) => r.ape.seasonal_growth)))} |`);
+    lines.push(`| ${s} | ${rs.length} | ${fmt(median(rs.map((r) => r.ape.abys_factors)))} | ${fmt(median(rs.map((r) => r.ape.abys)))} | ${fmt(median(rs.map((r) => r.ape.seasonal_naive)))} | ${fmt(median(rs.map((r) => r.ape.seasonal_growth)))} |`);
   }
   const worst = [...results].sort((a, b) => b.ape.abys - a.ape.abys).slice(0, 8);
   lines.push("", `## En büyük ABYS hataları`, "", `| Şirket | Gösterge | ABYS | Geçen yıl aynı ç. | Model |`, `|---|---|---|---|---|`);
