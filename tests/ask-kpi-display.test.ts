@@ -27,3 +27,17 @@ describe("Ask KPI gösterimi", () => {
     expect(current!.index - previous!.index).toBe(1);
   });
 });
+
+describe("Ask yıllık karşılaştırma", () => {
+  it("çeyreklik seride geçen yılın aynı çeyreği verilir", async () => {
+    const { computeKpiComparison } = await import("../src/lib/ai/ask-kpi-evidence");
+    const obs = ["2024-Q4", "2024-Q3", "2024-Q2", "2024-Q1", "2023-Q4"].map((period, i) => ({
+      value: [3773.5, 3468.2, 4246.6, 3394.8, 3659.8][i],
+      observedAt: `2024-0${9 - i}-01T00:00:00Z`,
+      period,
+    }));
+    const c = computeKpiComparison({ label: "Net satış", unit: null, seriesRef: "kpi:x", definitionRef: null, observations: obs, target: null, direction: null, frequency: null })!;
+    expect(c.yearAgo?.period).toBe("2023-Q4");
+    expect(c.yoyPercentChange).toBeCloseTo(3.11, 2);
+  });
+});

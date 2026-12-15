@@ -426,6 +426,44 @@ async function loadDefinitions(orgId: string): Promise<Map<string, KpiDefinition
   );
 }
 
+type SeriesBucket = { scope: KpiSignalScope; points: KpiSeriesPoint[]; scopeVerified: boolean };
+
+/**
+ * Dönem etiketi iki şekilde kullanılır: (a) bir dönem içindeki birçok gözlemi
+ * gruplar (ör. çeyrek içindeki günlük değerler; her dönem ayrı seridir) veya
+ * (b) her gözlemin kendi zaman etiketidir (ör. çeyreklik finansal veri, her
+ * satırda "2024-Q3"). (b)'de dönem başına ayrı seri tek noktalı kalır ve hiçbir
+ * seri analiz edilemez. Aynı ölçüm kimliğinde en az 3 dönem varsa ve her dönem
+ * tek gözlem taşıyorsa bunlar zaman etiketi sayılır ve tek seride birleştirilir.
+ */
+export function mergePerPointPeriodLabels(buckets: SeriesBucket[]): SeriesBucket[] {
+  const groups = new Map<string, SeriesBucket[]>();
+  for (const bucket of buckets) {
+    const key = seriesKey({ ...bucket.scope, period: null });
+    groups.set(key, [...(groups.get(key) ?? []), bucket]);
+  }
+  const out: SeriesBucket[] = [];
+  for (const group of groups.values()) {
+    const labelled = group.filter((bucket) => bucket.scope.period !== null);
+    const perPoint = labelled.length >= 3 && labelled.every((bucket) => bucket.points.length === 1);
+    if (!perPoint) {
+      out.push(...group);
+      continue;
+    }
+    // Etiketsiz (legacy) gözlemler bilinen dönemlerle birleştirilmez, ayrı kalır.
+    out.push(...group.filter((bucket) => bucket.scope.period === null));
+    const points = labelled
+      .flatMap((bucket) => bucket.points)
+      .sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id));
+    out.push({
+      scope: { ...labelled[0].scope, period: null },
+      points,
+      scopeVerified: labelled.every((bucket) => bucket.scopeVerified),
+    });
+  }
+  return out;
+}
+
 /**
  * Seri sayım sözleşmesi: yüklenen, kapsamı doğrulanmış, atlanan, analiz
  * edilebilir ve yetersiz seriler birbirinden ayrı raporlanır. `analyzedSeries`
@@ -532,7 +570,7 @@ export async function loadKpiSeriesScopes(
     buckets.set(key, bucket);
   }
 
-  const series = [...buckets.values()].map((bucket) => ({
+  const series = mergePerPointPeriodLabels([...buckets.values()]).map((bucket) => ({
     scope: bucket.scope,
     points: bucket.points,
     scopeVerified: bucket.scopeVerified,

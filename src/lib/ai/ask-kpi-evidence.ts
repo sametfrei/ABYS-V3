@@ -11,6 +11,7 @@ import { kpiSpecDirection } from "@/lib/industry/kpi-directions";
 import { packKpiForDefinition } from "@/lib/industry/packs";
 import { inferKpiDirection, type KpiDirection } from "@/lib/kpi-direction";
 import { matchKpiLabels } from "./kpi-label-match";
+import { forecastSeries, inferSeasonLength } from "@/lib/forecasting";
 
 /**
  * Ask ABYS KPI kanıtı. Soruda kurumun bir KPI etiketi geçiyorsa son değer
@@ -197,6 +198,13 @@ export interface KpiComparison {
   /** (güncel − önceki) / önceki × 100 (2 ondalık). */
   percentChange: number | null;
   changeAssessment: "improved" | "worsened" | "unchanged" | null;
+  /**
+   * Geçen yılın aynı dönemi (çeyreklik/aylık seride). Mevsimsel işlerde ardışık
+   * dönem karşılaştırması yanıltıcıdır; yıllık karşılaştırma ayrıca verilir.
+   */
+  yearAgo?: KpiComparisonPoint | null;
+  yoyAbsoluteChange?: number | null;
+  yoyPercentChange?: number | null;
   omissions: KpiComparisonOmission[];
 }
 
@@ -294,11 +302,30 @@ export function computeKpiComparison(input: {
     }
   }
 
+  // Geçen yılın aynı dönemi: çeyreklikte 4, aylıkta 12 dönem geri.
+  let yearAgo: { observation: KpiScopedObservation; period: ResolvedPeriod } | null = null;
+  const perYear = currentPeriod?.granularity === "quarter" ? 4 : currentPeriod?.granularity === "month" ? 12 : 0;
+  if (currentPeriod && perYear > 0) {
+    for (const observation of older) {
+      const period = resolveObservationPeriod(observation, input.frequency);
+      if (period && period.granularity === currentPeriod.granularity && period.index === currentPeriod.index - perYear) {
+        yearAgo = { observation, period };
+        break;
+      }
+    }
+  }
+  const yoyAbsoluteChange = yearAgo ? clean(latest.value - yearAgo.observation.value) : null;
+  const yoyPercentChange =
+    yearAgo && yearAgo.observation.value > 0 ? round2(((latest.value - yearAgo.observation.value) / yearAgo.observation.value) * 100) : null;
+
   return {
     label: input.label,
     unit: input.unit,
     seriesRef: input.seriesRef,
     definitionRef: input.target === null ? null : input.definitionRef,
+    yearAgo: yearAgo ? point(yearAgo.observation, yearAgo.period) : null,
+    yoyAbsoluteChange,
+    yoyPercentChange,
     current: point(latest, currentPeriod),
     previous: previous ? point(previous.observation, previous.period) : null,
     target: input.target,
@@ -419,6 +446,20 @@ export function comparisonStatements(c: KpiComparison): AskKpiStatement[] {
       label: "fact",
       derived: true,
       text: `${DERIVED_PREFIX}${c.label} önceki döneme göre mutlak değişim ${changeText(c.absoluteChange, c.unit)}${pct}${assessment}.`,
+      source: derivedSource,
+    });
+  }
+  if (c.yearAgo && c.yoyAbsoluteChange !== null && c.yoyAbsoluteChange !== undefined) {
+    const pct =
+      c.yoyPercentChange !== null && c.yoyPercentChange !== undefined
+        ? `, yüzde değişim ${c.yoyPercentChange > 0 ? "+" : c.yoyPercentChange < 0 ? "-" : ""}%${Math.abs(c.yoyPercentChange)}`
+        : "";
+    out.push({
+      label: "fact",
+      derived: true,
+      text:
+        `${DERIVED_PREFIX}${c.label} geçen yılın aynı dönemine (${c.yearAgo.period}: ${withUnit(c.yearAgo.value, c.unit)}) göre ` +
+        `mutlak değişim ${changeText(c.yoyAbsoluteChange, c.unit)}${pct}. Mevsimsel işlerde bu karşılaştırma ardışık dönemden daha anlamlıdır.`,
       source: derivedSource,
     });
   }
@@ -571,7 +612,7 @@ export async function buildAskKpiEvidence(orgId: string, question: string): Prom
       unit: definition?.unit ?? null,
       seriesRef,
       definitionRef: `kpi-tanım:${label}`,
-      observations: await getRecentScopedKpiObservations(orgId, label, series.rowScopes[0], 6),
+      observations: await getRecentScopedKpiObservations(orgId, label, series.rowScopes[0], 14),
       target: definition?.target ?? null,
       direction: definitionDirection(definition),
       frequency: definition?.updateFrequency ?? null,
@@ -579,6 +620,21 @@ export async function buildAskKpiEvidence(orgId: string, question: string): Prom
     if (!comparison) continue;
     comparisons.push(comparison);
     statements.push(...comparisonStatements(comparison));
+    const projection = forecastSeries(series.values, 4, { seasonLength: inferSeasonLength(series.timestamps) });
+    if (projection) {
+      const unit = definition?.unit ?? null;
+      const steps = projection.points
+        .map((p) => `${p.step}. dönem ${withUnit(p.value, unit)} (P10–P90: ${displayNumber(p.p10)} – ${displayNumber(p.p90)})`)
+        .join("; ");
+      statements.push({
+        label: "fact",
+        derived: true,
+        text:
+          `${DERIVED_PREFIX}${label} deterministik tahmini (model: ${projection.model}, geriye dönük test MAE ${displayNumber(projection.selectedMae)}, ` +
+          `kanıt düzeyi: ${projection.evidence}): ${steps}. Bu bir istatistiksel projeksiyondur, garanti değildir.`,
+        source: `hesap:tahmin:${label} ← ${seriesRef}`,
+      });
+    }
     if (comparison.target !== null) {
       sources.push({ kind: "kpi_definition", ref: `kpi-tanım:${label}`, title: `${label} · KPI tanımı (hedef)` });
     }

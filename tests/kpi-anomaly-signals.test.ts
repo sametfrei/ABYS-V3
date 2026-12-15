@@ -887,3 +887,25 @@ describe("POST /api/anomalies", () => {
     expect(auditAfter.rows).toHaveLength(1);
   });
 });
+
+describe("dönem etiketinin zaman etiketi olarak kullanılması", () => {
+  it("her dönemde tek gözlem varsa dönemler tek seride birleşir; çok gözlemli dönemler ayrı kalır", async () => {
+    const { mergePerPointPeriodLabels } = await import("../src/lib/db/repos/kpi-signals");
+    const scope = (period: string | null) => ({
+      label: "Net satış", datasetId: "ds", datasetLabel: "CSV", sectorId: "retail", entity: null, externalId: null, period,
+      definitionId: null, definitionHash: null, definitionVersion: null, definitionUnit: null, reportingFrequency: null,
+    });
+    const one = (period: string, i: number) => ({ scope: scope(period), points: [{ id: `p${i}`, value: i, timestamp: `2024-0${i + 1}-01T00:00:00Z` }], scopeVerified: true });
+    const merged = mergePerPointPeriodLabels(["2024-Q1", "2024-Q2", "2024-Q3", "2024-Q4"].map(one));
+    expect(merged).toHaveLength(1);
+    expect(merged[0].scope.period).toBeNull();
+    expect(merged[0].points.map((p) => p.value)).toEqual([0, 1, 2, 3]);
+
+    const multi = ["2026-Q1", "2026-Q2", "2026-Q3"].map((period, i) => ({
+      scope: scope(period),
+      points: [0, 1].map((j) => ({ id: `m${i}${j}`, value: j, timestamp: `2026-0${i + 1}-0${j + 1}T00:00:00Z` })),
+      scopeVerified: true,
+    }));
+    expect(mergePerPointPeriodLabels(multi)).toHaveLength(3);
+  });
+});
