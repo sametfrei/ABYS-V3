@@ -547,6 +547,8 @@ export type ShellKey =
   | "api.twin.invalidAsOf"
   | "api.forecast.labelTooLong"
   | "api.forecast.invalidScope"
+  | "api.costPressure.invalidParams"
+  | "api.costPressure.unknownSource"
   | "api.kpiMerge.invalid"
   | "api.kpiMerge.tooFewSources"
   | "api.kpiMerge.unknownConfig"
@@ -1025,6 +1027,36 @@ export type ShellKey =
   | "forecast.scopeMismatchLegacy"
   | "forecast.snapshotScope"
   | "forecast.noSnapshots"
+  | "costPressure.heading"
+  | "costPressure.intro"
+  | "costPressure.scenario"
+  | "costPressure.category"
+  | "costPressure.pct"
+  | "costPressure.run"
+  | "costPressure.loading"
+  | "costPressure.noSales"
+  | "costPressure.current"
+  | "costPressure.steady"
+  | "costPressure.revenue"
+  | "costPressure.month"
+  | "costPressure.points"
+  | "costPressure.topImpacts"
+  | "costPressure.noImpacts"
+  | "costPressure.colProduct"
+  | "costPressure.colPrice"
+  | "costPressure.colCostNow"
+  | "costPressure.colCostNew"
+  | "costPressure.colCover"
+  | "costPressure.colImpact"
+  | "costPressure.colKeepPrice"
+  | "costPressure.excluded"
+  | "costPressure.meta"
+  | "costPressure.assumptionsHeading"
+  | "costPressure.assumeWindow"
+  | "costPressure.assumeFifo"
+  | "costPressure.assumeCost"
+  | "costPressure.assumePrice"
+  | "costPressure.failed"
   | "forecast.retentionPolicy"
   | "forecast.noArchiveCandidates"
   | "forecast.archiveCandidates"
@@ -3683,6 +3715,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "api.forecast.labelTooLong": { tr: "Etiket çok uzun.", en: "The label is too long." },
   "api.forecast.invalidScope": { tr: "Geçersiz seri kapsamı.", en: "Invalid series scope." },
+  "api.costPressure.invalidParams": { tr: "Geçersiz maliyet baskısı parametresi.", en: "Invalid cost-pressure parameter." },
+  "api.costPressure.unknownSource": { tr: "Bağlantı bulunamadı.", en: "Connection not found." },
   "api.kpiMerge.invalid": { tr: "Birleştirme sözleşmesi geçersiz.", en: "The merge contract is invalid." },
   "api.kpiMerge.tooFewSources": { tr: "Birleştirme için en az iki farklı konnektör gerekir.", en: "At least two different connectors are required to merge." },
   "api.kpiMerge.unknownConfig": { tr: "Konnektörlerden en az biri bu kuruma ait değil.", en: "At least one connector does not belong to this organization." },
@@ -4604,6 +4638,36 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "scope unverified: legacy snapshot, multiple sources",
   },
   "forecast.snapshotScope": { tr: "kaynak: {scope}", en: "source: {scope}" },
+  "costPressure.heading": { tr: "Maliyet baskısı: marj nereye gidiyor?", en: "Cost pressure: where is the margin heading?" },
+  "costPressure.intro": { tr: "Ürünlerin güncel alış fiyatı, eldeki stok ve satış hızından mekanik olarak hesaplanır. Satış fiyatı değişmezse brüt marjın önümüzdeki aylardaki seyrini gösterir; geçmişte benzer bir şok yaşanmış olması gerekmez.", en: "Computed mechanically from each product's current purchase price, stock on hand and sales velocity. Shows how gross margin moves over the coming months if selling prices stay the same; no past shock of the same kind is required." },
+  "costPressure.scenario": { tr: "Senaryo: alış fiyatı değişimi", en: "Scenario: purchase price change" },
+  "costPressure.category": { tr: "Kategori (boş = tüm ürünler)", en: "Category (empty = all products)" },
+  "costPressure.pct": { tr: "Değişim %", en: "Change %" },
+  "costPressure.run": { tr: "Hesapla", en: "Calculate" },
+  "costPressure.loading": { tr: "Hesaplanıyor…", en: "Calculating…" },
+  "costPressure.noSales": { tr: "Ürün bazında satış kaydı olan bir bağlantı yok. ERP bağlantısında ürün satışları senkronize edilince bu bölüm dolar.", en: "No connection has product-level sales records yet. This section fills in once product sales are synced from the ERP connection." },
+  "costPressure.current": { tr: "Bugünkü brüt marj", en: "Current gross margin" },
+  "costPressure.steady": { tr: "Eski stok bitince", en: "Once old stock runs out" },
+  "costPressure.revenue": { tr: "Aylık satış (analiz edilen ürünler)", en: "Monthly sales (analysed products)" },
+  "costPressure.month": { tr: "{n}. ay", en: "Month {n}" },
+  "costPressure.points": { tr: "{pts} puan", en: "{pts} pts" },
+  "costPressure.topImpacts": { tr: "Marjı en çok eriyecek ürünler", en: "Products losing the most margin" },
+  "costPressure.noImpacts": { tr: "Alış fiyatı satılan maliyetin üzerine çıkan ürün yok.", en: "No product's purchase price is above its cost of goods sold." },
+  "costPressure.colProduct": { tr: "Ürün", en: "Product" },
+  "costPressure.colPrice": { tr: "Satış fiyatı", en: "Selling price" },
+  "costPressure.colCostNow": { tr: "Satılan maliyet", en: "Cost sold at" },
+  "costPressure.colCostNew": { tr: "Yeni alış", en: "New purchase cost" },
+  "costPressure.colCover": { tr: "Stok (gün)", en: "Stock (days)" },
+  "costPressure.colImpact": { tr: "Aylık brüt kâr etkisi", en: "Monthly gross profit impact" },
+  "costPressure.colKeepPrice": { tr: "Marjı koruyan fiyat", en: "Price that keeps margin" },
+  "costPressure.excluded": { tr: "{n} ürün hesaba katılmadı (son dönemde satış yok veya maliyet eksik).", en: "{n} products were left out (no recent sales or missing cost)." },
+  "costPressure.meta": { tr: "Kaynak: {source} · {products} ürün · son satış {days} gün önce", en: "Source: {source} · {products} products · last sale {days} days ago" },
+  "costPressure.assumptionsHeading": { tr: "Varsayımlar", en: "Assumptions" },
+  "costPressure.assumeWindow": { tr: "Satış hızı ve satış fiyatı son {days} günün ortalamasıyla sabit kabul edildi.", en: "Sales velocity and selling price are held at the last {days} days' average." },
+  "costPressure.assumeFifo": { tr: "Eldeki stok önce satılır; stok bitince yeni alış fiyatı geçerli olur.", en: "Stock on hand sells first; the new purchase price applies once it runs out." },
+  "costPressure.assumeCost": { tr: "Yeni alış fiyatı, ürünün son alış fiyatıdır (senaryo varsa üzerine uygulanır).", en: "The new purchase cost is the product's latest purchase price (with the scenario applied on top)." },
+  "costPressure.assumePrice": { tr: "Satış fiyatı güncellenirse etki azalır; \"marjı koruyan fiyat\" bunun için gereken fiyattır.", en: "Updating selling prices reduces the impact; \"price that keeps margin\" is the price needed for that." },
+  "costPressure.failed": { tr: "Maliyet baskısı hesaplanamadı.", en: "Cost pressure could not be calculated." },
   "forecast.noSnapshots": {
     tr: "Henüz kaydedilmiş tahmin yok.",
     en: "No saved forecasts yet.",

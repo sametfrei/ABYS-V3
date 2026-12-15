@@ -8,6 +8,7 @@ import { localizeServerText } from "@/lib/server-text-i18n";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { ExportLink } from "@/components/ExportLink";
+import { CostPressurePanel } from "@/components/CostPressurePanel";
 import {
   DEFAULT_LOCALE,
   readLocale,
@@ -646,6 +647,8 @@ export default function ForecastPage() {
             </div>
           </div>
         )}
+
+        <CostPressurePanel locale={locale} />
       </div>
     </div>
   );
