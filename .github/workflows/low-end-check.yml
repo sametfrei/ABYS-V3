@@ -1,0 +1,48 @@
+name: ABYS ERP lock check
+
+# ABYS'in ERP okuması canlı kasa yazmalarını bekletiyor mu? Geçici bir SQL Server
+# konteynerine karşı ölçer (müşteri verisi yok).
+on:
+  push:
+    branches: [main, feat/ask-sector-context]
+    paths:
+      - "src/lib/connectors/sql-adapter.ts"
+      - "src/lib/connectors/sql-target-policy.ts"
+      - "src/lib/connectors/templates/erp12-sqlserver.ts"
+      - "scripts/qa/mssql-lock-check.ts"
+      - ".github/workflows/low-end-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: abys-erp-lock-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mssql-lock:
+    name: SQL Server lock behaviour (cashier vs ABYS read)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Start disposable SQL Server
+        run: |
+          PW="Qa$(openssl rand -hex 12)!x"
+          echo "::add-mask::$PW"
+          docker run -d --name mssql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$PW" -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+          echo "ABYS_QA_MSSQL_URL=Server=127.0.0.1,1433;User Id=sa;Password=$PW;Encrypt=true;TrustServerCertificate=true" >> "$GITHUB_ENV"
+      - name: Measure cashier latency and ABYS read blocking
+        env:
+          ABYS_SQL_CONNECTOR_HOST_POLICY: warn
+        run: npx tsx scripts/qa/mssql-lock-check.ts

@@ -909,6 +909,13 @@ async function runQaIfRequested() {
   const qaEmail = process.env.ABYS_DESKTOP_QA_EMAIL || "";
   const qaPassword = process.env.ABYS_DESKTOP_QA_PASSWORD || "";
   const loginQa = mode === "login" && qaEmail && qaPassword;
+  // Düşük donanım kontrolü: QA pencereyi yeniden boyutlandırmadan önceki gerçek açılış durumu.
+  const initialWindow = {
+    maximized: mainWindow.isMaximized(),
+    size: mainWindow.getSize(),
+    workArea: screen.getPrimaryDisplay().workAreaSize,
+    hardwareAccelerationDisabled: shouldDisableHardwareAcceleration(readDesktopState()),
+  };
   const logoSizes = [];
   for (const [width, height] of [
     [1440, 960],
@@ -987,6 +994,7 @@ async function runQaIfRequested() {
     JSON.stringify(
       {
         ...result,
+        initialWindow,
         logoSizes,
         servicePid: serverProcess?.pid ?? null,
         servicePort: serverPort,
