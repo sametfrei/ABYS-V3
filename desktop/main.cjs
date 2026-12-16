@@ -30,6 +30,8 @@ const {
   initialWindowBounds,
   gpuCrashStatePatch,
   shouldDisableHardwareAcceleration,
+  isLowMemoryMachine,
+  SERVICE_NODE_FLAGS,
 } = require("./desktop-config.cjs");
 const {
   aiConfigToEnv,
@@ -816,7 +818,7 @@ async function startServer() {
     desktopToken,
   });
 
-  serverProcess = spawn(paths.nodeExecutable, [paths.serverEntry], {
+  serverProcess = spawn(paths.nodeExecutable, [...SERVICE_NODE_FLAGS, paths.serverEntry], {
     cwd: path.dirname(paths.serverEntry),
     env,
     windowsHide: true,
@@ -914,7 +916,9 @@ async function runQaIfRequested() {
     maximized: mainWindow.isMaximized(),
     size: mainWindow.getSize(),
     workArea: screen.getPrimaryDisplay().workAreaSize,
-    hardwareAccelerationDisabled: shouldDisableHardwareAcceleration(readDesktopState()),
+    hardwareAccelerationDisabled,
+    lowMemory,
+    totalMemoryMb: Math.round(os.totalmem() / 1048576),
   };
   const logoSizes = [];
   for (const [width, height] of [
@@ -1078,7 +1082,9 @@ app.on("window-all-closed", () => {
 
 // Önceki açılışta GPU süreci çöktüyse donanım hızlandırması kapalı açılır
 // (app hazır olmadan çağrılmalıdır). Çökme olursa bir sonraki açılış için kaydedilir.
-if (lock && shouldDisableHardwareAcceleration(readDesktopState())) app.disableHardwareAcceleration();
+const lowMemory = isLowMemoryMachine(os.totalmem(), process.env);
+const hardwareAccelerationDisabled = Boolean(lock) && shouldDisableHardwareAcceleration(readDesktopState(), lowMemory);
+if (hardwareAccelerationDisabled) app.disableHardwareAcceleration();
 app.on("child-process-gone", (_event, details) => {
   const patch = gpuCrashStatePatch(details);
   if (!patch) return;
@@ -1096,7 +1102,7 @@ if (lock) {
     mkdirSync(logs, { recursive: true });
     logFile = path.join(logs, "desktop.log");
     log(
-      `ABYS desktop starting packaged=${app.isPackaged} userData=${userDataSelection.source}`
+      `ABYS desktop starting packaged=${app.isPackaged} userData=${userDataSelection.source} lowMemory=${lowMemory} gpuDisabled=${hardwareAccelerationDisabled}`
     );
     try {
       await createWindow();

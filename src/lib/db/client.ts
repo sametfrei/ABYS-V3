@@ -161,6 +161,18 @@ function positiveInteger(value: string | undefined, fallback: number, maximum: n
   return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, maximum) : fallback;
 }
 
+/**
+ * PGlite önbellek boyutu (ör. "32MB"). Varsayılan ~160 MB'tır; masaüstünde 32 MB
+ * aynı sorgu hızında ~150 MB daha az bellek kullanır (4 GB'lık ERP bilgisayarları).
+ * Geçersiz değer yok sayılır.
+ */
+export function pgliteSharedBuffers(env: EnvLike = process.env): string | null {
+  const raw = env.ABYS_DB_SHARED_BUFFERS?.trim();
+  if (!raw || !/^\d{1,4}MB$/.test(raw)) return null;
+  const mb = Number(raw.slice(0, -2));
+  return mb >= 8 && mb <= 1024 ? raw : null;
+}
+
 export function getDb(): PGlite {
   if (!globalThis.__abysDb) {
     const backend = process.env.ABYS_DB_BACKEND?.trim().toLowerCase();
@@ -184,7 +196,13 @@ export function getDb(): PGlite {
       });
       globalThis.__abysDb = new PostgresDatabaseAdapter(pool) as unknown as PGlite;
     } else {
-      globalThis.__abysDb = new PGlite(resolveDbDir());
+      const sharedBuffers = pgliteSharedBuffers();
+      globalThis.__abysDb = sharedBuffers
+        ? new PGlite({
+            dataDir: resolveDbDir(),
+            startParams: [...PGlite.defaultStartParams, "-c", `shared_buffers=${sharedBuffers}`],
+          })
+        : new PGlite(resolveDbDir());
     }
   }
   return globalThis.__abysDb;

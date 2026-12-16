@@ -96,30 +96,37 @@ jobs:
           Start-Process -FilePath $installer.FullName -ArgumentList "/S" -Wait
           $exe = Get-ChildItem -Path "$env:LOCALAPPDATA\Programs", "$env:ProgramFiles" -Recurse -Filter "ABYS.exe" -File -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($null -eq $exe) { throw "ABYS.exe kurulumdan sonra bulunamadı." }
-          $report = Join-Path $env:RUNNER_TEMP "abys-desktop-qa.json"
-          $env:ABYS_DESKTOP_QA_FILE = $report
-          $env:ABYS_DESKTOP_QA_MODE = "smoke"
-          $sw = [Diagnostics.Stopwatch]::StartNew()
-          $app = Start-Process -FilePath $exe.FullName -PassThru
-          while (-not (Test-Path $report) -and $sw.Elapsed.TotalSeconds -lt 300) { Start-Sleep -Milliseconds 500 }
-          $startup = [math]::Round($sw.Elapsed.TotalSeconds, 1)
-          if (-not (Test-Path $report)) {
-            Get-ChildItem "$env:APPDATA" -Recurse -Filter "desktop.log" -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
-            throw "Uygulama 300 sn içinde açılmadı."
+          function Measure-Abys([string]$label, [hashtable]$extraEnv) {
+            $report = Join-Path $env:RUNNER_TEMP "abys-desktop-qa-$label.json"
+            Remove-Item $report -ErrorAction SilentlyContinue
+            $env:ABYS_DESKTOP_QA_FILE = $report
+            $env:ABYS_DESKTOP_QA_MODE = "smoke"
+            foreach ($k in $extraEnv.Keys) { Set-Item -Path "env:$k" -Value $extraEnv[$k] }
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            Start-Process -FilePath $exe.FullName | Out-Null
+            while (-not (Test-Path $report) -and $sw.Elapsed.TotalSeconds -lt 300) { Start-Sleep -Milliseconds 500 }
+            $startup = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+            foreach ($k in $extraEnv.Keys) { Remove-Item -Path "env:$k" -ErrorAction SilentlyContinue }
+            if (-not (Test-Path $report)) {
+              Get-ChildItem "$env:APPDATA" -Recurse -Filter "desktop.log" -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
+              throw "Uygulama ($label) 300 sn içinde açılmadı."
+            }
+            $qa = Get-Content $report -Raw | ConvertFrom-Json
+            $priority = "$((Get-Process -Id $qa.servicePid).PriorityClass)"
+            Start-Sleep -Seconds 30
+            $dir = $exe.DirectoryName
+            $procs = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) }
+            $ws = [math]::Round((($procs | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)
+            $priv = [math]::Round((($procs | Measure-Object PrivateMemorySize64 -Sum).Sum) / 1MB)
+            $svcWs = [math]::Round((Get-Process -Id $qa.servicePid).WorkingSet64 / 1MB)
+            $iw = $qa.initialWindow
+            $msg = "acilis=${startup}s durum=$($qa.status) servis_onceligi=$priority toplam_bellek=${ws}MB ozel=${priv}MB servis=${svcWs}MB surec=$($procs.Count) dusuk_bellek=$($iw.lowMemory) gpu_kapali=$($iw.hardwareAccelerationDisabled) ram=$($iw.totalMemoryMb)MB ekran=$($iw.workArea.width)x$($iw.workArea.height) tam_ekran=$($iw.maximized)"
+            Write-Output "::notice title=ABYS masaustu $label::$msg"
+            Get-Content $report -Raw
+            $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 5
+            if ($qa.status -ne "passed") { throw "QA durumu ($label): $($qa.status)" }
+            if ($priority -ne "BelowNormal") { throw "Servis önceliği düşürülmedi ($label): $priority" }
           }
-          $qa = Get-Content $report -Raw | ConvertFrom-Json
-          $svc = Get-Process -Id $qa.servicePid
-          $priority = "$($svc.PriorityClass)"
-          Start-Sleep -Seconds 30
-          $dir = $exe.DirectoryName
-          $procs = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) }
-          $ws = [math]::Round((($procs | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)
-          $priv = [math]::Round((($procs | Measure-Object PrivateMemorySize64 -Sum).Sum) / 1MB)
-          $svcWs = [math]::Round((Get-Process -Id $qa.servicePid).WorkingSet64 / 1MB)
-          $iw = $qa.initialWindow
-          $msg = "acilis=${startup}s durum=$($qa.status) servis_onceligi=$priority toplam_bellek=${ws}MB ozel=${priv}MB servis=${svcWs}MB surec=$($procs.Count) ekran=$($iw.workArea.width)x$($iw.workArea.height) pencere=$($iw.size -join 'x') tam_ekran=$($iw.maximized)"
-          Write-Output "::notice title=ABYS masaustu dusuk donanim::$msg"
-          Get-Content $report -Raw
-          Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) } | Stop-Process -Force -ErrorAction SilentlyContinue
-          if ($qa.status -ne "passed") { throw "QA durumu: $($qa.status)" }
-          if ($priority -ne "BelowNormal") { throw "Servis önceliği düşürülmedi: $priority" }
+          Measure-Abys "normal" @{}
+          Measure-Abys "dusuk-bellek" @{ ABYS_DESKTOP_FORCE_LOW_MEMORY = "1" }

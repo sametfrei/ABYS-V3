@@ -89,6 +89,8 @@ function buildServiceEnv({
     // Masaüstü tek kurumludur ve ayrı bir zamanlayıcı süreci yoktur: bağlı veri
     // kaynakları (ERP) uygulama içi zamanlayıcıyla kendiliğinden güncellenir.
     ABYS_INPROCESS_SCHEDULER: env.ABYS_INPROCESS_SCHEDULER || "1",
+    // PGlite önbelleği 160 MB yerine 32 MB: aynı hız, ~150 MB daha az bellek.
+    ABYS_DB_SHARED_BUFFERS: env.ABYS_DB_SHARED_BUFFERS || "32MB",
     // Migration 18 açık onay ister. Masaüstünde onay ya boş (yeni) veritabanından
     // ya da yedek alındıktan sonra kullanıcının pencerede verdiği onaydan gelir.
     ...(migration18Approved ? { ABYS_MIGRATION_18_APPROVED: "true" } : {}),
@@ -178,15 +180,31 @@ function gpuCrashStatePatch(details, now = new Date()) {
   return { disableHardwareAcceleration: true, gpuCrashReason: String(details.reason || "unknown"), gpuCrashAt: now.toISOString() };
 }
 
-function shouldDisableHardwareAcceleration(state) {
-  return Boolean(state && state.disableHardwareAcceleration === true);
+/** 6 GB altı (tipik 4 GB ERP bilgisayarı): düşük bellek modu. QA için zorlanabilir. */
+const LOW_MEMORY_BYTES = 6 * 1024 ** 3;
+function isLowMemoryMachine(totalBytes, env = {}) {
+  if (env.ABYS_DESKTOP_FORCE_LOW_MEMORY === "1") return true;
+  return Number.isFinite(totalBytes) && totalBytes > 0 && totalBytes < LOW_MEMORY_BYTES;
 }
+
+/**
+ * Donanım hızlandırması kapatılır: önceki açılışta GPU çöktüyse ya da bellek
+ * azsa (GPU süreci ~100 MB tutar; iş ekranları için gerekmez).
+ */
+function shouldDisableHardwareAcceleration(state, lowMemory = false) {
+  return lowMemory || Boolean(state && state.disableHardwareAcceleration === true);
+}
+
+/** Yerel hizmetin Node bayrakları: küçük genç nesil yığını, ölçülen ~25 MB tasarruf. */
+const SERVICE_NODE_FLAGS = ["--max-semi-space-size=1"];
 
 module.exports = {
   SERVICE_START_TIMEOUT_MS,
   initialWindowBounds,
   gpuCrashStatePatch,
   shouldDisableHardwareAcceleration,
+  isLowMemoryMachine,
+  SERVICE_NODE_FLAGS,
   isFreshDataDirectory,
   parseDesktopState,
   isUninitializedHealth,
