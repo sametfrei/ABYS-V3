@@ -33,6 +33,15 @@ try {
     else { $lines = @($lines | ForEach-Object { if ($_ -match "^\s*$flag\s*=") { "$flag=false" } else { $_ } }) }
   }
 
+  # Uretim sunucusu DEMO_DETERMINISTIC AI'yi ABYS_ALLOW_DEMO_AI=1 olmadan reddeder ve
+  # hic acilmaz. Varsayilan .env.example demo AI ile geldigi icin izin burada acikca verilir.
+  $demoAi = @($lines | Where-Object { $_ -match "^\s*AI_POLICY\s*=\s*DEMO_DETERMINISTIC\b" }).Count -gt 0
+  $allowSet = @($lines | Where-Object { $_ -match "^\s*ABYS_ALLOW_DEMO_AI\s*=" }).Count -gt 0
+  if ($demoAi -and -not $allowSet) {
+    $lines += "ABYS_ALLOW_DEMO_AI=1"
+    Write-Host "Demo AI saglayicisi icin ABYS_ALLOW_DEMO_AI=1 eklendi."
+  }
+
   # Ilk kurum kurulumu (/setup) icin tek kullanimlik anahtar. Yalnizca bos
   # veritabaninda calisir; kurulum tamamlaninca etkisizdir.
   $newSetupToken = $null

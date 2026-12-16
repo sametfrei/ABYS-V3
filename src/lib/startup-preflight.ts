@@ -145,7 +145,7 @@ export function assertStartupConfiguration(env: StartupEnv = process.env): void 
   const errors = startupConfigurationErrors(env);
   if (errors.length > 0) {
     throw new Error(
-      `ABYS üretim yapılandırması geçersiz; sunucu güvenli biçimde başlatılmadı:\\n- ${errors.join("\\n- ")}`
+      `ABYS üretim yapılandırması geçersiz; sunucu güvenli biçimde başlatılmadı:\n- ${errors.join("\n- ")}`
     );
   }
 }
