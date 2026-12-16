@@ -123,7 +123,37 @@ function iso(value: string | Date): string {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
+/**
+ * Gözlenen şema tüm kayıtların tüm alanlarını tarar (yılda 100 bin+ kayıtta ~1 sn).
+ * Sonuç, kurumun kayıt sayısı + en son senkron zamanı + en yeni satır sürümü
+ * (xmin) imzasıyla süreç içinde önbelleklenir: her ekleme/güncelleme yeni xmin,
+ * silme farklı sayı üretir; imza değişmedikçe sonuç aynıdır (imza ~40 ms,
+ * tam tarama yılda 100 bin kayıtta ~350 ms+).
+ */
+const SCHEMA_CACHE = Symbol.for("abys.observedSchemaCache");
+type SchemaCacheEntry = { signature: string; value: ObservedEntitySchema[] };
+function schemaCache(): Map<string, SchemaCacheEntry> {
+  const g = globalThis as unknown as Record<symbol, Map<string, SchemaCacheEntry> | undefined>;
+  return (g[SCHEMA_CACHE] ??= new Map());
+}
+
 async function loadObservedSchema(orgId: string): Promise<ObservedEntitySchema[]> {
+  const sig = await getDb().query<{ n: number; m: string | null; x: string | null }>(
+    `SELECT count(*)::int AS n, max(synced_at)::text AS m, max(xmin::text::bigint)::text AS x
+       FROM connector_records WHERE org_id = $1`,
+    [orgId]
+  );
+  const signature = `${sig.rows[0]?.n ?? 0}|${sig.rows[0]?.m ?? ""}|${sig.rows[0]?.x ?? ""}`;
+  const cache = schemaCache();
+  const hit = cache.get(orgId);
+  if (hit && hit.signature === signature) return structuredClone(hit.value);
+  const value = await scanObservedSchema(orgId);
+  if (cache.size >= 64 && !cache.has(orgId)) cache.delete(cache.keys().next().value!);
+  cache.set(orgId, { signature, value: structuredClone(value) });
+  return value;
+}
+
+async function scanObservedSchema(orgId: string): Promise<ObservedEntitySchema[]> {
   const db = getDb();
   const [recordCounts, typeCounts] = await Promise.all([
     db.query<{ entity: string; count: number }>(

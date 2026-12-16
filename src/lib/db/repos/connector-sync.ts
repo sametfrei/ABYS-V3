@@ -59,9 +59,31 @@ const PER_RECORD_LOOKUP_TABLES = [
  * büyüdükçe doğrusal artar (ölçüm: 4000 satırlık turlar 3,9 sn → 17 sn). Her senkrondan
  * önce istatistik tazelenir; PostgreSQL sunucusunda autovacuum bunu zaten yapar.
  */
-export async function refreshLookupStatistics(db: object = getDb()): Promise<void> {
+export async function refreshLookupStatistics(db: object = getDb(), incomingRows?: number): Promise<void> {
   if (typeof (db as { withMigrationLock?: unknown }).withMigrationLock === "function") return;
-  await (db as { query: (sql: string) => Promise<unknown> }).query(`ANALYZE ${PER_RECORD_LOOKUP_TABLES.join(", ")}`);
+  const query = (db as { query: <T>(sql: string) => Promise<{ rows: T[] }> }).query.bind(db);
+  // PostgreSQL autoanalyze eşiği (50 satır + %10): istatistik yalnızca tablo
+  // anlamlı değiştiyse tazelenir. Her senkronda koşulsuz ANALYZE büyük tabloda
+  // her turda saniyeler sürüyordu (ölçüm: 18 turda 5,3 sn). Süreçteki ilk senkron
+  // ve satır sayısı bilinmeyen çağrı her zaman tazeler.
+  const state = analyzeState();
+  if (incomingRows !== undefined && Number.isFinite(incomingRows) && state.analyzed.has(db)) {
+    state.pendingWrites += Math.max(0, incomingRows);
+    const rel = await query<{ n: number }>(
+      "SELECT coalesce(max(reltuples), 0)::float8 AS n FROM pg_class WHERE relname = 'connector_records'"
+    );
+    const tuples = Math.max(0, Number(rel.rows[0]?.n ?? 0));
+    if (state.pendingWrites < 50 + 0.1 * tuples) return;
+  }
+  await query(`ANALYZE ${PER_RECORD_LOOKUP_TABLES.join(", ")}`);
+  state.analyzed.add(db);
+  state.pendingWrites = 0;
+}
+
+const ANALYZE_STATE = Symbol.for("abys.lookupAnalyzeState");
+function analyzeState(): { analyzed: WeakSet<object>; pendingWrites: number } {
+  const g = globalThis as unknown as Record<symbol, { analyzed: WeakSet<object>; pendingWrites: number } | undefined>;
+  return (g[ANALYZE_STATE] ??= { analyzed: new WeakSet(), pendingWrites: 0 });
 }
 
 export async function commitConnectorSync(
@@ -69,7 +91,7 @@ export async function commitConnectorSync(
 ): Promise<ConnectorSyncCommitResult> {
   await migrate();
   const db = getDb();
-  await refreshLookupStatistics(db);
+  await refreshLookupStatistics(db, input.records.length);
   return db.transaction(async (tx) => {
     const run = await tx.query<{ config_id: string; status: string }>(
       `SELECT config_id, status FROM connector_sync_runs

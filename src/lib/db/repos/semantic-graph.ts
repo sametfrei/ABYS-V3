@@ -115,17 +115,21 @@ export async function getSemanticGraph(orgId: string, maxRecords = 2_000): Promi
   await migrate();
   const effectiveLimit = Math.max(1, Math.min(10_000, maxRecords));
   const r = await getDb().query<RecordRow>(
+    // Önce en yeni N kayıt seçilir, bağlantı yalnızca onlar için eşlenir:
+    // birleştirme LIMIT'ten önce yapılınca tüm bağlantı tablosu hash'leniyordu.
     `SELECT r.entity, r.external_id, r.config_id, r.data,
             l.canonical_entity_id, l.match_strategy
-       FROM connector_records r
+       FROM (SELECT org_id, entity, external_id, config_id, data, synced_at
+               FROM connector_records
+              WHERE org_id = $1
+              ORDER BY synced_at DESC
+              LIMIT $2) r
        LEFT JOIN canonical_entity_links l
          ON l.org_id = r.org_id
         AND l.source_config_id = r.config_id
         AND l.entity = r.entity
         AND l.source_external_id = r.external_id
-      WHERE r.org_id = $1
-      ORDER BY r.synced_at DESC
-      LIMIT $2`,
+      ORDER BY r.synced_at DESC`,
     [orgId, effectiveLimit + 1]
   );
   const rows = r.rows.slice(0, effectiveLimit);
@@ -140,15 +144,32 @@ export async function getSemanticGraph(orgId: string, maxRecords = 2_000): Promi
     }
   }
   const globalReferenceTargets = new Map<string, Set<string>>();
-  const linkRows = await getDb().query<{
-    entity: CanonicalEntity;
-    source_external_id: string;
-    canonical_entity_id: string;
-  }>(
-    `SELECT entity, source_external_id, canonical_entity_id
-       FROM canonical_entity_links WHERE org_id = $1`,
-    [orgId]
-  );
+  // Yalnızca okunan kayıtların başvurduğu kimliklerin bağlantıları gerekir;
+  // kurumun tüm bağlantılarını (yılda 100 bin+) okumak gereksizdi.
+  const referenced = new Map<string, { entity: string; ref: string }>();
+  for (const row of rows) {
+    for (const [field, raw] of Object.entries(row.data?.fields ?? {})) {
+      const targetEntity = REFERENCE_FIELDS[field];
+      if (!targetEntity || (typeof raw !== "string" && typeof raw !== "number")) continue;
+      const ref = String(raw);
+      if (ref) referenced.set(referenceKey(targetEntity, ref), { entity: targetEntity, ref });
+    }
+  }
+  const refs = [...referenced.values()];
+  const linkRows = refs.length
+    ? await getDb().query<{
+        entity: CanonicalEntity;
+        source_external_id: string;
+        canonical_entity_id: string;
+      }>(
+        `SELECT l.entity, l.source_external_id, l.canonical_entity_id
+           FROM canonical_entity_links l
+           JOIN unnest($2::text[], $3::text[]) AS k(entity, external_id)
+             ON l.entity = k.entity AND l.source_external_id = k.external_id
+          WHERE l.org_id = $1`,
+        [orgId, refs.map((r) => r.entity), refs.map((r) => r.ref)]
+      )
+    : { rows: [] as { entity: CanonicalEntity; source_external_id: string; canonical_entity_id: string }[] };
   for (const link of linkRows.rows) {
     const key = referenceKey(link.entity, link.source_external_id);
     const ids = globalReferenceTargets.get(key) ?? new Set<string>();

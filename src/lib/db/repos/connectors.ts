@@ -811,7 +811,8 @@ export async function upsertCanonicalRecordsVersioned(
   configId: string,
   records: CanonicalRecord[],
   tx?: Transaction,
-  options: { runId?: string } = {}
+  /** forceSequential: yalnızca testte; toplu yolun sıralı yolla eşdeğerliğini doğrular. */
+  options: { runId?: string; forceSequential?: boolean } = {}
 ): Promise<CanonicalUpsertResult> {
   const result: CanonicalUpsertResult = { written: 0, unchanged: 0, accepted: [], rejected: [] };
   if (records.length === 0) return result;
@@ -858,6 +859,255 @@ export async function upsertCanonicalRecordsVersioned(
         tx: executor,
       });
     };
+
+    /** Koşullu upsert'in atladığı satırı sıralı yoldakiyle aynı biçimde sınıflandırır. */
+    const classifySkipped = async (record: CanonicalRecord, recordData: unknown): Promise<"unchanged" | "rejected"> => {
+      const stored = await executor.query<{
+        data: { fields?: CanonicalRecord["fields"] } | string;
+        source_updated_at: string | Date | null;
+      }>(
+        `SELECT data, source_updated_at FROM connector_records
+          WHERE org_id = $1 AND config_id = $2 AND entity = $3 AND external_id = $4`,
+        [orgId, configId, record.entity, record.externalId]
+      );
+      const row = stored.rows[0];
+      const storedData = typeof row?.data === "string" ? JSON.parse(row.data) : row?.data;
+      const storedAt = timestampFingerprint(row?.source_updated_at ?? null);
+      if (storedAt === record.sourceUpdatedAt && fieldFingerprint(storedData?.fields ?? {}) === fieldFingerprint(record.fields)) {
+        return "unchanged";
+      }
+      if (record.sourceUpdatedAt !== null) {
+        const replay = await executor.query<{ found: number }>(
+          `SELECT 1 AS found FROM connector_record_history
+            WHERE org_id = $1 AND config_id = $2 AND entity = $3 AND external_id = $4
+              AND source_updated_at = $5 AND data = $6::jsonb
+            LIMIT 1`,
+          [orgId, configId, record.entity, record.externalId, record.sourceUpdatedAt, JSON.stringify(recordData)]
+        );
+        if (replay.rows[0]) return "unchanged";
+      }
+      const code: SourceVersionRejectionCode =
+        record.sourceUpdatedAt === null
+          ? "UNVERSIONED_SOURCE_UPDATE"
+          : storedAt === record.sourceUpdatedAt
+            ? "SOURCE_VERSION_CONFLICT"
+            : "STALE_SOURCE_VERSION";
+      await reject(record, code, record.sourceUpdatedAt, storedAt);
+      return "rejected";
+    };
+
+    const writeBulk = async (ex: Transaction) => {
+      const key = (entity: string, externalId: string) => `${entity}\u001f${externalId}`;
+      const valid: { index: number; record: CanonicalRecord; recordData: unknown }[] = [];
+      const invalid = new Map<number, CanonicalRecord>();
+      records.forEach((inputRecord, index) => {
+        const normalized = normalizeSourceTimestamp(inputRecord.sourceUpdatedAt);
+        if (!normalized.ok) {
+          invalid.set(index, inputRecord);
+          return;
+        }
+        const record: CanonicalRecord = { ...inputRecord, sourceUpdatedAt: normalized.iso };
+        valid.push({ index, record, recordData: { contractVersion: CANONICAL_CONTRACT_VERSION, fields: record.fields } });
+      });
+      const entities = valid.map((v) => v.record.entity);
+      const externalIds = valid.map((v) => v.record.externalId);
+
+      const previousRows = valid.length
+        ? await ex.query<{
+            entity: string;
+            external_id: string;
+            data: { fields?: CanonicalRecord["fields"] };
+            source_updated_at: string | Date | null;
+          }>(
+            `SELECT r.entity, r.external_id, r.data, r.source_updated_at
+               FROM connector_records r
+               JOIN unnest($3::text[], $4::text[]) AS k(entity, external_id)
+                 ON r.entity = k.entity AND r.external_id = k.external_id
+              WHERE r.org_id = $1 AND r.config_id = $2
+              FOR UPDATE OF r`,
+            [orgId, configId, entities, externalIds]
+          )
+        : { rows: [] };
+      const previousByKey = new Map(previousRows.rows.map((r) => [key(r.entity, r.external_id), r]));
+
+      const upserted = valid.length
+        ? await ex.query<{ entity: string; external_id: string }>(
+            `INSERT INTO connector_records
+               (id, org_id, config_id, entity, external_id, data, source_updated_at)
+             SELECT k.id, $1, $2, k.entity, k.external_id, k.data::jsonb, k.source_updated_at::timestamptz
+               FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::text[])
+                    AS k(id, entity, external_id, data, source_updated_at)
+             ON CONFLICT (org_id, config_id, entity, external_id)
+             DO UPDATE SET data = EXCLUDED.data, source_updated_at = EXCLUDED.source_updated_at, synced_at = now()
+              WHERE connector_records.source_updated_at IS NULL
+                 OR EXCLUDED.source_updated_at > connector_records.source_updated_at
+                 OR (EXCLUDED.source_updated_at = connector_records.source_updated_at
+                     AND md5(EXCLUDED.data::text) > md5(connector_records.data::text))
+             RETURNING entity, external_id`,
+            [
+              orgId,
+              configId,
+              valid.map(() => randomBytes(8).toString("hex")),
+              entities,
+              externalIds,
+              valid.map((v) => JSON.stringify(v.recordData)),
+              valid.map((v) => v.record.sourceUpdatedAt),
+            ]
+          )
+        : { rows: [] };
+      const written = new Set(upserted.rows.map((r) => key(r.entity, r.external_id)));
+
+      const linkRows = written.size
+        ? await ex.query<{
+            entity: string;
+            source_external_id: string;
+            canonical_entity_id: string;
+            match_strategy: EntityMatchStrategy;
+            match_confidence: number;
+          }>(
+            `SELECT l.entity, l.source_external_id, l.canonical_entity_id, l.match_strategy, l.match_confidence
+               FROM canonical_entity_links l
+               JOIN unnest($3::text[], $4::text[]) AS k(entity, external_id)
+                 ON l.entity = k.entity AND l.source_external_id = k.external_id
+              WHERE l.org_id = $1 AND l.source_config_id = $2`,
+            [orgId, configId, entities, externalIds]
+          )
+        : { rows: [] };
+      const linkByKey = new Map(linkRows.rows.map((r) => [key(r.entity, r.source_external_id), r]));
+
+      const validByIndex = new Map(valid.map((v) => [v.index, v]));
+      const links: ReturnType<typeof buildCanonicalEntityLink>[] = [];
+      const history: { record: CanonicalRecord; canonicalEntityId: string; data: string }[] = [];
+      for (let index = 0; index < records.length; index++) {
+        const bad = invalid.get(index);
+        if (bad) {
+          await reject(bad, "INVALID_SOURCE_TIMESTAMP", String(bad.sourceUpdatedAt), null);
+          continue;
+        }
+        const { record, recordData } = validByIndex.get(index)!;
+        const k = key(record.entity, record.externalId);
+        if (!written.has(k)) {
+          if ((await classifySkipped(record, recordData)) === "unchanged") {
+            result.unchanged++;
+            result.written++;
+            result.accepted.push(record);
+          }
+          continue;
+        }
+        result.accepted.push(record);
+        const proposedLink = buildCanonicalEntityLink(orgId, configId, record);
+        const current = linkByKey.get(k);
+        let link = proposedLink;
+        if (current) {
+          const currentStrong = current.match_strategy === "email" || current.match_strategy === "sku";
+          const proposedStrong = proposedLink.matchStrategy === "email" || proposedLink.matchStrategy === "sku";
+          const identityChanged = current.canonical_entity_id !== proposedLink.canonicalEntityId;
+          if (currentStrong && (!proposedStrong || identityChanged)) {
+            if (proposedStrong && identityChanged) {
+              const existingIssue = await ex.query<{ id: string }>(
+                `SELECT id FROM data_quality_issues
+                  WHERE org_id = $1 AND source = $2 AND code = 'IDENTITY_LINK_CONFLICT'
+                    AND source_ref = $3 AND status = 'pending'
+                  LIMIT 1`,
+                [orgId, `connector:${configId}`, record.externalId]
+              );
+              if (!existingIssue.rows[0]) {
+                await quarantineIssue({
+                  orgId,
+                  source: `connector:${configId}`,
+                  entity: record.entity,
+                  sourceRef: record.externalId,
+                  code: "IDENTITY_LINK_CONFLICT",
+                  connectorRunId: options.runId ?? null,
+                  reason:
+                    "Kaynak kaydın güçlü kimliği önceki bağlantıdan farklı. Otomatik kimlik değişimi durduruldu; inceleme gerekiyor.",
+                  payload: {
+                    previousCanonicalEntityId: current.canonical_entity_id,
+                    proposedCanonicalEntityId: proposedLink.canonicalEntityId,
+                    previousStrategy: current.match_strategy,
+                    proposedStrategy: proposedLink.matchStrategy,
+                  },
+                  tx: ex,
+                });
+              }
+            }
+            link = {
+              ...link,
+              canonicalEntityId: current.canonical_entity_id,
+              matchStrategy: current.match_strategy,
+              matchConfidence: Number(current.match_confidence),
+            };
+          }
+        }
+        links.push(link);
+        const previous = previousByKey.get(k);
+        const recordChanged =
+          !previous ||
+          fieldFingerprint(previous.data?.fields ?? {}) !== fieldFingerprint(record.fields) ||
+          timestampFingerprint(previous.source_updated_at) !== timestampFingerprint(record.sourceUpdatedAt) ||
+          current?.canonical_entity_id !== link.canonicalEntityId;
+        if (recordChanged) {
+          history.push({ record, canonicalEntityId: link.canonicalEntityId, data: JSON.stringify(recordData) });
+        }
+        result.written++;
+      }
+
+      if (links.length) {
+        await ex.query(
+          `INSERT INTO canonical_entity_links
+             (id, org_id, canonical_entity_id, entity, source_config_id,
+              source_external_id, match_strategy, match_confidence)
+           SELECT k.id, $1, k.canonical_entity_id, k.entity, k.source_config_id,
+                  k.source_external_id, k.match_strategy, k.match_confidence
+             FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::float8[])
+                  AS k(id, canonical_entity_id, entity, source_config_id, source_external_id, match_strategy, match_confidence)
+           ON CONFLICT (org_id, source_config_id, entity, source_external_id)
+           DO UPDATE SET canonical_entity_id = EXCLUDED.canonical_entity_id,
+                         match_strategy = EXCLUDED.match_strategy,
+                         match_confidence = EXCLUDED.match_confidence,
+                         resolved_at = now()`,
+          [
+            orgId,
+            links.map((l) => l.id),
+            links.map((l) => l.canonicalEntityId),
+            links.map((l) => l.entity),
+            links.map((l) => l.sourceConfigId),
+            links.map((l) => l.sourceExternalId),
+            links.map((l) => l.matchStrategy),
+            links.map((l) => l.matchConfidence),
+          ]
+        );
+      }
+      if (history.length) {
+        await ex.query(
+          `INSERT INTO connector_record_history
+             (id, org_id, config_id, entity, external_id, canonical_entity_id, data, source_updated_at)
+           SELECT k.id, $1, $2, k.entity, k.external_id, k.canonical_entity_id, k.data::jsonb, k.source_updated_at::timestamptz
+             FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[])
+                  AS k(id, entity, external_id, canonical_entity_id, data, source_updated_at)`,
+          [
+            orgId,
+            configId,
+            history.map(() => randomBytes(8).toString("hex")),
+            history.map((h) => h.record.entity),
+            history.map((h) => h.record.externalId),
+            history.map((h) => h.canonicalEntityId),
+            history.map((h) => h.data),
+            history.map((h) => h.record.sourceUpdatedAt),
+          ]
+        );
+      }
+    };
+
+    // Hızlı yol: aynı turda tekrar eden kimlik yoksa okuma ve yazmalar toplu
+    // yapılır (kayıt başına 5 sorgu yerine tur başına ~5 sorgu). Karar mantığı
+    // aynıdır; koşulu tutmayan nadir satırlar aşağıdaki sıralı yolla aynı
+    // biçimde sınıflandırılır. Tekrar eden kimlikte sıralı yol kullanılır.
+    const keys = new Set(records.map((r) => `${r.entity}\u001f${r.externalId}`));
+    if (!options.forceSequential && keys.size === records.length && records.length > 1) {
+      await writeBulk(executor);
+      return;
+    }
 
     for (const inputRecord of records) {
       const normalized = normalizeSourceTimestamp(inputRecord.sourceUpdatedAt);

@@ -170,6 +170,28 @@ export async function aggregateConnectorKpis(
   const entities = [...new Set(params.batch.map((record) => record.entity))].sort();
 
   for (const entity of entities) {
+    const previous = await db.query<{ contract_key: string }>(
+      `SELECT DISTINCT contract_key FROM kpi_aggregate_observations
+        WHERE org_id = $1 AND config_id = $2 AND entity = $3`,
+      [params.orgId, params.configId, entity]
+    );
+    const previouslyEvaluated = new Set(previous.rows.map((row) => row.contract_key));
+    // Bu varlığa hiçbir sözleşme uymuyorsa ve daha önce hesaplanmış değer yoksa
+    // saklı kayıtlar hiç okunmaz: ör. perakende KPI'ları günlük özetten gelir,
+    // ürün-gün satış satırları (yılda 100 bin+) her senkronda boşuna yüklenip
+    // kayıt sınırını aşınca yanıltıcı "kısmi" uyarısı üretiyordu. Yıldız
+    // sözleşmesi saklı kayıtlarla uygulanabilir olsaydı daha önce hesaplanmış olurdu.
+    const batchFields = params.batch
+      .filter((record) => record.entity === entity)
+      .map((record) => ({ fields: record.fields }) as AggregationRecord);
+    const anyCandidate = contracts.some((contract) => {
+      const spec = specs.get(contract.kpiId);
+      if (!spec || params.skipLabels.has(spec.name)) return false;
+      if (contract.entity === entity) return true;
+      return contract.entity === "*" && batchFields.some((record) => hasNumericFields(record, spec.requiredFields));
+    });
+    if (!anyCandidate && previouslyEvaluated.size === 0) continue;
+
     const stored = await loadEntityRecords(db, params.orgId, params.configId, entity, params.observedAt);
     const batchRecords: AggregationRecord[] = params.batch
       .filter((record) => record.entity === entity)
@@ -188,13 +210,6 @@ export async function aggregateConnectorKpis(
         `${entity}: kaynak kayıt sayısı ${MAX_RECORDS_PER_ENTITY} sınırını aştı; dönemsel KPI'lar kısmi işaretlendi.`
       );
     }
-
-    const previous = await db.query<{ contract_key: string }>(
-      `SELECT DISTINCT contract_key FROM kpi_aggregate_observations
-        WHERE org_id = $1 AND config_id = $2 AND entity = $3`,
-      [params.orgId, params.configId, entity]
-    );
-    const previouslyEvaluated = new Set(previous.rows.map((row) => row.contract_key));
 
     for (const contract of contracts) {
       const spec = specs.get(contract.kpiId);
