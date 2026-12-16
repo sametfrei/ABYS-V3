@@ -1,7 +1,8 @@
 "use strict";
 /* eslint-disable @typescript-eslint/no-require-imports */
 
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, screen } = require("electron");
+const os = require("node:os");
 const { randomBytes } = require("node:crypto");
 const {
   appendFileSync,
@@ -25,6 +26,10 @@ const {
   isUninitializedHealth,
   parseDesktopState,
   resolveUserDataDir,
+  SERVICE_START_TIMEOUT_MS,
+  initialWindowBounds,
+  gpuCrashStatePatch,
+  shouldDisableHardwareAcceleration,
 } = require("./desktop-config.cjs");
 const {
   aiConfigToEnv,
@@ -126,7 +131,7 @@ function getAvailablePort() {
   });
 }
 
-function waitForHealth(port, child, timeoutMs = 60000) {
+function waitForHealth(port, child, timeoutMs = SERVICE_START_TIMEOUT_MS) {
   const started = Date.now();
   return new Promise((resolve, reject) => {
     const check = () => {
@@ -158,7 +163,7 @@ function waitForHealth(port, child, timeoutMs = 60000) {
     };
     const retry = () => {
       if (Date.now() - started >= timeoutMs) {
-        reject(new Error("Yerel ABYS hizmeti 60 saniye içinde hazır olmadı."));
+        reject(new Error(`Yerel ABYS hizmeti ${Math.round(timeoutMs / 1000)} saniye içinde hazır olmadı.`));
       } else {
         setTimeout(check, 300);
       }
@@ -817,6 +822,13 @@ async function startServer() {
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
+  // Hizmetin işlemci önceliği normalin altında: aynı bilgisayardaki ERP/kasa
+  // programı her zaman önce gelir; ABYS hesapları boş işlemci zamanında çalışır.
+  try {
+    os.setPriority(serverProcess.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch (error) {
+    log(`Service priority not lowered: ${error?.code || "unknown"}`);
+  }
   serverProcess.stdout.on("data", (chunk) => log(`[service] ${chunk.toString().trimEnd()}`));
   serverProcess.stderr.on("data", (chunk) => log(`[service:error] ${chunk.toString().trimEnd()}`));
   serverProcess.once("exit", (code, signal) => {
@@ -1004,11 +1016,12 @@ async function createWindow() {
   }
   const { url, icon } = await startServer();
   Menu.setApplicationMenu(buildApplicationMenu());
+  const bounds = initialWindowBounds(screen.getPrimaryDisplay().workAreaSize);
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 960,
-    minWidth: 1024,
-    minHeight: 720,
+    width: bounds.width,
+    height: bounds.height,
+    minWidth: bounds.minWidth,
+    minHeight: bounds.minHeight,
     show: false,
     title: APP_DISPLAY_NAME,
     backgroundColor: "#f3efe6",
@@ -1018,13 +1031,18 @@ async function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Yazım denetimi sözlük indirir ve bellek tutar; iş ekranında gerekmez.
+      spellcheck: false,
     },
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event, navigationUrl) => {
     if (!navigationUrl.startsWith(url)) event.preventDefault();
   });
-  mainWindow.once("ready-to-show", () => mainWindow.show());
+  mainWindow.once("ready-to-show", () => {
+    if (bounds.maximize) mainWindow.maximize();
+    mainWindow.show();
+  });
   const setupAvailable = await isInitialSetupAvailable(serverPort);
   await mainWindow.loadURL(`${url}${setupAvailable ? "/setup" : "/login"}`);
   log(`Desktop window loaded ${mainWindow.webContents.getURL()} initialSetup=${setupAvailable}`);
@@ -1048,6 +1066,20 @@ app.on("window-all-closed", () => {
   // İlk açılış kurulum penceresi ana pencereden önce tek başına açılır;
   // kapanması uygulamayı kapatmamalı (ardından ana pencere açılır).
   if (!initialAiSetupActive) app.quit();
+});
+
+// Önceki açılışta GPU süreci çöktüyse donanım hızlandırması kapalı açılır
+// (app hazır olmadan çağrılmalıdır). Çökme olursa bir sonraki açılış için kaydedilir.
+if (lock && shouldDisableHardwareAcceleration(readDesktopState())) app.disableHardwareAcceleration();
+app.on("child-process-gone", (_event, details) => {
+  const patch = gpuCrashStatePatch(details);
+  if (!patch) return;
+  log(`GPU process gone reason=${patch.gpuCrashReason}; hardware acceleration disabled for next start`);
+  try {
+    writeDesktopState(patch);
+  } catch (error) {
+    log(`GPU state not saved: ${error?.code || "unknown"}`);
+  }
 });
 
 if (lock) {

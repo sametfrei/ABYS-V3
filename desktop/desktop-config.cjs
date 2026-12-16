@@ -146,7 +146,47 @@ function isUninitializedHealth(statusCode, body) {
   }
 }
 
+/** Yerel hizmetin hazır olmasını bekleme süresi; eski diskli/antivirüslü makinelerde ilk açılış uzun sürebilir. */
+const SERVICE_START_TIMEOUT_MS = 180_000;
+
+/**
+ * Ana pencere boyutu: kullanılabilir ekran alanına sığar (ör. 1366×768 dizüstü).
+ * Alan küçükse pencere ekranı kaplayacak biçimde büyütülür.
+ */
+function initialWindowBounds(workArea) {
+  const w = Math.max(800, Math.floor(Number(workArea?.width) || 1440));
+  const h = Math.max(600, Math.floor(Number(workArea?.height) || 960));
+  const width = Math.min(1440, w);
+  const height = Math.min(960, h);
+  return {
+    width,
+    height,
+    minWidth: Math.min(960, width),
+    minHeight: Math.min(600, height),
+    maximize: w < 1440 || h < 960,
+  };
+}
+
+/**
+ * Eski ekran kartı sürücülerinde GPU süreci çöker (siyah/donuk pencere). Çökme
+ * kaydedilir ve sonraki açılışta donanım hızlandırması kapatılır; kullanıcıdan
+ * ayar istenmez.
+ */
+function gpuCrashStatePatch(details, now = new Date()) {
+  if (!details || details.type !== "GPU") return null;
+  if (details.reason === "clean-exit" || details.reason === "killed") return null;
+  return { disableHardwareAcceleration: true, gpuCrashReason: String(details.reason || "unknown"), gpuCrashAt: now.toISOString() };
+}
+
+function shouldDisableHardwareAcceleration(state) {
+  return Boolean(state && state.disableHardwareAcceleration === true);
+}
+
 module.exports = {
+  SERVICE_START_TIMEOUT_MS,
+  initialWindowBounds,
+  gpuCrashStatePatch,
+  shouldDisableHardwareAcceleration,
   isFreshDataDirectory,
   parseDesktopState,
   isUninitializedHealth,

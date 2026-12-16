@@ -27,6 +27,14 @@ import {
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ENTITIES: readonly CanonicalEntity[] = CANONICAL_ENTITY_NAMES;
 const QUERY_TIMEOUT_MS = 10_000;
+/**
+ * SQL Server sorgu süresi. ERP'ler genellikle eski donanımda çalışır ve tüm
+ * geçmişi toplayan sorgular (stok bakiyesi) 10 sn'yi aşabilir. Okumalar kilit
+ * almadığı için (aşağıda READ UNCOMMITTED) uzun süren bir okuma kasayı bekletmez.
+ */
+export const MSSQL_REQUEST_TIMEOUT_MS = 90_000;
+/** Şema kilidi gibi nadir beklemelerde ABYS en fazla bu kadar bekler, sonra vazgeçer. */
+export const MSSQL_LOCK_TIMEOUT_MS = 5_000;
 const DEFAULT_MAX_ROWS = 5_000;
 /** Sonuç kümesi için yaklaşık bellek tavanı (JSON boyutu); aşılırsa senkron reddedilir. */
 const MAX_RESULT_BYTES = 32 * 1024 * 1024;
@@ -277,7 +285,7 @@ export function buildMssqlConfig(
     ...(target.port !== undefined ? { port: target.port } : {}),
     options,
     connectionTimeout: QUERY_TIMEOUT_MS,
-    requestTimeout: QUERY_TIMEOUT_MS,
+    requestTimeout: MSSQL_REQUEST_TIMEOUT_MS,
     pool: { ...parsedConfig.pool, max: 1, min: 0 },
   } as mssql.config;
 }
@@ -309,9 +317,19 @@ async function queryMssql(
     await pool.connect();
     // SQL Server işlem düzeyinde READ ONLY sunmaz: savunma = doğrulanmış tek SELECT
     // (checkSqlShape + T-SQL yasak listesi), her zaman ROLLBACK ve SELECT-only kullanıcı.
+    //
+    // Canlı ERP'yi asla bekletmemek için: okuma paylaşımlı kilit almaz (READ
+    // UNCOMMITTED; büyük taramalar tablo kilidine yükselip kasadaki fiş kaydını
+    // durduramaz), olası kilitlenmede kurban her zaman ABYS olur (DEADLOCK_PRIORITY
+    // LOW) ve şema kilidi beklemesi sınırlıdır. Bedeli: o an yazılmakta olan bir
+    // fiş bir tur eksik/fazla okunabilir; kontrol noktası örtüşmesi (-3 gün) ve
+    // saatlik yeniden okuma bunu sonraki turda düzeltir.
     transaction = new mssql.Transaction(pool);
-    await transaction.begin(mssql.ISOLATION_LEVEL.READ_COMMITTED);
+    await transaction.begin(mssql.ISOLATION_LEVEL.READ_UNCOMMITTED);
     begun = true;
+    await new mssql.Request(transaction).query(
+      `SET DEADLOCK_PRIORITY LOW; SET LOCK_TIMEOUT ${MSSQL_LOCK_TIMEOUT_MS};`
+    );
     const request = new mssql.Request(transaction);
     if (config.checkpointParam) {
       request.input("p1", mssql.DateTime2, ctx.checkpoint ? new Date(ctx.checkpoint) : null);

@@ -18,7 +18,7 @@ vi.mock("pg", () => ({ Client: m.Client }));
 vi.mock("mssql", () => ({
   ConnectionPool: Object.assign(m.Pool, { parseConnectionString: m.parse }),
   DateTime2: "DateTime2",
-  ISOLATION_LEVEL: { READ_COMMITTED: 2 },
+  ISOLATION_LEVEL: { READ_UNCOMMITTED: 1, READ_COMMITTED: 2 },
   Transaction: m.Transaction,
   Request: m.Request,
 }));
@@ -136,7 +136,7 @@ describe("zamanlanmış SQL: host politikası", () => {
       port: 1433,
       options: expect.objectContaining({ serverName: "erp-db.internal" }),
     }));
-    expect(m.tx.begin).toHaveBeenCalledWith(2);
+    expect(m.tx.begin).toHaveBeenCalledWith(1);
     expect(m.tx.rollback).toHaveBeenCalled();
     expect(m.tx.commit).not.toHaveBeenCalled();
   });

@@ -38,7 +38,7 @@ vi.mock("mssql", () => ({
     parseConnectionString: pgMocks.mssqlParseConnectionString,
   }),
   DateTime2: "DateTime2",
-  ISOLATION_LEVEL: { READ_COMMITTED: 2 },
+  ISOLATION_LEVEL: { READ_UNCOMMITTED: 1, READ_COMMITTED: 2 },
   Transaction: pgMocks.MssqlTransaction,
   Request: pgMocks.MssqlRequest,
 }));
@@ -210,7 +210,11 @@ describe("PostgreSQL salt-okunur konnektörü", () => {
     expect(pgMocks.mssqlRequest.query).toHaveBeenCalledWith(
       expect.stringContaining("SELECT TOP (5000)")
     );
-    expect(pgMocks.mssqlTx.begin).toHaveBeenCalledWith(2);
+    // Kilitsiz okuma: canlı ERP'deki yazmaları (kasa) bekletmez; kilitlenmede kurban ABYS.
+    expect(pgMocks.mssqlTx.begin).toHaveBeenCalledWith(1);
+    expect(pgMocks.mssqlRequest.query).toHaveBeenCalledWith(
+      expect.stringMatching(/SET DEADLOCK_PRIORITY LOW; SET LOCK_TIMEOUT \d+;/)
+    );
     expect(pgMocks.mssqlTx.rollback).toHaveBeenCalled();
     expect(pgMocks.mssqlTx.commit).not.toHaveBeenCalled();
     expect(pgMocks.mssqlPool.close).toHaveBeenCalled();
