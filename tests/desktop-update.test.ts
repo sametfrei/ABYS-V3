@@ -79,7 +79,7 @@ describe("masaüstü güncelleme denetimi", () => {
     const root = path.join(__dirname, "..");
     const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
     expect(pkg.build.files).toContain("desktop/update.cjs");
-    expect(u.releaseApiUrl(pkg.build.abysUpdate)).not.toBeNull();
+    expect(u.releaseApiUrl(pkg.abysUpdate)).not.toBeNull();
     const wf = readFileSync(path.join(root, ".github/workflows/desktop-windows.yml"), "utf8");
     expect(wf).toContain(".exe.sha256");
     expect(wf).toContain("CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}");
@@ -87,5 +87,15 @@ describe("masaüstü güncelleme denetimi", () => {
     const main = readFileSync(path.join(root, "desktop/main.cjs"), "utf8");
     expect(main).toContain("İndirilen dosyanın özeti eşleşmiyor");
     expect(main).toContain("aynı yayıncı tarafından imzalanmamış");
+  });
+
+  it("electron-builder yapılandırması şemaya uyar (bilinmeyen alan paketlemeyi durdurur)", async () => {
+    const root = path.join(__dirname, "..");
+    const { validateConfiguration } = req(path.join(root, "node_modules/app-builder-lib/out/util/config/config")) as {
+      validateConfiguration: (c: unknown, l: unknown) => Promise<void>;
+    };
+    const { DebugLogger } = req(path.join(root, "node_modules/builder-util")) as { DebugLogger: new (enabled: boolean) => unknown };
+    const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+    await expect(validateConfiguration(pkg.build, new DebugLogger(false))).resolves.toBeUndefined();
   });
 });

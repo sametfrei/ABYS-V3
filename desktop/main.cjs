@@ -922,14 +922,24 @@ async function restoreFromBackup() {
       "\"geri yükleme öncesi\" yedeği olarak saklanır ve gerekirse aynı yolla geri alınabilir.",
   });
   if (confirm.response !== 0) return;
+  let restored = null;
   try {
-    const result = await withServiceStopped(() => backups.restoreBackup(selected, dataDirectoryPath(), root), "/login");
+    const result = await withServiceStopped(async () => {
+      restored = await backups.restoreBackup(selected, dataDirectoryPath(), root);
+      return restored;
+    }, "/login");
     log(`Restored backup ${result.restored}; previous kept as ${result.previous}`);
     await backups.pruneBackups(root);
     await dialog.showMessageBox(mainWindow, { type: "info", title: "Geri yüklendi", message: "Yedek geri yüklendi. Lütfen yeniden giriş yapın." });
   } catch (error) {
     log(`Restore failed: ${error?.stack || error}`);
-    dialog.showErrorBox("Geri yükleme yapılamadı", `${error instanceof Error ? error.message : String(error)}\nMevcut veritabanı değiştirilmedi.`);
+    const detail = error instanceof Error ? error.message : String(error);
+    dialog.showErrorBox(
+      restored ? "Yedek geri yüklendi, ABYS yeniden açılamadı" : "Geri yükleme yapılamadı",
+      restored
+        ? `${detail}\nÖnceki veritabanı "${restored.previous}" yedeği olarak saklandı; ayrıntılar uygulama günlüklerindedir.`
+        : `${detail}\nMevcut veritabanı değiştirilmedi.`
+    );
   }
 }
 
@@ -940,7 +950,7 @@ async function restoreFromBackup() {
 // ---------------------------------------------------------------------------
 function updateConfig() {
   try {
-    return require("../package.json").build?.abysUpdate ?? null;
+    return require("../package.json").abysUpdate ?? null;
   } catch {
     return null;
   }
@@ -1043,6 +1053,8 @@ async function checkForUpdates({ manual }) {
       }
     }
     log(`Starting installer for ${update.version}`);
+    // Kurulum ABYS'nin kapanmasını bekler: kapanış yedeği bu çıkışta atlanır.
+    quitBackupDone = true;
     spawn(file, [], { detached: true, stdio: "ignore", windowsHide: false }).unref();
     app.quit();
   } catch (error) {

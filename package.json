@@ -1,6 +1,10 @@
 {
   "name": "abys-app",
   "version": "1.0.0",
+  "abysUpdate": {
+    "owner": "sametfrei",
+    "repo": "ABYS-V3"
+  },
   "description": "ABYS — Enterprise Decision Intelligence and Business Orchestration Platform",
   "author": "TAIS",
   "private": true,
@@ -91,10 +95,6 @@
   "build": {
     "appId": "tr.com.tais.abys.demo",
     "productName": "ABYS",
-    "abysUpdate": {
-      "owner": "sametfrei",
-      "repo": "ABYS-V3"
-    },
     "asar": true,
     "directories": {
       "output": "dist-desktop"
