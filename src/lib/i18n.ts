@@ -1056,6 +1056,14 @@ export type ShellKey =
   | "costPressure.assumeFifo"
   | "costPressure.assumeCost"
   | "costPressure.assumePrice"
+  | "costPressure.extHeading"
+  | "costPressure.extIntro"
+  | "costPressure.extMonthly"
+  | "costPressure.extThreeMonth"
+  | "costPressure.extInput"
+  | "costPressure.extStale"
+  | "costPressure.extNoInputs"
+  | "costPressure.extSource"
   | "costPressure.failed"
   | "forecast.retentionPolicy"
   | "forecast.noArchiveCandidates"
@@ -4667,6 +4675,14 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "costPressure.assumeFifo": { tr: "Eldeki stok önce satılır; stok bitince yeni alış fiyatı geçerli olur.", en: "Stock on hand sells first; the new purchase price applies once it runs out." },
   "costPressure.assumeCost": { tr: "Yeni alış fiyatı, ürünün son alış fiyatıdır (senaryo varsa üzerine uygulanır).", en: "The new purchase cost is the product's latest purchase price (with the scenario applied on top)." },
   "costPressure.assumePrice": { tr: "Satış fiyatı güncellenirse etki azalır; \"marjı koruyan fiyat\" bunun için gereken fiyattır.", en: "Updating selling prices reduces the impact; \"price that keeps margin\" is the price needed for that." },
+  "costPressure.extHeading": { tr: "Dış fiyat uyarıları", en: "External price warnings" },
+  "costPressure.extIntro": { tr: "Dünya fiyatları tedarikçi fiyatına genellikle gecikmeli ve kısmen yansır. Bu değerler marj hesabına otomatik girmez; gerekirse yukarıdaki senaryoya ekleyin.", en: "World prices usually reach supplier prices late and partially. These values are not added to the margin calculation; add them to the scenario above if needed." },
+  "costPressure.extMonthly": { tr: "aylık", en: "monthly" },
+  "costPressure.extThreeMonth": { tr: "3 ay", en: "3 months" },
+  "costPressure.extInput": { tr: "kritik girdiniz", en: "your critical input" },
+  "costPressure.extStale": { tr: "eski veri", en: "stale data" },
+  "costPressure.extNoInputs": { tr: "Kritik girdi listesi tanımlanmadı; tüm toplanan seriler gösteriliyor. Dış veri ayarlarından girdilerinizi ekleyin.", en: "No critical input list is set; all collected series are shown. Add your inputs in external data settings." },
+  "costPressure.extSource": { tr: "Kaynak", en: "Source" },
   "costPressure.failed": { tr: "Maliyet baskısı hesaplanamadı.", en: "Cost pressure could not be calculated." },
   "forecast.noSnapshots": {
     tr: "Henüz kaydedilmiş tahmin yok.",

@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 const state = vi.hoisted(() => ({
   session: null as null | { role: string; orgId: string; userId: string; displayName: string },
   orgsQueried: [] as string[],
+  externalFails: false,
 }));
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "x" }) }) }));
@@ -35,6 +36,14 @@ vi.mock("@/lib/db/repos/cost-pressure", () => ({
   },
 }));
 
+vi.mock("@/lib/db/repos/external-cost-signals", () => ({
+  loadExternalCostSignals: async (orgId: string) => {
+    state.orgsQueried.push(orgId);
+    if (state.externalFails) throw new Error("dış veri okunamadı");
+    return { inputsConfigured: false, signals: [{ seriesKey: "pink_sheet:crude_oil_average", label: "Ham petrol" }] };
+  },
+}));
+
 import { GET } from "../src/app/api/cost-pressure/route";
 
 const req = (q: string) => new NextRequest(`http://localhost/api/cost-pressure${q}`);
@@ -42,6 +51,7 @@ const req = (q: string) => new NextRequest(`http://localhost/api/cost-pressure${
 beforeEach(() => {
   state.session = { role: "ceo", orgId: "org-a", userId: "u1", displayName: "C" };
   state.orgsQueried = [];
+  state.externalFails = false;
 });
 
 describe("GET /api/cost-pressure", () => {
@@ -64,6 +74,18 @@ describe("GET /api/cost-pressure", () => {
     for (const q of ["?shock=Kakao", "?shock=x:-100", "?horizon=0", "?window=3", "?configId=../x"]) {
       expect((await GET(req(q))).status, q).toBe(400);
     }
+  });
+
+  it("dış fiyat uyarılarını marj sonucundan ayrı döner; okunamazsa analiz yine çalışır", async () => {
+    const body = await (await GET(req(""))).json();
+    expect(body.external.signals[0].seriesKey).toBe("pink_sheet:crude_oil_average");
+    expect(body.result.currentMarginPct).toBe(40);
+    state.externalFails = true;
+    const res = await GET(req(""));
+    expect(res.status).toBe(200);
+    const fallback = await res.json();
+    expect(fallback.external).toBeNull();
+    expect(fallback.result.currentMarginPct).toBe(40);
   });
 
   it("bilinmeyen bağlantı 404", async () => {

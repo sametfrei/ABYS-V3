@@ -15,7 +15,21 @@ interface Impact {
   priceToKeepMargin: number;
 }
 
+interface ExternalSignal {
+  seriesKey: string;
+  label: string;
+  unit: string;
+  latest: { period: string; value: number };
+  monthlyChangePct: number | null;
+  threeMonthChangePct: number | null;
+  matchedInputs: string[];
+  direction: "up" | "down" | "flat";
+  stale: boolean;
+  source: { name: string; uri: string; attribution: string };
+}
+
 interface Response {
+  external?: { signals: ExternalSignal[]; inputsConfigured: boolean } | null;
   source?: { name: string };
   dataAgeDays?: number;
   result: null | {
@@ -112,6 +126,35 @@ export function CostPressurePanel({ locale }: { locale: Locale }) {
           {loading ? t(locale, "costPressure.loading") : t(locale, "costPressure.run")}
         </button>
       </form>
+
+      {data?.external && data.external.signals.length > 0 && (
+        <div className="border border-abys-cream-border rounded p-3 space-y-2" data-testid="external-cost-signals">
+          <h3 className="text-[11px] font-semibold text-abys-muted">{t(locale, "costPressure.extHeading")}</h3>
+          <p className="text-[11px] text-abys-muted">{t(locale, "costPressure.extIntro")}</p>
+          {!data.external.inputsConfigured && <p className="text-[11px] text-abys-muted">{t(locale, "costPressure.extNoInputs")}</p>}
+          <ul className="space-y-1">
+            {data.external.signals.map((s) => {
+              const pctText = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}%${nf(v)}`);
+              const tone = s.direction === "up" ? "text-abys-critical" : s.direction === "down" ? "text-abys-healthy" : "text-abys-muted";
+              return (
+                <li key={s.seriesKey} className="text-xs flex flex-wrap gap-x-3 gap-y-0.5 items-baseline">
+                  <span className="font-medium">{s.label}</span>
+                  <span className="text-abys-muted">{nf(s.latest.value, 2)} {s.unit} ({s.latest.period})</span>
+                  <span className={tone}>{t(locale, "costPressure.extMonthly")}: {pctText(s.monthlyChangePct)}</span>
+                  <span className={tone}>{t(locale, "costPressure.extThreeMonth")}: {pctText(s.threeMonthChangePct)}</span>
+                  {s.matchedInputs.length > 0 && (
+                    <span className="text-[10px] px-1 rounded bg-abys-warning-soft text-abys-warning">{t(locale, "costPressure.extInput")}</span>
+                  )}
+                  {s.stale && <span className="text-[10px] text-abys-muted">{t(locale, "costPressure.extStale")}</span>}
+                  <a href={s.source.uri} target="_blank" rel="noopener noreferrer" className="text-[10px] text-abys-muted underline">
+                    {t(locale, "costPressure.extSource")}: {s.source.name}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       {error && <p role="alert" className="text-xs text-abys-critical">{error}</p>}
       {data && !r && !error && <p className="text-xs text-abys-muted">{t(locale, "costPressure.noSales")}</p>}

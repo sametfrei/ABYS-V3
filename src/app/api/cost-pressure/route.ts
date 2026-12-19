@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { localizedError, permissionDenied } from "@/lib/api-i18n";
 import { listCostPressureSources, loadCostPressureInputs } from "@/lib/db/repos/cost-pressure";
 import { analyzeCostPressure, type CostShock } from "@/lib/intelligence/cost-pressure";
+import { loadExternalCostSignals } from "@/lib/db/repos/external-cost-signals";
 
 /**
  * GET /api/cost-pressure — ürün alış fiyatları, stok ve satış hızından ileriye
@@ -39,15 +40,17 @@ export async function GET(req: NextRequest) {
     return localizedError(req, "api.costPressure.invalidParams", 400);
   }
 
+  // Dış fiyat sinyalleri erken uyarıdır, marj hesabına girmez; okunamazsa analiz yine döner.
+  const external = await loadExternalCostSignals(session.orgId).catch(() => null);
   const sources = await listCostPressureSources(session.orgId);
   const configId = configParam ?? sources[0]?.configId;
   if (!configId) {
-    return NextResponse.json({ sources, result: null, reason: "no_sales_records" });
+    return NextResponse.json({ sources, result: null, reason: "no_sales_records", external });
   }
   const inputs = await loadCostPressureInputs(session.orgId, configId);
   if (!inputs) return localizedError(req, "api.costPressure.unknownSource", 404);
   if (!inputs.latestSaleAt) {
-    return NextResponse.json({ sources, source: { configId, name: inputs.configName }, result: null, reason: "no_dated_sales" });
+    return NextResponse.json({ sources, source: { configId, name: inputs.configName }, result: null, reason: "no_dated_sales", external });
   }
 
   // Analiz "bugün" değil son satış gününe göre yapılır: veri eskiyse bu açıkça görünür.
@@ -65,5 +68,6 @@ export async function GET(req: NextRequest) {
     truncated: inputs.truncated,
     shocks,
     result,
+    external,
   });
 }
