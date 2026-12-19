@@ -3,6 +3,8 @@ name: ABYS Windows Desktop Installer
 on:
   push:
     branches: [main, feat/ask-sector-context]
+    # Sürüm yayını: package.json sürümüyle aynı "v<sürüm>" etiketi (yol filtresi etiketlerde uygulanmaz).
+    tags: ["v*"]
     paths:
       - "src/**"
       - "desktop/**"
@@ -61,6 +63,10 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
           ABYS_DB_BACKEND: pglite
           ABYS_MIGRATION_MODE: auto
+          # Kod imzalama: depo sırları tanımlıysa electron-builder kurulumu imzalar
+          # (PFX dosyası base64 + parola). Tanımlı değilse imzasız üretilir.
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
 
       - name: Verify installer and report SHA-256
         shell: pwsh
@@ -71,20 +77,27 @@ jobs:
           }
 
           $hash = Get-FileHash -Path $installer.FullName -Algorithm SHA256
+          $sha = $hash.Hash.ToLowerInvariant()
+          # Uygulama içi güncelleme bu özet dosyasıyla indirilen kurulumu doğrular.
+          [IO.File]::WriteAllText("$($installer.FullName).sha256", "$sha  $($installer.Name)`n")
+          $sig = Get-AuthenticodeSignature -LiteralPath $installer.FullName
+          $signing = if ($sig.Status -eq "Valid") { "signed by $($sig.SignerCertificate.Subject)" } else { "not signed ($($sig.Status))" }
           @(
             "### Windows desktop installer"
             ""
             "- File: ``$($installer.Name)``"
             "- Size: $($installer.Length) bytes"
-            "- SHA-256: ``$($hash.Hash.ToLowerInvariant())``"
-            "- Code signing: not configured; this artifact is unsigned."
+            "- SHA-256: ``$sha``"
+            "- Code signing: $signing"
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ABYS-Windows-Installer-${{ github.sha }}
-          path: dist-desktop/ABYS-Desktop-Setup-*-x64.exe
+          path: |
+            dist-desktop/ABYS-Desktop-Setup-*-x64.exe
+            dist-desktop/ABYS-Desktop-Setup-*-x64.exe.sha256
           if-no-files-found: error
           retention-days: 14
 
@@ -120,13 +133,46 @@ jobs:
             $priv = [math]::Round((($procs | Measure-Object PrivateMemorySize64 -Sum).Sum) / 1MB)
             $svcWs = [math]::Round((Get-Process -Id $qa.servicePid).WorkingSet64 / 1MB)
             $iw = $qa.initialWindow
-            $msg = "acilis=${startup}s durum=$($qa.status) servis_onceligi=$priority toplam_bellek=${ws}MB ozel=${priv}MB servis=${svcWs}MB surec=$($procs.Count) dusuk_bellek=$($iw.lowMemory) gpu_kapali=$($iw.hardwareAccelerationDisabled) ram=$($iw.totalMemoryMb)MB ekran=$($iw.workArea.width)x$($iw.workArea.height) tam_ekran=$($iw.maximized)"
+            $msg = "acilis=${startup}s durum=$($qa.status) servis_onceligi=$priority toplam_bellek=${ws}MB ozel=${priv}MB servis=${svcWs}MB surec=$($procs.Count) dusuk_bellek=$($iw.lowMemory) gpu_kapali=$($iw.hardwareAccelerationDisabled) ram=$($iw.totalMemoryMb)MB ekran=$($iw.workArea.width)x$($iw.workArea.height) tam_ekran=$($iw.maximized) yedek_sayisi=$(@($iw.backups).Count)"
             Write-Output "::notice title=ABYS masaustu $label::$msg"
             Get-Content $report -Raw
             $procs | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 5
             if ($qa.status -ne "passed") { throw "QA durumu ($label): $($qa.status)" }
             if ($priority -ne "BelowNormal") { throw "Servis önceliği düşürülmedi ($label): $priority" }
+            # İkinci açılışta veritabanı vardır: günlük otomatik yedek alınmış olmalı.
+            if ($label -eq "dusuk-bellek" -and @($iw.backups).Count -lt 1) { throw "Günlük otomatik yedek alınmadı." }
           }
           Measure-Abys "normal" @{}
           Measure-Abys "dusuk-bellek" @{ ABYS_DESKTOP_FORCE_LOW_MEMORY = "1" }
+
+  publish-release:
+    name: Publish GitHub release (version tags only)
+    needs: build-installer
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Download verified installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ABYS-Windows-Installer-${{ github.sha }}
+          path: release
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Etiket ($TAG) package.json sürümüyle (v$version) aynı değil."
+            exit 1
+          fi
+          ls release/ABYS-Desktop-Setup-"$version"-x64.exe release/ABYS-Desktop-Setup-"$version"-x64.exe.sha256
+          gh release create "$TAG" release/* --title "ABYS $version" --notes "ABYS masaüstü $version. Kurulum dosyası Windows 10+ x64 içindir; SHA-256 özeti ekte."

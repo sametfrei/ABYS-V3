@@ -91,6 +91,8 @@ function buildServiceEnv({
     ABYS_INPROCESS_SCHEDULER: env.ABYS_INPROCESS_SCHEDULER || "1",
     // PGlite önbelleği 160 MB yerine 32 MB: aynı hız, ~150 MB daha az bellek.
     ABYS_DB_SHARED_BUFFERS: env.ABYS_DB_SHARED_BUFFERS || "32MB",
+    // Yerel performans günlüğü (10 dakikada bir bellek/takılma satırı; dışarı gönderilmez).
+    ABYS_PERF_LOG: env.ABYS_PERF_LOG || "1",
     // Migration 18 açık onay ister. Masaüstünde onay ya boş (yeni) veritabanından
     // ya da yedek alındıktan sonra kullanıcının pencerede verdiği onaydan gelir.
     ...(migration18Approved ? { ABYS_MIGRATION_18_APPROVED: "true" } : {}),

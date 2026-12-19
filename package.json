@@ -91,6 +91,10 @@
   "build": {
     "appId": "tr.com.tais.abys.demo",
     "productName": "ABYS",
+    "abysUpdate": {
+      "owner": "sametfrei",
+      "repo": "ABYS-V3"
+    },
     "asar": true,
     "directories": {
       "output": "dist-desktop"
@@ -98,6 +102,8 @@
     "files": [
       "desktop/main.cjs",
       "desktop/desktop-config.cjs",
+      "desktop/backup.cjs",
+      "desktop/update.cjs",
       "desktop/ai-config.cjs",
       "desktop/ai-setup-preload.cjs",
       "desktop/ai-setup.html",

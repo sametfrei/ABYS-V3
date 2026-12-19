@@ -52,6 +52,14 @@ ABYS WINDOWS MASAÜSTÜ
 - Yeni kurulumda günlükler: %APPDATA%\ABYS\logs\desktop.log
 - Önceki sürümden yükseltilen kurulumda aynı klasörler %APPDATA%\TAIS ABYS altında kalır.
 - Kaldırma sırasında yerel veri otomatik silinmez.
+- Otomatik yedek: veritabanının kopyası günde bir kez (açılışta, gerekirse kapanışta)
+  %APPDATA%\ABYS\backups altına alınır; son 7 günlük yedek tutulur. Menü:
+  ABYS > Yedekler > "Şimdi yedek al", "Yedekten geri yükle…", "Yedek klasörünü aç".
+  Geri yükleme mevcut veriyi silmez, "geri yükleme öncesi" yedeği olarak saklar.
+  Yedek klasörünü düzenli olarak bir USB belleğe kopyalamanız önerilir.
+- Güncelleme: ABYS günde bir kez yeni sürüm olup olmadığına bakar; yeni sürümü
+  yalnızca siz onaylarsanız indirir, dosyanın özetini doğrular ve kurulumu başlatır.
+  Elle denetim: ABYS > "Güncellemeleri denetle…".
 - Kaynak koddan kullanılan ABYS-*.cmd dosyaları geliştirme/servis tanısı içindir;
   normal masaüstü kullanımında gerekli değildir. Eski TAIS-ABYS-*.cmd adları
   uyumluluk için yeni dosyalara yönlendirir.

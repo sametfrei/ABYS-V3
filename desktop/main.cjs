@@ -1,17 +1,23 @@
 "use strict";
 /* eslint-disable @typescript-eslint/no-require-imports */
 
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, screen } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net: electronNet, safeStorage, screen, shell } = require("electron");
+const backups = require("./backup.cjs");
+const updates = require("./update.cjs");
 const os = require("node:os");
-const { randomBytes } = require("node:crypto");
+const { createHash, randomBytes } = require("node:crypto");
+const { once } = require("node:events");
 const {
   appendFileSync,
+  createWriteStream,
   cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
+  statSync,
   writeFileSync,
 } = require("node:fs");
 const http = require("node:http");
@@ -73,10 +79,21 @@ let initialAiSetupActive = false;
 let erpSetupWindow = null;
 let desktopToken = null;
 
+const LOG_ROTATE_BYTES = 5 * 1024 * 1024;
+let logBytes = -1;
+
 function log(message) {
   const line = `${new Date().toISOString()} ${message}\n`;
   try {
-    if (logFile) appendFileSync(logFile, line, "utf8");
+    if (!logFile) return;
+    // Günlük 5 MB'ı geçince bir öncekine (desktop.log.1) döner: eski diskte sınırsız büyümez.
+    if (logBytes < 0) logBytes = existsSync(logFile) ? statSync(logFile).size : 0;
+    if (logBytes > LOG_ROTATE_BYTES) {
+      renameSync(logFile, `${logFile}.1`);
+      logBytes = 0;
+    }
+    appendFileSync(logFile, line, "utf8");
+    logBytes += Buffer.byteLength(line);
   } catch {
     // Logging must never prevent the desktop application from starting.
   }
@@ -707,6 +724,16 @@ function buildApplicationMenu() {
         { label: "AI sağlayıcısını yapılandır…", click: () => void reconfigureAi() },
         { label: "ERP12 bağlantısı…", click: () => runErpSetup() },
         { type: "separator" },
+        {
+          label: "Yedekler",
+          submenu: [
+            { label: "Şimdi yedek al", click: () => void backupNow() },
+            { label: "Yedekten geri yükle…", click: () => void restoreFromBackup() },
+            { label: "Yedek klasörünü aç", click: () => void shell.openPath(backupRootPath()) },
+          ],
+        },
+        { label: "Güncellemeleri denetle…", click: () => void checkForUpdates({ manual: true }) },
+        { type: "separator" },
         { label: "Çıkış", role: "quit" },
       ],
     },
@@ -788,13 +815,249 @@ async function resolveMigration18Approval(dataDirectory) {
   return true;
 }
 
+function dataDirectoryPath() {
+  return path.join(app.getPath("userData"), "data", "abys-db");
+}
+
+function backupRootPath() {
+  return path.join(app.getPath("userData"), "backups");
+}
+
+function formatBytes(n) {
+  return n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MB`;
+}
+
+/**
+ * Günlük otomatik yedek: hizmet çalışmıyorken ve son otomatik yedek 20 saatten
+ * eskiyse alınır. Hata açılışı engellemez; yalnızca günlüğe yazılır.
+ */
+async function runDailyBackupIfDue(reason) {
+  const dataDirectory = dataDirectoryPath();
+  if (process.env.ABYS_DESKTOP_DISABLE_BACKUP === "1" || !existsSync(dataDirectory)) return;
+  const root = backupRootPath();
+  if (!backups.needsDailyBackup(backups.listBackups(root), Date.now())) return;
+  const started = Date.now();
+  try {
+    const result = await backups.createBackup(dataDirectory, root, { kind: "auto" });
+    const removed = await backups.pruneBackups(root);
+    log(`Daily backup (${reason}) ${result.status}${result.reason ? ` reason=${result.reason}` : ""} files=${result.files ?? 0} bytes=${result.bytes ?? 0} ms=${Date.now() - started} pruned=${removed.length}`);
+    if (result.reason === "disk-full") writeDesktopState({ lastBackupProblem: "disk-full", lastBackupProblemAt: new Date().toISOString() });
+    else if (result.status === "created") writeDesktopState({ lastBackupAt: new Date().toISOString(), lastBackupProblem: null });
+  } catch (error) {
+    log(`Daily backup (${reason}) failed: ${error?.message || error}`);
+    writeDesktopState({ lastBackupProblem: "failed", lastBackupProblemAt: new Date().toISOString() });
+  }
+}
+
+/** Hizmeti durdurur, işi yapar, hizmeti yeniden başlatıp pencereyi yeniler. */
+async function withServiceStopped(task, page) {
+  restartingServer = true;
+  try {
+    const previous = serverProcess;
+    stopServer();
+    await waitForExit(previous);
+    serverProcess = null;
+    let outcome;
+    try {
+      outcome = await task();
+    } finally {
+      const { url } = await startServer();
+      if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(`${url}${page}`);
+    }
+    return outcome;
+  } finally {
+    restartingServer = false;
+  }
+}
+
+async function backupNow() {
+  try {
+    const result = await withServiceStopped(async () => {
+      const created = await backups.createBackup(dataDirectoryPath(), backupRootPath(), { kind: "manual" });
+      await backups.pruneBackups(backupRootPath());
+      return created;
+    }, "/dashboard");
+    if (result.status === "created") {
+      await dialog.showMessageBox(mainWindow, {
+        type: "info",
+        title: "Yedek alındı",
+        message: "Veritabanının yedeği alındı.",
+        detail: `${formatBytes(result.bytes)}, ${result.files} dosya.\nYedek klasörü: ${backupRootPath()}`,
+      });
+    } else {
+      dialog.showErrorBox(
+        "Yedek alınamadı",
+        result.reason === "disk-full" ? "Diskte yeterli boş alan yok." : "Yedeklenecek veri bulunamadı."
+      );
+    }
+  } catch (error) {
+    log(`Manual backup failed: ${error?.stack || error}`);
+    dialog.showErrorBox("Yedek alınamadı", error instanceof Error ? error.message : String(error));
+  }
+}
+
+async function restoreFromBackup() {
+  const root = backupRootPath();
+  const choice = await dialog.showOpenDialog(mainWindow, {
+    title: "Geri yüklenecek yedeği seçin",
+    defaultPath: existsSync(root) ? root : app.getPath("userData"),
+    properties: ["openDirectory"],
+  });
+  if (choice.canceled || !choice.filePaths[0]) return;
+  const selected = choice.filePaths[0];
+  const info = backups.listBackups(path.dirname(selected)).find((b) => b.dir === selected);
+  if (!info) {
+    dialog.showErrorBox("Geçersiz yedek", "Seçilen klasör bir ABYS yedeği değil (yedek klasörlerinin adı abys-db- ile başlar).");
+    return;
+  }
+  const confirm = await dialog.showMessageBox(mainWindow, {
+    type: "warning",
+    buttons: ["Geri yükle", "Vazgeç"],
+    defaultId: 1,
+    cancelId: 1,
+    title: "Yedekten geri yükle",
+    message: `${new Date(info.createdAt).toLocaleString("tr-TR")} tarihli yedek geri yüklenecek.`,
+    detail:
+      "Bu tarihten sonra girilen veriler ekranda görünmez. Mevcut veritabanı silinmez; " +
+      "\"geri yükleme öncesi\" yedeği olarak saklanır ve gerekirse aynı yolla geri alınabilir.",
+  });
+  if (confirm.response !== 0) return;
+  try {
+    const result = await withServiceStopped(() => backups.restoreBackup(selected, dataDirectoryPath(), root), "/login");
+    log(`Restored backup ${result.restored}; previous kept as ${result.previous}`);
+    await backups.pruneBackups(root);
+    await dialog.showMessageBox(mainWindow, { type: "info", title: "Geri yüklendi", message: "Yedek geri yüklendi. Lütfen yeniden giriş yapın." });
+  } catch (error) {
+    log(`Restore failed: ${error?.stack || error}`);
+    dialog.showErrorBox("Geri yükleme yapılamadı", `${error instanceof Error ? error.message : String(error)}\nMevcut veritabanı değiştirilmedi.`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Güncelleme denetimi: günde bir kez GitHub'daki son sürüme bakılır. Kullanıcı
+// onay verirse kurulum dosyası indirilir, SHA-256 özeti doğrulanır ve kurulum
+// sihirbazı başlatılır. Hiçbir şey sessizce kurulmaz.
+// ---------------------------------------------------------------------------
+function updateConfig() {
+  try {
+    return require("../package.json").build?.abysUpdate ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchJson(url) {
+  const res = await electronNet.fetch(url, { headers: { accept: "application/vnd.github+json", "user-agent": "ABYS-Desktop" } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function downloadVerified(update) {
+  const sumRes = await electronNet.fetch(update.checksumUrl, { headers: { "user-agent": "ABYS-Desktop" } });
+  if (!sumRes.ok) throw new Error(`Özet dosyası indirilemedi (HTTP ${sumRes.status}).`);
+  const expected = updates.parseChecksum(await sumRes.text(), update.installer.name);
+  if (!expected) throw new Error("Özet dosyası okunamadı.");
+  const dir = path.join(app.getPath("temp"), "abys-update");
+  mkdirSync(dir, { recursive: true });
+  const target = path.join(dir, update.installer.name);
+  const res = await electronNet.fetch(update.installer.url, { headers: { "user-agent": "ABYS-Desktop" } });
+  if (!res.ok || !res.body) throw new Error(`Kurulum dosyası indirilemedi (HTTP ${res.status}).`);
+  // Doğrudan diske akıtılır (eski bilgisayarda yüz MB'lık dosya belleğe alınmaz).
+  const hash = createHash("sha256");
+  const out = createWriteStream(target, { mode: 0o600 });
+  let total = 0;
+  try {
+    for await (const chunk of res.body) {
+      total += chunk.byteLength;
+      if (total > update.installer.size + 1024) throw new Error("Kurulum dosyası beklenenden büyük.");
+      hash.update(chunk);
+      if (!out.write(chunk)) await once(out, "drain");
+    }
+    out.end();
+    await once(out, "finish");
+    if (hash.digest("hex") !== expected) throw new Error("İndirilen dosyanın özeti eşleşmiyor; kurulum başlatılmadı.");
+  } catch (error) {
+    out.destroy();
+    rmSync(target, { force: true });
+    throw error;
+  }
+  return target;
+}
+
+/** Windows Authenticode imzası: { status, subject } (imzasızsa status "NotSigned"). */
+function authenticode(file) {
+  if (process.platform !== "win32") return { status: "NotSigned", subject: "" };
+  const script = "$s = Get-AuthenticodeSignature -LiteralPath $env:ABYS_SIG_FILE; " +
+    "Write-Output ($s.Status.ToString() + '|' + $(if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { '' }))";
+  const out = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+    env: { ...process.env, ABYS_SIG_FILE: file },
+    windowsHide: true,
+    encoding: "utf8",
+    timeout: 30000,
+  });
+  const [status = "Unknown", subject = ""] = String(out.stdout || "").trim().split("|");
+  return { status, subject };
+}
+
+async function checkForUpdates({ manual }) {
+  const apiUrl = updates.releaseApiUrl(updateConfig());
+  if (!apiUrl) {
+    if (manual) dialog.showErrorBox("Güncelleme denetlenemedi", "Güncelleme kaynağı yapılandırılmamış.");
+    return;
+  }
+  if (!manual && !updates.shouldCheck(readDesktopState(), Date.now())) return;
+  let update;
+  try {
+    const release = await fetchJson(apiUrl);
+    writeDesktopState({ lastUpdateCheckAt: new Date().toISOString() });
+    update = updates.pickUpdate(release, app.getVersion());
+  } catch (error) {
+    log(`Update check failed: ${error?.message || error}`);
+    if (manual) dialog.showErrorBox("Güncelleme denetlenemedi", "İnternet bağlantısını kontrol edip daha sonra yeniden deneyin.");
+    return;
+  }
+  if (!update) {
+    log(`Update check: up to date (${app.getVersion()})`);
+    if (manual) await dialog.showMessageBox(mainWindow, { type: "info", title: "ABYS güncel", message: `ABYS güncel (sürüm ${app.getVersion()}).` });
+    return;
+  }
+  if (!manual && readDesktopState().skippedUpdateVersion === update.version) return;
+  const answer = await dialog.showMessageBox(mainWindow, {
+    type: "info",
+    buttons: ["İndir ve kur", "Daha sonra", "Bu sürümü atla"],
+    defaultId: 0,
+    cancelId: 1,
+    title: "Yeni ABYS sürümü",
+    message: `ABYS ${update.version} hazır (kullandığınız sürüm ${app.getVersion()}).`,
+    detail: `${update.notes ? `${update.notes}\n\n` : ""}Verileriniz korunur. Kurulum sırasında ABYS kapanır.`,
+  });
+  if (answer.response === 2) writeDesktopState({ skippedUpdateVersion: update.version });
+  if (answer.response !== 0) return;
+  try {
+    const file = await downloadVerified(update);
+    const own = authenticode(process.execPath);
+    if (own.status === "Valid") {
+      const incoming = authenticode(file);
+      if (incoming.status !== "Valid" || incoming.subject !== own.subject) {
+        throw new Error("Yeni kurulum dosyası aynı yayıncı tarafından imzalanmamış; kurulum başlatılmadı.");
+      }
+    }
+    log(`Starting installer for ${update.version}`);
+    spawn(file, [], { detached: true, stdio: "ignore", windowsHide: false }).unref();
+    app.quit();
+  } catch (error) {
+    log(`Update install failed: ${error?.message || error}`);
+    dialog.showErrorBox("Güncelleme kurulamadı", error instanceof Error ? error.message : String(error));
+  }
+}
+
 async function startServer() {
   const paths = getRuntimePaths();
   const config = parseEnvExample(paths.envExample);
 
   serverPort = await getAvailablePort();
-  const userData = app.getPath("userData");
-  const dataDirectory = path.join(userData, "data", "abys-db");
+  const dataDirectory = dataDirectoryPath();
+  await runDailyBackupIfDue("startup");
   // Onay kararı dizin oluşturulmadan önce verilir: boş dizin = yeni kurulum.
   const migration18Approved = await resolveMigration18Approval(dataDirectory);
   mkdirSync(dataDirectory, { recursive: true });
@@ -847,7 +1110,9 @@ async function startServer() {
   });
 
   log(`Local service started pid=${serverProcess.pid} port=${serverPort}`);
+  const healthStarted = Date.now();
   await waitForHealth(serverPort, serverProcess);
+  log(`[perf] service_ready_ms=${Date.now() - healthStarted}`);
   return { url: `http://127.0.0.1:${serverPort}`, icon: paths.icon };
 }
 
@@ -919,6 +1184,7 @@ async function runQaIfRequested() {
     hardwareAccelerationDisabled,
     lowMemory,
     totalMemoryMb: Math.round(os.totalmem() / 1048576),
+    backups: backups.listBackups(backupRootPath()).map((b) => ({ kind: b.kind, files: b.files, bytes: b.bytes })),
   };
   const logoSizes = [];
   for (const [width, height] of [
@@ -1060,6 +1326,8 @@ async function createWindow() {
   log(`Desktop window loaded ${mainWindow.webContents.getURL()} initialSetup=${setupAvailable}`);
   if (setupAvailable) await showInitialSetupToken();
   await runQaIfRequested();
+  // Açılışı geciktirmez: arka planda, günde en fazla bir kez.
+  setTimeout(() => void checkForUpdates({ manual: false }), 60_000).unref?.();
 }
 
 app.on("second-instance", () => {
@@ -1069,9 +1337,20 @@ app.on("second-instance", () => {
   }
 });
 
-app.on("before-quit", () => {
+let quitBackupDone = false;
+app.on("before-quit", (event) => {
   quitting = true;
+  const previous = serverProcess;
   stopServer();
+  // Bilgisayarı hiç kapatılmayan dükkânlar için: günlük yedek açılışta
+  // alınamadıysa kapanışta, hizmet durduktan sonra alınır (gerekmiyorsa hemen çıkar).
+  if (quitBackupDone || process.env.ABYS_DESKTOP_QA_FILE) return;
+  quitBackupDone = true;
+  if (!backups.needsDailyBackup(backups.listBackups(backupRootPath()), Date.now())) return;
+  event.preventDefault();
+  void waitForExit(previous)
+    .then(() => runDailyBackupIfDue("quit"))
+    .finally(() => app.quit());
 });
 
 app.on("window-all-closed", () => {

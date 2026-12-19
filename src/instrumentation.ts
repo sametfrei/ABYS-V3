@@ -19,6 +19,10 @@ export async function register() {
   // ABYS_MIGRATION_MODE=startup: şema yalnızca açılışta, istek trafiği başlamadan
   // güncellenir; istek yolu (migrate()) bundan sonra salt okunur doğrular.
   if (migrationMode() === "startup") await applyMigrations();
+  if (process.env.ABYS_PERF_LOG === "1") {
+    const { startPerfMonitor } = await import("./lib/perf-monitor");
+    startPerfMonitor();
+  }
   if (process.env.ABYS_INPROCESS_SCHEDULER !== "1") return;
   const { startInProcessSchedulerFromEnv } = await import("./lib/connectors/inprocess-scheduler");
   startInProcessSchedulerFromEnv();
