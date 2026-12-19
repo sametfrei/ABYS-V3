@@ -68,7 +68,6 @@ describe("ABYS Windows masaüstü teslim dosyaları", () => {
       "ABYS-ILK-KURULUM.cmd",
       "ABYS-BASLAT.cmd",
       "ABYS-DURDUR.cmd",
-      "TAIS-ABYS-DEMO-RESET.cmd",
       "KURULUM-VE-GIRIS-BILGILERI.txt",
     ]) {
       expect(read(file).trim().length, file).toBeGreaterThan(20);

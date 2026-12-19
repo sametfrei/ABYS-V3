@@ -68,13 +68,15 @@ describe("veri kalitesi skoru API", () => {
       "INSERT INTO datasets (id, org_id, sector_id, source_label, raw_content, ingested_by) VALUES ($1, $2, $3, $4, $5, $6)",
       ["ds-dq", ORG, "aviation", "test.csv", "kpi", "tester"]
     );
+    // Tazelik bugüne göre ölçülür: sabit tarihler zamanla 30 günlük pencerenin dışına düşer.
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const rows: Array<[string, string, string]> = [
-      ["dq-1", "100", "2026-11-20T00:00:00Z"],
-      ["dq-2", "101", "2026-11-19T00:00:00Z"],
-      ["dq-3", "n/a", "2026-11-18T00:00:00Z"],
-      ["dq-4", "", "2026-11-17T00:00:00Z"],
-      ["dq-5", "100", "2026-11-20T00:00:00Z"],
-      ["dq-6", "50", "2025-01-01T00:00:00Z"],
+      ["dq-1", "100", daysAgo(1)],
+      ["dq-2", "101", daysAgo(2)],
+      ["dq-3", "n/a", daysAgo(3)],
+      ["dq-4", "", daysAgo(4)],
+      ["dq-5", "100", daysAgo(1)],
+      ["dq-6", "50", daysAgo(400)],
     ];
     for (const [id, value, createdAt] of rows) {
       await db.query(

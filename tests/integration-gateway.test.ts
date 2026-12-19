@@ -103,6 +103,34 @@ describe("Integration Gateway", () => {
       expect(r.rows[0].key_hash).not.toBe(created.plainKey);
     });
 
+    it("2 MB'ı aşan gövde (content-length bildirmeyen akış dahil) belleğe alınmadan 413 alır", async () => {
+      const created = await createApiKey({
+        orgId: orgA,
+        name: "Boyut anahtarı",
+        scopes: ["events:write"],
+        createdBy: "test",
+      });
+      const chunk = new TextEncoder().encode("x".repeat(256 * 1024));
+      let sent = 0;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent >= 12) return controller.close();
+          sent++;
+          controller.enqueue(chunk);
+        },
+      });
+      const res = await eventsPOST(
+        new NextRequest("http://localhost/api/integration/events", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${created.plainKey}` },
+          body: stream,
+          duplex: "half",
+        } as ConstructorParameters<typeof NextRequest>[1])
+      );
+      expect(res.status).toBe(413);
+      expect(sent).toBeLessThan(12);
+    });
+
     it("events:write kapsamı olmayan anahtar olay POST'undan 403 alır", async () => {
       const created = await createApiKey({
         orgId: orgA,

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readBodyCapped } from "@/lib/integrations/webhook";
 import { randomBytes } from "crypto";
 import { getDb, migrate } from "@/lib/db/client";
 import { authenticateApiKey, hasScope } from "@/lib/integrations/api-key";
@@ -63,8 +64,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const raw = await req.text();
-  if (raw.length > MAX_BODY) {
+  // Gövde belleğe tamamen alınmadan sınırlanır (bildirilen ve gerçek boyut).
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > MAX_BODY) {
+    return localizedError(req, "api.integration.bodyTooLarge", 413);
+  }
+  const raw = await readBodyCapped(req, MAX_BODY);
+  if (raw === null) {
     return localizedError(req, "api.integration.bodyTooLarge", 413);
   }
 
