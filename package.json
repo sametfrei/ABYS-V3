@@ -1,6 +1,6 @@
 {
   "name": "abys-app",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "abysUpdate": {
     "owner": "sametfrei",
     "repo": "ABYS-V3"
@@ -146,8 +146,9 @@
       "artifactName": "ABYS-Desktop-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "ABYS",

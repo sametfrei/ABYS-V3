@@ -124,6 +124,10 @@ describe("ABYS Windows masaüstü teslim dosyaları", () => {
     expect(pkg.main).toBe("desktop/main.cjs");
     expect(pkg.scripts["desktop:package"]).toContain("electron-builder");
     expect(pkg.build.nsis.createDesktopShortcut).toBe(true);
+    // Kolay kurulum: soru sormadan kullanıcıya kurar ve uygulamayı açar (yönetici izni gerekmez).
+    expect(pkg.build.nsis.oneClick).toBe(true);
+    expect(pkg.build.nsis.perMachine).toBe(false);
+    expect(pkg.build.nsis.runAfterFinish).toBe(true);
     expect(pkg.build.nsis.deleteAppDataOnUninstall).toBe(false);
     expect(pkg.build.files).toContain("desktop/desktop-config.cjs");
     expect(electronMain).toContain("requestSingleInstanceLock");

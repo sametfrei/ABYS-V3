@@ -3,10 +3,14 @@ ABYS WINDOWS MASAÜSTÜ
 
 1) Kurulum ve çalıştırma
 ------------------------
-- "ABYS-Desktop-Setup-<sürüm>-x64.exe" dosyasını çalıştırın.
-- Kurulum sihirbazı "ABYS" masaüstü ve Başlat menüsü kısayollarını oluşturur.
-- Kısayola çift tıklayın. ABYS kendi Windows penceresinde açılır; tarayıcı veya
-  komut penceresi açmanız gerekmez.
+- İndirme: https://github.com/sametfrei/ABYS-V3/releases/latest
+- "ABYS-Desktop-Setup-<sürüm>-x64.exe" dosyasını çalıştırın. Kurulum soru sormaz,
+  yönetici izni istemez; birkaç saniyede kurar ve ABYS'yi kendiliğinden açar.
+- Windows "bilgisayarınız korundu" uyarısı gösterirse: "Ek bilgi" > "Yine de çalıştır"
+  (kurulum dosyası henüz kod imzalı değildir).
+- "ABYS" masaüstü ve Başlat menüsü kısayolları oluşturulur. ABYS kendi Windows
+  penceresinde açılır; tarayıcı veya komut penceresi açmanız gerekmez.
+- Yeni sürüm aynı yolla, eski kurulumun üstüne kurulur; veriler korunur.
 - Uygulama gereken yerel hizmeti ve boş bir yerel portu otomatik yönetir.
 - Pencere kapatıldığında yerel hizmet de durdurulur. Aynı anda ikinci ABYS örneği açılmaz.
 
