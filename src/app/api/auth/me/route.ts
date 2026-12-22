@@ -30,5 +30,6 @@ export async function GET() {
       sectorId: session.sectorId,
     },
     passwordChangeRequired,
+    ...(session.mfaEnrollmentRequired ? { mfaEnrollmentRequired: true } : {}),
   });
 }

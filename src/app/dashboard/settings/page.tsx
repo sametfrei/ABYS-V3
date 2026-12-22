@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { UserManagement } from "@/components/UserManagement";
 import { ChangePassword } from "@/components/ChangePassword";
+import { MfaSettings } from "@/components/MfaSettings";
 import { SessionManagement } from "@/components/SessionManagement";
 import { GovernancePolicySettings } from "@/components/GovernancePolicySettings";
 import { useSession } from "@/lib/use-session";
@@ -93,6 +94,7 @@ export default function SettingsPage() {
         )}
       </div>
       <ChangePassword />
+      <MfaSettings />
       <SessionManagement />
       <GovernancePolicySettings />
       {hasPermission(session.role, "manage_users") && <UserManagement />}

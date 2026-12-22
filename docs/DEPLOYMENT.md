@@ -46,6 +46,9 @@ ABYS_DB_IDLE_TIMEOUT_MS=30000
 - `PGSSLMODE=require` TLS'i zorunlu kılar. Sertifika doğrulamasını kapatmak gerekiyorsa yalnızca sağlayıcının gereksinimi doğrulandıktan sonra `PGSSL_REJECT_UNAUTHORIZED=false` kullanın.
 - Pool en az iki bağlantı tutar: migration advisory lock bağlantısı ile migration transaction bağlantısı birbirinden ayrıdır.
 - Migration'lar transaction içinde uygulanır; PostgreSQL modunda uygulama örnekleri arası session advisory lock kullanılır.
+- **Satır düzeyi güvenlik (kurum ayrımının ikinci katı):** PostgreSQL modunda `org_id` taşıyan her tabloya migration turunun sonunda RLS politikası uygulanır; istek, oturum/API anahtarı/webhook doğrulandığı anda tek kuruma bağlanır. Uygulama kullanıcısı `SUPERUSER` veya `BYPASSRLS` ise üretim sunucusu açılmaz. Kullanıcıyı şöyle oluşturun: `CREATE ROLE abys LOGIN PASSWORD '…' NOSUPERUSER NOBYPASSRLS; CREATE DATABASE abys OWNER abys;`
+- Bağlantı doğrudan ya da **oturum modlu** havuz olmalıdır; işlem (transaction) modlu PgBouncer/pooler adresi kullanılmaz (kurum kapsamı ve migration kilidi oturum düzeyindedir).
+- RLS kapsamı dışındaki tablolar kuruma ait veri taşımaz (kur bültenleri, dış API önbelleği) veya kurum listesinin kendisidir (`organizations`).
 - DB kullanıcısına migration DDL yetkisi ve çalışma zamanı DML yetkisi gerekir. Secret'ı repoya veya loglara koymayın.
 - Migration 18 henüz uygulanmamış veritabanlarında `ABYS_MIGRATION_18_APPROVED=true` açık onayı ister. 28 Kasım 2026 itibarıyla Mac üzerindeki `.data/abys-db` yerel veritabanına onaylı migration uygulanmış ve sağlık kontrolünde `schemaReady=true` doğrulanmıştır; uzak production PostgreSQL henüz kurulmamıştır.
 
@@ -66,6 +69,27 @@ curl -s http://127.0.0.1:3000/api/health | jq '.build'
 > **En sık hata:** `docker compose up -d` **imajı yeniden derlemez.**
 > Kod güncellenir, eski imaj çalışmaya devam eder. `--build` zorunludur.
 > `--force-recreate` olmadan da eski konteyner ayakta kalabilir.
+
+### İnternete açılış (HTTPS)
+
+Uygulama portu yalnızca `127.0.0.1`'e bağlıdır; dışarıya Caddy (HTTPS, otomatik sertifika) açılır. Alan adının A kaydı sunucuyu göstermeli, 80 ve 443 açık olmalıdır. Sunucudaki `.env`:
+
+```bash
+ABYS_DOMAIN=abys.ornek.com
+ABYS_TRUSTED_ORIGINS=https://abys.ornek.com
+ABYS_TRUST_PROXY=1
+ABYS_MFA_ENCRYPTION_KEY=   # openssl rand -hex 32 — yedekleyin; kaybolursa kullanıcılar kurtarma koduyla girer
+```
+
+```bash
+docker compose --profile public up -d --build
+```
+
+`ABYS_TRUSTED_ORIGINS` genel bir adres içerdiğinde üretim sunucusu; https olmayan adres, `AUTH_COOKIE_SECURE=false`, eksik `ABYS_TRUST_PROXY` veya eksik MFA anahtarıyla **açılmaz**. HSTS bu durumda kendiliğinden gönderilir.
+
+**İki adımlı doğrulama:** Ayarlar sayfasından açılır. İnternete açık kurulumda `owner` ve `sys_admin` hesapları kurulumu tamamlamadan panele giremez (`ABYS_REQUIRE_ADMIN_MFA=1/0` ile zorlanabilir/kapatılabilir). Telefonunu ve kurtarma kodlarını kaybeden kullanıcıyı başka bir yönetici Ayarlar → Kullanıcılar'dan sıfırlar. Tek yönetici kilitlenirse sunucuda, kimliği doğrulandıktan sonra: `DELETE FROM user_mfa WHERE user_id = (SELECT id FROM users WHERE email = '…');` (önce `SET abys.org_scope = '*';`). SSO ile girişte ikinci adım kimlik sağlayıcının sorumluluğundadır.
+
+**Giriş denemesi sınırı** veritabanında tutulur (hesap başına 15 dakikada 5); yeniden başlatma veya birden çok örnek sınırı sıfırlamaz.
 
 ### Ters proxy, CSRF ve webhook güvenlik ayarları
 

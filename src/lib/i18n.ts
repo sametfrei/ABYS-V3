@@ -484,6 +484,30 @@ export type ShellKey =
   | "pwChange.body"
   | "pwChange.continue"
   | "pwChange.logout"
+  | "mfa.codeRequired"
+  | "mfa.codeInvalid"
+  | "mfa.unavailable"
+  | "mfa.alreadyEnabled"
+  | "mfa.failed"
+  | "mfa.title"
+  | "mfa.help"
+  | "mfa.on"
+  | "mfa.off"
+  | "mfa.enable"
+  | "mfa.disable"
+  | "mfa.confirm"
+  | "mfa.code"
+  | "mfa.setupBody"
+  | "mfa.openApp"
+  | "mfa.recoveryTitle"
+  | "mfa.recoveryBody"
+  | "mfa.recoverySaved"
+  | "mfa.loginHint"
+  | "mfa.requiredTitle"
+  | "mfa.requiredBody"
+  | "mfa.reset"
+  | "mfa.resetConfirm"
+  | "mfa.resetDone"
   | "api.actions.invalidId"
   | "api.actions.invalidStatus"
   | "api.outcomes.invalidDecisionId"
@@ -3518,6 +3542,102 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "pwChange.continue": { tr: "Panele devam et", en: "Continue to dashboard" },
   "pwChange.logout": { tr: "Çıkış yap", en: "Sign out" },
+  "mfa.codeRequired": {
+    tr: "Doğrulama uygulamanızdaki 6 haneli kodu girin.",
+    en: "Enter the 6-digit code from your authenticator app.",
+  },
+  "mfa.codeInvalid": {
+    tr: "Doğrulama kodu hatalı veya daha önce kullanılmış.",
+    en: "The verification code is wrong or was already used.",
+  },
+  "mfa.unavailable": {
+    tr: "İki adımlı doğrulama bu kurulumda yapılandırılmamış.",
+    en: "Two-step verification is not configured on this installation.",
+  },
+  "mfa.alreadyEnabled": {
+    tr: "İki adımlı doğrulama zaten açık.",
+    en: "Two-step verification is already on.",
+  },
+  "mfa.failed": {
+    tr: "İşlem tamamlanamadı. Tekrar deneyin.",
+    en: "The request could not be completed. Try again.",
+  },
+  "mfa.title": {
+    tr: "İki adımlı doğrulama",
+    en: "Two-step verification",
+  },
+  "mfa.help": {
+    tr: "Girişte parolaya ek olarak telefonunuzdaki doğrulama uygulamasının (Google Authenticator, Microsoft Authenticator vb.) ürettiği kod istenir. Parolanız çalınsa bile hesabınıza girilemez.",
+    en: "Sign-in asks for a code from the authenticator app on your phone (Google Authenticator, Microsoft Authenticator, etc.) in addition to your password. A stolen password alone cannot open your account.",
+  },
+  "mfa.on": {
+    tr: "Açık",
+    en: "On",
+  },
+  "mfa.off": {
+    tr: "Kapalı",
+    en: "Off",
+  },
+  "mfa.enable": {
+    tr: "Aç",
+    en: "Turn on",
+  },
+  "mfa.disable": {
+    tr: "Kapat",
+    en: "Turn off",
+  },
+  "mfa.confirm": {
+    tr: "Kodu doğrula ve aç",
+    en: "Verify code and turn on",
+  },
+  "mfa.code": {
+    tr: "Doğrulama kodu",
+    en: "Verification code",
+  },
+  "mfa.setupBody": {
+    tr: "Doğrulama uygulamasında “Kurulum anahtarı gir” seçeneğini açın, aşağıdaki anahtarı yazın (tür: zamana dayalı) ve uygulamanın gösterdiği 6 haneli kodu girin.",
+    en: "In your authenticator app choose “Enter a setup key”, type the key below (type: time-based) and enter the 6-digit code it shows.",
+  },
+  "mfa.openApp": {
+    tr: "Telefondaysanız doğrulama uygulamasında aç",
+    en: "On your phone? Open in the authenticator app",
+  },
+  "mfa.recoveryTitle": {
+    tr: "Kurtarma kodlarınızı şimdi kaydedin",
+    en: "Save your recovery codes now",
+  },
+  "mfa.recoveryBody": {
+    tr: "Telefonunuzu kaybederseniz bu kodlarla girersiniz. Her kod bir kez kullanılır ve kodlar bir daha gösterilmez.",
+    en: "Use these to sign in if you lose your phone. Each code works once and they are not shown again.",
+  },
+  "mfa.recoverySaved": {
+    tr: "Kaydettim",
+    en: "I saved them",
+  },
+  "mfa.loginHint": {
+    tr: "Telefonunuz yanınızda değilse kurtarma kodlarınızdan birini yazabilirsiniz.",
+    en: "If you don't have your phone, you can enter one of your recovery codes.",
+  },
+  "mfa.requiredTitle": {
+    tr: "Hesabınızı koruyun",
+    en: "Protect your account",
+  },
+  "mfa.requiredBody": {
+    tr: "Yönetici hesaplarında iki adımlı doğrulama zorunludur. Kurulumu tamamlayınca panele devam edebilirsiniz.",
+    en: "Two-step verification is mandatory for administrator accounts. You can continue to the dashboard after setting it up.",
+  },
+  "mfa.reset": {
+    tr: "İki adımlı doğrulamayı sıfırla",
+    en: "Reset two-step verification",
+  },
+  "mfa.resetConfirm": {
+    tr: "Emin misiniz? Sıfırla",
+    en: "Are you sure? Reset",
+  },
+  "mfa.resetDone": {
+    tr: "İki adımlı doğrulama kaldırıldı; kullanıcı yeniden kurabilir.",
+    en: "Two-step verification was removed; the user can set it up again.",
+  },
   "api.actions.invalidId": {
     tr: "Geçersiz aksiyon kimliği.",
     en: "Invalid action id.",

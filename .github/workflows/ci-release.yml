@@ -54,6 +54,9 @@ jobs:
           }
           console.log("Compose startup migration mode:", mode);
           NODE
+          docker compose --profile public config --quiet
+          docker run --rm -e ABYS_DOMAIN=abys.example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       - name: ESLint
         run: npm run lint
@@ -68,6 +71,20 @@ jobs:
         env:
           ABYS_MIGRATION_18_APPROVED: "true"
         run: npx vitest run tests/organizations.test.ts
+
+      - name: Tenant isolation on a real PostgreSQL server (row level security)
+        run: |
+          docker run -d --name abys-pg -e POSTGRES_PASSWORD=ci -p 127.0.0.1:55432:5432 postgres:17-alpine
+          for _ in $(seq 1 30); do
+            docker exec abys-pg psql -h 127.0.0.1 -U postgres -c 'select 1' >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker exec -e PGPASSWORD=ci abys-pg psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE abys LOGIN PASSWORD 'abys' NOSUPERUSER NOBYPASSRLS" \
+            -c "CREATE DATABASE abys_rls OWNER abys"
+          ABYS_TEST_PG_URL=postgresql://abys:abys@127.0.0.1:55432/abys_rls \
+            npx vitest run tests/postgres-row-security.test.ts
+          docker rm -f abys-pg
 
       - name: Production dependency audit
         run: npm audit --omit=dev

@@ -1,0 +1,13 @@
+# ABYS genel giriş noktası. Sertifikayı Let's Encrypt'ten kendisi alır ve yeniler;
+# HTTP isteklerini HTTPS'e yönlendirir. İstemcinin gönderdiği X-Forwarded-* başlıklarına
+# güvenmez, gerçek IP'yi kendisi yazar (ABYS_TRUST_PROXY=1 bunun için güvenlidir).
+{$ABYS_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 12MB
+	}
+	header -Server
+	reverse_proxy abys:3000 {
+		flush_interval -1
+	}
+}

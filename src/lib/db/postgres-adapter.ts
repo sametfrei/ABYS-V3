@@ -31,8 +31,45 @@ function connectionFor(queryable: PgQueryable): Transaction {
 export class PostgresDatabaseAdapter {
   private readonly connection: Transaction;
 
-  constructor(private readonly pool: PgPool) {
-    this.connection = connectionFor(pool);
+  /** Bağlantının şu anki `abys.org_scope` değeri; yalnızca değişince yeniden ayarlanır. */
+  private readonly clientScope = new WeakMap<object, string>();
+
+  /**
+   * `orgScope` verilirse her sorgu/transaction, o anki kurum kapsamı bağlantıya
+   * yazıldıktan sonra çalışır (satır düzeyi güvenlik; bkz. row-security.ts).
+   * Kapsam oturum düzeyinde tutulduğundan işlem (transaction) modlu bir PgBouncer
+   * ile kullanılamaz — migration kilidi de aynı nedenle doğrudan bağlantı ister.
+   */
+  constructor(private readonly pool: PgPool, private readonly orgScope?: () => string) {
+    this.connection = orgScope
+      ? connectionFor({
+          query: (sql, params) => this.withClient((client) => client.query(sql, params) as never),
+        })
+      : connectionFor(pool);
+  }
+
+  private async withClient<T>(callback: (client: PoolClient) => Promise<T>): Promise<T> {
+    // Kapsam, havuz beklenmeden önce çağıranın bağlamından okunur.
+    const scope = this.orgScope?.();
+    const client = await this.pool.connect() as PoolClient;
+    let broken: Error | undefined;
+    try {
+      if (scope !== undefined && this.clientScope.get(client) !== scope) {
+        this.clientScope.delete(client);
+        try {
+          await client.query("SELECT set_config('abys.org_scope', $1, false)", [scope]);
+        } catch (error) {
+          broken = error as Error;
+          throw error;
+        }
+        this.clientScope.set(client, scope);
+      }
+      return await callback(client);
+    } finally {
+      // Kapsamı ayarlanamayan bağlantı havuza geri verilmez.
+      if (broken) client.release(broken);
+      else client.release();
+    }
   }
 
   query<T extends Record<string, unknown> = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<Results<T>> {
@@ -44,22 +81,21 @@ export class PostgresDatabaseAdapter {
   }
 
   async transaction<T>(callback: (tx: Transaction) => Promise<T>): Promise<T> {
-    const client = await this.pool.connect() as PoolClient;
-    try {
-      await client.query("BEGIN");
-      const result = await callback(connectionFor(client));
-      await client.query("COMMIT");
-      return result;
-    } catch (error) {
+    return this.withClient(async (client) => {
       try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Preserve the original transaction error.
+        await client.query("BEGIN");
+        const result = await callback(connectionFor(client));
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        try {
+          await client.query("ROLLBACK");
+        } catch {
+          // Preserve the original transaction error.
+        }
+        throw error;
       }
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   async withMigrationLock<T>(callback: () => Promise<T>): Promise<T> {

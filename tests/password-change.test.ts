@@ -106,6 +106,7 @@ describe("POST /api/auth/password (self-service parola değiştirme)", () => {
 
   it("beş hatalı mevcut parola denemesinden sonra 429 + Retry-After döner", async () => {
     resetRateLimits();
+    await getDb().query("DELETE FROM auth_throttle");
     nextHeaders.__setTestCookie(SESSION_COOKIE, session);
     for (let i = 0; i < 5; i++) {
       const r = await changePassword(
@@ -119,6 +120,7 @@ describe("POST /api/auth/password (self-service parola değiştirme)", () => {
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("retry-after")).toMatch(/^\d+$/);
     resetRateLimits();
+    await getDb().query("DELETE FROM auth_throttle");
   });
 
   it("geçerli değişiklikte parola güncellenir, diğer oturumlar iptal edilir, audit'e parola yazılmaz", async () => {

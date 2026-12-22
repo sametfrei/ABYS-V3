@@ -146,4 +146,17 @@ describe("production startup configuration preflight", () => {
       "ABYS_BOOTSTRAP_TOKEN en az 32 karakter olmalı.",
     ]);
   });
+
+  it("refuses a public deployment with missing security settings", () => {
+    const base = { NODE_ENV: "production", ABYS_TRUSTED_ORIGINS: "https://abys.example.com" };
+    const errors = startupConfigurationErrors({ ...base, AUTH_COOKIE_SECURE: "false" }).join("\n");
+    expect(errors).toMatch(/AUTH_COOKIE_SECURE/);
+    expect(errors).toMatch(/ABYS_TRUST_PROXY/);
+    expect(errors).toMatch(/ABYS_MFA_ENCRYPTION_KEY/);
+    expect(startupConfigurationErrors({ ...base, ABYS_TRUSTED_ORIGINS: "http://abys.example.com" }).join()).toMatch(/https/);
+    expect(
+      startupConfigurationErrors({ ...base, ABYS_TRUST_PROXY: "1", ABYS_MFA_ENCRYPTION_KEY: "ab".repeat(32) })
+    ).toEqual([]);
+    expect(startupConfigurationErrors({ NODE_ENV: "production", ABYS_TRUSTED_ORIGINS: "http://127.0.0.1:3100" })).toEqual([]);
+  });
 });

@@ -1,3 +1,4 @@
+import { runAsSystem } from "../org-scope";
 import { randomBytes } from "crypto";
 import { getDb, migrate } from "../client";
 import type { AiUsage } from "@/lib/ai/usage";
@@ -81,11 +82,12 @@ export async function aiUsageLast24h(orgId: string): Promise<{ calls: number; cr
 /** Kurulum geneli (tüm kurumlar) son 24 saatteki ücretli AI çağrı sayısı (P0.5 kurulum tavanı). */
 export async function aiUsageGlobalLast24h(): Promise<number> {
   await migrate();
-  const result = await getDb().query<{ calls: string | number | null }>(
+  // Kurulum tavanı tüm kurumları sayar; kurum kapsamında çalışırsa tavan delinir.
+  const result = await runAsSystem(() => getDb().query<{ calls: string | number | null }>(
     `SELECT COALESCE(SUM(COALESCE(call_count, 1)), 0) AS calls
        FROM model_runs
       WHERE created_at > now() - interval '24 hours'
         AND provider NOT IN ('deterministic', 'ollama')`
-  );
+  ));
   return Number(result.rows[0]?.calls ?? 0);
 }

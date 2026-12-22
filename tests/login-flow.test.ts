@@ -86,6 +86,7 @@ afterAll(async () => {
 describe("Kurumsal login akışı", () => {
   it("giriş isteği demo kurum veya demo kullanıcı tohumlamaz", async () => {
     resetRateLimits();
+    await getDb().query("DELETE FROM auth_throttle");
     const before = await getDb().query<{ users: number; demo_users: number }>(
       `SELECT count(*)::int AS users,
               count(*) FILTER (WHERE email = 'ceo@tais.demo')::int AS demo_users
@@ -164,6 +165,7 @@ describe("Kurumsal login akışı", () => {
 
   it("parola kırpılmaz: baş/son boşluklu deneme reddedilir", async () => {
     resetRateLimits();
+    await getDb().query("DELETE FROM auth_throttle");
     const response = await POST(
       loginRequest(TEST_EMAIL, `  ${TEST_PASSWORD}  `, "203.0.113.77")
     );
@@ -172,6 +174,7 @@ describe("Kurumsal login akışı", () => {
 
   it("yanlış tipli e-posta/parola 500 değil 400 döner", async () => {
     resetRateLimits();
+    await getDb().query("DELETE FROM auth_throttle");
     const res = await POST(
       new NextRequest("http://127.0.0.1/api/auth/login", {
         method: "POST",
@@ -196,6 +199,7 @@ describe("Kurumsal login akışı", () => {
 describe("login rate limiting (kaba kuvvet koruması)", () => {
   it("beş başarısız denemeden sonra aynı e-posta+IP için 429 + Retry-After döner", async () => {
     resetRateLimits();
+    await getDb().query("DELETE FROM auth_throttle");
     for (let i = 0; i < 5; i++) {
       const response = await POST(
         loginRequest(TEST_EMAIL, "yanlis-parola", "198.51.100.11")
@@ -213,6 +217,7 @@ describe("login rate limiting (kaba kuvvet koruması)", () => {
 
   it("aynı IP'den farklı e-posta, IP tavanına kadar engellenmez", async () => {
     resetRateLimits();
+    await getDb().query("DELETE FROM auth_throttle");
     for (let i = 0; i < 5; i++) {
       await POST(loginRequest(TEST_EMAIL, "yanlis", "198.51.100.12"));
     }
@@ -226,6 +231,7 @@ describe("login rate limiting (kaba kuvvet koruması)", () => {
 
   it("başarılı giriş e-posta+IP sayacını sıfırlar", async () => {
     resetRateLimits();
+    await getDb().query("DELETE FROM auth_throttle");
     for (let i = 0; i < 4; i++) {
       await POST(loginRequest(TEST_EMAIL, "yanlis", "198.51.100.13"));
     }

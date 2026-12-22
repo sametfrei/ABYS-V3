@@ -14,6 +14,7 @@ import {
   setUserPassword,
   updateUser,
 } from "@/lib/db/repos/users";
+import { removeMfa } from "@/lib/db/repos/mfa";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { localizedError, permissionDenied } from "@/lib/api-i18n";
 
@@ -30,10 +31,12 @@ const updateUserSchema = z
     status: z.enum(["active", "disabled"], "durum active veya disabled olmalı").optional(),
     // Yönetici geçici parola sıfırlayabilir; parola audit'e asla yazılmaz.
     password: passwordSchema.optional(),
+    // Telefonunu kaybeden kullanıcı için iki adımlı doğrulamayı kaldırır.
+    resetMfa: z.literal(true).optional(),
   })
   .refine(
-    (v) => v.role !== undefined || v.status !== undefined || v.password !== undefined,
-    { message: "en az bir alan (role, status veya password) gerekli" }
+    (v) => v.role !== undefined || v.status !== undefined || v.password !== undefined || v.resetMfa,
+    { message: "en az bir alan (role, status, password veya resetMfa) gerekli" }
   );
 
 async function requireManageUsers(req?: NextRequest): Promise<
@@ -73,7 +76,7 @@ export async function PATCH(
 
   const parsed = await parseBody(req, updateUserSchema);
   if (!parsed.ok) return parsed.response;
-  const { role, status, password } = parsed.data;
+  const { role, status, password, resetMfa } = parsed.data;
 
   // Kullanıcı yönetebilen son aktif hesap (sys_admin veya owner) bu yetkiyi kaybedemez.
   const isAdminRole = (value: string) => value === "sys_admin" || value === "owner";
@@ -116,11 +119,17 @@ export async function PATCH(
     await getDb().query("DELETE FROM sessions WHERE user_id = $1 AND org_id = $2", [id, auth.session.orgId]);
   }
 
+  if (resetMfa) {
+    await removeMfa(auth.session.orgId, id);
+    await getDb().query("DELETE FROM sessions WHERE user_id = $1 AND org_id = $2", [id, auth.session.orgId]);
+  }
+
   const changes = [
     role !== undefined && role !== target.role ? `rol: ${target.role} → ${role}` : null,
     status !== undefined && status !== target.status ? `durum: ${target.status} → ${status}` : null,
     // Parola değeri asla audit'e yazılmaz.
     password !== undefined ? "parola sıfırlandı" : null,
+    resetMfa ? "iki adımlı doğrulama sıfırlandı" : null,
   ].filter(Boolean);
 
   await recordAuditEvent({

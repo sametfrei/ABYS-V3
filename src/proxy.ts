@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildContentSecurityPolicy, createNonce } from "@/lib/security/csp";
 import { checkCsrf } from "@/lib/security/csrf";
+import { strictTransportSecurity } from "@/lib/security/hsts";
 import {
   apiBlockedByPasswordChange,
   PASSWORD_CHANGE_COOKIE,
@@ -17,6 +18,13 @@ import { LOCALE_COOKIE, parseLocale, t } from "@/lib/i18n";
  * dokunulmaz; yalnızca CSRF Origin kontrolü yapılır.
  */
 export function proxy(request: NextRequest) {
+  const response = handle(request);
+  const hsts = strictTransportSecurity();
+  if (hsts) response.headers.set("Strict-Transport-Security", hsts);
+  return response;
+}
+
+function handle(request: NextRequest): NextResponse {
   // API: durum değiştiren isteklerde Origin doğrulaması (bkz. lib/security/csrf.ts).
   if (request.nextUrl.pathname.startsWith("/api/")) {
     const verdict = checkCsrf({ method: request.method, url: request.nextUrl, headers: request.headers });

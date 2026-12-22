@@ -1,3 +1,4 @@
+import { runAsSystem } from "../org-scope";
 import { getDb, migrate } from "../client";
 
 /**
@@ -114,7 +115,7 @@ export async function getOrganizationConsolidation(
   rootId: string
 ): Promise<OrgConsolidationRow[]> {
   await migrate();
-  const r = await getDb().query<ConsolidationDbRow>(
+  const r = await runAsSystem(() => getDb().query<ConsolidationDbRow>(
     `WITH RECURSIVE tree AS (
        SELECT id, name, kind, currency, 0 AS depth
          FROM organizations WHERE id = $1
@@ -136,7 +137,7 @@ export async function getOrganizationConsolidation(
            AND a.due_at IS NOT NULL AND a.due_at < now()) AS overdue_actions
      FROM tree t ORDER BY t.depth ASC, t.name ASC`,
     [rootId]
-  );
+  ));
   return r.rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -179,7 +180,7 @@ export async function getTopOpenDecisions(
   limit = 3
 ): Promise<PriorityDecision[]> {
   await migrate();
-  const r = await getDb().query<PriorityDbRow>(
+  const r = await runAsSystem(() => getDb().query<PriorityDbRow>(
     `WITH RECURSIVE tree AS (
        SELECT id, 0 AS depth FROM organizations WHERE id = $1
        UNION ALL
@@ -199,7 +200,7 @@ export async function getTopOpenDecisions(
                c.created_at ASC
       LIMIT $2`,
     [rootId, limit]
-  );
+  ));
   return r.rows.map((row) => ({
     id: row.id,
     orgId: row.org_id,

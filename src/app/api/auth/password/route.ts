@@ -12,6 +12,9 @@ import { isKnownDemoPassword } from "@/lib/auth/server-password-schema";
 import { LEGACY_DEMO_PASSWORD_AUDIT_TYPE } from "@/lib/auth/password-change";
 import { PASSWORD_CHANGE_COOKIE } from "@/lib/auth/password-change-gate";
 import { SESSION_COOKIE } from "@/lib/auth/core";
+import { mfaRequiredForRole } from "@/lib/auth/mfa-policy";
+import { clearAttempts, reserveAttempt } from "@/lib/auth/shared-throttle";
+import { isMfaEnabled } from "@/lib/db/repos/mfa";
 import { parseBody } from "@/lib/validation";
 import { passwordSchema } from "@/lib/password-policy";
 import { setUserPassword } from "@/lib/db/repos/users";
@@ -60,6 +63,14 @@ export async function POST(req: NextRequest) {
   if (!parsed.ok) return parsed.response;
   const { currentPassword, newPassword } = parsed.data;
 
+  const throttleKey = `password:${session.userId}`;
+  const shared = await reserveAttempt(throttleKey, 5);
+  if (!shared.allowed) {
+    return localizedError(req, "api.auth.tooManyPasswordAttempts", 429, {
+      headers: { "Retry-After": String(shared.retryAfterSec) },
+    });
+  }
+
   const r = await getDb().query<{ password_hash: string }>(
     "SELECT password_hash FROM users WHERE id = $1 AND org_id = $2 AND status = 'active'",
     [session.userId, session.orgId]
@@ -70,6 +81,7 @@ export async function POST(req: NextRequest) {
     return localizedError(req, "api.auth.currentPasswordInvalid", 400);
   }
   resetPasswordRate(session.userId);
+  await clearAttempts(throttleKey);
 
   if (currentPassword === newPassword) {
     return localizedError(req, "api.auth.passwordSame", 400);
@@ -95,7 +107,9 @@ export async function POST(req: NextRequest) {
   );
   // Zorunlu değişiklik tamamlandı: mevcut oturum normal oturuma döner.
   if (session.passwordChangeRequired && session.storageId) {
-    await clearPasswordChangeRequirement(session.storageId);
+    const mfaEnrollmentRequired =
+      mfaRequiredForRole(session.role) && !(await isMfaEnabled(session.orgId, session.userId));
+    await clearPasswordChangeRequirement(session.storageId, mfaEnrollmentRequired);
     await recordAuditEvent({
       orgId: session.orgId,
       actor: session.displayName,

@@ -1,3 +1,5 @@
+import { isPublicDeployment } from "./auth/mfa-policy";
+
 type StartupEnv = Record<string, string | undefined>;
 
 const AI_POLICIES = new Set([
@@ -131,6 +133,27 @@ export function startupConfigurationErrors(env: StartupEnv): string[] {
   const webhookKey = env.ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY?.trim();
   if (webhookKey && !/^[a-f0-9]{64}$/i.test(webhookKey)) {
     errors.push("ABYS_WEBHOOK_SECRET_ENCRYPTION_KEY tam 32 baytlık hex anahtar (64 hex karakter) olmalı.");
+  }
+
+  const mfaKey = env.ABYS_MFA_ENCRYPTION_KEY?.trim();
+  if (mfaKey && !/^[a-f0-9]{64}$/i.test(mfaKey)) {
+    errors.push("ABYS_MFA_ENCRYPTION_KEY tam 32 baytlık hex anahtar (64 hex karakter) olmalı.");
+  }
+
+  // Genel adresi olan kurulum internete açıktır: eksik güvenlik ayarıyla açılmaz.
+  if (env.NODE_ENV === "production" && isPublicDeployment(env)) {
+    if ((env.ABYS_TRUSTED_ORIGINS ?? "").split(",").some((o) => /^http:\/\/(?!localhost\b|127\.0\.0\.1\b|\[::1\])/i.test(o.trim()))) {
+      errors.push("ABYS_TRUSTED_ORIGINS genel adresleri https olmalı.");
+    }
+    if (env.AUTH_COOKIE_SECURE?.trim().toLowerCase() === "false") {
+      errors.push("İnternete açık kurulumda AUTH_COOKIE_SECURE=false kullanılamaz.");
+    }
+    if (!["1", "true"].includes(env.ABYS_TRUST_PROXY?.trim().toLowerCase() ?? "")) {
+      errors.push("İnternete açık kurulumda ABYS_TRUST_PROXY=1 zorunludur; yoksa giriş deneme sınırı tüm kullanıcılar için ortak olur.");
+    }
+    if (!mfaKey && !webhookKey) {
+      errors.push("İnternete açık kurulumda iki adımlı doğrulama için ABYS_MFA_ENCRYPTION_KEY zorunludur (openssl rand -hex 32).");
+    }
   }
 
   const bootstrapToken = env.ABYS_BOOTSTRAP_TOKEN?.trim();

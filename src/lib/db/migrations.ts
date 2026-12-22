@@ -1942,5 +1942,29 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX action_blockers_org ON action_blockers(org_id, raised_at DESC);
     `,
   },
+  {
+    id: 65,
+    name: "giris guvenligi: iki adimli dogrulama ve kalici deneme sayaci",
+    sql: `
+      -- Yıkıcı değil: yalnızca iki yeni tablo. TOTP sırrı uygulama anahtarıyla şifreli,
+      -- kurtarma kodları ve sayaç anahtarları yalnızca hash olarak saklanır.
+      CREATE TABLE user_mfa (
+        user_id         TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        org_id          TEXT NOT NULL REFERENCES organizations(id),
+        secret          TEXT NOT NULL,
+        last_step       BIGINT NOT NULL DEFAULT 0,
+        recovery_hashes JSONB NOT NULL DEFAULT '[]'::jsonb,
+        enabled_at      TIMESTAMPTZ,
+        created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX user_mfa_org ON user_mfa(org_id);
+      CREATE TABLE auth_throttle (
+        key      TEXT PRIMARY KEY,
+        count    INTEGER NOT NULL,
+        reset_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE INDEX auth_throttle_reset ON auth_throttle(reset_at);
+    `,
+  },
 
 ];

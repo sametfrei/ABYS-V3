@@ -5,6 +5,7 @@ import {
   SESSION_COOKIE,
   type SessionInfo,
 } from "./core";
+import { MFA_SETUP_PATH } from "./mfa-policy";
 import { CHANGE_PASSWORD_PATH } from "./password-change-gate";
 
 /**
@@ -23,7 +24,7 @@ async function readSessionFromCookies(): Promise<SessionInfo | null> {
 /** Tam yetkili oturum; parola değişikliği bekleyen oturumlar için null. */
 export async function getSessionFromCookies(): Promise<SessionInfo | null> {
   const session = await readSessionFromCookies();
-  return session && !session.passwordChangeRequired ? session : null;
+  return session && !session.passwordChangeRequired && !session.mfaEnrollmentRequired ? session : null;
 }
 
 /**
@@ -34,6 +35,7 @@ export async function requireSession(): Promise<SessionInfo> {
   const session = await readSessionFromCookies();
   if (!session) redirect("/login");
   if (session.passwordChangeRequired) redirect(CHANGE_PASSWORD_PATH);
+  if (session.mfaEnrollmentRequired) redirect(MFA_SETUP_PATH);
   return session;
 }
 
@@ -48,5 +50,7 @@ export async function requireSessionAllowingPasswordChange(): Promise<SessionInf
 export async function redirectIfAuthenticated(): Promise<void> {
   const session = await readSessionFromCookies();
   if (!session) return;
-  redirect(session.passwordChangeRequired ? CHANGE_PASSWORD_PATH : "/dashboard");
+  redirect(
+    session.passwordChangeRequired ? CHANGE_PASSWORD_PATH : session.mfaEnrollmentRequired ? MFA_SETUP_PATH : "/dashboard"
+  );
 }

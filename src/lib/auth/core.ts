@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { getDb, migrate } from "@/lib/db/client";
+import { bindRequestOrg } from "@/lib/db/org-scope";
 import { SESSION_COOKIE_NAME } from "./password-change-gate";
 
 /**
@@ -64,9 +65,18 @@ const PASSWORD_CHANGE_PREFIX = "p:";
 export function passwordChangeStorageKey(token: string): string {
   return PASSWORD_CHANGE_PREFIX + tokenDigest(token);
 }
+/**
+ * İki adımlı doğrulama kurması zorunlu yönetici oturumları "e:" önekiyle
+ * saklanır; "p:" gibi `getSession` tarafından döndürülmez, yalnızca kurulum
+ * ucu ve sayfası görür.
+ */
+const MFA_ENROLLMENT_PREFIX = "e:";
+export function mfaEnrollmentStorageKey(token: string): string {
+  return MFA_ENROLLMENT_PREFIX + tokenDigest(token);
+}
 /** Oturum listesinde gösterilen kimlik: asla kullanılabilir belirteç değildir. */
 export function publicSessionId(storageId: string): string {
-  return storageId.startsWith("h:") || storageId.startsWith(PASSWORD_CHANGE_PREFIX)
+  return ["h:", PASSWORD_CHANGE_PREFIX, MFA_ENROLLMENT_PREFIX].some((prefix) => storageId.startsWith(prefix))
     ? storageId
     : sessionStorageKey(storageId);
 }
@@ -83,20 +93,24 @@ export interface SessionInfo {
   storageId?: string;
   /** M8: true ise oturum yalnızca parola değiştirme/me/çıkış için kullanılabilir. */
   passwordChangeRequired?: boolean;
+  /** true ise oturum yalnızca iki adımlı doğrulama kurulumu/me/çıkış için kullanılabilir. */
+  mfaEnrollmentRequired?: boolean;
 }
 
 export async function createSession(
   userId: string,
   orgId: string,
   userAgent?: string | null,
-  options: { passwordChangeRequired?: boolean } = {}
+  options: { passwordChangeRequired?: boolean; mfaEnrollmentRequired?: boolean } = {}
 ): Promise<string> {
   await migrate();
   const id = randomBytes(32).toString("hex");
   const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   const storageId = options.passwordChangeRequired
     ? passwordChangeStorageKey(id)
-    : sessionStorageKey(id);
+    : options.mfaEnrollmentRequired
+      ? mfaEnrollmentStorageKey(id)
+      : sessionStorageKey(id);
   await getDb().query(
     "INSERT INTO sessions (id, user_id, org_id, expires_at, user_agent) VALUES ($1, $2, $3, $4, $5)",
     [storageId, userId, orgId, expires, normalizeUserAgent(userAgent)]
@@ -107,14 +121,21 @@ export async function createSession(
 /**
  * Zorunlu parola değişikliği tamamlanınca oturumu normale çevirir: "p:<hash>"
  * kaydı aynı hash ile "h:<hash>" olur, böylece çerez değişmeden geçerli kalır.
+ * Rol ayrıca iki adımlı doğrulama gerektiriyorsa oturum önce o kuruluma geçer.
  */
-export async function clearPasswordChangeRequirement(storageId: string): Promise<void> {
+export async function clearPasswordChangeRequirement(storageId: string, mfaEnrollmentRequired = false): Promise<void> {
   if (!storageId.startsWith(PASSWORD_CHANGE_PREFIX)) return;
+  await renameSession(storageId, mfaEnrollmentRequired ? MFA_ENROLLMENT_PREFIX : "h:");
+}
+
+/** İki adımlı doğrulama kurulunca bekleyen oturumu normale çevirir. */
+export async function clearMfaEnrollmentRequirement(storageId: string): Promise<void> {
+  if (storageId.startsWith(MFA_ENROLLMENT_PREFIX)) await renameSession(storageId, "h:");
+}
+
+async function renameSession(storageId: string, prefix: string): Promise<void> {
   await migrate();
-  await getDb().query("UPDATE sessions SET id = $2 WHERE id = $1", [
-    storageId,
-    "h:" + storageId.slice(PASSWORD_CHANGE_PREFIX.length),
-  ]);
+  await getDb().query("UPDATE sessions SET id = $2 WHERE id = $1", [storageId, prefix + storageId.slice(2)]);
 }
 
 /** User-Agent yalnızca cihaz ayırt etmek için saklanır; sınırlı ve normalize. */
@@ -130,12 +151,12 @@ function normalizeUserAgent(value: string | null | undefined): string | null {
  */
 export async function getSession(sessionId: string | undefined): Promise<SessionInfo | null> {
   const session = await getSessionAllowingPasswordChange(sessionId);
-  if (!session || session.passwordChangeRequired) return null;
+  if (!session || session.passwordChangeRequired || session.mfaEnrollmentRequired) return null;
   return session;
 }
 
 /**
- * Parola değişikliği bekleyen oturumları da döndürür (`passwordChangeRequired`
+ * Parola değişikliği veya iki adımlı doğrulama kurulumu bekleyen oturumları da döndürür (`passwordChangeRequired`
  * işaretiyle). YALNIZCA parola değiştirme, me, çıkış ve sayfa kapıları kullanır.
  */
 export async function getSessionAllowingPasswordChange(
@@ -160,9 +181,9 @@ export async function getSessionAllowingPasswordChange(
             o.code AS org_code, o.name AS org_name, o.sector_id
      FROM sessions s JOIN users u ON u.id = s.user_id
      JOIN organizations o ON o.id = s.org_id
-     WHERE s.id IN ($1, $2, $3) AND u.status = 'active' AND u.org_id = s.org_id
+     WHERE s.id IN ($1, $2, $3, $4) AND u.status = 'active' AND u.org_id = s.org_id
      ORDER BY (s.id = $1) DESC, (s.id = $2) DESC LIMIT 1`,
-    [sessionStorageKey(sessionId), passwordChangeStorageKey(sessionId), sessionId]
+    [sessionStorageKey(sessionId), passwordChangeStorageKey(sessionId), sessionId, mfaEnrollmentStorageKey(sessionId)]
   );
   const row = r.rows[0];
   if (!row) return null;
@@ -170,6 +191,7 @@ export async function getSessionAllowingPasswordChange(
     await db.query("DELETE FROM sessions WHERE id = $1", [row.storage_id]);
     return null;
   }
+  bindRequestOrg(row.org_id);
   // Son görülme her istekte yazılmasın: yalnızca 5 dakikadan eskiyse güncelle.
   await db.query(
     "UPDATE sessions SET last_seen_at = now() WHERE id = $1 AND last_seen_at < now() - interval '5 minutes'",
@@ -185,15 +207,17 @@ export async function getSessionAllowingPasswordChange(
     displayName: row.display_name,
     storageId: row.storage_id,
     passwordChangeRequired: row.storage_id.startsWith(PASSWORD_CHANGE_PREFIX),
+    mfaEnrollmentRequired: row.storage_id.startsWith(MFA_ENROLLMENT_PREFIX),
   };
 }
 
 export async function destroySession(sessionId: string): Promise<void> {
   await migrate();
   if (!TOKEN_FORMAT.test(sessionId)) return;
-  await getDb().query("DELETE FROM sessions WHERE id IN ($1, $2, $3)", [
+  await getDb().query("DELETE FROM sessions WHERE id IN ($1, $2, $3, $4)", [
     sessionStorageKey(sessionId),
     passwordChangeStorageKey(sessionId),
     sessionId,
+    mfaEnrollmentStorageKey(sessionId),
   ]);
 }

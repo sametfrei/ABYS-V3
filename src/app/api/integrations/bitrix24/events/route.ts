@@ -1,3 +1,4 @@
+import { bindRequestOrg } from "@/lib/db/org-scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, migrate } from "@/lib/db/client";
 import { resolveBitrixConfig } from "@/lib/integrations/bitrix24/config";
@@ -67,6 +68,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: await apiErrorText("api.err.bitrixTokenNotAuthorized") }, { status: 403 });
   }
 
+  bindRequestOrg(config.webhookOrgId);
   await migrate();
   const db = getDb();
   const org = await db.query("SELECT 1 FROM organizations WHERE id = $1", [orgId]);

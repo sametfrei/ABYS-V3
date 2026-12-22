@@ -1,3 +1,4 @@
+import { bindRequestOrg } from "@/lib/db/org-scope";
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { getDb, migrate } from "@/lib/db/client";
 
@@ -253,6 +254,7 @@ export async function verifyWebhook(params: {
   if (!safeEqualHex(expected, parsed.value)) {
     return { ok: false, reason: "imza_gecersiz", message: "İmza doğrulanamadı." };
   }
+  bindRequestOrg(params.orgId);
 
   // Hız sınırı — son 1 dakikadaki teslimat sayısı
   const recent = await db.query<{ n: number }>(

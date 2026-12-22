@@ -4,6 +4,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { Pool } from "pg";
 import { PostgresDatabaseAdapter } from "./postgres-adapter";
 import { MIGRATIONS } from "./migrations";
+import { currentOrgScope, runAsSystem } from "./org-scope";
+import { applyRowSecurity, assertRoleObeysRowSecurity } from "./row-security";
 
 /**
  * ABYS kalıcılık katmanı — gömülü PostgreSQL (PGlite).
@@ -194,7 +196,7 @@ export function getDb(): PGlite {
         ...(ssl ? { ssl } : {}),
         application_name: "abys-app",
       });
-      globalThis.__abysDb = new PostgresDatabaseAdapter(pool) as unknown as PGlite;
+      globalThis.__abysDb = new PostgresDatabaseAdapter(pool, currentOrgScope) as unknown as PGlite;
     } else {
       const sharedBuffers = pgliteSharedBuffers();
       globalThis.__abysDb = sharedBuffers
@@ -242,6 +244,8 @@ export async function ensureSchemaReady(): Promise<void> {
   }
   const status = await inspectSchema();
   if (status.missingMigrationIds.length > 0) throw new SchemaNotReadyError(status.missingMigrationIds);
+  const db = getDb();
+  if (db instanceof PostgresDatabaseAdapter) await assertRoleObeysRowSecurity(db);
   globalThis.__abysDbPendingMigrations = status.pendingApprovals;
   globalThis.__abysDbReady = Promise.resolve();
   globalThis.__abysDbMigratedCount = MIGRATIONS.length;
@@ -252,7 +256,7 @@ export async function applyMigrations(): Promise<void> {
   // Statik import: dinamik import her istekte yeni bir modül çözümleme
   // promise'i üretiyordu; sıcak geliştirmede bu zincir birikim yapabiliyor.
   if (!globalThis.__abysDbReady || globalThis.__abysDbMigratedCount !== MIGRATIONS.length) {
-    const ready = runMigrations();
+    const ready = runAsSystem(runMigrations);
     globalThis.__abysDbReady = ready;
     globalThis.__abysDbMigratedCount = MIGRATIONS.length;
     try {
@@ -301,6 +305,11 @@ async function runMigrations(): Promise<void> {
     }
   }
   globalThis.__abysDbPendingMigrations = pending;
+  // Yalnızca sunucu PostgreSQL'i: gömülü PGlite tek kurumlu ve superuser'dır, politika uygulanmaz.
+  if (db instanceof PostgresDatabaseAdapter) {
+    await assertRoleObeysRowSecurity(db);
+    await applyRowSecurity(db);
+  }
   };
   const lockableDb = db as PGlite & { withMigrationLock?: <T>(callback: () => Promise<T>) => Promise<T> };
   if (lockableDb.withMigrationLock) await lockableDb.withMigrationLock(run);

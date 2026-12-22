@@ -377,6 +377,8 @@ function UserRow({
   const [passwordError, setPasswordError] = useState("");
   const [passwordNotice, setPasswordNotice] = useState("");
 
+  const [mfaConfirm, setMfaConfirm] = useState(false);
+
   const dirty = role !== user.role || status !== user.status;
   const roleId = `user-role-${user.id}`;
   const passwordId = `user-password-${user.id}`;
@@ -423,6 +425,27 @@ function UserRow({
     setPassword("");
     setPasswordError("");
     setPasswordOpen(false);
+  }
+
+  async function resetMfa() {
+    if (!mfaConfirm) {
+      setMfaConfirm(true);
+      return;
+    }
+    setMfaConfirm(false);
+    setPasswordNotice("");
+    setError("");
+    try {
+      const res = await fetch(`/api/users/${encodeURIComponent(user.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resetMfa: true }),
+      });
+      if (res.ok) setPasswordNotice(t(locale, "mfa.resetDone"));
+      else setError(await readError(res, locale));
+    } catch {
+      setError(t(locale, "settings.users.network"));
+    }
   }
 
   async function resetPassword(event: FormEvent<HTMLFormElement>) {
@@ -561,6 +584,15 @@ function UserRow({
           className="rounded-full border border-abys-cream-border bg-white/60 px-3 py-1.5 text-xs font-semibold text-abys-ink hover:border-abys-accent/50 focus:outline-none focus:ring-2 focus:ring-abys-accent"
         >
           {t(locale, "settings.users.resetPassword")}
+        </button>
+        <button
+          type="button"
+          onClick={resetMfa}
+          onBlur={() => setMfaConfirm(false)}
+          aria-label={`${t(locale, mfaConfirm ? "mfa.resetConfirm" : "mfa.reset")}: ${user.displayName}`}
+          className="rounded-full border border-abys-cream-border bg-white/60 px-3 py-1.5 text-xs font-semibold text-abys-ink hover:border-abys-accent/50 focus:outline-none focus:ring-2 focus:ring-abys-accent"
+        >
+          {t(locale, mfaConfirm ? "mfa.resetConfirm" : "mfa.reset")}
         </button>
         {passwordNotice && (
           <p className="text-xs text-abys-healthy" role="status">

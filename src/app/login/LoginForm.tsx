@@ -22,6 +22,8 @@ export function LoginForm({
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(initialSsoError);
@@ -38,7 +40,7 @@ export function LoginForm({
         response = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ email, password, ...(mfaRequired ? { code } : {}) }),
         });
       } catch {
         setError(loginNetworkError(locale));
@@ -52,6 +54,16 @@ export function LoginForm({
         // Non-JSON yanıt aşağıda sunucu hatası olarak ele alınır.
       }
 
+      const flags = (typeof payload === "object" && payload !== null ? payload : {}) as {
+        mfaRequired?: unknown;
+        passwordChangeRequired?: unknown;
+        mfaEnrollmentRequired?: unknown;
+      };
+      if (!response.ok && flags.mfaRequired === true && !mfaRequired) {
+        // Parola doğru: kod alanını aç, hata gösterme.
+        setMfaRequired(true);
+        return;
+      }
       if (!response.ok) {
         setError(getLoginErrorMessage(response.status, payload, locale));
         return;
@@ -59,11 +71,13 @@ export function LoginForm({
 
       clearSessionCache();
       // M8: bilinen demo/politika altı parolayla açılan oturum önce parola değiştirir.
-      const mustChange =
-        typeof payload === "object" &&
-        payload !== null &&
-        (payload as { passwordChangeRequired?: unknown }).passwordChangeRequired === true;
-      router.replace(mustChange ? "/change-password" : "/dashboard");
+      router.replace(
+        flags.passwordChangeRequired === true
+          ? "/change-password"
+          : flags.mfaEnrollmentRequired === true
+            ? "/mfa-setup"
+            : "/dashboard"
+      );
       router.refresh();
     } finally {
       setBusy(false);
@@ -168,6 +182,8 @@ export function LoginForm({
                 value={email}
                 onChange={(event) => {
                   setEmail(event.target.value);
+                  setMfaRequired(false);
+                  setCode("");
                   clearError();
                 }}
                 aria-invalid={Boolean(error)}
@@ -221,6 +237,38 @@ export function LoginForm({
                 </button>
               </div>
             </div>
+
+            {mfaRequired && (
+              <div>
+                <label htmlFor="mfa-code" className="mb-2 block text-xs font-semibold tracking-wide text-abys-navy">
+                  {t(locale, "mfa.code")}
+                </label>
+                <input
+                  id="mfa-code"
+                  name="code"
+                  type="text"
+                  autoComplete="one-time-code"
+                  spellCheck={false}
+                  required
+                  maxLength={40}
+                  // Alan, parola doğrulandıktan sonra kullanıcının eylemiyle açılır.
+                  // eslint-disable-next-line jsx-a11y/no-autofocus
+                  autoFocus
+                  disabled={busy}
+                  value={code}
+                  onChange={(event) => {
+                    setCode(event.target.value);
+                    clearError();
+                  }}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby="mfa-hint"
+                  className="w-full rounded-xl border border-abys-cream-border bg-white/80 px-4 py-3 text-sm text-abys-ink shadow-sm outline-none transition focus:border-abys-accent focus:ring-2 focus:ring-abys-accent/20 disabled:cursor-not-allowed disabled:opacity-60"
+                />
+                <p id="mfa-hint" className="mt-2 text-[11px] leading-relaxed text-abys-muted">
+                  {t(locale, "mfa.codeRequired")} {t(locale, "mfa.loginHint")}
+                </p>
+              </div>
+            )}
 
             {error && (
               <p

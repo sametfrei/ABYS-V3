@@ -1,3 +1,4 @@
+import { bindRequestOrg } from "@/lib/db/org-scope";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { getDb, migrate } from "@/lib/db/client";
 
@@ -74,6 +75,7 @@ export async function authenticateApiKey(req: Request): Promise<KeyContext | nul
   const b = Buffer.from(candidate, "utf8");
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
 
+  bindRequestOrg(row.org_id);
   await db.query("UPDATE api_keys SET last_used_at = now() WHERE id = $1", [row.id]);
   return { keyId: row.id, orgId: row.org_id, scopes: row.scopes, name: row.name };
 }
