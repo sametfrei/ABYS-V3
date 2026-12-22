@@ -19,8 +19,19 @@ export interface Erp12ConnectorTemplate {
   config: SqlConnectorConfig;
 }
 
-/** Kontrol noktalı sorguların tur başına satır sınırı (sorgudaki TOP ile aynı). */
-export const ERP12_SALES_BATCH_ROWS = 4000;
+/**
+ * Kontrol noktalı sorguların tur başına satır sınırı (sorgudaki TOP ile aynı). Satışta
+ * bir satır bir ürün-gündür: 4 günlük yeniden okuma, günde 5.000 farklı ürüne kadar sığar.
+ */
+export const ERP12_SALES_BATCH_ROWS = 20_000;
+export const ERP12_SUMMARY_BATCH_ROWS = 4_000;
+
+/** Yayımlanmış eski sürümlerin sorguları (SHA-256): yalnızca bunlar kendiliğinden güncellenir, elle değiştirilene dokunulmaz. */
+export const ERP12_PREVIOUS_QUERY_HASHES: readonly string[] = [
+  "1560f2e153811c4f0c039d2714712e459e620705be212b473453cbb59a22d83c",
+  "3ea93362fc86c556c9fbc1233c634edd39b8ab4d88790b335caff2ab680ff5e3",
+  "4b99c53eb96ffb784aca3947076118a925db1c29cc47b59204701ecfc8ec9283",
+];
 
 export const ERP12_TEMPLATES: Erp12ConnectorTemplate[] = [
   {
@@ -34,6 +45,8 @@ export const ERP12_TEMPLATES: Erp12ConnectorTemplate[] = [
       "query": "SELECT CAST(s.ID AS nvarchar(20)) AS id, s.AD AS name, s.KOD AS sku, g.AD AS category, s.SON_ALIS_FIYAT AS unit_cost, 'TRY' AS currency FROM dbo.STOK s LEFT JOIN dbo.STOK_GRUP g ON g.ID = s.STOK_GRUP",
       "checkpointParam": false,
       "entity": "product",
+      "maxRows": 100000,
+      "skipUnchanged": true,
       "idField": "id",
       "fieldMap": {
         "name": "name",
@@ -55,6 +68,8 @@ export const ERP12_TEMPLATES: Erp12ConnectorTemplate[] = [
       "query": "SELECT CAST(d.STOK AS nvarchar(20)) AS id, CAST(d.STOK AS nvarchar(20)) AS product_id, SUM(d.MIKTAR_GIRIS - d.MIKTAR_CIKIS) AS quantity, MAX(s.SON_ALIS_FIYAT) AS unit_cost, 'TRY' AS currency FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.STOK s ON s.ID = d.STOK WHERE f.AKTIF = 1 AND f.FIS_STOK_HAREKETLERINI_ETKILER = 1 GROUP BY d.STOK",
       "checkpointParam": false,
       "entity": "inventory",
+      "maxRows": 100000,
+      "skipUnchanged": true,
       "idField": "id",
       "fieldMap": {
         "productId": "product_id",
@@ -72,9 +87,11 @@ export const ERP12_TEMPLATES: Erp12ConnectorTemplate[] = [
       "kind": "sql",
       "driver": "mssql",
       "connectionStringEnvVar": ERP12_CONNECTION_ENV,
-      "query": "SELECT TOP (4000) CONVERT(char(8), CAST(f.FIS_TARIHI AS date), 112) AS id, N'Günlük net satış' AS metric, CAST(CAST(f.FIS_TARIHI AS date) AS datetime) AS observed_at, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS value, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS net_sales, SUM((d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) * d.BELGE_TARIHINDEKI_SON_ALIS_FIYATI) AS cogs, SUM(CASE WHEN t.IADE = 1 THEN 0 ELSE d.MIKTAR_CIKIS - d.MIKTAR_GIRIS END) AS units_sold, SUM(CASE WHEN t.IADE = 1 THEN d.MIKTAR_GIRIS - d.MIKTAR_CIKIS ELSE 0 END) AS returned_units, COUNT(DISTINCT CASE WHEN t.IADE = 1 THEN NULL ELSE f.ID END) AS transactions, 'TRY' AS currency, SYSDATETIME() AS read_at FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.FIS_TURU t ON t.ID = f.FIS_TURU WHERE f.AKTIF = 1 AND d.STOK IS NOT NULL AND f.FIS_TURU IN (2, 4, 11, 12, 20, 22, 35) AND f.FIS_TARIHI >= ISNULL(DATEADD(day, -3, @p1), DATEADD(month, -12, GETDATE())) GROUP BY CAST(f.FIS_TARIHI AS date) ORDER BY CAST(f.FIS_TARIHI AS date)",
+      "query": "SELECT TOP (4000) CONVERT(char(8), CAST(f.FIS_TARIHI AS date), 112) AS id, N'Günlük net satış' AS metric, CAST(CAST(f.FIS_TARIHI AS date) AS datetime) AS observed_at, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS value, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS net_sales, SUM((d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) * d.BELGE_TARIHINDEKI_SON_ALIS_FIYATI) AS cogs, SUM(CASE WHEN t.IADE = 1 THEN 0 ELSE d.MIKTAR_CIKIS - d.MIKTAR_GIRIS END) AS units_sold, SUM(CASE WHEN t.IADE = 1 THEN d.MIKTAR_GIRIS - d.MIKTAR_CIKIS ELSE 0 END) AS returned_units, COUNT(DISTINCT CASE WHEN t.IADE = 1 THEN NULL ELSE f.ID END) AS transactions, 'TRY' AS currency, SYSDATETIME() AS read_at FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.FIS_TURU t ON t.ID = f.FIS_TURU WHERE f.AKTIF = 1 AND d.STOK IS NOT NULL AND f.FIS_TURU IN (2, 4, 11, 12, 20, 22, 35) AND f.FIS_TARIHI >= CASE WHEN @p1 IS NULL THEN CAST(DATEADD(month, -12, GETDATE()) AS date) WHEN @p1 < DATEADD(day, -10, GETDATE()) THEN @p1 ELSE DATEADD(day, -3, @p1) END GROUP BY CAST(f.FIS_TARIHI AS date) ORDER BY CAST(f.FIS_TARIHI AS date)",
       "checkpointParam": true,
       "entity": "measurement",
+      "skipUnchanged": true,
+      "dayWindow": { "batchRows": ERP12_SUMMARY_BATCH_ROWS },
       "idField": "id",
       "updatedAtField": "read_at",
       "checkpointField": "observed_at",
@@ -100,9 +117,12 @@ export const ERP12_TEMPLATES: Erp12ConnectorTemplate[] = [
       "kind": "sql",
       "driver": "mssql",
       "connectionStringEnvVar": ERP12_CONNECTION_ENV,
-      "query": "SELECT TOP (4000) CONCAT(CAST(d.STOK AS nvarchar(20)), '-', CONVERT(char(8), CAST(f.FIS_TARIHI AS date), 112)) AS id, CAST(d.STOK AS nvarchar(20)) AS product_id, CAST(CAST(f.FIS_TARIHI AS date) AS datetime) AS order_date, SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) AS quantity, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS line_amount, CASE WHEN SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) <> 0 THEN SUM((d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) * d.BELGE_TARIHINDEKI_SON_ALIS_FIYATI) / SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) END AS unit_cost, 'TRY' AS currency, SYSDATETIME() AS read_at FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.FIS_TURU t ON t.ID = f.FIS_TURU WHERE f.AKTIF = 1 AND d.STOK IS NOT NULL AND f.FIS_TURU IN (2, 4, 11, 12, 20, 22, 35) AND f.FIS_TARIHI >= ISNULL(DATEADD(day, -3, @p1), DATEADD(month, -12, GETDATE())) GROUP BY d.STOK, CAST(f.FIS_TARIHI AS date) ORDER BY CAST(f.FIS_TARIHI AS date)",
+      "query": "SELECT TOP (20000) CONCAT(CAST(d.STOK AS nvarchar(20)), '-', CONVERT(char(8), CAST(f.FIS_TARIHI AS date), 112)) AS id, CAST(d.STOK AS nvarchar(20)) AS product_id, CAST(CAST(f.FIS_TARIHI AS date) AS datetime) AS order_date, SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) AS quantity, SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS line_amount, CASE WHEN SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) <> 0 THEN SUM((d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) * d.BELGE_TARIHINDEKI_SON_ALIS_FIYATI) / SUM(d.MIKTAR_CIKIS - d.MIKTAR_GIRIS) END AS unit_cost, 'TRY' AS currency, SYSDATETIME() AS read_at FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.FIS_TURU t ON t.ID = f.FIS_TURU WHERE f.AKTIF = 1 AND d.STOK IS NOT NULL AND f.FIS_TURU IN (2, 4, 11, 12, 20, 22, 35) AND f.FIS_TARIHI >= CASE WHEN @p1 IS NULL THEN CAST(DATEADD(month, -12, GETDATE()) AS date) WHEN @p1 < DATEADD(day, -10, GETDATE()) THEN @p1 ELSE DATEADD(day, -3, @p1) END GROUP BY d.STOK, CAST(f.FIS_TARIHI AS date) ORDER BY CAST(f.FIS_TARIHI AS date)",
       "checkpointParam": true,
       "entity": "order_line",
+      "maxRows": 100000,
+      "skipUnchanged": true,
+      "dayWindow": { "batchRows": ERP12_SALES_BATCH_ROWS, "clearMissing": true },
       "idField": "id",
       "updatedAtField": "read_at",
       "checkpointField": "order_date",

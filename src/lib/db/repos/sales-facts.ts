@@ -16,10 +16,10 @@ const PRODUCT = field("productId", "product_id");
  * Satış günü (YYYY-MM-DD). İfade, migration 66'daki connector_records_sale_day
  * dizinininkiyle AYNI kalmalıdır; böylece dönem sorguları tüm geçmişi okumaz.
  */
-const DAY = `left(${field("order_date", "orderDate", "date")}, 10)`;
+export const SALE_DAY = `left(${field("order_date", "orderDate", "date")}, 10)`;
 /** Geçerli satırlar: ürün, ISO gün, adet, tutar, satış anı birim maliyeti. $1 = org, $2 = bağlantı. */
 export const SALE_LINES = `
-  SELECT COALESCE(x."productId", x.product_id) AS pid, ${DAY} AS day,
+  SELECT COALESCE(x."productId", x.product_id) AS pid, ${SALE_DAY} AS day,
          ${numeric('COALESCE(x.quantity, x.qty)')} AS qty,
          ${numeric('COALESCE(x.line_amount, x."lineAmount", x.amount)')} AS amount,
          ${numeric('COALESCE(x.unit_cost, x."unitCost")')} AS unit_cost
@@ -27,7 +27,7 @@ export const SALE_LINES = `
    CROSS JOIN LATERAL jsonb_to_record(r.data->'fields') AS x(
          "productId" text, product_id text, quantity text, qty text, line_amount text, "lineAmount" text, amount text, unit_cost text, "unitCost" text)
    WHERE r.org_id = $1 AND r.config_id = $2 AND r.entity = 'order_line'
-     AND COALESCE(x."productId", x.product_id) IS NOT NULL AND ${DAY} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`;
+     AND COALESCE(x."productId", x.product_id) IS NOT NULL AND ${SALE_DAY} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`;
 
 /** Maliyeti bilinen satırların toplamları. Net iade satırı (eksi adet) maliyeti de geri alır. */
 export const SALE_SUMS = `
@@ -109,9 +109,9 @@ export async function saleDayRange(orgId: string, configId: string, before: stri
   const edge = async (order: "ASC" | "DESC") =>
     (
       await getDb().query<{ day: string }>(
-        `SELECT ${DAY} AS day FROM connector_records r
-          WHERE r.org_id = $1 AND r.config_id = $2 AND r.entity = 'order_line' AND ${DAY} >= '1990-01-01' AND ${DAY} < $3
-          ORDER BY ${DAY} ${order} LIMIT 1`,
+        `SELECT ${SALE_DAY} AS day FROM connector_records r
+          WHERE r.org_id = $1 AND r.config_id = $2 AND r.entity = 'order_line' AND ${SALE_DAY} >= '1990-01-01' AND ${SALE_DAY} < $3
+          ORDER BY ${SALE_DAY} ${order} LIMIT 1`,
         [orgId, configId, before]
       )
     ).rows[0]?.day;

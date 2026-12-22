@@ -90,9 +90,16 @@ export function startInProcessSchedulerFromEnv(env: Env = process.env): Schedule
   const existing = registry[GLOBAL_KEY];
   if (existing) return existing;
   const intervalSeconds = schedulerIntervalSeconds(env);
+  let templatesChecked = false;
   const handle = startPeriodicRunner({
     intervalMs: intervalSeconds * 1000,
     run: async () => {
+      // Masaüstü: uygulama güncellendiyse ERP12 bağlantıları da güncel sorgulara geçer (açılışta bir kez).
+      if (!templatesChecked && env.ABYS_DESKTOP_TOKEN) {
+        const { upgradeErp12Connectors } = await import("./erp12-install");
+        await upgradeErp12Connectors();
+        templatesChecked = true;
+      }
       const { runDueConnectorSyncs } = await import("./scheduler");
       await runDueConnectorSyncs({ limit: 5, actor: "system:scheduler" });
       const { runDueSignalSlaReminders } = await import("@/lib/db/repos/data");

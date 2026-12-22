@@ -806,13 +806,15 @@ export async function upsertCanonicalRecords(
   return (await upsertCanonicalRecordsVersioned(orgId, configId, records, tx, options)).written;
 }
 
+const BULK_CHUNK = 2_000;
+
 export async function upsertCanonicalRecordsVersioned(
   orgId: string,
   configId: string,
   records: CanonicalRecord[],
   tx?: Transaction,
   /** forceSequential: yalnızca testte; toplu yolun sıralı yolla eşdeğerliğini doğrular. */
-  options: { runId?: string; forceSequential?: boolean } = {}
+  options: { runId?: string; forceSequential?: boolean; skipUnchanged?: boolean } = {}
 ): Promise<CanonicalUpsertResult> {
   const result: CanonicalUpsertResult = { written: 0, unchanged: 0, accepted: [], rejected: [] };
   if (records.length === 0) return result;
@@ -896,7 +898,7 @@ export async function upsertCanonicalRecordsVersioned(
       return "rejected";
     };
 
-    const writeBulk = async (ex: Transaction) => {
+    const writeBulk = async (ex: Transaction, records: CanonicalRecord[]) => {
       const key = (entity: string, externalId: string) => `${entity}\u001f${externalId}`;
       const valid: { index: number; record: CanonicalRecord; recordData: unknown }[] = [];
       const invalid = new Map<number, CanonicalRecord>();
@@ -930,7 +932,20 @@ export async function upsertCanonicalRecordsVersioned(
         : { rows: [] };
       const previousByKey = new Map(previousRows.rows.map((r) => [key(r.entity, r.external_id), r]));
 
-      const upserted = valid.length
+      // İçerik aynıysa ve gelen sürüm eski değilse satıra hiç dokunulmaz (bkz. SqlConnectorConfig.skipUnchanged).
+      const same = new Set<string>();
+      if (options.skipUnchanged) {
+        for (const { record } of valid) {
+          const k = key(record.entity, record.externalId);
+          const previous = previousByKey.get(k);
+          if (!previous || fieldFingerprint(previous.data?.fields ?? {}) !== fieldFingerprint(record.fields)) continue;
+          const stored = timestampFingerprint(previous.source_updated_at);
+          if (stored === null ? record.sourceUpdatedAt === null : record.sourceUpdatedAt !== null && record.sourceUpdatedAt >= stored) same.add(k);
+        }
+      }
+      const toWrite = valid.filter((v) => !same.has(key(v.record.entity, v.record.externalId)));
+
+      const upserted = toWrite.length
         ? await ex.query<{ entity: string; external_id: string }>(
             `INSERT INTO connector_records
                (id, org_id, config_id, entity, external_id, data, source_updated_at)
@@ -947,11 +962,11 @@ export async function upsertCanonicalRecordsVersioned(
             [
               orgId,
               configId,
-              valid.map(() => randomBytes(8).toString("hex")),
-              entities,
-              externalIds,
-              valid.map((v) => JSON.stringify(v.recordData)),
-              valid.map((v) => v.record.sourceUpdatedAt),
+              toWrite.map(() => randomBytes(8).toString("hex")),
+              toWrite.map((v) => v.record.entity),
+              toWrite.map((v) => v.record.externalId),
+              toWrite.map((v) => JSON.stringify(v.recordData)),
+              toWrite.map((v) => v.record.sourceUpdatedAt),
             ]
           )
         : { rows: [] };
@@ -986,6 +1001,12 @@ export async function upsertCanonicalRecordsVersioned(
         }
         const { record, recordData } = validByIndex.get(index)!;
         const k = key(record.entity, record.externalId);
+        if (same.has(k)) {
+          result.unchanged++;
+          result.written++;
+          result.accepted.push(record);
+          continue;
+        }
         if (!written.has(k)) {
           if ((await classifySkipped(record, recordData)) === "unchanged") {
             result.unchanged++;
@@ -1105,7 +1126,8 @@ export async function upsertCanonicalRecordsVersioned(
     // biçimde sınıflandırılır. Tekrar eden kimlikte sıralı yol kullanılır.
     const keys = new Set(records.map((r) => `${r.entity}\u001f${r.externalId}`));
     if (!options.forceSequential && keys.size === records.length && records.length > 1) {
-      await writeBulk(executor);
+      // Parça parça: büyük katalogda tek sorgu gömülü veritabanını uzun süre kilitlemesin.
+      for (let i = 0; i < records.length; i += BULK_CHUNK) await writeBulk(executor, records.slice(i, i + BULK_CHUNK));
       return;
     }
 

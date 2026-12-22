@@ -29,8 +29,8 @@ describe("ERP12 SQL Server şablonu", () => {
 
   it.each(["order_line", "measurement"])("%s: kırpılmadan ilerler, son 3 günü yeniden okur, sürüm okuma zamanıdır", (entity) => {
     const c = conns.find((x) => x.entity === entity)!;
-    expect(c.query).toMatch(/^SELECT TOP \(4000\)/);
-    expect(c.query).toContain(">= ISNULL(DATEADD(day, -3, @p1), DATEADD(month, -12, GETDATE()))");
+    expect(c.query).toMatch(entity === "order_line" ? /^SELECT TOP \(20000\)/ : /^SELECT TOP \(4000\)/);
+    expect(c.query).toContain("WHEN @p1 < DATEADD(day, -10, GETDATE()) THEN @p1 ELSE DATEADD(day, -3, @p1) END");
     expect(c.query).toMatch(/ORDER BY CAST\(f\.FIS_TARIHI AS date\)$/);
     expect(c.query).toContain("SYSDATETIME() AS read_at");
     expect(c.updatedAtField).toBe("read_at");
@@ -84,6 +84,7 @@ describe("ERP12 şablon modülü", () => {
       expect(t.config.updatedAtField).toBe(c.updatedAtField);
       expect(t.config.checkpointField).toBe(c.checkpointField);
       expect(t.config.kpiObservedAtField).toBe(c.kpiObservedAtField);
+      for (const k of ["maxRows", "skipUnchanged", "dayWindow"] as const) expect(t.config[k], k).toEqual((c as unknown as Record<string, unknown>)[k]);
       expect(validateSqlConfig(t.config)).toEqual([]);
     }
   });

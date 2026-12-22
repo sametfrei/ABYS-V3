@@ -172,6 +172,19 @@ export interface SqlConnectorConfig {
   eventSubjectField?: string;
   eventTimeField?: string;
   maxRows?: number;
+  /**
+   * İçeriği değişmeyen kayıt yeniden yazılmaz ve geçmişe eklenmez. Kayıt sürümü
+   * okuma zamanı olan (ya da hiç olmayan) kaynaklar içindir; aksi halde her tur
+   * aynı satırları yeniden yazar ve veritabanı boşuna büyür.
+   */
+  skipUnchanged?: boolean;
+  /**
+   * Gün bazında tam sonuç döndüren kontrol noktalı sorgu (tarihe göre sıralı).
+   * batchRows: sorgudaki TOP; bu kadar satır geldiyse devamı vardır.
+   * clearMissing: okunan günlerde kaynakta artık bulunmayan satış satırları
+   * (iptal edilen fiş) sıfırlanır.
+   */
+  dayWindow?: { batchRows: number; clearMissing?: boolean };
 }
 
 /**

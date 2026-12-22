@@ -68,6 +68,24 @@ function syncErrorMessage(err: unknown): string {
   return "Senkron başarısız oldu.";
 }
 
+const DEEP_READ_DAYS = 32;
+const DEEP_READ_EVERY_MS = 20 * 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+const deepReads = globalThis as typeof globalThis & { __abysDeepReads?: Map<string, number> };
+
+/**
+ * Geriye dönük düzeltilen fişler (iptal, sonradan girilen iade) 3 günlük örtüşmenin
+ * dışında kalabilir: günde bir kez zamanlanmış turda son 32 gün yeniden okunur.
+ * Bağlantı güncel değilse (yetişme sürüyorsa) geri alınmaz.
+ */
+export function deepReadCheckpoint(key: string, checkpoint: string | null, now: number): string | null {
+  if (!checkpoint) return null;
+  const at = new Date(checkpoint).getTime();
+  const last = (deepReads.__abysDeepReads ??= new Map()).get(key);
+  if (now - at > 3 * DAY_MS || (last !== undefined && now - last < DEEP_READ_EVERY_MS)) return null;
+  return new Date(at - DEEP_READ_DAYS * DAY_MS).toISOString();
+}
+
 /**
  * Başlatılmış bir senkron çalıştırmasını yürütür ve sonucu tek transaction'da
  * kalıcılaştırır. Manuel ve zamanlanmış yollar aynı kod hattını kullanır; bu
@@ -89,7 +107,9 @@ export async function executeConnectorSync(params: {
     const adapter = getAdapter(configRow.connectorId);
     if (!adapter) throw new Error("Adaptör bulunamadı.");
 
-    const ctx = createConnectorSyncContext(configRow, checkpoint);
+    const deepKey = `${configRow.orgId}:${configRow.id}`;
+    const deep = trigger === "scheduled" && configRow.config.kind === "sql" && configRow.config.dayWindow ? deepReadCheckpoint(deepKey, checkpoint, Date.now()) : null;
+    const ctx = createConnectorSyncContext(configRow, deep ?? checkpoint);
     if (params.inlineRows) ctx.inlineRows = params.inlineRows;
 
     const outcome = await adapter.sync(configRow.config, ctx);
@@ -124,6 +144,7 @@ export async function executeConnectorSync(params: {
       mappingSuggestions,
     });
 
+    if (deep) deepReads.__abysDeepReads!.set(deepKey, Date.now());
     const warnings = [...committed.warnings];
     // P1 WP2 (anomali zekâsından önce, izde tahmin adımı görünsün): yeni KPI noktaları geldiyse tahmin anlık görüntüsü + vadesi gelen karar
     // sonuçlarının otomatik ölçümü. Fırlatmaz; hatalar uyarıya düşer, senkron korunur.

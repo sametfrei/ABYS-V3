@@ -36,6 +36,8 @@ export const MSSQL_REQUEST_TIMEOUT_MS = 90_000;
 /** Şema kilidi gibi nadir beklemelerde ABYS en fazla bu kadar bekler, sonra vazgeçer. */
 export const MSSQL_LOCK_TIMEOUT_MS = 5_000;
 const DEFAULT_MAX_ROWS = 5_000;
+/** Açıkça istenirse izin verilen en büyük satır sayısı (büyük ürün katalogları). */
+const HARD_MAX_ROWS = 100_000;
 /** Sonuç kümesi için yaklaşık bellek tavanı (JSON boyutu); aşılırsa senkron reddedilir. */
 const MAX_RESULT_BYTES = 32 * 1024 * 1024;
 
@@ -165,8 +167,8 @@ export function validateSqlConfig(input: unknown): string[] {
     if (canonical.has(key)) errors.push(`Birden fazla alan aynı kanonik alana ('${key}') eşleniyor.`);
     canonical.add(key);
   }
-  if (config.maxRows !== undefined && (!Number.isInteger(config.maxRows) || config.maxRows < 1 || config.maxRows > DEFAULT_MAX_ROWS)) {
-    errors.push(`maxRows 1–${DEFAULT_MAX_ROWS} arasında bir tam sayı olmalı.`);
+  if (config.maxRows !== undefined && (!Number.isInteger(config.maxRows) || config.maxRows < 1 || config.maxRows > HARD_MAX_ROWS)) {
+    errors.push(`maxRows 1–${HARD_MAX_ROWS} arasında bir tam sayı olmalı.`);
   }
   return errors;
 }

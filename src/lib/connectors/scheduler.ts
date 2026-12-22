@@ -1,6 +1,7 @@
 import {
   claimScheduledSyncRun,
   listDueConnectorConfigs,
+  startSyncRun,
   type ConnectorSyncTrigger,
 } from "@/lib/db/repos/connectors";
 import { executeConnectorSync, type ConnectorIntelligenceResult } from "@/lib/connectors/sync-execution";
@@ -30,6 +31,8 @@ export interface SchedulerRunSummary {
   skipped: number;
   outcomes: ScheduledSyncOutcome[];
 }
+
+const MAX_CONTINUE_ROUNDS = 20;
 
 /**
  * Zamanı gelen konnektörleri sırayla çalıştırır. Yalnızca bu işlev due
@@ -93,12 +96,21 @@ export async function runDueConnectorSyncs(params: {
     }
 
     try {
-      const result = await executeConnectorSync({
+      let result = await executeConnectorSync({
         configRow,
         runId: claim.runId,
         actor: params.actor ?? "system:scheduler",
         trigger: "scheduled",
       });
+      // Sorgu satır sınırına geldiyse devamı vardır (uzun kapalı kalma, derin okuma): bir sonraki pencere beklenmez.
+      const batchRows = configRow.config.kind === "sql" ? configRow.config.dayWindow?.batchRows : undefined;
+      for (let round = 0; batchRows && result.readCount >= batchRows && round < MAX_CONTINUE_ROUNDS; round++) {
+        const runId = await startSyncRun(configRow.orgId, configRow.id, { trigger: "scheduled" });
+        const next = await executeConnectorSync({ configRow, runId, actor: params.actor ?? "system:scheduler", trigger: "scheduled" });
+        const stuck = next.checkpoint === result.checkpoint;
+        result = { ...next, writtenCount: next.writtenCount + result.writtenCount };
+        if (stuck) break;
+      }
       outcomes.push({
         ...base,
         status: "success",

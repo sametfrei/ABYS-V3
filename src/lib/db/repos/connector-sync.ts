@@ -1,3 +1,4 @@
+import type { Transaction } from "@electric-sql/pglite";
 import { getDb, migrate } from "../client";
 import type {
   CanonicalRecord,
@@ -7,6 +8,7 @@ import type {
 } from "@/lib/connectors/types";
 import { CANONICAL_CONTRACT_VERSION, type MappingSuggestion } from "@/lib/connectors/contracts";
 import { checkReferenceIntegrity } from "./reference-integrity";
+import { SALE_DAY } from "./sales-facts";
 import { quarantineIssue } from "./data-quality";
 import { promoteConnectorRecords, type ConnectorPromotionResult } from "./connector-promotion";
 import { finishSyncRun, upsertCanonicalRecordsVersioned, type SourceVersionRejection } from "./connectors";
@@ -86,6 +88,42 @@ function analyzeState(): { analyzed: WeakSet<object>; pendingWrites: number } {
   return (g[ANALYZE_STATE] ??= { analyzed: new WeakSet(), pendingWrites: 0 });
 }
 
+/**
+ * Kaynak, okunan günler için TAM sonuç döndürür; o günlerde saklı olup artık gelmeyen
+ * satış satırı iptal edilmiş/silinmiş fiştir. Satır silinmez: adet ve tutarı sıfırlanan
+ * yeni sürümü yazılır, eski değer geçmişte kalır. İlk gün (yarım olabilir) ve sonuç
+ * kırpıldıysa son gün dışarıda bırakılır.
+ */
+async function missingSaleLines(tx: Transaction, input: ConnectorSyncCommitInput): Promise<CanonicalRecord[]> {
+  const window = input.config.kind === "sql" ? input.config.dayWindow : undefined;
+  if (!window?.clearMissing || input.records.length === 0 || input.records.some((r) => r.entity !== "order_line")) return [];
+  let first = "9999-12-31";
+  let last = "";
+  let version: string | null = null;
+  for (const r of input.records) {
+    const day = String(r.fields.order_date ?? "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+    if (day < first) first = day;
+    if (day > last) last = day;
+    if (r.sourceUpdatedAt && (!version || r.sourceUpdatedAt > version)) version = r.sourceUpdatedAt;
+  }
+  if (!version) return [];
+  const present = new Set([...input.records.map((r) => r.externalId), ...input.rejected.map((r) => r.sourceRef)]);
+  const stored = await tx.query<{ external_id: string; data: { fields?: CanonicalRecord["fields"] } }>(
+    `SELECT r.external_id, r.data FROM connector_records r
+      WHERE r.org_id = $1 AND r.config_id = $2 AND r.entity = 'order_line' AND ${SALE_DAY} > $3 AND ${SALE_DAY} < $4`,
+    [input.orgId, input.configId, first, input.readCount >= window.batchRows ? last : "9999-12-31"]
+  );
+  return stored.rows
+    .filter((r) => !present.has(r.external_id) && !(Number(r.data.fields?.quantity) === 0 && Number(r.data.fields?.line_amount) === 0))
+    .map((r) => ({
+      entity: "order_line" as const,
+      externalId: r.external_id,
+      sourceUpdatedAt: version,
+      fields: { ...r.data.fields, quantity: 0, line_amount: 0, unit_cost: null },
+    }));
+}
+
 export async function commitConnectorSync(
   input: ConnectorSyncCommitInput
 ): Promise<ConnectorSyncCommitResult> {
@@ -121,12 +159,13 @@ export async function commitConnectorSync(
       });
     }
 
+    const cleared = await missingSaleLines(tx, input);
     const upsert = await upsertCanonicalRecordsVersioned(
       input.orgId,
       input.configId,
-      input.records,
+      [...input.records, ...cleared],
       tx,
-      { runId: input.runId }
+      { runId: input.runId, skipUnchanged: input.config.kind === "sql" && input.config.skipUnchanged === true }
     );
     const written = upsert.written;
     // KPI hesaplama ve bütünlük kontrolü yalnızca saklı güncel sürümleri görür:
@@ -148,6 +187,7 @@ export async function commitConnectorSync(
       records: currentRecords,
     });
     const warnings = [...input.warnings, ...promotion.warnings];
+    if (cleared.length > 0) warnings.push(`${cleared.length} satış satırı kaynakta artık yok (iptal/düzeltme); ABYS'de sıfırlandı.`);
     if (integrity.flagged > 0) {
       warnings.push(
         `${integrity.flagged} kayıt bu kurumda bulunmayan bir varlığa referans veriyor (veri kalitesi kaydı açıldı; kayıtlar yazıldı)` +

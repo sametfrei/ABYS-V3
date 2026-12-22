@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getDb, migrate } from "@/lib/db/client";
 import {
   approveConnectorMapping,
@@ -6,6 +7,7 @@ import {
   getConnectorConfig,
   listConnectorConfigs,
   startSyncRun,
+  type ConnectorConfigRow,
 } from "@/lib/db/repos/connectors";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { confirmBusinessProfile, getConfirmedBusinessProfile } from "@/lib/db/repos/business-context";
@@ -14,8 +16,9 @@ import { connectorConfigSecretErrors } from "./secret-policy";
 import { getAdapter } from "./registry";
 import {
   ERP12_CONNECTION_ENV,
-  ERP12_SALES_BATCH_ROWS,
+  ERP12_PREVIOUS_QUERY_HASHES,
   ERP12_TEMPLATES,
+  type Erp12ConnectorTemplate,
   type Erp12TemplateKey,
 } from "./templates/erp12-sqlserver";
 import type { SqlConnectorConfig } from "./types";
@@ -102,9 +105,26 @@ function templateFingerprint(config: Partial<SqlConnectorConfig>): string {
     config.updatedAtField ?? null,
     config.checkpointField ?? null,
     config.kpiObservedAtField ?? null,
+    config.maxRows ?? null,
+    config.skipUnchanged ?? false,
+    config.dayWindow?.batchRows ?? null,
+    config.dayWindow?.clearMissing ?? false,
     // JSONB anahtar sırasını değiştirir; karşılaştırma sıradan bağımsız olmalı.
     Object.entries(config.fieldMap ?? {}).sort(([a], [b]) => a.localeCompare(b)),
   ]);
+}
+
+async function applyTemplate(orgId: string, found: ConnectorConfigRow, template: Erp12ConnectorTemplate): Promise<void> {
+  const summary = `ERP12 şablonu güncellendi: ${found.name} (sürüm ${found.configVersion + 1})`;
+  await approveConnectorMapping({
+    orgId,
+    configId: found.id,
+    expectedVersion: found.configVersion,
+    config: template.config,
+    changeSummary: summary,
+    actor: ERP12_ACTOR,
+    audit: { type: "connector_config_updated", summary, detail: found.id },
+  });
 }
 
 /**
@@ -135,16 +155,7 @@ export async function ensureErp12Connectors(orgId: string): Promise<Record<Erp12
     if (found) {
       ids[template.key] = found.id;
       if (templateFingerprint(found.config as Partial<SqlConnectorConfig>) !== templateFingerprint(template.config)) {
-        const summary = `ERP12 şablonu güncellendi: ${found.name} (sürüm ${found.configVersion + 1})`;
-        await approveConnectorMapping({
-          orgId,
-          configId: found.id,
-          expectedVersion: found.configVersion,
-          config: template.config,
-          changeSummary: summary,
-          actor: ERP12_ACTOR,
-          audit: { type: "connector_config_updated", summary, detail: found.id },
-        });
+        await applyTemplate(orgId, found, template);
       }
       continue;
     }
@@ -167,6 +178,36 @@ export async function ensureErp12Connectors(orgId: string): Promise<Record<Erp12
   return ids;
 }
 
+/**
+ * Uygulama güncellemesinden sonra: önceki ABYS sürümünün kurduğu ERP12 bağlantılarını
+ * güncel sorgulara geçirir ve hemen sıraya alır. Kullanıcının kurulumu yeniden
+ * çalıştırması gerekmez. Yeni bağlantı açmaz; sorgusu elle değiştirilmiş bağlantıya dokunmaz.
+ */
+export async function upgradeErp12Connectors(): Promise<number> {
+  let orgId: string;
+  try {
+    orgId = await resolveDesktopOrgId();
+  } catch (error) {
+    if (error instanceof Erp12InstallError) return 0;
+    throw error;
+  }
+  let upgraded = 0;
+  for (const found of await listConnectorConfigs(orgId)) {
+    const cfg = found.config as Partial<SqlConnectorConfig>;
+    if (found.connectorId !== "sqlserver" || cfg.kind !== "sql" || cfg.connectionStringEnvVar !== ERP12_CONNECTION_ENV) continue;
+    const template = ERP12_TEMPLATES.find((t) => t.config.entity === cfg.entity);
+    if (!template || templateFingerprint(cfg) === templateFingerprint(template.config)) continue;
+    const known = cfg.query === template.config.query || ERP12_PREVIOUS_QUERY_HASHES.includes(createHash("sha256").update(cfg.query ?? "").digest("hex"));
+    if (!known) continue;
+    await applyTemplate(orgId, found, template);
+    await getDb().query("UPDATE connector_configs SET next_run_at = now() WHERE org_id = $1 AND id = $2 AND schedule_interval_minutes IS NOT NULL", [orgId, found.id]);
+    upgraded++;
+  }
+  return upgraded;
+}
+
+const batchRowsOf = (key: Erp12TemplateKey) => ERP12_TEMPLATES.find((t) => t.key === key)!.config.dayWindow!.batchRows;
+
 const BUSY_RETRY_MS = 5_000;
 const BUSY_MAX_WAIT_MS = 10 * 60_000;
 
@@ -186,8 +227,8 @@ async function syncOnce(orgId: string, configId: string) {
   }
 }
 
-/** Kontrol noktalı bağlantıyı son 12 aya kadar, en fazla ERP12_SALES_BATCH_ROWS satırlık turlarla tamamlar. */
-async function catchUp(orgId: string, configId: string, step: Erp12InstallProgress["steps"][Erp12TemplateKey]) {
+/** Kontrol noktalı bağlantıyı son 12 aya kadar, en fazla batchRows satırlık turlarla tamamlar. */
+async function catchUp(orgId: string, configId: string, batchRows: number, step: Erp12InstallProgress["steps"][Erp12TemplateKey]) {
   step.status = "running";
   let previous: string | null = null;
   for (let round = 1; round <= MAX_SALES_ROUNDS; round++) {
@@ -195,7 +236,9 @@ async function catchUp(orgId: string, configId: string, step: Erp12InstallProgre
     step.rounds = round;
     step.written += result.writtenCount;
     step.lastDate = result.checkpoint;
-    if (result.readCount < ERP12_SALES_BATCH_ROWS || result.checkpoint === previous) break;
+    if (result.readCount < batchRows) break;
+    // Dolu tur geldiği halde tarih ilerlemiyorsa aktarım eksiktir; "bitti" denmez.
+    if (result.checkpoint === previous) throw new Error(`Satış aktarımı ${previous?.slice(0, 10) ?? "başlangıç"} gününde ilerleyemedi.`);
     previous = result.checkpoint;
   }
   step.status = "done";
@@ -238,8 +281,8 @@ export async function runErp12InitialImport(
     const result = await syncOnce(orgId, ids[key]);
     progress.steps[key] = { status: "done", rounds: 1, written: result.writtenCount, lastDate: null };
   }
-  await catchUp(orgId, ids.summary, progress.steps.summary);
-  await catchUp(orgId, ids.sales, progress.steps.sales);
+  await catchUp(orgId, ids.summary, batchRowsOf("summary"), progress.steps.summary);
+  await catchUp(orgId, ids.sales, batchRowsOf("sales"), progress.steps.sales);
   try {
     progress.profile = await ensureRetailProfile(orgId);
   } catch {

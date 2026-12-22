@@ -49,11 +49,13 @@ export async function listSourceSummaries(orgId: string): Promise<SourceSummary[
     n: number;
     last: string | Date | null;
   }>(
-    `SELECT c.id AS config_id, c.name, c.connector_id, r.entity, count(*)::int AS n, max(r.synced_at) AS last
+    `SELECT c.id AS config_id, c.name, c.connector_id, r.entity, count(*)::int AS n,
+            -- Değişmeyen kayıt yeniden yazılmaz: son eşitleme, son başarılı çalıştırmadır.
+            GREATEST(max(r.synced_at), (SELECT max(s.finished_at) FROM connector_sync_runs s WHERE s.org_id = c.org_id AND s.config_id = c.id AND s.status = 'success')) AS last
        FROM connector_records r
        JOIN connector_configs c ON c.id = r.config_id AND c.org_id = r.org_id
       WHERE r.org_id = $1
-      GROUP BY c.id, c.name, c.connector_id, r.entity
+      GROUP BY c.id, c.org_id, c.name, c.connector_id, r.entity
       ORDER BY c.name, r.entity`,
     [orgId]
   );
