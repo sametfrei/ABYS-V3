@@ -57,7 +57,7 @@ async function setup(): Promise<mssql.ConnectionPool> {
       SELECT DATEADD(minute, (k % 50) * 10, DATEADD(day, -(k / 50), CAST(CAST(GETDATE() AS date) AS datetime))), 1, CASE WHEN k % 50 = 49 THEN 4 ELSE 2 END, 1 FROM n ORDER BY k;
     ;WITH n AS (SELECT TOP (40) ROW_NUMBER() OVER (ORDER BY (SELECT 1)) j FROM sys.all_objects)
       INSERT dbo.FIS_DETAY (FIS, STOK, MIKTAR_GIRIS, MIKTAR_CIKIS, TOPLAM_KDV_MATRAHI, BELGE_TARIHINDEKI_SON_ALIS_FIYATI)
-      SELECT f.ID, 1 + (((f.ID - 1) / 50) * 37 + ((f.ID - 1) % 50) * 40 + n.j) % ${PRODUCTS}, CASE WHEN f.FIS_TURU = 4 THEN 1 ELSE 0 END, CASE WHEN f.FIS_TURU = 4 THEN 0 ELSE 2 END, 25.5 + n.j, 12
+      SELECT f.ID, 1 + (((f.ID - 1) / 50) * 70 + ((f.ID - 1) % 50) * 40 + n.j) % ${PRODUCTS}, CASE WHEN f.FIS_TURU = 4 THEN 1 ELSE 0 END, CASE WHEN f.FIS_TURU = 4 THEN 0 ELSE 2 END, 25.5 + n.j, 12
       FROM dbo.FIS f CROSS JOIN n;
   `);
   return db;
