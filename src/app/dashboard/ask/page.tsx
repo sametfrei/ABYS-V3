@@ -43,7 +43,7 @@ const LABEL_META: Record<Label, { key: ShellKey; color: string }> = {
  * Örnek sorular Türkçe metniyle gönderilir; sunucu niyeti Türkçe anahtar
  * sözcüklerle çözer. Görünen etiket yerelleştirilir, gönderilen istem değişmez.
  */
-const ORNEK_SORULAR = ["risk", "openRisks", "overdue", "pending", "kpi", "cash", "dataQuality", "decision"] as const;
+const ORNEK_SORULAR = ["topProducts", "lastMonth", "losing", "runningOut", "risk", "openRisks", "overdue", "pending", "kpi", "cash", "dataQuality", "decision"] as const;
 
 
 function useLocale(): Locale {

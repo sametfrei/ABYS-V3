@@ -84,21 +84,26 @@ const MAX_PER_ENTITY = 20_000;
 
 async function loadEntities(orgId: string, entities: string[]): Promise<Map<string, Rec[]>> {
   await migrate();
-  const r = await getDb().query<RecordRow>(
-    `SELECT r.config_id, r.entity, r.external_id, r.data, r.synced_at, l.canonical_entity_id
-       FROM connector_records r
-       LEFT JOIN canonical_entity_links l
-         ON l.org_id = r.org_id AND l.source_config_id = r.config_id
-        AND l.entity = r.entity AND l.source_external_id = r.external_id
-      WHERE r.org_id = $1 AND r.entity = ANY($2)
-      ORDER BY r.synced_at DESC
-      LIMIT $3`,
-    [orgId, entities, MAX_PER_ENTITY * entities.length]
-  );
+  // Sınır TÜR BAŞINA uygulanır: yüz binlerce satış satırı, ürün/stok kayıtlarını sonuçtan düşürmesin.
+  const rows: RecordRow[] = [];
+  for (const entity of entities) {
+    const r = await getDb().query<RecordRow>(
+      `SELECT r.config_id, r.entity, r.external_id, r.data, r.synced_at, l.canonical_entity_id
+         FROM connector_records r
+         LEFT JOIN canonical_entity_links l
+           ON l.org_id = r.org_id AND l.source_config_id = r.config_id
+          AND l.entity = r.entity AND l.source_external_id = r.external_id
+        WHERE r.org_id = $1 AND r.entity = $2
+        ORDER BY r.synced_at DESC
+        LIMIT $3`,
+      [orgId, entity, MAX_PER_ENTITY * entities.length]
+    );
+    rows.push(...r.rows);
+  }
   // Kanonik kimlik başına en son senkronlanan kayıt (ORDER BY synced_at DESC → ilk görülen).
   const seen = new Set<string>();
   const out = new Map<string, Rec[]>(entities.map((e) => [e, []]));
-  for (const row of r.rows) {
+  for (const row of rows) {
     const identity = row.canonical_entity_id ? `${row.entity}#${row.canonical_entity_id}` : `${row.entity}@${row.config_id}:${row.external_id}`;
     if (seen.has(identity)) continue;
     seen.add(identity);

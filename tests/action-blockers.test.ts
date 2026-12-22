@@ -117,7 +117,7 @@ describe("API", () => {
   });
 });
 
-describe("öncelik entegrasyonu (rules_v3)", () => {
+describe("öncelik entegrasyonu (rules_v4)", () => {
   it("saf: vadesi uzak engelli aksiyon kalem olur; gecikmiş + engelli toplam ölçeklenir", () => {
     const now = new Date("2026-12-06T12:00:00Z");
     const far = scoreAction({ id: "a", title: "x", owner: "o", dueAt: new Date("2027-03-01T00:00:00Z"), createdAt: now, blockedSince: new Date("2026-12-01T12:00:00Z") }, now)!;
@@ -134,7 +134,7 @@ describe("öncelik entegrasyonu (rules_v3)", () => {
     const id = await action(A, "Kuyruk engelli aksiyon");
     await raiseBlocker({ orgId: A, actionId: id, reason: "Tedarikçi yanıt vermiyor", needs: null, actorId: "u-blk-ceo", actorName: "Ayşe CEO" });
     const q = await buildPriorityQueue({ orgId: A, userId: "u-blk-ceo", role: "ceo" });
-    expect(q.method).toBe("rules_v3");
+    expect(q.method).toBe("rules_v4");
     expect(q.items.find((i) => i.refId === id)?.kind).toBe("action_blocked");
     await resolveBlocker({ orgId: A, actionId: id, resolution: "Yanıt geldi", actorId: "u-blk-ceo", actorName: "Ayşe CEO" });
     expect((await buildPriorityQueue({ orgId: A, userId: "u-blk-ceo", role: "ceo" })).items.some((i) => i.refId === id)).toBe(false);

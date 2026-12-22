@@ -1,10 +1,18 @@
 # ERP12 entegrasyonu — hazırlık ve kurulum rehberi
 
-**Durum: GERÇEK BAĞLANTI KURULMADI.** ERP12'nin API'si, veritabanı motoru, şeması ve yetki modeli doğrulanmadı;
-bu rehber yalnızca bugün güvenle yapılabilecekleri ve gerçek bağlantı için gerekenleri tanımlar. ABYS ERP12'ye
-**geri yazmaz**; tüm yollar salt okunurdur.
+**Durum (2026-12-22): SQL Server üzerinden doğrudan, salt okunur bağlantı çalışıyor.** Şema 2026-12-08'de tek bir gerçek
+kurulumda gözlendi; satış toplamları ve stok miktarları işletme sahibince ERP12 raporlarıyla karşılaştırıldı (operatör beyanı).
+Başka ERP12 sürümlerinde aynı şema doğrulanmadı. ABYS ERP12'ye **geri yazmaz**.
 
-## Bugün çalışan yol: belgelenmiş dışa aktarım (dosya)
+Masaüstünde **ABYS menüsü → "ERP12 bağlantısı…"** dört ayrı bağlantı kurar: ürünler, stok bakiyeleri, günlük satış özeti ve
+günlük ürün satışları (`src/lib/connectors/templates/erp12-sqlserver.ts`). Ürün, stok ve satış **farklı bağlantılarda** durduğu
+için birlikte okuyan her kod eşlemeyi `resolveSalesSource` (`src/lib/db/repos/sales-facts.ts`) ile yapmalıdır; yalnızca satış
+bağlantısının kimliğiyle ürün aramak her zaman boş döner.
+
+Bu kayıtlardan beslenen ekranlar: **Kâr Merkezi**, ana ekrandaki günün özeti, Öncelikler, Ask ABYS'nin ciro/ürün/stok
+yanıtları, Maliyet Baskısı ve ERP Verileri. Hiçbiri dil modeli kullanmaz.
+
+## Alternatif yol: dışa aktarım (dosya)
 ERP12'den alınan CSV/Excel/JSON dışa aktarımları, mevcut **dosya konnektörü** hattından geçer (doğrulama → karantina →
 kanonik kayıt → referans bütünlüğü → KPI/zekâ → sektör araçları → karar → sonuç takibi).
 
@@ -42,5 +50,4 @@ Ayrıca: kurulumun ağ erişimi (ABYS sunucusundan ERP12 sunucusuna), kapsam (ha
 - [ ] Kurum izolasyonu: başka kurum bu verileri göremiyor (tenant testi).
 
 ## Yapılmayanlar (kasıtlı)
-ERP12 şeması tahmin edilmedi; yerel ERP12 veritabanına doğrudan sorgu yazılmadı; gerçek bağlantı başarılı gösterilmedi;
-ERP12'ye yazma/komut adaptörü yoktur.
+ERP12'ye yazma/komut adaptörü yoktur. Cari, tahsilat ve satın alma kayıtları henüz okunmaz.

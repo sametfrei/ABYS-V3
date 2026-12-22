@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { BusinessPulseCard } from "@/components/BusinessPulse";
 import { CommandCenter } from "@/components/CommandCenter";
 import { StoreNetworkOverview } from "@/components/StoreNetworkOverview";
 import { SectorFocusCard } from "@/components/SectorFocusCard";
@@ -18,6 +19,8 @@ export default function DashboardHome() {
 
   return (
     <div className="px-4 sm:px-6 lg:px-10 py-6 sm:py-10">
+      {/* Satış verisi varsa ekran patronun ilk sorusuyla başlar: dün ne kazandık, nerede kaçıyor? */}
+      <BusinessPulseCard />
       <SectorFocusCard />
       {/* 30 Seconds to Clarity: kurumun kendi öncelikleri dış bağlamdan önce gelir. */}
       <CommandCenter />

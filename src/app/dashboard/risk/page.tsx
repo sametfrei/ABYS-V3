@@ -97,7 +97,13 @@ function RiskBody({ data, locale }: { data: RiskApiResponse; locale: Locale }) {
     return (
       <div className="rounded-xl border border-dashed border-abys-cream-border bg-white/60 px-4 py-8 text-center">
         <p className="text-sm font-medium text-abys-ink">{t(locale, "risk.emptyTitle")}</p>
-        <p className="mt-1 text-xs text-abys-muted">{t(locale, "risk.emptyBody")}</p>
+        {(data.infoSignals ?? 0) > 0 ? (
+          <Link href="/dashboard/alerts" className="mt-1 block text-xs text-abys-muted hover:underline">
+            {t(locale, "risk.emptyInfo", { count: data.infoSignals ?? 0 })}
+          </Link>
+        ) : (
+          <p className="mt-1 text-xs text-abys-muted">{t(locale, "risk.emptyBody")}</p>
+        )}
         <Link href="/dashboard/kpi" className="mt-3 inline-block text-xs text-abys-accent hover:underline">
           {t(locale, "risk.emptyUpload")}
         </Link>

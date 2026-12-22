@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale, t, type Locale, type ShellKey } from "@/lib/i18n";
+import { findingSentence } from "@/lib/intelligence/business-pulse";
 import { kpiSignalTitle } from "@/lib/signal-title";
 import type { PriorityFactor, PriorityItem, PriorityKind } from "@/lib/priorities";
 
@@ -13,6 +14,7 @@ interface QueueResponse {
   items: PriorityItem[];
   total: number;
   counts: Partial<Record<PriorityKind, number>>;
+  infoSignals?: number;
 }
 
 function useLocale(): Locale {
@@ -23,6 +25,7 @@ const KIND_TONE: Record<PriorityKind, string> = {
   action_overdue: "bg-abys-critical-soft text-abys-critical",
   action_blocked: "bg-abys-critical-soft text-abys-critical",
   review_overdue: "bg-abys-critical-soft text-abys-critical",
+  business_finding: "bg-abys-warning-soft text-abys-warning",
   decision_case: "bg-abys-warning-soft text-abys-warning",
   signal: "bg-abys-warning-soft text-abys-warning",
   execution_approval: "bg-abys-navy/10 text-abys-navy",
@@ -32,6 +35,7 @@ const KIND_TONE: Record<PriorityKind, string> = {
 };
 
 const SUMMARY: Array<{ key: ShellKey; kinds: PriorityKind[] }> = [
+  { key: "priorities.sum.findings", kinds: ["business_finding"] },
   { key: "priorities.sum.actions", kinds: ["action_overdue", "action_due_soon", "action_blocked"] },
   { key: "priorities.sum.cases", kinds: ["decision_case"] },
   { key: "priorities.sum.signals", kinds: ["signal"] },
@@ -40,6 +44,7 @@ const SUMMARY: Array<{ key: ShellKey; kinds: PriorityKind[] }> = [
 ];
 
 const RULES: ShellKey[] = [
+  "priorities.rule.findings",
   "priorities.rule.actions",
   "priorities.rule.blocked",
   "priorities.rule.cases",
@@ -55,6 +60,7 @@ function factorText(locale: Locale, factor: PriorityFactor): string {
 }
 
 function itemTitle(locale: Locale, item: PriorityItem): string {
+  if (item.finding) return findingSentence(item.finding, locale);
   return item.kpi ? kpiSignalTitle(locale, item.kpi) : item.title;
 }
 
@@ -103,7 +109,7 @@ export default function PrioritiesPage() {
           <p role="alert" className="text-sm text-abys-critical">{t(locale, `priorities.error.${error}` as ShellKey)}</p>
         ) : !data ? null : (
           <>
-            <ul className="mb-6 grid grid-cols-2 sm:grid-cols-5 gap-2 list-none p-0" aria-label={t(locale, "priorities.summary")}>
+            <ul className="mb-6 grid grid-cols-2 sm:grid-cols-6 gap-2 list-none p-0" aria-label={t(locale, "priorities.summary")}>
               {SUMMARY.map(({ key, kinds }) => (
                 <li key={key} className="rounded-xl border border-abys-cream-border bg-abys-cream px-3 py-2">
                   <p className="text-[11px] uppercase tracking-wide text-abys-muted">{t(locale, key)}</p>
@@ -147,6 +153,11 @@ export default function PrioritiesPage() {
                   </li>
                 ))}
               </ol>
+            )}
+            {(data.infoSignals ?? 0) > 0 && (
+              <p className="mt-3 text-xs text-abys-muted" data-testid="priorities-info-signals">
+                <Link href="/dashboard/alerts" className="hover:underline">{t(locale, "priorities.infoSignals", { count: data.infoSignals ?? 0 })}</Link>
+              </p>
             )}
             {data.total > data.items.length && (
               <p className="mt-3 text-xs text-abys-muted">{t(locale, "priorities.truncated", { shown: data.items.length, total: data.total })}</p>

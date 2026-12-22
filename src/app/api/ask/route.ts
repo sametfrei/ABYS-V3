@@ -14,6 +14,7 @@ import { enforceGroundedNumbers } from "@/lib/ai/grounded-answer";
 import { getLoggedProvider } from "@/lib/ai/instrumented";
 import { buildAskSectorEvidence } from "@/lib/ai/ask-sector-context";
 import { buildAskKpiEvidence } from "@/lib/ai/ask-kpi-evidence";
+import { answerBusinessQuestion } from "@/lib/ai/ask-business";
 import { enforceAiRate } from "@/lib/ai/rate";
 import { AiGateError } from "@/lib/ai/gate";
 import { localizeServerMessage } from "@/lib/server-messages";
@@ -79,6 +80,17 @@ export async function POST(req: NextRequest) {
   if (!parsed.ok) return parsed.response;
   const question = parsed.data.question.trim();
   if (!question) return localizedError(req, "api.ask.questionRequired", 400);
+
+  // Ciro, en çok satan, biten stok gibi günlük sorular doğrudan ERP kayıtlarından
+  // yanıtlanır: sayı SQL toplamıdır, dil modeli çağrılmaz ve veri dışarı çıkmaz.
+  // Okuma başarısız olursa mevcut kanıt akışı devam eder.
+  const business = await answerBusinessQuestion(session.orgId, question, requestLocale(req)).catch(() => {
+    console.warn("[ask] Satış kayıtlarından yanıt üretilemedi; genel akış kullanılıyor.");
+    return null;
+  });
+  if (business) {
+    return NextResponse.json({ ...business, evidenceAvailable: true, synthesis: "records", viewer: { role: session.role } });
+  }
 
   await migrate();
   const db = getDb();
@@ -157,7 +169,7 @@ export async function POST(req: NextRequest) {
   }
 
   // --- Riskler/sinyaller
-  if (!answer && asks("risk", "sinyal", "kritik", "uyarı", "sorun")) {
+  if (!answer && asks("risk", "sinyal", "kritik", "uyarı", "sorun", "sapma", "aykırı")) {
     const sigs = await db.query<{ id: string; title: string; severity: string }>(
       `SELECT id, title, severity FROM signals WHERE org_id = $1 AND status = 'open'
        ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END LIMIT 5`,

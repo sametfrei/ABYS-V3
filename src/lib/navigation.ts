@@ -11,6 +11,7 @@ export interface NavItemDefinition {
 
 export const DASHBOARD_NAV: NavItemDefinition[] = [
   { href: "/dashboard", labelKey: "nav.dashboard" },
+  { href: "/dashboard/profit", labelKey: "nav.profit" },
   { href: "/dashboard/priorities", labelKey: "nav.priorities" },
   { href: "/dashboard/sector-intel", labelKey: "nav.sectorIntel" },
   { href: "/dashboard/operations", labelKey: "nav.operations" },
@@ -47,6 +48,7 @@ export const DASHBOARD_NAV: NavItemDefinition[] = [
  */
 export const QUICK_NAV_HREFS = [
   "/dashboard",
+  "/dashboard/profit",
   "/dashboard/priorities",
   "/dashboard/ask",
   "/dashboard/data",

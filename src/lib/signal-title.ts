@@ -1,3 +1,4 @@
+import { ANOMALY_MAX_SCORE } from "@/lib/anomaly";
 import { t, type Locale, type ShellKey } from "@/lib/i18n";
 
 /** KPI sinyal başlığının dilden bağımsız parçaları (signals.payload'dan). */
@@ -18,7 +19,8 @@ export function kpiTitleParts(payload: Record<string, unknown> | null | undefine
   if (typeof label !== "string" || label.length === 0) return null;
   if (direction !== "above" && direction !== "below") return null;
   if (!Number.isFinite(score)) return null;
-  return { classification, label, direction, score };
+  // Eski sürümün sakladığı dev skorlar da üst sınırla gösterilir.
+  return { classification, label, direction, score: Math.min(ANOMALY_MAX_SCORE, score) };
 }
 
 /**

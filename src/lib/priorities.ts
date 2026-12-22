@@ -1,3 +1,4 @@
+import type { Finding, FindingKind } from "@/lib/intelligence/business-pulse";
 import type { KpiTitleParts } from "@/lib/signal-title";
 
 /**
@@ -8,7 +9,7 @@ import type { KpiTitleParts } from "@/lib/signal-title";
  * (`PRIORITY_METHOD`) ve arayüzde aynen gösterilir.
  */
 
-export const PRIORITY_METHOD = "rules_v3";
+export const PRIORITY_METHOD = "rules_v4";
 export const PRIORITY_DUE_SOON_DAYS = 3;
 export const PRIORITY_MAX_ITEMS = 25;
 
@@ -21,9 +22,12 @@ export type PriorityKind =
   | "review_overdue"
   | "review_due_soon"
   | "execution_approval"
-  | "kpi_approval";
+  | "kpi_approval"
+  | "business_finding";
 
 export type FactorCode =
+  | `finding_${FindingKind}`
+  | "finding_impact"
   | "case_critical"
   | "case_warning"
   | "case_info"
@@ -58,6 +62,8 @@ export interface PriorityItem {
   refId: string;
   title: string;
   kpi: KpiTitleParts | null;
+  /** Kâr Merkezi bulgusu: başlık kullanıcının dilinde yeniden kurulur. */
+  finding?: Finding;
   score: number;
   factors: PriorityFactor[];
   href: string;
@@ -263,6 +269,25 @@ export function scoreKpiApproval(row: { id: string; title: string; waitingSince:
       ],
     },
   ])[0];
+}
+
+const FINDING_POINTS: Record<FindingKind, number> = { below_cost: 55, stockout: 45, margin_squeeze: 40, decline: 25, dead_stock: 20 };
+
+/** Etki puanı: bulgunun TL etkisinin aylık ciroya binde oranı (en çok 20). */
+export function scoreFinding(finding: Finding, title: string, monthlyRevenue: number, asOf: string): PriorityItem {
+  const share = monthlyRevenue > 0 ? Math.min(1000, Math.round((finding.impact / monthlyRevenue) * 1000)) : 0;
+  return {
+    ...finish([
+      {
+        ...base("business_finding", `${finding.kind}:${finding.productId}`, title, "/dashboard/profit", new Date(`${asOf}T00:00:00.000Z`)),
+        factors: [
+          { code: `finding_${finding.kind}`, points: FINDING_POINTS[finding.kind] },
+          { code: "finding_impact", points: Math.min(20, share), value: share },
+        ],
+      },
+    ])[0],
+    finding,
+  };
 }
 
 /** Puan azalan; eşitlikte daha eski kayıt önce; sonra kimlik (kararlı sıra). */

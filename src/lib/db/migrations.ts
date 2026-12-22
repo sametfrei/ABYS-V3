@@ -1966,5 +1966,34 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX auth_throttle_reset ON auth_throttle(reset_at);
     `,
   },
+  {
+    id: 66,
+    name: "kar merkezi: takibe alinan bulgular ve baslangic olcusu",
+    sql: `
+      -- Yıkıcı değil: yalnızca yeni tablo. Kullanıcının takibe aldığı bulgu ve o günkü
+      -- ölçü; sonuç satış kayıtlarından her okumada yeniden hesaplanır, saklanmaz.
+      CREATE TABLE insight_followups (
+        id              TEXT PRIMARY KEY,
+        org_id          TEXT NOT NULL REFERENCES organizations(id),
+        config_id       TEXT NOT NULL,
+        kind            TEXT NOT NULL,
+        product_id      TEXT NOT NULL,
+        product_name    TEXT NOT NULL,
+        note            TEXT,
+        baseline        JSONB NOT NULL,
+        created_by_id   TEXT NOT NULL,
+        created_by_name TEXT NOT NULL,
+        created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+        closed_by_name  TEXT,
+        closed_at       TIMESTAMPTZ
+      );
+      CREATE UNIQUE INDEX insight_followups_open ON insight_followups(org_id, config_id, kind, product_id) WHERE closed_at IS NULL;
+      CREATE INDEX insight_followups_org ON insight_followups(org_id, created_at DESC);
+      -- Dönem sorguları (dün, geçen ay, son 90 gün) yüz binlerce satırı baştan okumasın.
+      -- İfade src/lib/db/repos/sales-facts.ts içindeki DAY ile aynıdır.
+      CREATE INDEX connector_records_sale_day ON connector_records (org_id, config_id, (left(COALESCE(data->'fields'->>'order_date', data->'fields'->>'orderDate', data->'fields'->>'date'), 10)))
+        WHERE entity = 'order_line';
+    `,
+  },
 
 ];

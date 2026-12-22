@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
   if (!configId) {
     return NextResponse.json({ sources, result: null, reason: "no_sales_records", external });
   }
-  const inputs = await loadCostPressureInputs(session.orgId, configId);
+  const inputs = await loadCostPressureInputs(session.orgId, configId, windowDays);
   if (!inputs) return localizedError(req, "api.costPressure.unknownSource", 404);
   if (!inputs.latestSaleAt) {
     return NextResponse.json({ sources, source: { configId, name: inputs.configName }, result: null, reason: "no_dated_sales", external });

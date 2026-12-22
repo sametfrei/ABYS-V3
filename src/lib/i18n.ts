@@ -31,6 +31,87 @@ export type ShellKey =
   | "nav.reports"
   | "nav.alerts"
   | "nav.erpData"
+  | "nav.profit"
+  | "profit.eyebrow"
+  | "profit.title"
+  | "profit.titleAccent"
+  | "profit.subtitle"
+  | "profit.home.title"
+  | "profit.home.open"
+  | "profit.home.clear"
+  | "profit.loading"
+  | "profit.failed"
+  | "profit.retry"
+  | "profit.noData"
+  | "profit.noClosedDay"
+  | "profit.noProducts"
+  | "profit.noStock"
+  | "profit.stale"
+  | "profit.coverage"
+  | "profit.period.day"
+  | "profit.period.week"
+  | "profit.period.month"
+  | "profit.period.today"
+  | "profit.vs.day"
+  | "profit.vs.period"
+  | "profit.revenue"
+  | "profit.gross"
+  | "profit.kind.below_cost"
+  | "profit.kind.margin_squeeze"
+  | "profit.kind.stockout"
+  | "profit.kind.decline"
+  | "profit.kind.dead_stock"
+  | "profit.total.below_cost"
+  | "profit.total.margin_squeeze"
+  | "profit.total.stockout"
+  | "profit.total.decline"
+  | "profit.total.dead_stock"
+  | "profit.empty"
+  | "profit.shown"
+  | "profit.suspect"
+  | "profit.cause.out_of_stock"
+  | "profit.cause.price_up"
+  | "profit.follow"
+  | "profit.following"
+  | "profit.followFailed"
+  | "profit.csv"
+  | "profit.copy"
+  | "profit.copied"
+  | "profit.copyFailed"
+  | "profit.top"
+  | "profit.top.line"
+  | "profit.follow.title"
+  | "profit.follow.intro"
+  | "profit.follow.empty"
+  | "profit.follow.waiting"
+  | "profit.follow.unmeasurable"
+  | "profit.follow.gain"
+  | "profit.follow.released"
+  | "profit.follow.price"
+  | "profit.follow.resolved"
+  | "profit.follow.close"
+  | "profit.follow.closed"
+  | "profit.follow.sum"
+  | "profit.follow.started"
+  | "api.businessPulse.findingGone"
+  | "api.businessPulse.followupMissing"
+  | "audit.type.insight_followup_created"
+  | "audit.type.insight_followup_closed"
+  | "priorities.kind.business_finding"
+  | "priorities.sum.findings"
+  | "priorities.rule.findings"
+  | "priorities.factor.finding_below_cost"
+  | "priorities.factor.finding_stockout"
+  | "priorities.factor.finding_margin_squeeze"
+  | "priorities.factor.finding_decline"
+  | "priorities.factor.finding_dead_stock"
+  | "priorities.factor.finding_impact"
+  | "priorities.infoSignals"
+  | "risk.emptyInfo"
+  | "ask.example.topProducts"
+  | "ask.example.lastMonth"
+  | "ask.example.losing"
+  | "ask.example.runningOut"
   | "nav.group.decide"
   | "nav.group.monitor"
   | "nav.group.data"
@@ -2993,6 +3074,87 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "nav.reports": { tr: "Raporlar", en: "Reports" },
   "nav.alerts": { tr: "Riskler ve Sinyaller", en: "Risks & Signals" },
   "nav.erpData": { tr: "ERP Verileri", en: "ERP Data" },
+  "nav.profit": { tr: "Kâr Merkezi", en: "Profit Center" },
+  "profit.eyebrow": { tr: "KÂR MERKEZİ", en: "PROFIT CENTER" },
+  "profit.title": { tr: "Para nerede", en: "Where the money is" },
+  "profit.titleAccent": { tr: "kazanılıyor, nerede kaçıyor?", en: "made and lost" },
+  "profit.subtitle": { tr: "ERP satış, stok ve alış fiyatlarından hesaplanır; yapay zekâ kullanılmaz. Bir ürünü takibe alın, ABYS sonucu satışlardan kendisi ölçsün.", en: "Calculated from ERP sales, stock and purchase prices, without AI. Follow a product and ABYS measures the result from sales." },
+  "profit.home.title": { tr: "Günün özeti", en: "Today's summary" },
+  "profit.home.open": { tr: "Kâr Merkezi'ni aç", en: "Open Profit Center" },
+  "profit.home.clear": { tr: "Dikkat isteyen ürün görünmüyor.", en: "No product needs attention." },
+  "profit.loading": { tr: "Satışlar hesaplanıyor…", en: "Calculating sales…" },
+  "profit.failed": { tr: "Kâr özeti yüklenemedi.", en: "The profit summary could not be loaded." },
+  "profit.retry": { tr: "Tekrar dene", en: "Try again" },
+  "profit.noData": { tr: "Henüz ürün bazında satış kaydı yok. ERP bağlantısı satışları getirince bu ekran kendiliğinden dolar.", en: "There are no product sales yet. This page fills in once the ERP connection brings them." },
+  "profit.noClosedDay": { tr: "Yalnızca bugünün satışı var. İlk özet yarın hazır olur.", en: "Only today's sales are available. The first summary will be ready tomorrow." },
+  "profit.noProducts": { tr: "Satışlarla eşleşen ürün bağlantısı bulunamadı; adlar ve güncel alış fiyatları eksik.", en: "No product connection matches the sales, so names and current costs are missing." },
+  "profit.noStock": { tr: "Satışlarla eşleşen stok bağlantısı bulunamadı; biten ve satılmayan ürünler hesaplanamıyor.", en: "No stock connection matches the sales, so low and dead stock cannot be calculated." },
+  "profit.stale": { tr: "Son satış kaydı {days} gün öncesine ait ({date}). ERP bağlantısını kontrol edin.", en: "The latest sale is {days} days old ({date}). Check the ERP connection." },
+  "profit.coverage": { tr: "Kâr, cironun maliyeti bilinen %{pct} kısmından hesaplandı.", en: "Profit covers the {pct}% of revenue with a known cost." },
+  "profit.period.day": { tr: "Son gün", en: "Last day" },
+  "profit.period.week": { tr: "Son 7 gün", en: "Last 7 days" },
+  "profit.period.month": { tr: "Son 30 gün", en: "Last 30 days" },
+  "profit.period.today": { tr: "Bugün şu ana kadar: {amount}", en: "Today so far: {amount}" },
+  "profit.vs.day": { tr: "aynı gün ortalamasına göre", en: "vs same weekday average" },
+  "profit.vs.period": { tr: "önceki döneme göre", en: "vs previous period" },
+  "profit.revenue": { tr: "ciro", en: "revenue" },
+  "profit.gross": { tr: "Brüt kâr {amount} · marj %{margin}", en: "Gross profit {amount} · margin {margin}%" },
+  "profit.kind.below_cost": { tr: "Zararına satılan", en: "Sold below cost" },
+  "profit.kind.margin_squeeze": { tr: "Zammı yansımayan", en: "Cost rise not passed on" },
+  "profit.kind.stockout": { tr: "Bitmek üzere", en: "Running out" },
+  "profit.kind.decline": { tr: "Satışı düşen", en: "Sales falling" },
+  "profit.kind.dead_stock": { tr: "Rafta bekleyen", en: "Dead stock" },
+  "profit.total.below_cost": { tr: "30 günde kayıp", en: "lost in 30 days" },
+  "profit.total.margin_squeeze": { tr: "aylık eriyen kâr", en: "monthly profit erosion" },
+  "profit.total.stockout": { tr: "14 günde kaçabilecek kâr", en: "profit at risk in 14 days" },
+  "profit.total.decline": { tr: "30 günde azalan kâr", en: "less profit in 30 days" },
+  "profit.total.dead_stock": { tr: "bağlı para", en: "tied up" },
+  "profit.empty": { tr: "Bu başlıkta ürün yok.", en: "No products here." },
+  "profit.shown": { tr: "En etkili {shown} ürün gösteriliyor (toplam {total}).", en: "Showing the {shown} largest of {total}." },
+  "profit.suspect": { tr: "ERP'de stok eksi görünüyor: sayım gerekebilir.", en: "ERP shows negative stock: a count may be needed." },
+  "profit.cause.out_of_stock": { tr: "Olası neden: stokta yok.", en: "Likely cause: out of stock." },
+  "profit.cause.price_up": { tr: "Aynı dönemde satış fiyatı arttı.", en: "The price rose in the same period." },
+  "profit.follow": { tr: "Takibe al", en: "Follow" },
+  "profit.following": { tr: "Takipte", en: "Following" },
+  "profit.followFailed": { tr: "Takip kaydedilemedi.", en: "The follow-up could not be saved." },
+  "profit.csv": { tr: "Listeyi indir (Excel)", en: "Download list (Excel)" },
+  "profit.copy": { tr: "Özeti kopyala", en: "Copy summary" },
+  "profit.copied": { tr: "Kopyalandı", en: "Copied" },
+  "profit.copyFailed": { tr: "Kopyalanamadı", en: "Could not copy" },
+  "profit.top": { tr: "En çok ciro yapanlar (30 gün)", en: "Top revenue (30 days)" },
+  "profit.top.line": { tr: "{units} adet · kâr {profit}", en: "{units} units · profit {profit}" },
+  "profit.follow.title": { tr: "Takip ettiklerim", en: "My follow-ups" },
+  "profit.follow.intro": { tr: "Takibe aldığınız günden sonraki satışlar, öncesindeki 30 günle karşılaştırılır. Mevsim ve kampanya etkisi ayrıştırılmaz; fark tek başına sebep kanıtı değildir.", en: "Sales after you started following are compared with the 30 days before. Season and promotions are not separated, so a difference alone does not prove the cause." },
+  "profit.follow.empty": { tr: "Henüz takip yok. Aşağıdaki bir üründe “Takibe al”a basın.", en: "No follow-ups yet. Press “Follow” on a product below." },
+  "profit.follow.waiting": { tr: "Ölçüm için 7 gün gerekiyor ({days}/7).", en: "Measuring needs 7 days ({days}/7)." },
+  "profit.follow.unmeasurable": { tr: "Şu anki kayıtlarla ölçülemiyor.", en: "Cannot be measured with the current records." },
+  "profit.follow.gain": { tr: "{days} günde brüt kâr farkı: {amount}", en: "Gross profit difference over {days} days: {amount}" },
+  "profit.follow.released": { tr: "{days} günde serbest kalan para: {amount}", en: "Money released over {days} days: {amount}" },
+  "profit.follow.price": { tr: "Ortalama fiyat {before} → {after}", en: "Average price {before} → {after}" },
+  "profit.follow.resolved": { tr: "Sorun artık görünmüyor", en: "No longer an issue" },
+  "profit.follow.close": { tr: "Takibi bitir", en: "Stop following" },
+  "profit.follow.closed": { tr: "Bitti", en: "Closed" },
+  "profit.follow.sum": { tr: "Ölçülen toplam: {amount}", en: "Measured total: {amount}" },
+  "profit.follow.started": { tr: "{date} · {name}", en: "{date} · {name}" },
+  "api.businessPulse.findingGone": { tr: "Bu bulgu artık güncel değil; sayfayı yenileyin.", en: "This finding is no longer current; refresh the page." },
+  "api.businessPulse.followupMissing": { tr: "Açık takip bulunamadı.", en: "No open follow-up was found." },
+  "audit.type.insight_followup_created": { tr: "Bulgu takibe alındı", en: "Finding followed" },
+  "audit.type.insight_followup_closed": { tr: "Bulgu takibi kapatıldı", en: "Follow-up closed" },
+  "priorities.kind.business_finding": { tr: "Kâr", en: "Profit" },
+  "priorities.sum.findings": { tr: "Kâr", en: "Profit" },
+  "priorities.rule.findings": { tr: "Kâr Merkezi'ndeki en etkili 3 ürün: zararına satış 55, bitmek üzere 45, zammı yansımayan 40, satışı düşen 25, rafta bekleyen 20 puan; etkinin aylık ciroya oranı kadar (en çok 20) eklenir.", en: "The 3 largest Profit Center items: below cost 55, running out 45, cost rise not passed on 40, falling sales 25, dead stock 20 points, plus impact as a share of monthly revenue (up to 20)." },
+  "priorities.factor.finding_below_cost": { tr: "zararına satış", en: "sold below cost" },
+  "priorities.factor.finding_stockout": { tr: "bitmek üzere", en: "running out" },
+  "priorities.factor.finding_margin_squeeze": { tr: "zam yansımamış", en: "cost rise not passed on" },
+  "priorities.factor.finding_decline": { tr: "satış düşüyor", en: "sales falling" },
+  "priorities.factor.finding_dead_stock": { tr: "rafta bekliyor", en: "dead stock" },
+  "priorities.factor.finding_impact": { tr: "aylık cironun ‰{value}'i", en: "{value}‰ of monthly revenue" },
+  "priorities.infoSignals": { tr: "Ayrıca {count} bilgi düzeyinde sinyal var; eşik tanımlı olmadığı için puanlanmaz. Alarmlar'da görün →", en: "There are also {count} information-level signals, not scored because no threshold is set. See Alerts →" },
+  "risk.emptyInfo": { tr: "Risk sayılan sinyal yok. {count} bilgi düzeyinde sapma var; KPI'a hedef ve eşik tanımlayınca riske dönüşebilir. Alarmlar'da görün →", en: "No signal counts as a risk. There are {count} information-level deviations, which can become risks once the KPI has a target and threshold. See Alerts →" },
+  "ask.example.topProducts": { tr: "En çok satan 5 ürün hangisi?", en: "What are the top 5 selling products?" },
+  "ask.example.lastMonth": { tr: "Geçen ay cirom ne kadar?", en: "What was my revenue last month?" },
+  "ask.example.losing": { tr: "Hangi ürünlerde para kaybediyorum?", en: "Which products are losing money?" },
+  "ask.example.runningOut": { tr: "Hangi ürünlerin stoğu bitiyor?", en: "Which products are running out of stock?" },
   "nav.group.decide": { tr: "Karar ve Analiz", en: "Decisions & Analysis" },
   "nav.group.monitor": { tr: "Raporlar ve İzleme", en: "Reports & Monitoring" },
   "nav.group.data": { tr: "Veri ve Bağlantılar", en: "Data & Connections" },
@@ -3287,7 +3449,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "priorities.title": { tr: "Şimdi neye", en: "What needs my" },
   "priorities.titleAccent": { tr: "bakmalıyım?", en: "attention now?" },
   "priorities.subtitle": { tr: "Açık vakalar, sinyaller, vadesi geçen aksiyonlar, gözden geçirmeler ve onayınızı bekleyen kalemler tek sırada; her puanın nedeni görünür.", en: "Open cases, signals, overdue actions, reviews and items awaiting your approval in one ranked list; every score shows its reasons." },
-  "priorities.method": { tr: "Kural tabanlı sıralama (rules_v3): yapay zekâ kullanılmaz; puan yalnızca kayıtlı verilerden ve aşağıdaki kurallardan hesaplanır.", en: "Rule-based ranking (rules_v3): no AI is used; the score is computed only from recorded data and the rules below." },
+  "priorities.method": { tr: "Kural tabanlı sıralama (rules_v4): yapay zekâ kullanılmaz; puan yalnızca kayıtlı verilerden ve aşağıdaki kurallardan hesaplanır.", en: "Rule-based ranking (rules_v4): no AI is used; the score is computed only from recorded data and the rules below." },
   "priorities.loading": { tr: "Öncelikler hesaplanıyor…", en: "Calculating priorities\u2026" },
   "priorities.error.unauthorized": { tr: "Oturum gerekli.", en: "Sign-in required." },
   "priorities.error.forbidden": { tr: "Öncelikleri görme yetkiniz yok.", en: "You are not allowed to view priorities." },

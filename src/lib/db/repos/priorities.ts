@@ -1,5 +1,7 @@
 import { getDb, migrate } from "@/lib/db/client";
 import { hasPermission } from "@/lib/auth/permissions";
+import { loadBusinessPulse } from "@/lib/db/repos/business-pulse";
+import { findingSentence } from "@/lib/intelligence/business-pulse";
 import { kpiTitleParts } from "@/lib/signal-title";
 import { daysBetween, utcDay } from "@/lib/decision-review";
 import { listDecisionReviews } from "@/lib/db/repos/decision-reviews";
@@ -10,6 +12,7 @@ import {
   scoreAction,
   scoreCase,
   scoreExecutionApproval,
+  scoreFinding,
   scoreKpiApproval,
   scoreReview,
   scoreSignal,
@@ -24,9 +27,20 @@ export interface PriorityQueue {
   /** Kesilmeden önceki toplam ve tür başına sayılar. */
   total: number;
   counts: Partial<Record<PriorityKind, number>>;
+  /** Puanlanmayan bilgi düzeyi açık sinyal sayısı; boş liste "hiç sinyal yok" sanılmasın. */
+  infoSignals: number;
 }
 
 const d = (value: string | Date) => new Date(value);
+
+/** Açık ama kritik/uyarı sayılmayan (ör. eşiği tanımsız KPI sapması) sinyaller. */
+export async function countInfoSignals(orgId: string): Promise<number> {
+  const r = await getDb().query<{ n: number }>(
+    "SELECT count(*)::int AS n FROM signals WHERE org_id = $1 AND status = 'open' AND severity NOT IN ('critical', 'warning')",
+    [orgId]
+  );
+  return Number(r.rows[0]?.n ?? 0);
+}
 
 /**
  * Oturum sahibinin kurumu için öncelik kuyruğu. Tüm sorgular org_id kapsamlıdır.
@@ -96,6 +110,15 @@ export async function buildPriorityQueue(params: {
     if (item) items.push(item);
   }
 
+  // Satış özeti okunamazsa kuyruğun geri kalanı yine gösterilir.
+  const loaded = await loadBusinessPulse(org, now).catch(() => {
+    console.warn("[priorities] Kâr özeti okunamadı; kuyruk bu kalemler olmadan gösteriliyor.");
+    return null;
+  });
+  const pulse = loaded?.pulse;
+  if (pulse) for (const f of pulse.headlines.slice(0, 3)) items.push(scoreFinding(f, findingSentence(f), pulse.month.revenue, pulse.asOf));
+  const infoSignals = await countInfoSignals(org);
+
   if (canDecide) {
     const intents = await db.query<{ id: string; summary: string; title: string; created_at: string | Date; prepared_by_id: string }>(
       `SELECT i.id, i.summary, a.title, i.created_at, i.prepared_by_id
@@ -132,5 +155,5 @@ export async function buildPriorityQueue(params: {
 
   const counts: Partial<Record<PriorityKind, number>> = {};
   for (const item of items) counts[item.kind] = (counts[item.kind] ?? 0) + 1;
-  return { method: PRIORITY_METHOD, generatedAt: now.toISOString(), items: rankPriorities(items), total: items.length, counts };
+  return { method: PRIORITY_METHOD, generatedAt: now.toISOString(), items: rankPriorities(items), total: items.length, counts, infoSignals };
 }

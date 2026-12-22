@@ -183,8 +183,14 @@ export function deriveDataNotices(status: DataStatus | undefined, now: number = 
       notices.push({ kind: "no_data", severity: "warning", value: null, href: "/dashboard/connectors" });
     }
   } else {
-    const ageDays = Math.floor((now - last) / DAY_MS);
-    if (ageDays >= STALE_DATA_DAYS) {
+    // Ayın ilk günüyle damgalı gözlem o AYIN toplamıdır: yaşı ay sonundan sayılır ve
+    // bir sonraki ay kapanmadan (yeni gözlem gelemeyeceği için) eski sayılmaz.
+    const observed = new Date(last);
+    const monthly = observed.getUTCDate() === 1 && last % DAY_MS === 0;
+    const periodEnd = monthly ? Date.UTC(observed.getUTCFullYear(), observed.getUTCMonth() + 1, 1) : last;
+    const nextDue = monthly ? Date.UTC(observed.getUTCFullYear(), observed.getUTCMonth() + 2, 1) : last;
+    const ageDays = Math.floor((now - periodEnd) / DAY_MS);
+    if (Math.floor((now - nextDue) / DAY_MS) >= STALE_DATA_DAYS) {
       notices.push({ kind: "stale_data", severity: "warning", value: ageDays, href: "/dashboard/connectors" });
     }
   }

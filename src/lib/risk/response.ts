@@ -71,6 +71,8 @@ export interface RiskApiResponse {
   total: number;
   empty: boolean;
   emptyReason: "no_open_risk_signals" | null;
+  /** Yalnızca boş yanıtta: riske girmeyen bilgi düzeyi açık sinyal sayısı. */
+  infoSignals?: number;
   limits: string[];
 }
 

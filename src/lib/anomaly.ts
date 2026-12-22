@@ -13,6 +13,8 @@
 
 export const ANOMALY_DEFAULT_WINDOW = 8;
 export const ANOMALY_DEFAULT_THRESHOLD = 3.5;
+/** Bundan büyük sapmalar aynı anlama gelir; ekranda anlamsız dev sayı göstermeyelim. */
+export const ANOMALY_MAX_SCORE = 100;
 export const ANOMALY_MIN_POINTS = ANOMALY_DEFAULT_WINDOW + 2;
 
 export interface AnomalyPoint {
@@ -58,14 +60,16 @@ export function detectAnomalies(series: number[], options: DetectOptions = {}): 
     if (!Number.isFinite(x)) continue;
     const baselineWindow = series.slice(i - window, i);
     const center = median(baselineWindow);
+    // Kayan nokta artığı (ör. 0,3 yerine 0,30000000000000004) gerçek oynaklık değildir.
+    const noise = Math.max(Math.abs(center), 1) * 1e-9;
     let scale = 1.4826 * mad(baselineWindow, center);
-    if (!(scale > 0)) {
+    if (!(scale > noise)) {
       // MAD sıfırsa ortalama mutlak sapmaya düş; o da sıfırsa uyarı üretme.
       scale =
         baselineWindow.reduce((acc, v) => acc + Math.abs(v - center), 0) / baselineWindow.length;
     }
-    if (!(scale > 0)) continue;
-    const score = Math.abs(x - center) / scale;
+    if (!(scale > noise)) continue;
+    const score = Math.min(ANOMALY_MAX_SCORE, Math.abs(x - center) / scale);
     if (score >= threshold) {
       found.push({
         index: i,
