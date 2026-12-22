@@ -20,6 +20,23 @@ export interface SourceRecordRow {
   syncedAt: string;
 }
 
+/**
+ * Arama kalıbı: ERP'de büyük harfle yazılmış "ÇİKOLATA", "çikolata" ya da
+ * "cikolata" yazınca da bulunur. Metin düz aranır (özel karakterler kaçırılır);
+ * yalnızca Türkçe harfler eş harfleriyle genişletilir. `~*` ile kullanılır ve
+ * satır başına translate/lower çağrısından belirgin biçimde hızlıdır.
+ */
+const LETTER_GROUPS = ["iİıI", "cçCÇ", "gğGĞ", "oöOÖ", "sşSŞ", "uüUÜ"];
+export function searchPattern(text: string): string {
+  return [...text.normalize("NFC")]
+    .map((c) => {
+      const group = LETTER_GROUPS.find((g) => g.includes(c));
+      if (group) return `[${group}]`;
+      return /[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/.test(c) ? `\\${c}` : c;
+    })
+    .join("");
+}
+
 const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString());
 
 export async function listSourceSummaries(orgId: string): Promise<SourceSummary[]> {
@@ -61,7 +78,18 @@ export async function listSourceRecords(
   params: { configId: string; entity: string; query?: string; limit: number; offset: number }
 ): Promise<{ records: SourceRecordRow[]; hasMore: boolean; productNames: Record<string, string> }> {
   await migrate();
-  const q = params.query?.trim().toLocaleLowerCase("tr-TR") ?? "";
+  const q = searchPattern(params.query?.trim() ?? "");
+  // Satış/stok kayıtlarında yalnızca ürün kodu vardır: ada uyan ürünlerin kodlarıyla da aranır.
+  let productIds: string[] = [];
+  if (q && params.entity !== "product") {
+    const products = await getDb().query<{ external_id: string }>(
+      `SELECT DISTINCT external_id FROM connector_records
+        WHERE org_id = $1 AND entity = 'product'
+          AND (data->'fields'->>'name' ~* $2 OR data->'fields'->>'sku' ~* $2)`,
+      [orgId, q]
+    );
+    productIds = products.rows.map((r) => r.external_id);
+  }
   const rows = await getDb().query<{
     external_id: string;
     entity: string;
@@ -72,10 +100,11 @@ export async function listSourceRecords(
     `SELECT external_id, entity, data, source_updated_at, synced_at
        FROM connector_records
       WHERE org_id = $1 AND config_id = $2 AND entity = $3
-        AND ($4 = '' OR position($4 IN lower((data->'fields')::text)) > 0)
+        AND ($4 = '' OR (data->'fields')::text ~* $4
+             OR data->'fields'->>'productId' = ANY($7::text[]))
       ORDER BY synced_at DESC, external_id DESC
       LIMIT $5 OFFSET $6`,
-    [orgId, params.configId, params.entity, q, params.limit + 1, params.offset]
+    [orgId, params.configId, params.entity, q, params.limit + 1, params.offset, productIds]
   );
   const records = rows.rows.slice(0, params.limit).map((r) => {
     const data = typeof r.data === "string" ? JSON.parse(r.data) : r.data;

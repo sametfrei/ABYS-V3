@@ -78,6 +78,18 @@ describe("GET /api/source-records", () => {
     expect(body.productNames).toEqual({ P3: "Çikolata Bitter" });
   });
 
+  it("stok kaydını ürün adıyla bulur; büyük harf ve Türkçe harf farkı aramayı bozmaz", async () => {
+    state.session = { role: "ceo", orgId: ORG, userId: "u", displayName: "u" };
+    const ids = async (entity: string, q: string) =>
+      (await (await GET(req(`?configId=${configA}&entity=${entity}&q=${encodeURIComponent(q)}`))).json()).records.map((r: { externalId: string }) => r.externalId);
+    for (const q of ["çikolata", "ÇİKOLATA", "cikolata", "BITTER"]) expect(await ids("inventory", q), q).toEqual(["S1"]);
+    expect(await ids("product", "ÇİKOLATA")).toEqual(["P3"]);
+    // Özel karakterler kalıp değil düz metindir.
+    for (const q of [".*", "(", "[a", "\\\\", "Ürün.4", "%"]) expect(await ids("product", q), q).toEqual([]);
+    // Başka kurumun ürün adı ("Gizli" = X1) bu kurumun kaydını eşleştirmez.
+    expect(await ids("inventory", "gizli")).toEqual([]);
+  });
+
   it("başka kurumun bağlantısını 404 ile reddeder; geçersiz parametre 400", async () => {
     state.session = { role: "ceo", orgId: ORG, userId: "u", displayName: "u" };
     expect((await GET(req(`?configId=${configB}&entity=product`))).status).toBe(404);

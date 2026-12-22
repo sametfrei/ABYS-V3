@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { clientErrorMessage } from "@/lib/client-error-message";
+import { toCsv } from "@/lib/csv-export";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale, t, type Locale, type ShellKey } from "@/lib/i18n";
 
 interface SourceSummary {
@@ -74,12 +75,6 @@ function cellDisplay(locale: Locale, value: unknown): string {
     }
   }
   return cellText(value);
-}
-
-function csvEscape(text: string): string {
-  // Hücre formül olarak yorumlanmasın (Excel/CSV enjeksiyonu): başa tırnak eklenir.
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return /[",\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 /** ERP ve diğer kaynaklardan gelen kayıtların işlenmemiş, salt okunur görünümü. */
@@ -177,8 +172,8 @@ export default function SourceDataPage() {
 
   const downloadCsv = () => {
     const header = [t(locale, "erpData.id"), ...columns.map((c) => fieldLabel(locale, c)), t(locale, "erpData.updated"), t(locale, "erpData.received")];
-    const lines = [header, ...(page?.records ?? []).map((r) => [r.externalId, ...columns.map((c) => cellText(r.fields[c])), r.sourceUpdatedAt ?? "", r.syncedAt])];
-    const blob = new Blob([`﻿${lines.map((row) => row.map((c) => csvEscape(String(c))).join(";")).join("\r\n")}`], { type: "text/csv;charset=utf-8" });
+    const rows = (page?.records ?? []).map((r) => [r.externalId, ...columns.map((c) => r.fields[c]), r.sourceUpdatedAt, r.syncedAt]);
+    const blob = new Blob([toCsv([header, ...rows], locale === "en" ? "en" : "tr")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -211,7 +206,10 @@ export default function SourceDataPage() {
                       key={`${s.configId}:${e.entity}`}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => load({ configId: s.configId, entity: e.entity, query: "", offset: 0 })}
+                      onClick={() => {
+                        setQueryInput("");
+                        load({ configId: s.configId, entity: e.entity, query: "", offset: 0 });
+                      }}
                       className={`rounded-lg border px-3 py-1.5 text-left text-xs transition-colors ${
                         active ? "border-abys-navy bg-abys-navy text-white" : "border-abys-cream-border bg-white/70 text-abys-ink hover:border-abys-navy/40"
                       }`}

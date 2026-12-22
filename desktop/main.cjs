@@ -730,6 +730,8 @@ function buildApplicationMenu() {
             { label: "Şimdi yedek al", click: () => void backupNow() },
             { label: "Yedekten geri yükle…", click: () => void restoreFromBackup() },
             { label: "Yedek klasörünü aç", click: () => void shell.openPath(backupRootPath()) },
+            { type: "separator" },
+            { label: "İkinci yedek konumu (USB / ağ)…", click: () => void configureExternalBackup() },
           ],
         },
         { label: "Güncellemeleri denetle…", click: () => void checkForUpdates({ manual: true }) },
@@ -870,6 +872,158 @@ async function withServiceStopped(task, page) {
   }
 }
 
+let externalBackupRunning = null;
+
+/**
+ * En yeni yerel yedeği kullanıcının seçtiği ikinci konuma kopyalar. Aynı anda
+ * tek kopya çalışır; hata uygulamayı etkilemez, duruma ve günlüğe yazılır.
+ */
+function syncExternalBackup(reason) {
+  externalBackupRunning ??= (async () => {
+    const dir = readDesktopState().externalBackupDir;
+    if (!dir) return { status: "skipped", reason: "off" };
+    const newest = backups.newestForExternal(backups.listBackups(backupRootPath()));
+    if (!newest) return { status: "skipped", reason: "empty" };
+    let result;
+    try {
+      result = await backups.copyToExternal(newest, dir, os.hostname());
+    } catch (error) {
+      log(`External backup (${reason}) failed: ${error?.message || error}`);
+      result = { status: "skipped", reason: "failed" };
+    }
+    if (result.status !== "exists") log(`External backup (${reason}) ${result.status}${result.reason ? ` reason=${result.reason}` : ""} bytes=${result.bytes ?? 0}`);
+    if (result.status === "created") writeDesktopState({ lastExternalBackupAt: new Date().toISOString(), lastExternalBackupProblem: null });
+    else if (result.reason) writeDesktopState({ lastExternalBackupProblem: result.reason });
+    return result;
+  })().finally(() => {
+    externalBackupRunning = null;
+  });
+  return externalBackupRunning;
+}
+
+const EXTERNAL_PROBLEMS = {
+  unavailable: "Klasöre ulaşılamıyor (USB takılı değil ya da ağ bağlantısı yok).",
+  "disk-full": "İkinci konumda yeterli boş alan yok.",
+  failed: "Kopyalama tamamlanamadı; ayrıntılar uygulama günlüklerindedir.",
+  empty: "Henüz kopyalanacak yedek yok; ilk yedek alınınca kopyalanır.",
+};
+
+/** Arka plan denemesi: USB sonradan takılırsa saatlik denemede yakalanır. */
+async function externalBackupTick(reason) {
+  try {
+    await syncExternalBackup(reason);
+    const state = readDesktopState();
+    if (process.env.ABYS_DESKTOP_QA_FILE || !mainWindow || mainWindow.isDestroyed()) return;
+    if (!backups.externalBackupStale(state, Date.now())) return;
+    writeDesktopState({ externalBackupWarnedAt: new Date().toISOString() });
+    await dialog.showMessageBox(mainWindow, {
+      type: "warning",
+      title: "İkinci yedek alınamıyor",
+      message: "Yedekler birkaç gündür ikinci konuma kopyalanamadı.",
+      detail:
+        `${EXTERNAL_PROBLEMS[state.lastExternalBackupProblem] ?? "Yeni yedek oluşmadı."}\nKonum: ${state.externalBackupDir}\n\n` +
+        "Bu bilgisayardaki yedekler etkilenmez. Konumu ABYS > Yedekler menüsünden değiştirebilirsiniz.",
+    });
+  } catch (error) {
+    log(`External backup tick failed: ${error?.message || error}`);
+  }
+}
+
+function isInside(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+async function configureExternalBackup() {
+  try {
+    const state = readDesktopState();
+    if (state.externalBackupDir) {
+      const problem = EXTERNAL_PROBLEMS[state.lastExternalBackupProblem];
+      const { response } = await dialog.showMessageBox(mainWindow, {
+        type: "info",
+        buttons: ["Kapat", "Konumu değiştir…", "İkinci yedeği durdur"],
+        defaultId: 0,
+        cancelId: 0,
+        title: "İkinci yedek konumu",
+        message: state.externalBackupDir,
+        detail:
+          `Son kopya: ${state.lastExternalBackupAt ? new Date(state.lastExternalBackupAt).toLocaleString("tr-TR") : "henüz alınmadı"}` +
+          (problem ? `\n${problem}` : ""),
+      });
+      if (response === 2) {
+        writeDesktopState({ externalBackupDir: null, lastExternalBackupProblem: null });
+        await dialog.showMessageBox(mainWindow, { type: "info", title: "İkinci yedek durduruldu", message: "Yeni yedekler artık ikinci konuma kopyalanmayacak. Oradaki eski yedekler silinmedi." });
+      }
+      if (response !== 1) return;
+    }
+    const choice = await dialog.showOpenDialog(mainWindow, {
+      title: "Yedeklerin ayrıca kopyalanacağı USB veya ağ klasörünü seçin",
+      properties: ["openDirectory", "createDirectory"],
+    });
+    const dir = choice.filePaths[0];
+    if (choice.canceled || !dir) return;
+    if (isInside(dir, app.getPath("userData"))) {
+      dialog.showErrorBox("Bu klasör kullanılamaz", "ABYS'nin kendi veri klasörü seçilemez. USB bellek veya ağ klasörü seçin.");
+      return;
+    }
+    const sameDisk = statSync(dir).dev === statSync(app.getPath("userData")).dev;
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: sameDisk ? "warning" : "question",
+      buttons: ["Bu klasörü kullan", "Vazgeç"],
+      defaultId: sameDisk ? 1 : 0,
+      cancelId: 1,
+      title: "İkinci yedek konumu",
+      message: dir,
+      detail:
+        (sameDisk ? "Dikkat: bu klasör ABYS verisiyle aynı diskte. Disk bozulursa iki kopya da kaybolur.\n\n" : "") +
+        "Her yeni yedek buraya da kopyalanır. Yedekler şifrelenmez ve işletme verilerinizi içerir; " +
+        "bu klasöre veya USB belleğe yalnızca güvendiğiniz kişiler erişebilmelidir.",
+    });
+    if (response !== 0) return;
+    // Süren eski kopya bitmeden yeni konum yazılmaz; sonuç doğru konuma işlenir.
+    await externalBackupRunning;
+    writeDesktopState({ externalBackupDir: dir, externalBackupSetAt: new Date().toISOString(), lastExternalBackupAt: null, lastExternalBackupProblem: null });
+    const result = await syncExternalBackup("setup");
+    const ok = result.status === "created" || result.status === "exists";
+    if (result.status === "exists") writeDesktopState({ lastExternalBackupAt: new Date().toISOString() });
+    await dialog.showMessageBox(mainWindow, {
+      type: ok || result.reason === "empty" ? "info" : "warning",
+      title: "İkinci yedek konumu",
+      message: ok ? "Son yedek ikinci konuma kopyalandı." : "Konum kaydedildi, kopya henüz alınamadı.",
+      detail: ok ? backups.externalRoot(dir, os.hostname()) : EXTERNAL_PROBLEMS[result.reason],
+    });
+  } catch (error) {
+    log(`External backup setup failed: ${error?.stack || error}`);
+    dialog.showErrorBox("İkinci yedek ayarlanamadı", error instanceof Error ? error.message : String(error));
+  }
+}
+
+/**
+ * Güncelleme kurulmadan önce hizmet durdurulup soğuk yedek alınır. Yedek
+ * alınamazsa hizmet yeniden açılır ve kurulum başlatılmaz.
+ */
+async function backupBeforeUpdate() {
+  restartingServer = true;
+  try {
+    const previous = serverProcess;
+    stopServer();
+    await waitForExit(previous);
+    const result = await backups.createBackup(dataDirectoryPath(), backupRootPath(), { kind: "auto" });
+    if (result.status !== "created" && result.reason !== "empty") {
+      throw new Error(result.reason === "disk-full" ? "Güncelleme öncesi yedek için diskte yeterli boş alan yok." : "Güncelleme öncesi yedek alınamadı.");
+    }
+    log(`Pre-update backup ${result.status} files=${result.files ?? 0} bytes=${result.bytes ?? 0}`);
+  } catch (error) {
+    try {
+      const { url } = await startServer();
+      if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(`${url}/dashboard`);
+    } finally {
+      restartingServer = false;
+    }
+    throw error;
+  }
+}
+
 async function backupNow() {
   try {
     const result = await withServiceStopped(async () => {
@@ -878,11 +1032,14 @@ async function backupNow() {
       return created;
     }, "/dashboard");
     if (result.status === "created") {
+      const external = await syncExternalBackup("manual");
+      const externalLine =
+        external.reason === "off" ? "" : external.reason ? `\n\nİkinci konum: ${EXTERNAL_PROBLEMS[external.reason]}` : "\n\nİkinci konuma da kopyalandı.";
       await dialog.showMessageBox(mainWindow, {
         type: "info",
         title: "Yedek alındı",
         message: "Veritabanının yedeği alındı.",
-        detail: `${formatBytes(result.bytes)}, ${result.files} dosya.\nYedek klasörü: ${backupRootPath()}`,
+        detail: `${formatBytes(result.bytes)}, ${result.files} dosya.\nYedek klasörü: ${backupRootPath()}${externalLine}`,
       });
     } else {
       dialog.showErrorBox(
@@ -1039,7 +1196,7 @@ async function checkForUpdates({ manual }) {
     cancelId: 1,
     title: "Yeni ABYS sürümü",
     message: `ABYS ${update.version} hazır (kullandığınız sürüm ${app.getVersion()}).`,
-    detail: `${update.notes ? `${update.notes}\n\n` : ""}Verileriniz korunur. Kurulum sırasında ABYS kapanır.`,
+    detail: `${update.notes ? `${update.notes}\n\n` : ""}Kurulumdan önce verilerinizin yedeği alınır. Kurulum sırasında ABYS kapanır.`,
   });
   if (answer.response === 2) writeDesktopState({ skippedUpdateVersion: update.version });
   if (answer.response !== 0) return;
@@ -1052,10 +1209,11 @@ async function checkForUpdates({ manual }) {
         throw new Error("Yeni kurulum dosyası aynı yayıncı tarafından imzalanmamış; kurulum başlatılmadı.");
       }
     }
+    await backupBeforeUpdate();
     log(`Starting installer for ${update.version}`);
-    // Kurulum ABYS'nin kapanmasını bekler: kapanış yedeği bu çıkışta atlanır.
+    // Yedek az önce alındı; kurulum ABYS'nin kapanmasını beklediği için kapanışta yinelenmez.
     quitBackupDone = true;
-    spawn(file, [], { detached: true, stdio: "ignore", windowsHide: false }).unref();
+    spawn(file, updates.INSTALLER_ARGS, { detached: true, stdio: "ignore", windowsHide: false }).unref();
     app.quit();
   } catch (error) {
     log(`Update install failed: ${error?.message || error}`);
@@ -1190,6 +1348,7 @@ async function runQaIfRequested() {
   const loginQa = mode === "login" && qaEmail && qaPassword;
   // Düşük donanım kontrolü: QA pencereyi yeniden boyutlandırmadan önceki gerçek açılış durumu.
   const initialWindow = {
+    version: app.getVersion(),
     maximized: mainWindow.isMaximized(),
     size: mainWindow.getSize(),
     workArea: screen.getPrimaryDisplay().workAreaSize,
@@ -1340,6 +1499,9 @@ async function createWindow() {
   await runQaIfRequested();
   // Açılışı geciktirmez: arka planda, günde en fazla bir kez.
   setTimeout(() => void checkForUpdates({ manual: false }), 60_000).unref?.();
+  // İkinci yedek konumu: açılıştan sonra, ardından saatte bir (yeni yedek yoksa iş yapmaz).
+  setTimeout(() => void externalBackupTick("startup"), 15_000).unref?.();
+  setInterval(() => void externalBackupTick("hourly"), 60 * 60 * 1000).unref?.();
 }
 
 app.on("second-instance", () => {

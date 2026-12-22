@@ -158,6 +158,63 @@ async function createBackup(dataDir, root, { kind = "auto", now = Date.now() } =
 }
 
 /**
+ * Kullanıcının seçtiği ikinci konum (USB/ağ klasörü) altındaki yedek kökü.
+ * Aynı ağ klasörünü birden çok bilgisayar kullanabilsin diye bilgisayar adı eklenir.
+ */
+function externalRoot(chosenDir, hostname) {
+  const host = String(hostname || "").replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 60) || "bilgisayar";
+  return path.join(chosenDir, "ABYS-Yedekler", host);
+}
+
+/** İkinci konuma kopyalanacak yedek: en yeni otomatik/elle alınmış yedek. */
+function newestForExternal(list) {
+  return list.find((b) => b.kind === "auto" || b.kind === "manual") ?? null;
+}
+
+/**
+ * Tamamlanmış yerel yedeği ikinci konuma kopyalar. Kaynak canlı veritabanı değil,
+ * değişmeyen yedektir; bu yüzden hizmet çalışırken de güvenlidir. Seçilen klasör
+ * yoksa (USB takılı değil) oluşturulmaz, "unavailable" döner.
+ */
+async function copyToExternal(backup, chosenDir, hostname) {
+  try {
+    if (!(await fsp.stat(chosenDir)).isDirectory()) return { status: "skipped", reason: "unavailable" };
+  } catch {
+    return { status: "skipped", reason: "unavailable" };
+  }
+  const root = externalRoot(chosenDir, hostname);
+  if (listBackups(root).some((b) => b.name === backup.name)) return { status: "exists", name: backup.name };
+  const manifest = JSON.parse(await fsp.readFile(manifestPath(backup.dir), "utf8"));
+  const source = await scanTree(backup.dir);
+  if (!sameTree(manifest, source)) throw new Error("Yerel yedek eksik veya bozuk; ikinci konuma kopyalanmadı.");
+  await fsp.mkdir(root, { recursive: true });
+  if ((await freeBytes(root)) < source.bytes * 1.1 + 20 * 1024 * 1024) return { status: "skipped", reason: "disk-full", bytes: source.bytes };
+  const final = path.join(root, backup.name);
+  const partial = `${final}.partial`;
+  await fsp.rm(partial, { recursive: true, force: true });
+  try {
+    await fsp.cp(backup.dir, partial, { recursive: true, errorOnExist: true, force: false });
+    if (!sameTree(source, await scanTree(partial))) throw new Error("İkinci konumdaki kopya kaynakla uyuşmuyor.");
+    await fsp.rm(final, { recursive: true, force: true });
+    await fsp.rename(partial, final);
+    await writeManifest(final, backup.kind, backup.createdAt, source);
+  } catch (error) {
+    await fsp.rm(partial, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
+  await pruneBackups(root);
+  return { status: "created", name: backup.name, dir: final, bytes: source.bytes };
+}
+
+/** İkinci konuma `days` gündür kopya alınamadıysa uyarılır; günde en fazla bir kez. */
+function externalBackupStale(state, now, days = 3) {
+  if (!state?.externalBackupDir) return false;
+  const since = Math.max(Date.parse(state.lastExternalBackupAt ?? "") || 0, Date.parse(state.externalBackupSetAt ?? "") || 0);
+  const warned = Date.parse(state.externalBackupWarnedAt ?? "") || 0;
+  return now - since >= days * 86_400_000 && now - warned >= DAILY_INTERVAL_MS;
+}
+
+/**
  * Seçilen yedeği veri klasörüne geri yükler. Hizmet durdurulmuş olmalıdır.
  * Mevcut veri önce "pre-restore" yedeği olarak kenara alınır (silinmez).
  */
@@ -196,9 +253,13 @@ async function restoreBackup(backupDir, dataDir, root, { now = Date.now() } = {}
 module.exports = {
   DAILY_INTERVAL_MS,
   KEEP,
+  copyToExternal,
   createBackup,
+  externalBackupStale,
+  externalRoot,
   listBackups,
   needsDailyBackup,
+  newestForExternal,
   pruneBackups,
   restoreBackup,
   scanTree,

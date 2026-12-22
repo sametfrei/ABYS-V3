@@ -60,9 +60,13 @@ ABYS WINDOWS MASAÜSTÜ
   %APPDATA%\ABYS\backups altına alınır; son 7 günlük yedek tutulur. Menü:
   ABYS > Yedekler > "Şimdi yedek al", "Yedekten geri yükle…", "Yedek klasörünü aç".
   Geri yükleme mevcut veriyi silmez, "geri yükleme öncesi" yedeği olarak saklar.
-  Yedek klasörünü düzenli olarak bir USB belleğe kopyalamanız önerilir.
+  İkinci kopya (önerilir): ABYS > Yedekler > "İkinci yedek konumu (USB / ağ)…" ile
+  bir USB bellek veya ağ klasörü seçin; her yeni yedek oraya da kopyalanır. USB takılı
+  değilse takıldığında kopyalanır; birkaç gün kopyalanamazsa ABYS uyarır. Yedekler
+  şifrelenmez, işletme verilerinizi içerir: USB belleği güvenli yerde saklayın.
 - Güncelleme: ABYS günde bir kez yeni sürüm olup olmadığına bakar; yeni sürümü
-  yalnızca siz onaylarsanız indirir, dosyanın özetini doğrular ve kurulumu başlatır.
+  yalnızca siz onaylarsanız indirir, dosyanın özetini doğrular, verilerin yedeğini alır
+  ve kurulumu başlatır.
   Elle denetim: ABYS > "Güncellemeleri denetle…".
 - Kaynak koddan kullanılan ABYS-*.cmd dosyaları geliştirme/servis tanısı içindir;
   normal masaüstü kullanımında gerekli değildir. Eski TAIS-ABYS-*.cmd adları

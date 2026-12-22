@@ -10,6 +10,8 @@ on:
       - "desktop/**"
       - "public/**"
       - "scripts/build-desktop.mjs"
+      - "scripts/qa/desktop-upgrade-db.mjs"
+      - "scripts/windows/desktop-upgrade-e2e.ps1"
       - "package.json"
       - "package-lock.json"
       - "next.config.ts"
@@ -23,6 +25,8 @@ on:
       - "desktop/**"
       - "public/**"
       - "scripts/build-desktop.mjs"
+      - "scripts/qa/desktop-upgrade-db.mjs"
+      - "scripts/windows/desktop-upgrade-e2e.ps1"
       - "package.json"
       - "package-lock.json"
       - "next.config.ts"
@@ -146,9 +150,52 @@ jobs:
           Measure-Abys "normal" @{}
           Measure-Abys "dusuk-bellek" @{ ABYS_DESKTOP_FORCE_LOW_MEMORY = "1" }
 
+  upgrade-test:
+    name: Upgrade from the published version keeps data
+    needs: build-installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+          package-manager-cache: false
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Download new installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ABYS-Windows-Installer-${{ github.sha }}
+          path: new
+
+      - name: Upgrade and verify
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $new = node -p "require('./package.json').version"
+          # Yayındaki en yeni sürüm (aynı numara yayındaysa bir önceki).
+          $releases = gh release list --exclude-drafts --exclude-pre-releases --limit 20 --json tagName | ConvertFrom-Json
+          $tag = $releases.tagName | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' -and $_ -ne "v$new" } | Select-Object -First 1
+          if (-not $tag) { throw "Yayındaki önceki sürüm bulunamadı." }
+          $old = $tag.TrimStart("v")
+          gh release download $tag --dir old
+          if ($LASTEXITCODE -ne 0) { throw "Önceki sürüm indirilemedi." }
+          $oldFile = Get-Item "old/ABYS-Desktop-Setup-$old-x64.exe"
+          $sum = (Get-Content "$($oldFile.FullName).sha256" -Raw).Substring(0, 64)
+          if ((Get-FileHash $oldFile.FullName -Algorithm SHA256).Hash -ne $sum) { throw "Önceki sürümün özeti eşleşmiyor." }
+          ./scripts/windows/desktop-upgrade-e2e.ps1 -OldInstaller $oldFile.FullName -NewInstaller (Get-Item "new/ABYS-Desktop-Setup-$new-x64.exe").FullName -OldVersion $old -NewVersion $new
+
   publish-release:
     name: Publish GitHub release (version tags only)
-    needs: build-installer
+    needs: [build-installer, upgrade-test]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10

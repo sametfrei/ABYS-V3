@@ -11,6 +11,11 @@
  * geçerli Authenticode imzası taşıması ayrıca şart koşulur (main.cjs).
  */
 
+/**
+ * Uygulama içinden başlatılan kurulumun parametreleri. `--updated`: kurulum
+ * ABYS'nin kapanmasını bekler, "ABYS çalışıyor" sorusu çıkmaz; bitince ABYS açılır.
+ */
+const INSTALLER_ARGS = ["--updated"];
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 function parseVersion(text) {
@@ -79,4 +84,4 @@ function releaseApiUrl(config) {
   return safe(owner) && safe(repo) ? `https://api.github.com/repos/${owner}/${repo}/releases/latest` : null;
 }
 
-module.exports = { CHECK_INTERVAL_MS, compareVersions, installerName, parseChecksum, pickUpdate, releaseApiUrl, shouldCheck };
+module.exports = { CHECK_INTERVAL_MS, INSTALLER_ARGS, compareVersions, installerName, parseChecksum, pickUpdate, releaseApiUrl, shouldCheck };

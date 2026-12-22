@@ -8,6 +8,10 @@ const req = createRequire(import.meta.url);
 const backups = req("../desktop/backup.cjs") as {
   DAILY_INTERVAL_MS: number;
   createBackup: (dataDir: string, root: string, o?: { kind?: string; now?: number }) => Promise<{ status: string; reason?: string; name?: string; dir?: string; files?: number }>;
+  copyToExternal: (b: { name: string; dir: string; kind: string; createdAt: number }, chosen: string, host: string) => Promise<{ status: string; reason?: string; dir?: string }>;
+  externalRoot: (chosen: string, host: string) => string;
+  externalBackupStale: (state: Record<string, unknown>, now: number) => boolean;
+  newestForExternal: <T extends { kind: string }>(list: T[]) => T | null;
   listBackups: (root: string) => { name: string; dir: string; kind: string; createdAt: number; files: number; bytes: number }[];
   needsDailyBackup: (list: { kind: string; createdAt: number }[], now: number) => boolean;
   pruneBackups: (root: string, keep?: Record<string, number>) => Promise<string[]>;
@@ -117,5 +121,58 @@ describe("masaüstü veritabanı yedekleri", () => {
     const main = readFileSync(path.join(__dirname, "..", "desktop", "main.cjs"), "utf8");
     expect(main).toContain('runDailyBackupIfDue("startup")');
     expect(main).toContain("Yedekten geri yükle…");
+  });
+});
+
+describe("ikinci yedek konumu", () => {
+  it("yedeği kopyalar, ikinci kez kopyalamaz ve oradan geri yüklenebilir", async () => {
+    const { base, data, root } = sandbox();
+    const usb = path.join(base, "usb");
+    mkdirSync(usb);
+    await backups.createBackup(data, root, { now: T0 });
+    const newest = backups.newestForExternal(backups.listBackups(root))!;
+    expect((await backups.copyToExternal(newest, usb, "KASA 1")).status).toBe("created");
+    expect((await backups.copyToExternal(newest, usb, "KASA 1")).status).toBe("exists");
+    const [copy] = backups.listBackups(path.join(usb, "ABYS-Yedekler", "KASA-1"));
+    expect(copy).toMatchObject({ name: newest.name, createdAt: T0, files: 2 });
+    writeFileSync(path.join(data, "base", "1", "1259"), "bozuldu");
+    await backups.restoreBackup(copy.dir, data, root, { now: T0 + 1000 });
+    expect(readFileSync(path.join(data, "base", "1", "1259"), "utf8")).toBe("satirlar-v1");
+  });
+
+  it("USB takılı değilse klasör oluşturmaz", async () => {
+    const { base, data, root } = sandbox();
+    await backups.createBackup(data, root, { now: T0 });
+    const usb = path.join(base, "yok");
+    expect(await backups.copyToExternal(backups.listBackups(root)[0], usb, "pc")).toMatchObject({ status: "skipped", reason: "unavailable" });
+    expect(existsSync(usb)).toBe(false);
+  });
+
+  it("bozuk yerel yedeği kopyalamaz; yarım kopya ve eski yedekleri temizler", async () => {
+    const { base, data, root } = sandbox();
+    const usb = path.join(base, "usb");
+    const ext = backups.externalRoot(usb, "pc");
+    mkdirSync(path.join(ext, "abys-db-auto-20261219T080000Z.partial"), { recursive: true });
+    for (let i = 0; i < 9; i++) {
+      await backups.createBackup(data, root, { now: T0 + i * 86_400_000 });
+      await backups.copyToExternal(backups.listBackups(root)[0], usb, "pc");
+    }
+    expect(backups.listBackups(ext)).toHaveLength(7);
+    expect(readdirSync(ext).some((n) => n.endsWith(".partial"))).toBe(false);
+    await backups.createBackup(data, root, { now: T0 + 20 * 86_400_000 });
+    const broken = backups.listBackups(root)[0];
+    rmSync(path.join(broken.dir, "PG_VERSION"));
+    await expect(backups.copyToExternal(broken, usb, "pc")).rejects.toThrow("bozuk");
+    expect(backups.listBackups(ext)[0].name).not.toBe(broken.name);
+  });
+
+  it("uyarı yalnızca konum seçiliyse, üç gün kopya yoksa ve günde bir kez verilir", () => {
+    const day = 86_400_000;
+    const at = (n: number) => new Date(T0 + n * day).toISOString();
+    expect(backups.externalBackupStale({}, T0)).toBe(false);
+    expect(backups.externalBackupStale({ externalBackupDir: "E:\\", externalBackupSetAt: at(0) }, T0 + 2 * day)).toBe(false);
+    expect(backups.externalBackupStale({ externalBackupDir: "E:\\", externalBackupSetAt: at(0) }, T0 + 3 * day)).toBe(true);
+    expect(backups.externalBackupStale({ externalBackupDir: "E:\\", externalBackupSetAt: at(0), lastExternalBackupAt: at(2) }, T0 + 3 * day)).toBe(false);
+    expect(backups.externalBackupStale({ externalBackupDir: "E:\\", externalBackupSetAt: at(0), externalBackupWarnedAt: at(3) }, T0 + 3 * day + 3600_000)).toBe(false);
   });
 });
