@@ -108,7 +108,7 @@ export function CaseAssignmentPanel({ caseId, onSaved }: { caseId: string; onSav
 
   return (
     <section aria-label={t(locale, "assignment.title")} data-testid="case-assignment" className="rounded-lg border border-abys-cream-border bg-white/50 px-4 py-3 text-sm">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-abys-muted mb-1">{t(locale, "assignment.title")}</h4>
+      <h4 className="text-sm font-semibold text-abys-navy mb-1">{t(locale, "assignment.title")}</h4>
       {loading ? (
         <p role="status" className="text-xs text-abys-muted">{t(locale, "assignment.loading")}</p>
       ) : !data ? (

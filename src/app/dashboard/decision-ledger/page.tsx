@@ -341,13 +341,10 @@ export default function DecisionLedgerPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "ledger.eyebrow")}
-        title={t(locale, "ledger.title")}
-        accent={t(locale, "ledger.titleAccent")}
         desc={t(locale, "ledger.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl">
         <DecisionReviews />
         {!loading && !error && (
           <div className="mb-4 flex flex-wrap justify-end">
@@ -380,10 +377,10 @@ export default function DecisionLedgerPage() {
                       key={String(label)}
                       className="rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3"
                     >
-                      <p className="text-[11px] tracking-wide text-abys-muted uppercase">
+                      <p className="text-[11px] text-abys-muted">
                         {t(locale, label as ShellKey)}
                       </p>
-                      <p className="font-serif text-2xl text-abys-navy">
+                      <p className="text-2xl font-semibold tabular-nums text-abys-navy">
                         {formatNumber(Number(value), locale)}
                       </p>
                     </div>
@@ -392,7 +389,7 @@ export default function DecisionLedgerPage() {
 
                 <div className="mb-6 rounded-xl border border-abys-cream-border bg-abys-cream p-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-[11px] tracking-widest text-abys-muted font-semibold">
+                    <p className="text-[11px] text-abys-muted font-semibold">
                       {t(locale, "ledger.executionHeading")}
                     </p>
                     <p className="text-[11px] text-abys-muted">
@@ -421,7 +418,7 @@ export default function DecisionLedgerPage() {
                 {summary.economics.byCurrency.length > 0 && (
                   <div className="mb-6 rounded-xl border border-abys-cream-border bg-abys-cream p-4">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-[11px] tracking-widest text-abys-muted font-semibold">
+                      <p className="text-[11px] text-abys-muted font-semibold">
                         {t(locale, "ledger.economicsHeading")}
                       </p>
                       <p className="text-[11px] text-abys-muted">
@@ -461,7 +458,7 @@ export default function DecisionLedgerPage() {
 
                 <div className="mb-6 rounded-xl border border-abys-cream-border bg-abys-cream p-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-[11px] tracking-widest text-abys-muted font-semibold">
+                    <p className="text-[11px] text-abys-muted font-semibold">
                       {t(locale, "ledger.learningHeading")}
                     </p>
                     <p className="text-[11px] text-abys-muted">
@@ -567,7 +564,7 @@ export default function DecisionLedgerPage() {
 
                 <div className="mb-6 rounded-xl border border-abys-cream-border bg-abys-cream p-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-[11px] tracking-widest text-abys-muted font-semibold">
+                    <p className="text-[11px] text-abys-muted font-semibold">
                       {t(locale, "ledger.calibrationHeading")}
                     </p>
                     <p className="text-[11px] text-abys-muted">

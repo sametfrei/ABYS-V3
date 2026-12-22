@@ -120,13 +120,10 @@ export default function OrganizationPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "organization.eyebrow")}
-        title={t(locale, "organization.title")}
-        accent={t(locale, "organization.titleAccent")}
         desc={t(locale, "organization.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl">
         {loading ? (
           <p className="text-sm text-abys-muted" role="status">
             {t(locale, "organization.loading")}
@@ -166,10 +163,10 @@ export default function OrganizationPage() {
                   key={String(label)}
                   className="rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3"
                 >
-                  <p className="text-[11px] tracking-wide text-abys-muted uppercase">
+                  <p className="text-[11px] text-abys-muted">
                     {t(locale, label as ShellKey)}
                   </p>
-                  <p className="font-serif text-2xl text-abys-navy">{String(value)}</p>
+                  <p className="text-2xl font-semibold tabular-nums text-abys-navy">{String(value)}</p>
                 </div>
               ))}
             </div>
@@ -179,7 +176,7 @@ export default function OrganizationPage() {
               <section className="mb-6" aria-labelledby="top-decisions-title">
                 <h2
                   id="top-decisions-title"
-                  className="text-xs tracking-widest text-abys-muted font-semibold mb-3"
+                  className="text-sm font-semibold text-abys-navy mb-3"
                 >
                   {t(locale, "organization.topDecisions")}
                 </h2>

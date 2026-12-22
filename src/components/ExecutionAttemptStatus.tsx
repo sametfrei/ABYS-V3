@@ -139,7 +139,7 @@ export function ExecutionAttemptStatus({ intentId }: { intentId: string }) {
       aria-busy={state.kind === "loading"}
       className="mt-2 rounded-md border border-abys-cream-border/80 bg-abys-cream/55 px-2.5 py-2"
     >
-      <p id={headingId} className="text-[10px] tracking-widest text-abys-muted font-semibold uppercase">
+      <p id={headingId} className="text-[10px] text-abys-muted font-semibold">
         {t(locale, "actions.attemptStatus")}
       </p>
 

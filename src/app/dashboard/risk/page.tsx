@@ -71,12 +71,9 @@ export default function RiskCenterPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "risk.eyebrow")}
-        title={t(locale, "risk.title")}
-        accent={t(locale, "risk.titleAccent")}
         desc={t(locale, "risk.subtitle")}
       />
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-3xl space-y-5">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-5">
         {state.status === "loading" && (
           <p role="status" className="text-sm text-abys-muted">{t(locale, "risk.loading")}</p>
         )}
@@ -168,7 +165,7 @@ function RiskItemCard({ item, locale }: { item: RiskApiItem; locale: Locale }) {
         <div className="flex flex-wrap sm:flex-nowrap items-start gap-3" data-testid="risk-card-header">
           <span className="text-xs text-abys-muted w-5 shrink-0 mt-0.5">#{item.rank}</span>
           <span
-            className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
+            className="text-[10px] font-semibold rounded-full px-2 py-1 mt-0.5 shrink-0"
             style={{ color: colors.color, background: colors.soft }}
           >
             {t(locale, severityKey(item.severity))}
@@ -222,7 +219,7 @@ function RiskItemCard({ item, locale }: { item: RiskApiItem; locale: Locale }) {
       {open && (
         <div id={panelId} className="px-5 pb-5 border-t border-abys-ink/10 pt-4 space-y-4">
           <div>
-            <p className="text-xs font-semibold text-abys-muted mb-2">{t(locale, "risk.signals")}</p>
+            <p className="text-sm font-semibold text-abys-navy mb-2">{t(locale, "risk.signals")}</p>
             <ul className="space-y-2 list-none p-0 m-0">
               {item.signals.map((s) => {
                 const key = kindKey(s.kind);
@@ -251,7 +248,7 @@ function RiskItemCard({ item, locale }: { item: RiskApiItem; locale: Locale }) {
             </ul>
           </div>
           <div>
-            <p className="text-xs font-semibold text-abys-muted mb-2">{t(locale, "risk.evidence")}</p>
+            <p className="text-sm font-semibold text-abys-navy mb-2">{t(locale, "risk.evidence")}</p>
             <ul className="space-y-1 list-none p-0 m-0 text-xs">
               {item.evidenceLinks.map((l) => {
                 const href = evidenceHref(l);

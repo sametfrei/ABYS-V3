@@ -94,12 +94,9 @@ export default function PrioritiesPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "priorities.eyebrow")}
-        title={t(locale, "priorities.title")}
-        accent={t(locale, "priorities.titleAccent")}
         desc={t(locale, "priorities.subtitle")}
       />
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl">
         <p className="mb-4 text-xs text-abys-muted" data-testid="priorities-method">
           {t(locale, "priorities.method")}
         </p>
@@ -112,8 +109,8 @@ export default function PrioritiesPage() {
             <ul className="mb-6 grid grid-cols-2 sm:grid-cols-6 gap-2 list-none p-0" aria-label={t(locale, "priorities.summary")}>
               {SUMMARY.map(({ key, kinds }) => (
                 <li key={key} className="rounded-xl border border-abys-cream-border bg-abys-cream px-3 py-2">
-                  <p className="text-[11px] uppercase tracking-wide text-abys-muted">{t(locale, key)}</p>
-                  <p className="font-serif text-xl text-abys-navy">{kinds.reduce((sum, kind) => sum + (data.counts[kind] ?? 0), 0)}</p>
+                  <p className="text-[11px] text-abys-muted">{t(locale, key)}</p>
+                  <p className="text-xl font-semibold tabular-nums text-abys-navy">{kinds.reduce((sum, kind) => sum + (data.counts[kind] ?? 0), 0)}</p>
                 </li>
               ))}
             </ul>
@@ -146,7 +143,7 @@ export default function PrioritiesPage() {
                         )}
                       </div>
                       <div className="flex flex-col items-end gap-2">
-                        <span className="font-serif text-2xl text-abys-navy" aria-label={t(locale, "priorities.scoreLabel", { score: item.score })}>{item.score}</span>
+                        <span className="text-2xl font-semibold tabular-nums text-abys-navy" aria-label={t(locale, "priorities.scoreLabel", { score: item.score })}>{item.score}</span>
                         <Link href={item.href} className="rounded-full border px-3 py-1 text-xs">{t(locale, "priorities.open")}</Link>
                       </div>
                     </div>

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LOCALE,
@@ -217,6 +218,13 @@ describe("i18n kabuk sözlüğü", () => {
     expect(t("tr", "ask.sourcesHeading")).toContain("{count}");
   });
 
+  it("değişkenle kurulan ops.* anahtarlarının hepsi sözlükte vardır", () => {
+    const page = readFileSync("src/app/dashboard/operations/page.tsx", "utf8");
+    const keys = [...page.matchAll(/\bk\("(\w+)"\)/g)].map((m) => `ops.${m[1]}`);
+    expect(keys.length).toBeGreaterThan(5);
+    expect(keys.filter((key) => t("tr", key as ShellKey) === key)).toEqual([]);
+  });
+
   it("komuta merkezi anahtarları iki dilde dolu ve farklı", () => {
     const keys = shellKeys().filter((key) => key.startsWith("commandCenter."));
     expect(keys.length).toBeGreaterThan(60);
@@ -224,8 +232,8 @@ describe("i18n kabuk sözlüğü", () => {
       expect(t("tr", key).trim().length).toBeGreaterThan(0);
       expect(t("en", key).trim().length).toBeGreaterThan(0);
     }
-    expect(t("tr", "commandCenter.heading")).toBe("YÖNETİM KOMUTA MERKEZİ");
-    expect(t("en", "commandCenter.heading")).toBe("EXECUTIVE COMMAND CENTER");
+    expect(t("tr", "commandCenter.heading")).toBe("Yönetim komuta merkezi");
+    expect(t("en", "commandCenter.heading")).toBe("Executive command center");
     expect(t("tr", "commandCenter.blockActionsOverdue")).toContain("{count}");
   });
 

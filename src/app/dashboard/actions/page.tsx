@@ -231,12 +231,9 @@ export default function ActionsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "nav.actions").toLocaleUpperCase(locale)}
-        title={t(locale, "actions.title")}
-        accent={t(locale, "actions.titleAccent")}
         desc={t(locale, "actions.subtitle")}
       />
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-3xl">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl">
         {error && (
           <p className="text-sm text-abys-critical bg-abys-critical-soft rounded-lg p-3 mb-4">
             {t(locale, error)}
@@ -346,7 +343,7 @@ function ActionSummary({ counts }: { counts: ActionSummaryCounts }) {
   return (
     <section aria-labelledby="action-summary-heading" className="mb-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-        <h2 id="action-summary-heading" className="text-xs font-semibold tracking-widest text-abys-muted uppercase">
+        <h2 id="action-summary-heading" className="text-sm font-semibold text-abys-navy">
           {t(locale, "actions.summaryHeading")}
         </h2>
         <p className="text-xs text-abys-muted">
@@ -359,8 +356,8 @@ function ActionSummary({ counts }: { counts: ActionSummaryCounts }) {
           const label = t(locale, item.labelKey);
           return (
             <div key={item.key} className="rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3">
-              <dt className="text-[11px] tracking-wide text-abys-muted uppercase">{label}</dt>
-              <dd className="font-serif text-2xl text-abys-navy m-0" aria-label={`${label}: ${item.value}`}>
+              <dt className="text-[11px] text-abys-muted">{label}</dt>
+              <dd className="text-2xl font-semibold tabular-nums text-abys-navy m-0" aria-label={`${label}: ${item.value}`}>
                 {item.value}
               </dd>
               <p className="text-[11px] text-abys-muted m-0">{t(locale, item.hintKey)}</p>
@@ -603,7 +600,7 @@ function LatestOutcome({ outcome }: { outcome: ActionRow["latest_outcome"] }) {
       className="mb-3 rounded-lg border border-abys-cream-border bg-white/60 px-3 py-2"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-abys-muted">
+        <p className="text-xs font-semibold text-abys-navy">
           {t(locale, "actions.latestOutcomeHeading")}
         </p>
         <span
@@ -751,7 +748,7 @@ function ExecutionIntentPanel({ actionId }: { actionId: string }) {
 
   return (
     <div className="mt-4 pt-4 border-t border-abys-cream-border space-y-2">
-      <p className="text-xs font-semibold text-abys-muted uppercase">
+      <p className="text-sm font-semibold text-abys-navy">
         {t(locale, "actions.executePrep")}
       </p>
       <p className="text-[11px] text-abys-muted">{t(locale, "actions.prepDescription")}</p>
@@ -945,7 +942,7 @@ function OutcomeForm({
 
   return (
     <div className="mt-4 pt-4 border-t border-abys-cream-border space-y-2">
-      <p className="text-xs font-semibold text-abys-muted uppercase">
+      <p className="text-sm font-semibold text-abys-navy">
         {t(locale, "actions.outcomeHeading")}
       </p>
       <div className="rounded-lg border border-abys-accent/30 bg-abys-accent-soft/40 px-3 py-2 space-y-1.5">
@@ -993,7 +990,7 @@ function OutcomeForm({
       <textarea value={outNote} onChange={(e) => setOutNote(e.target.value)} rows={2} placeholder={t(locale, "actions.outcomeNotePlaceholder")} className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-abys-accent" />
       <textarea value={lesson} onChange={(e) => setLesson(e.target.value)} rows={2} placeholder={t(locale, "actions.lessonPlaceholder")} className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-abys-accent" />
       <fieldset className="rounded-lg border border-abys-cream-border bg-white/40 p-3 space-y-2">
-        <legend className="px-1 text-[11px] font-semibold text-abys-muted uppercase">
+        <legend className="px-1 text-xs font-semibold text-abys-navy">
           {t(locale, "actions.actualImpactHeading")}
         </legend>
         <p className="text-[11px] text-abys-muted m-0">{t(locale, "actions.actualImpactHint")}</p>
@@ -1016,7 +1013,7 @@ function OutcomeForm({
               onChange={(e) => setCurrency(e.target.value.toUpperCase())}
               maxLength={3}
               placeholder="TRY"
-              className="mt-1 w-full text-sm uppercase rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-abys-accent"
+              className="mt-1 w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-abys-accent"
             />
           </label>
           <label className="text-[11px] text-abys-muted">

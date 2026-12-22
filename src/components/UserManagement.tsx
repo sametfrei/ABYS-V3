@@ -103,7 +103,7 @@ async function readError(res: Response, locale: Locale): Promise<string> {
 const inputClass =
   "w-full rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3 text-abys-ink focus:outline-none focus:ring-2 focus:ring-abys-accent";
 const labelClass =
-  "block text-xs tracking-widest text-abys-muted font-semibold mb-2";
+  "block text-xs text-abys-muted font-semibold mb-2";
 
 export function UserManagement() {
   const locale = useLocale();

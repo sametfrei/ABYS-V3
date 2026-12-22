@@ -82,21 +82,21 @@ const TEXT = {
     reviewFailed: "Dış bağlam incelemesi başarısız.",
     externalLinkFailed: "Dış bağlam vakaya bağlanamadı.",
     loading: "Karar zekâsı hesaplanıyor…",
-    heading: "KARAR ZEKÂSI — KANIT ÖZETİ",
+    heading: "Karar zekâsı: kanıt özeti",
     confidence: "Güven %{n}",
     coverage: "Kanıt kapsamı {p}/{t} kaynak türü",
-    recommended: "ÖNERİLEN AKSİYON",
+    recommended: "Önerilen aksiyon",
     expected: "Beklenen: ",
     evidence: "KANITLAR",
     noEvidence: "Kayıtlı kanıt yok.",
-    context: "KURUM BAĞLAMI",
-    external: "DIŞ BAĞLAM — KAYNAK VE LİSANS İZİ",
+    context: "Kurum bağlamı",
+    external: "Dış bağlam: kaynak ve lisans izi",
     externalNote: "Dış gözlemler iç KPI/muhasebe verisinden ayrı tutulur. Önce insan incelemesi, sonra vakaya açık bağlantı gerekir.",
     published: "Yayın", observed: "Gözlem", license: "Lisans", relevance: "İlgi", retrieved: "Alınma", source: "Kaynak",
     accept: "Kabul et", reject: "Reddet", linkToCase: "Bu vakaya bağla",
-    linkSignal: "KANIT SİNYALİ BAĞLA", chooseSignal: "Sinyal seçin…", reasonPlaceholder: "Bu sinyal neden bu vakaya ait?",
+    linkSignal: "Kanıt sinyali bağla", chooseSignal: "Sinyal seçin…", reasonPlaceholder: "Bu sinyal neden bu vakaya ait?",
     linking: "Bağlanıyor…", linkAsEvidence: "Kanıt olarak bağla",
-    rationale: "GÜVEN GEREKÇESİ", limits: "SINIRLAR",
+    rationale: "Güven gerekçesi", limits: "SINIRLAR",
     sources: "Kaynaklar: {a} vakaya bağlı sinyal · {b} kurum bağlamı sinyali · {f} · {an} anomali · {c} nedensel bağ · {o} vakaya bağlı sonuç · {e} lisanslı dış bağlam gözlemi",
     forecastYes: "tahmin var", forecastNo: "tahmin yok",
     externalReason: "İnsan tarafından kabul edilmiş dış bağlam gözlemi; karar vakasına açıkça bağlandı.",
@@ -114,21 +114,21 @@ const TEXT = {
     reviewFailed: "External context review failed.",
     externalLinkFailed: "External context could not be linked to the case.",
     loading: "Computing decision intelligence…",
-    heading: "DECISION INTELLIGENCE — EVIDENCE SUMMARY",
+    heading: "Decision intelligence: evidence summary",
     confidence: "Confidence {n}%",
     coverage: "Evidence coverage {p}/{t} source types",
-    recommended: "RECOMMENDED ACTION",
+    recommended: "Recommended action",
     expected: "Expected: ",
     evidence: "EVIDENCE",
     noEvidence: "No recorded evidence.",
-    context: "ORGANISATION CONTEXT",
-    external: "EXTERNAL CONTEXT — SOURCE AND LICENCE TRAIL",
+    context: "Organisation context",
+    external: "External context: source and licence trail",
     externalNote: "External observations are kept separate from internal KPI/accounting data. Human review comes first, then an explicit link to the case.",
     published: "Published", observed: "Observed", license: "Licence", relevance: "Relevance", retrieved: "Retrieved", source: "Source",
     accept: "Accept", reject: "Reject", linkToCase: "Link to this case",
-    linkSignal: "LINK AN EVIDENCE SIGNAL", chooseSignal: "Choose a signal…", reasonPlaceholder: "Why does this signal belong to this case?",
+    linkSignal: "Link an evidence signal", chooseSignal: "Choose a signal…", reasonPlaceholder: "Why does this signal belong to this case?",
     linking: "Linking…", linkAsEvidence: "Link as evidence",
-    rationale: "CONFIDENCE RATIONALE", limits: "LIMITS",
+    rationale: "Confidence rationale", limits: "LIMITS",
     sources: "Sources: case-linked signals {a} · organisation context signals {b} · {f} · anomalies {an} · causal links {c} · case-linked outcomes {o} · licensed external context observations {e}",
     forecastYes: "forecast available", forecastNo: "no forecast",
     externalReason: "Human-accepted external context observation; explicitly linked to the decision case.",
@@ -285,7 +285,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
   return (
     <div className="rounded-xl border border-abys-accent/25 bg-white/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <p className="text-xs tracking-widest text-abys-accent font-semibold">{L.heading}</p>
+        <p className="text-xs text-abys-accent font-semibold">{L.heading}</p>
         <span className="flex flex-wrap items-center gap-2">
           {/* Güven = vakanın güveni (vaka kartıyla aynı sayı); kapsam ayrı gösterge. */}
           {brief.evidenceCoverage && (
@@ -308,7 +308,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
 
       {brief.recommendation && (
         <div className="mt-3 rounded-lg bg-abys-cream px-3 py-2">
-          <p className="text-[11px] tracking-widest text-abys-muted font-semibold">{L.recommended}</p>
+          <p className="text-[11px] text-abys-muted font-semibold">{L.recommended}</p>
           <p className="text-sm text-abys-navy font-medium">{tx(brief.recommendation.label)}</p>
           <p className="text-xs text-abys-muted mt-0.5">{tx(brief.recommendation.rationale)}</p>
           {brief.recommendation.expected && (
@@ -317,7 +317,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
         </div>
       )}
 
-      <p className="text-[11px] tracking-widest text-abys-muted font-semibold mt-4 mb-1">{L.evidence}</p>
+      <p className="text-[11px] text-abys-muted font-semibold mt-4 mb-1">{L.evidence}</p>
       <ul className="space-y-1 list-none p-0 m-0">
         {brief.evidence.length === 0 ? (
           <li className="text-xs text-abys-muted">{L.noEvidence}</li>
@@ -336,7 +336,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
 
       {brief.context.length > 0 && (
         <>
-          <p className="text-[11px] tracking-widest text-abys-muted font-semibold mt-4 mb-1">{L.context}</p>
+          <p className="text-[11px] text-abys-muted font-semibold mt-4 mb-1">{L.context}</p>
           <ul className="space-y-1 list-none p-0 m-0">
             {brief.context.map((e, i) => (
               <li key={i} className="text-xs text-abys-muted flex flex-wrap gap-1.5">
@@ -351,7 +351,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
       {(canReviewExternal && candidateExternal.length > 0 || canLinkSignal && unlinkedAcceptedExternal.length > 0) && (
         <div className="mt-4 rounded-lg border border-abys-cream-border bg-abys-cream/70 px-3 py-2 space-y-3">
           <div>
-            <p className="text-[11px] tracking-widest text-abys-muted font-semibold">{L.external}</p>
+            <p className="text-[11px] text-abys-muted font-semibold">{L.external}</p>
             <p className="text-[11px] text-abys-muted">{L.externalNote}</p>
           </div>
           {externalActionError && <p role="alert" className="text-[11px]" style={{ color: "var(--abys-critical)" }}>{externalActionError}</p>}
@@ -381,7 +381,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
 
       {canLinkSignal && signals.length > 0 && (
         <div className="mt-4 rounded-lg border border-abys-cream-border bg-abys-cream/70 px-3 py-2">
-          <p className="text-[11px] tracking-widest text-abys-muted font-semibold">{L.linkSignal}</p>
+          <p className="text-[11px] text-abys-muted font-semibold">{L.linkSignal}</p>
           <div className="mt-2 grid gap-2">
             <select
               value={selectedSignal}
@@ -419,7 +419,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
         </div>
       )}
 
-      <p className="text-[11px] tracking-widest text-abys-muted font-semibold mt-4 mb-1">{L.rationale}</p>
+      <p className="text-[11px] text-abys-muted font-semibold mt-4 mb-1">{L.rationale}</p>
       <ul className="space-y-0.5 list-none p-0 m-0">
         {brief.confidenceRationale.map((r, i) => (
           <li key={i} className="text-xs text-abys-muted">
@@ -428,7 +428,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
         ))}
       </ul>
 
-      <p className="text-[11px] tracking-widest text-abys-muted font-semibold mt-4 mb-1">{L.limits}</p>
+      <p className="text-[11px] text-abys-muted font-semibold mt-4 mb-1">{L.limits}</p>
       <ul className="space-y-0.5 list-none p-0 m-0">
         {brief.caveats.map((c, i) => (
           <li key={i} className="text-xs text-abys-muted">

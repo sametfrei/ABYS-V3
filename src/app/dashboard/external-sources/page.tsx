@@ -42,7 +42,6 @@ interface Exposure { countries: string[]; regions: string[]; inputs: string[]; p
 
 const T = {
   tr: {
-    eyebrow: "GLOBAL INDUSTRY INTELLIGENCE", title: "Küresel sektör", accent: "istihbaratı",
     subtitle: "İşletmenizin kararını etkileyebilecek dış gelişmeler: sektörünüze, ülkelerinize, girdilerinize ve yazılım envanterinize göre önem sırasına konur. Karar BAĞLAMIDIR: sayısal tahmine girmez, otomatik kabul edilmez. Bu sayfa açıldığında dış API çağrılmaz.",
     tabs: { intel: "İstihbarat", sources: "Kaynaklar", exposure: "Maruziyet profili", catalog: "Kaynak kataloğu" },
     top: "En önemli gelişmeler", none: "Gösterilecek gelişme yok. Kaynaklar kapalı olabilir veya profilinizle eşleşen veri yok; ABYS iç verilerinizle çalışmaya devam eder.",
@@ -64,7 +63,6 @@ const T = {
     cols: { source: "Kaynak", domain: "Alan", status: "Statü", activation: "Etkinleştirme", access: "Ücretsiz / anahtar", commercial: "Ticari kullanım", verified: "Doğrulama" },
   },
   en: {
-    eyebrow: "GLOBAL INDUSTRY INTELLIGENCE", title: "Global industry", accent: "intelligence",
     subtitle: "External developments that may affect your decisions, ranked by your sector, countries, inputs and software inventory. Decision CONTEXT only: never enters numeric forecasts, never auto-accepted. Opening this page makes no external API call.",
     tabs: { intel: "Intelligence", sources: "Sources", exposure: "Exposure profile", catalog: "Source catalog" },
     top: "Top developments", none: "Nothing to show. Sources may be off or no data matches your profile; ABYS keeps working on internal data.",
@@ -257,9 +255,9 @@ export default function ExternalSourcesPage() {
       </div>
       <p className="mt-1 text-xs text-abys-muted">{s.what.evidenceLabel} · %{Math.round(s.confidence * 100)} · {s.reviewStatus === "accepted" ? "✓" : L.candidate} · {L.when}: {s.when.eventTimeKnown ? fmt(s.when.eventAt) : `${fmt(s.when.publishedAt)} (${L.eventTimeUnknown})`} · {s.when.freshness} · <a className="text-abys-accent underline" href={s.source.url} target="_blank" rel="noreferrer noopener">{s.source.name}</a></p>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
-        <div><p className="text-[11px] font-semibold uppercase tracking-wider text-abys-muted">{L.sourceSays}</p><p className="text-xs text-abys-ink break-words">{s.what.sourceStatement}</p></div>
+        <div><p className="text-xs font-semibold text-abys-navy">{L.sourceSays}</p><p className="text-xs text-abys-ink break-words">{s.what.sourceStatement}</p></div>
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-abys-muted">{L.abysInfers}</p>
+          <p className="text-xs font-semibold text-abys-navy">{L.abysInfers}</p>
           <p className="text-xs text-abys-ink">{s.abysInference.impactNote} · {s.abysInference.channels.join(", ")}</p>
           <p className="text-xs text-abys-ink">{L.why}: {s.abysInference.whyItMatters.join("; ") || "—"}</p>
           <p className="text-xs text-abys-muted">{L.sectors}: {s.abysInference.sectors.slice(0, 6).map((x) => `${x.label}${x.affectsOrg ? " ★" : ""}`).join(", ") || "—"}</p>
@@ -271,7 +269,7 @@ export default function ExternalSourcesPage() {
 
   return (
     <div>
-      <PageHeader eyebrow={L.eyebrow} title={L.title} accent={L.accent} desc={L.subtitle} />
+      <PageHeader desc={L.subtitle} />
       <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-6">
         {!loaded && !loadError && <p role="status" className="text-sm text-abys-muted">{L.loading}</p>}
         {loadError && (

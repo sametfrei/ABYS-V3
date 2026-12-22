@@ -128,11 +128,10 @@ export default function DecisionTracePage({ params }: { params: Promise<{ caseId
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "trace.eyebrow")}
         title={t(locale, "trace.title")}
         desc={t(locale, "trace.subtitle")}
       />
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl">
         <p className="mb-4 text-xs">
           <Link href="/dashboard/decision-ledger" className="text-abys-ink underline">
             {t(locale, "trace.back")}

@@ -51,10 +51,26 @@ export type ShellKey =
   | "profit.col.profit"
   | "profit.col.margin"
   | "profit.col.change"
+  | "profit.home.attention"
+  | "profit.revenueTitle"
+  | "profit.col.product"
+  | "profit.col.status"
+  | "profit.col.why"
+  | "profit.col.advice"
+  | "profit.col.impact"
+  | "profit.col.units"
+  | "profit.why.below_cost"
+  | "profit.why.margin_squeeze"
+  | "profit.why.stockout"
+  | "profit.why.outOfStock"
+  | "profit.why.decline"
+  | "profit.why.dead_stock"
+  | "profit.advice.minPrice"
+  | "profit.advice.price"
+  | "profit.advice.order"
+  | "profit.advice.clear"
+  | "profit.follow.hint"
   | "profit.showAll"
-  | "profit.eyebrow"
-  | "profit.title"
-  | "profit.titleAccent"
   | "profit.subtitle"
   | "profit.home.title"
   | "profit.home.open"
@@ -137,7 +153,6 @@ export type ShellKey =
   | "nav.group.data"
   | "nav.group.admin"
   | "nav.quick"
-  | "erpData.title"
   | "erpData.from"
   | "erpData.to"
   | "erpData.apply"
@@ -145,7 +160,6 @@ export type ShellKey =
   | "erpData.productName"
   | "api.sourceRecords.tooMany"
   | "audit.type.source_records_exported"
-  | "erpData.titleAccent"
   | "erpData.subtitle"
   | "erpData.source"
   | "erpData.type"
@@ -198,9 +212,6 @@ export type ShellKey =
   | "api.sourceRecords.invalidParams"
   | "api.sourceRecords.unknownSource"
   | "risk.nav"
-  | "risk.eyebrow"
-  | "risk.title"
-  | "risk.titleAccent"
   | "risk.subtitle"
   | "risk.loading"
   | "risk.error"
@@ -351,9 +362,6 @@ export type ShellKey =
   | "priorities.factor.decide_by_soon"
   | "priorities.rule.ownership"
   | "nav.priorities"
-  | "priorities.eyebrow"
-  | "priorities.title"
-  | "priorities.titleAccent"
   | "priorities.subtitle"
   | "priorities.method"
   | "priorities.loading"
@@ -750,7 +758,6 @@ export type ShellKey =
   | "api.webhook.emptyPayload"
   | "actions.title"
   | "actions.exportCsv"
-  | "actions.titleAccent"
   | "actions.subtitle"
   | "actions.empty"
   | "actions.loading"
@@ -886,8 +893,6 @@ export type ShellKey =
   | "actions.reference"
   | "actions.errorCode"
   | "actions.executionError"
-  | "connectors.title"
-  | "connectors.titleAccent"
   | "connectors.subtitle"
   | "connectors.loading"
   | "connectors.loadFailed"
@@ -1125,8 +1130,6 @@ export type ShellKey =
   | "connectors.testConnectionFailedFallback"
   | "connectors.testMissingFields"
   | "connectors.footnote"
-  | "forecast.title"
-  | "forecast.titleAccent"
   | "forecast.subtitle"
   | "forecast.loading"
   | "forecast.forbidden"
@@ -1259,9 +1262,6 @@ export type ShellKey =
   | "forecast.retentionPolicy"
   | "forecast.noArchiveCandidates"
   | "forecast.archiveCandidates"
-  | "ledger.eyebrow"
-  | "ledger.title"
-  | "ledger.titleAccent"
   | "ledger.subtitle"
   | "ledger.loading"
   | "ledger.unauthorized"
@@ -1366,9 +1366,6 @@ export type ShellKey =
   | "ledger.directionHigherIsBetter"
   | "ledger.percentBaseZero"
   | "ledger.rateNoSample"
-  | "audit.eyebrow"
-  | "audit.title"
-  | "audit.titleAccent"
   | "audit.subtitle"
   | "audit.limitLabel"
   | "audit.limitOption"
@@ -1438,9 +1435,6 @@ export type ShellKey =
   | "audit.type.tais_seed"
   | "audit.type.tais_seed_reset"
   | "audit.type.webhook_secret_rotated"
-  | "settings.eyebrow"
-  | "settings.sessionTitle"
-  | "settings.sessionAccent"
   | "settings.sessionSubtitle"
   | "settings.organization"
   | "settings.user"
@@ -1560,9 +1554,6 @@ export type ShellKey =
   | "settings.users.role.data_admin"
   | "settings.users.role.sys_admin"
   | "settings.users.role.owner"
-  | "dataQuality.eyebrow"
-  | "dataQuality.title"
-  | "dataQuality.titleAccent"
   | "dataQuality.subtitle"
   | "dataQuality.filterPending"
   | "dataQuality.filterAll"
@@ -1589,9 +1580,6 @@ export type ShellKey =
   | "dataQuality.status.pending"
   | "dataQuality.status.resolved"
   | "dataQuality.status.discarded"
-  | "alerts.eyebrow"
-  | "alerts.title"
-  | "alerts.titleAccent"
   | "alerts.subtitle"
   | "alerts.empty"
   | "alerts.loading"
@@ -1668,9 +1656,6 @@ export type ShellKey =
   | "alerts.serviceType.horeca"
   | "alerts.serviceType.property_mgmt"
   | "alerts.serviceType.office_mgmt"
-  | "process.eyebrow"
-  | "process.title"
-  | "process.titleAccent"
   | "process.subtitle"
   | "process.loading"
   | "process.errorHttp"
@@ -1709,9 +1694,6 @@ export type ShellKey =
   | "process.event.sale.started"
   | "process.event.sale.completed"
   | "process.event.department.snapshot"
-  | "integrations.eyebrow"
-  | "integrations.title"
-  | "integrations.titleAccent"
   | "integrations.subtitle"
   | "integrations.tab.ingestion"
   | "integrations.tab.csv"
@@ -1812,9 +1794,6 @@ export type ShellKey =
   | "dataQuality.score.dimension.validity"
   | "dataQuality.score.dimension.uniqueness"
   | "dataQuality.score.dimension.freshness"
-  | "reports.eyebrow"
-  | "reports.title"
-  | "reports.titleAccent"
   | "reports.subtitle"
   | "reports.dailyHeading"
   | "dashboard.routeLoading"
@@ -1845,7 +1824,6 @@ export type ShellKey =
   | "reports.status.done"
   | "ledger.exportCsv"
   | "trace.link"
-  | "trace.eyebrow"
   | "trace.title"
   | "trace.subtitle"
   | "trace.back"
@@ -1940,9 +1918,6 @@ export type ShellKey =
   | "trace.choice.modified"
   | "audit.exportCsv"
   | "forecast.exportCsv"
-  | "decisions.eyebrow"
-  | "decisions.title"
-  | "decisions.titleAccent"
   | "decisions.subtitle"
   | "decisions.loading"
   | "decisions.noOpenCases"
@@ -2098,9 +2073,6 @@ export type ShellKey =
   | "decisions.calibration.overconfident"
   | "decisions.calibration.aligned"
   | "decisions.calibration.underconfident"
-  | "discovery.eyebrow"
-  | "discovery.title"
-  | "discovery.titleAccent"
   | "discovery.subtitle"
   | "discovery.loadFailed"
   | "discovery.loadFailedHttp"
@@ -2232,9 +2204,6 @@ export type ShellKey =
   | "kpiDrafts.confirmedMessage"
   | "kpiDrafts.provenanceNote"
   | "kpiDrafts.otherPack"
-  | "organization.eyebrow"
-  | "organization.title"
-  | "organization.titleAccent"
   | "organization.subtitle"
   | "organization.sessionRequired"
   | "organization.forbidden"
@@ -2302,9 +2271,6 @@ export type ShellKey =
   | "storeOverview.sortSignals"
   | "storeOverview.sortOverdue"
   | "storeOverview.noMatches"
-  | "options.eyebrow"
-  | "options.title"
-  | "options.titleAccent"
   | "options.subtitle"
   | "options.criteriaHeading"
   | "options.addCriterion"
@@ -2350,9 +2316,6 @@ export type ShellKey =
   | "options.optimizeFailedHttp"
   | "options.newOptionLabel"
   | "options.newAllocationLabel"
-  | "advisors.eyebrow"
-  | "advisors.title"
-  | "advisors.titleAccent"
   | "advisors.subtitle"
   | "advisors.loadFailed"
   | "advisors.loadFailedHttp"
@@ -2382,10 +2345,7 @@ export type ShellKey =
   | "advisors.gapLine"
   | "advisors.minutes"
   | "advisors.hoursMinutes"
-  | "analysis.eyebrow"
   | "analysis.noProfile"
-  | "analysis.title"
-  | "analysis.titleAccent"
   | "analysis.subtitle"
   | "analysis.calc.fieldRequired"
   | "analysis.calc.fieldPositive"
@@ -2422,9 +2382,6 @@ export type ShellKey =
   | "analysis.kpi.customerRisk"
   | "analysis.kpi.openDeals"
   | "analysis.kpi.upcomingRenewal"
-  | "memory.eyebrow"
-  | "memory.title"
-  | "memory.titleAccent"
   | "memory.subtitle"
   | "memory.statTotal"
   | "memory.statAcceptance"
@@ -2483,9 +2440,6 @@ export type ShellKey =
   | "memory.auditType.decision_made"
   | "memory.auditType.outcome_recorded"
   | "memory.auditType.data_ingested"
-  | "scenarios.eyebrow"
-  | "scenarios.title"
-  | "scenarios.titleAccent"
   | "scenarios.subtitle"
   | "scenarios.loading"
   | "scenarios.runFailed"
@@ -2585,9 +2539,6 @@ export type ShellKey =
   | "scenarios.sim.assumptionsHeading"
   | "scenarios.sim.assumptionLine"
   | "scenarios.sim.engineNote"
-  | "kpi.eyebrow"
-  | "kpi.title"
-  | "kpi.titleAccent"
   | "kpi.subtitle"
   | "kpi.loadFailed"
   | "kpi.retry"
@@ -2661,9 +2612,6 @@ export type ShellKey =
   | "kpiUpload.rowError"
   | "kpiUpload.failed"
   | "nav.sectorIntel"
-  | "si.eyebrow"
-  | "si.title"
-  | "si.titleAccent"
   | "si.subtitle"
   | "si.loading"
   | "si.loadFailed"
@@ -2803,8 +2751,6 @@ export type ShellKey =
   | "ops.issue.evren_key_missing"
   | "ops.issue.gemini_key_missing"
   | "ops.issue.cloud_fallback_missing"
-  | "ops.eyebrow"
-  | "ops.title"
   | "ops.subtitle"
   | "ops.governance"
   | "ops.principle"
@@ -2904,9 +2850,6 @@ export type ShellKey =
   | "kpi.defineFailed"
   | "kpi.defineNeedName"
   | "kpi.defineNumeric"
-  | "ask.eyebrow"
-  | "ask.title"
-  | "ask.titleAccent"
   | "ask.subtitle"
   | "ask.placeholder"
   | "ask.submit"
@@ -3121,10 +3064,26 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "profit.col.profit": { tr: "Brüt kâr", en: "Gross profit" },
   "profit.col.margin": { tr: "Marj", en: "Margin" },
   "profit.col.change": { tr: "Önceki 30 güne göre", en: "vs previous 30 days" },
+  "profit.home.attention": { tr: "Dikkat isteyen ürünler", en: "Products that need attention" },
+  "profit.revenueTitle": { tr: "Ciro ve brüt kâr", en: "Revenue and gross profit" },
+  "profit.col.product": { tr: "Ürün", en: "Product" },
+  "profit.col.status": { tr: "Durum", en: "Status" },
+  "profit.col.why": { tr: "Ne oldu", en: "What happened" },
+  "profit.col.advice": { tr: "Öneri", en: "Suggestion" },
+  "profit.col.impact": { tr: "Etki", en: "Impact" },
+  "profit.col.units": { tr: "Adet", en: "Units" },
+  "profit.why.below_cost": { tr: "Satış {price}, maliyet {cost}", en: "Sells at {price}, costs {cost}" },
+  "profit.why.margin_squeeze": { tr: "Alış {before} iken {after} oldu", en: "Purchase cost rose from {before} to {after}" },
+  "profit.why.stockout": { tr: "{stock} adet kaldı, {days} gün yeter", en: "{stock} left, enough for {days} days" },
+  "profit.why.outOfStock": { tr: "Stokta kalmadı", en: "Out of stock" },
+  "profit.why.decline": { tr: "Satış adedi {pct} düştü", en: "Units sold fell {pct}" },
+  "profit.why.dead_stock": { tr: "{stock} adet, 90 günden uzun süredir satılmadı", en: "{stock} units, no sale for over 90 days" },
+  "profit.advice.minPrice": { tr: "En az {price} olmalı", en: "Should be at least {price}" },
+  "profit.advice.price": { tr: "Önerilen fiyat {price}", en: "Suggested price {price}" },
+  "profit.advice.order": { tr: "{units} adet sipariş verin", en: "Order {units}" },
+  "profit.advice.clear": { tr: "İndirimle eritilebilir", en: "Could be cleared with a discount" },
+  "profit.follow.hint": { tr: "Bir ürünü takibe alırsanız ABYS sonucu sonraki satışlardan ölçer.", en: "Follow a product and ABYS measures the result from later sales." },
   "profit.showAll": { tr: "{count} ürünü göster", en: "Show {count} products" },
-  "profit.eyebrow": { tr: "KÂR MERKEZİ", en: "PROFIT CENTER" },
-  "profit.title": { tr: "Para nerede", en: "Where the money is" },
-  "profit.titleAccent": { tr: "kazanılıyor, nerede kaçıyor?", en: "made and lost" },
   "profit.subtitle": { tr: "ERP satış, stok ve alış fiyatlarından hesaplanır; yapay zekâ kullanılmaz. Bir ürünü takibe alın, ABYS sonucu satışlardan kendisi ölçsün.", en: "Calculated from ERP sales, stock and purchase prices, without AI. Follow a product and ABYS measures the result from sales." },
   "profit.home.title": { tr: "Günün özeti", en: "Today's summary" },
   "profit.home.open": { tr: "Kâr Merkezi'ni aç", en: "Open Profit Center" },
@@ -3214,8 +3173,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "erpData.productName": { tr: "Ürün adı", en: "Product name" },
   "api.sourceRecords.tooMany": { tr: "{count} kayıt tek dosya için çok fazla (en fazla {max}). Tarih aralığını daraltın.", en: "{count} records are too many for one file (at most {max}). Narrow the date range." },
   "audit.type.source_records_exported": { tr: "Kaynak kayıtları dışa aktarıldı", en: "Source records exported" },
-  "erpData.title": { tr: "Kaynaktan gelen", en: "Data as it came" },
-  "erpData.titleAccent": { tr: "veriler", en: "from your systems" },
   "erpData.subtitle": { tr: "ERP ve diğer bağlantılardan alınan kayıtlar, işlenmeden önceki halleriyle. Salt okunurdur; kayıtlar değiştirilmez.", en: "Records received from your ERP and other connections, before any processing. Read-only; records are never changed." },
   "erpData.source": { tr: "Kaynak", en: "Source" },
   "erpData.type": { tr: "Kayıt türü", en: "Record type" },
@@ -3268,9 +3225,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "api.sourceRecords.invalidParams": { tr: "Geçersiz kayıt sorgusu.", en: "Invalid record query." },
   "api.sourceRecords.unknownSource": { tr: "Kaynak bulunamadı.", en: "Source not found." },
   "risk.nav": { tr: "Risk Merkezi", en: "Risk Center" },
-  "risk.eyebrow": { tr: "RİSK MERKEZİ", en: "RISK CENTER" },
-  "risk.title": { tr: "Önce", en: "What needs" },
-  "risk.titleAccent": { tr: "neye bakmalı?", en: "attention first?" },
   "risk.subtitle": { tr: "Açık sinyaller önceliklendirilmiş sırayla; her skorun izi açılabilir.", en: "Open signals in prioritized order; every score can be traced." },
   "risk.loading": { tr: "Risk sıralaması yükleniyor…", en: "Loading risk ranking…" },
   "risk.error": { tr: "Risk sıralaması yüklenemedi.", en: "Risk ranking could not be loaded." },
@@ -3327,7 +3281,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "nav.integrations": { tr: "Veri Kaynakları", en: "Data Sources" },
   "nav.connectors": { tr: "Sistem Bağlantıları", en: "Connectors" },
   "nav.externalSources": { tr: "Küresel Sektör İstihbaratı", en: "Global Industry Intelligence" },
-  "dash.external.title": { tr: "DIŞ GELİŞMELER", en: "EXTERNAL DEVELOPMENTS" },
+  "dash.external.title": { tr: "Dış gelişmeler", en: "External developments" },
   "dash.external.empty": { tr: "Henüz dış gelişme yok. Dış kaynaklar kapalı olabilir; ABYS iç verilerinizle çalışmaya devam eder.", en: "No external developments yet. External sources may be off; ABYS keeps working on your internal data." },
   "dash.external.open": { tr: "Kaynakları ve ayarları aç", en: "Open sources and settings" },
   "dash.external.disclaimer": { tr: "Bağlam bilgisidir: doğrulanmamış olabilir ve sayısal tahminlere dahil edilmez.", en: "Context only: may be unverified and is not included in numeric forecasts." },
@@ -3358,8 +3312,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "login.showPassword": { tr: "Parolayı göster", en: "Show password" },
   "login.hidePassword": { tr: "Parolayı gizle", en: "Hide password" },
   "login.brandKicker": {
-    tr: "KURUMSAL KARAR KATMANI",
-    en: "ENTERPRISE DECISION LAYER",
+    tr: "Kurumsal karar katmanı",
+    en: "Enterprise decision layer",
   },
   "login.brandHeadline": {
     tr: "Sinyalleri netliğe çevirin.",
@@ -3381,7 +3335,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Denetlenebilir kurumsal hafıza",
     en: "Auditable institutional memory",
   },
-  "login.formKicker": { tr: "GÜVENLİ ERİŞİM", en: "SECURE ACCESS" },
+  "login.formKicker": { tr: "Güvenli erişim", en: "Secure access" },
   "login.secureSession": {
     tr: "Sunucu tarafı oturum · 12 saat",
     en: "Server-side session · 12 hours",
@@ -3499,9 +3453,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "priorities.factor.decide_by_soon": { tr: "Karar son tarihine {value} gün", en: "Decision deadline in {value} days" },
   "priorities.rule.ownership": { tr: "Karar sahibi: vaka size atanmışsa +10; karar son tarihi geçmişse +20, 3 gün içindeyse +10.", en: "Decision owner: +10 if the case is assigned to you; +20 if its decision deadline has passed, +10 if it is within 3 days." },
   "nav.priorities": { tr: "Öncelikler", en: "Priorities" },
-  "priorities.eyebrow": { tr: "Öncelikler", en: "Priorities" },
-  "priorities.title": { tr: "Şimdi neye", en: "What needs my" },
-  "priorities.titleAccent": { tr: "bakmalıyım?", en: "attention now?" },
   "priorities.subtitle": { tr: "Açık vakalar, sinyaller, vadesi geçen aksiyonlar, gözden geçirmeler ve onayınızı bekleyen kalemler tek sırada; her puanın nedeni görünür.", en: "Open cases, signals, overdue actions, reviews and items awaiting your approval in one ranked list; every score shows its reasons." },
   "priorities.method": { tr: "Kural tabanlı sıralama (rules_v4): yapay zekâ kullanılmaz; puan yalnızca kayıtlı verilerden ve aşağıdaki kurallardan hesaplanır.", en: "Rule-based ranking (rules_v4): no AI is used; the score is computed only from recorded data and the rules below." },
   "priorities.loading": { tr: "Öncelikler hesaplanıyor…", en: "Calculating priorities\u2026" },
@@ -4195,7 +4146,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "api.webhook.emptyPayload": { tr: "payload boş olamaz.", en: "payload cannot be empty." },
   "actions.title": { tr: "Kararların", en: "Execution" },
   "actions.exportCsv": { tr: "CSV indir", en: "Download CSV" },
-  "actions.titleAccent": { tr: "yürütülmesi.", en: "of decisions." },
   "actions.subtitle": {
     tr: "Her aksiyon bir karara bağlıdır. İlerlemeyi güncelleyin, tamamlanınca gerçekleşen sonucu ve dersi kaydedin.",
     en: "Every action is tied to a decision. Update progress, then record the actual outcome and lesson when complete.",
@@ -4448,8 +4398,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "actions.reference": { tr: "Referans", en: "Reference" },
   "actions.errorCode": { tr: "Hata kodu", en: "Error code" },
   "actions.executionError": { tr: "Yürütme hatası", en: "Execution error" },
-  "connectors.title": { tr: "Sistemleriniz", en: "Your systems" },
-  "connectors.titleAccent": { tr: "ABYS'ye bağlanır", en: "connect to ABYS" },
   "connectors.subtitle": {
     tr: "Genel REST/OData adaptörüyle ERP/CRM uçlarını bağlayın: alan eşlemesi, sayfalama, artımlı checkpoint ve otomatik yeniden deneme. Kimlik bilgileri yalnızca sunucu ortam değişkenlerinden okunur.",
     en: "Connect ERP/CRM endpoints through the generic REST/OData adapter: field mapping, pagination, incremental checkpoints and automatic retries. Credentials are read only from server environment variables.",
@@ -4563,7 +4511,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "connectors.soapMaxPagesLabel": { tr: "En fazla sayfa", en: "Maximum pages" },
   "connectors.soapPageSizeInvalid": { tr: "Sayfa boyutu 1–1000 arasında tam sayı olmalı.", en: "Page size must be an integer between 1 and 1000." },
   "connectors.soapMaxPagesInvalid": { tr: "En fazla sayfa 1–100 arasında tam sayı olmalı.", en: "Maximum pages must be an integer between 1 and 100." },
-  "connectors.wsdlUrlLabel": { tr: "WSDL adresi (HTTPS)", en: "WSDL URL (HTTPS)" },
+  "connectors.wsdlUrlLabel": { tr: "WSDL adresi (HTTPS)", en: "Wsdl URL (https)" },
   "connectors.wsdlDiscover": { tr: "WSDL'den keşfet", en: "Discover from WSDL" },
   "connectors.wsdlDiscovering": { tr: "WSDL okunuyor…", en: "Reading WSDL…" },
   "connectors.wsdlEndpointChoiceLabel": { tr: "Servis / port", en: "Service / port" },
@@ -4909,8 +4857,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Not: Katalogda “Kimlik bilgisi gerekir” işaretli sistemler aynı REST adaptörünü kullanır; canlı bağlantı müşteri uç noktası ve anahtarı sağlanana kadar doğrulanmış sayılmaz.",
     en: "Note: Systems marked “Requires credentials” use the same REST adapter; a live connection is not considered verified until the customer endpoint and key are provided.",
   },
-  "forecast.title": { tr: "Gelecek tek bir sayı", en: "The future is not" },
-  "forecast.titleAccent": { tr: "değildir", en: "a single number" },
   "forecast.subtitle": {
     tr: "KPI geçmişinden geriye dönük test edilmiş tahminler. Model karşılaştırması, hata metrikleri ve olasılık aralığı birlikte sunulur; yetersiz veride tahmin üretilmez.",
     en: "Backtested forecasts from KPI history. Model comparison, error metrics and probability intervals are shown together; no forecast is produced when data is insufficient.",
@@ -5041,8 +4987,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "forecast.tableModel": { tr: "Model", en: "Model" },
   "forecast.tableMae": { tr: "MAE", en: "MAE" },
-  "forecast.tableRmse": { tr: "RMSE", en: "RMSE" },
-  "forecast.tableMape": { tr: "MAPE", en: "MAPE" },
+  "forecast.tableRmse": { tr: "Rmse", en: "Rmse" },
+  "forecast.tableMape": { tr: "Mape", en: "Mape" },
   "forecast.tablePoints": { tr: "Nokta", en: "Points" },
   "forecast.provenanceHeading": { tr: "Hesap kaynağı", en: "Calculation provenance" },
   "forecast.engine": { tr: "Motor: {engine}", en: "Engine: {engine}" },
@@ -5151,9 +5097,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "{count} arşiv adayı (silme yapılmaz, yalnızca rapor).",
     en: "{count} archive candidates (nothing is deleted; report only).",
   },
-  "ledger.eyebrow": { tr: "KARAR DEFTERİ", en: "DECISION LEDGER" },
-  "ledger.title": { tr: "Ne karar verdik,", en: "What did we decide," },
-  "ledger.titleAccent": { tr: "ne oldu?", en: "and what happened?" },
   "ledger.subtitle": {
     tr: "Alınan kararlar ve kaydedilmiş sonuçları. Kurumsal öğrenme: hangi karar hangi koşulda işe yaradı.",
     en: "Decisions made and their recorded outcomes. Institutional learning: which decision worked under which conditions.",
@@ -5182,8 +5125,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ledger.improved": { tr: "İyileşen", en: "Improved" },
   "ledger.worsened": { tr: "Kötüleşen", en: "Worsened" },
   "ledger.executionHeading": {
-    tr: "KARAR → YÜRÜTME BAĞLANTISI",
-    en: "DECISION → EXECUTION LINK",
+    tr: "Karar ve yürütme bağlantısı",
+    en: "Decision and execution link",
   },
   "ledger.executionSummary": {
     tr: "{count} aksiyon · her geçiş değişmez olay kaydı taşır",
@@ -5194,8 +5137,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ledger.statusDone": { tr: "Tamamlandı", en: "Done" },
   "ledger.statusCancelled": { tr: "İptal", en: "Cancelled" },
   "ledger.economicsHeading": {
-    tr: "SAYISAL EKONOMİK ETKİ",
-    en: "QUANTIFIED ECONOMIC IMPACT",
+    tr: "Sayısal ekonomik etki",
+    en: "Quantified economic impact",
   },
   "ledger.economicsSummary": {
     tr: "{count} mutabık karar · para birimleri ayrı toplanır",
@@ -5209,7 +5152,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Mutabık fark {variance} · {count} çift",
     en: "Reconciled variance {variance} · {count} pairs",
   },
-  "ledger.learningHeading": { tr: "KAPALI DÖNGÜ ÖĞRENME", en: "CLOSED-LOOP LEARNING" },
+  "ledger.learningHeading": { tr: "Kapalı döngü öğrenme", en: "Closed-loop learning" },
   "ledger.learningAcceptance": {
     tr: "Öneri kabul oranı {rate} · {count} karar",
     en: "Recommendation acceptance rate {rate} · decisions: {count}",
@@ -5245,7 +5188,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ledger.tableImprovement": { tr: "İyileşme", en: "Improvement" },
   "ledger.tableRangeHit": { tr: "Aralık isabeti", en: "Interval hit rate" },
   "ledger.sampleCount": { tr: "({count} örnek)", en: "({count} samples)" },
-  "ledger.calibrationHeading": { tr: "GÜVEN KALİBRASYONU", en: "CONFIDENCE CALIBRATION" },
+  "ledger.calibrationHeading": { tr: "Güven kalibrasyonu", en: "Confidence calibration" },
   "ledger.calibrationInsufficient": {
     tr: "Kanıt yetersiz · kova başına en az {threshold} sonuç gerekir",
     en: "Insufficient evidence · at least {threshold} outcomes per bucket required",
@@ -5357,18 +5300,15 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ledger.directionHigherIsBetter": { tr: "yüksek daha iyi", en: "higher is better" },
   "ledger.percentBaseZero": { tr: "taban sıfır", en: "zero baseline" },
   "ledger.rateNoSample": { tr: "örnek yok", en: "no samples" },
-  "audit.eyebrow": { tr: "DENETİM", en: "AUDIT" },
-  "audit.title": { tr: "Denetim", en: "Audit" },
-  "audit.titleAccent": { tr: "günlüğü.", en: "log." },
   "audit.subtitle": {
     tr: "Kurumunuzdaki kritik işlemler hash zinciriyle kayıt altına alınır. Bu ekran salt okunurdur.",
     en: "Critical operations in your organization are recorded in a hash chain. This screen is read-only.",
   },
-  "audit.limitLabel": { tr: "GÖSTERİLECEK OLAY", en: "EVENTS TO SHOW" },
+  "audit.limitLabel": { tr: "Gösterilecek olay", en: "Events to show" },
   "audit.limitOption": { tr: "Son {count} olay", en: "Last {count} events" },
   "audit.verify": { tr: "Zinciri doğrula", en: "Verify chain" },
   "audit.verifying": { tr: "Doğrulanıyor…", en: "Verifying…" },
-  "audit.eventsHeading": { tr: "DENETİM OLAYLARI", en: "AUDIT EVENTS" },
+  "audit.eventsHeading": { tr: "Denetim olayları", en: "Audit events" },
   "audit.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "audit.empty": {
     tr: "Kayıtlı denetim olayı bulunmuyor.",
@@ -5456,9 +5396,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "audit.type.tais_seed": { tr: "TAIS verisi yüklendi", en: "TAIS fixture seeded" },
   "audit.type.tais_seed_reset": { tr: "TAIS verisi sıfırlandı", en: "TAIS fixture reset" },
   "audit.type.webhook_secret_rotated": { tr: "Webhook sırrı yenilendi", en: "Webhook secret rotated" },
-  "settings.eyebrow": { tr: "AYARLAR", en: "SETTINGS" },
-  "settings.sessionTitle": { tr: "Kurum", en: "Organization" },
-  "settings.sessionAccent": { tr: "bilgileri.", en: "details." },
   "settings.sessionSubtitle": {
     tr: "Kurumsal oturum bilgileri sunucu oturumundan okunur; kurum ve rol bu ekrandan değiştirilemez.",
     en: "Enterprise session details are read from the server session; organization and role cannot be changed here.",
@@ -5466,7 +5403,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "settings.organization": { tr: "Kurum:", en: "Organization:" },
   "settings.user": { tr: "Kullanıcı:", en: "User:" },
   "settings.role": { tr: "Rol:", en: "Role:" },
-  "settings.roleLabel": { tr: "ROL", en: "ROLE" },
+  "settings.roleLabel": { tr: "Rol", en: "Role" },
   "settings.dataMode": { tr: "Veri modu:", en: "Data mode:" },
   "settings.demoData": {
     tr: "Bitrix24 uyumlu demo verisi",
@@ -5494,8 +5431,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Şirket, sektör ve rol bilgilerinizi buradan güncelleyebilirsiniz.",
     en: "You can update your company, sector, and role details here.",
   },
-  "settings.companyName": { tr: "ŞİRKET ADI", en: "COMPANY NAME" },
-  "settings.sector": { tr: "SEKTÖR", en: "SECTOR" },
+  "settings.companyName": { tr: "Şirket adı", en: "Company name" },
+  "settings.sector": { tr: "Sektör", en: "Sector" },
   "settings.saved": { tr: "Kaydedildi.", en: "Saved." },
   "settings.sector.aviation": { tr: "Havacılık", en: "Aviation" },
   "settings.sector.customerops": { tr: "Müşteri Operasyonları", en: "Customer Operations" },
@@ -5519,9 +5456,9 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Parola en az {min}, en fazla {max} karakter olmalıdır. Boşluklar da parolanın parçasıdır.",
     en: "Password must be between {min} and {max} characters. Spaces are part of the password.",
   },
-  "settings.password.current": { tr: "MEVCUT PAROLA", en: "CURRENT PASSWORD" },
-  "settings.password.new": { tr: "YENİ PAROLA", en: "NEW PASSWORD" },
-  "settings.password.confirm": { tr: "YENİ PAROLA TEKRAR", en: "CONFIRM NEW PASSWORD" },
+  "settings.password.current": { tr: "Mevcut parola", en: "Current password" },
+  "settings.password.new": { tr: "Yeni parola", en: "New password" },
+  "settings.password.confirm": { tr: "Yeni parola tekrar", en: "Confirm new password" },
   "settings.password.currentRequired": {
     tr: "Mevcut parolanızı girin.",
     en: "Enter your current password.",
@@ -5562,7 +5499,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "settings.sessions.empty": { tr: "Aktif oturum bulunamadı.", en: "No active sessions found." },
   "settings.sessions.current": { tr: "Bu oturum", en: "This session" },
   "settings.sessions.other": { tr: "Diğer oturum", en: "Other session" },
-  "settings.sessions.activeBadge": { tr: "AKTİF", en: "ACTIVE" },
+  "settings.sessions.activeBadge": { tr: "Aktif", en: "Active" },
   "settings.sessions.started": { tr: "Başlangıç: {date}", en: "Started: {date}" },
   "settings.sessions.expires": { tr: "Bitiş: {date}", en: "Expires: {date}" },
   "settings.sessions.revoke": { tr: "Oturumu kapat", en: "Revoke session" },
@@ -5598,10 +5535,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Geçici parola en az {min} karakter olmalıdır.",
     en: "Temporary password must be at least {min} characters.",
   },
-  "settings.users.email": { tr: "E-POSTA", en: "EMAIL" },
-  "settings.users.displayName": { tr: "GÖRÜNEN AD", en: "DISPLAY NAME" },
-  "settings.users.role": { tr: "ROL", en: "ROLE" },
-  "settings.users.tempPassword": { tr: "GEÇİCİ PAROLA", en: "TEMPORARY PASSWORD" },
+  "settings.users.email": { tr: "E-posta", en: "Email" },
+  "settings.users.displayName": { tr: "Görünen ad", en: "Display name" },
+  "settings.users.role": { tr: "Rol", en: "Role" },
+  "settings.users.tempPassword": { tr: "Geçici parola", en: "Temporary password" },
   "settings.users.created": { tr: "Kullanıcı oluşturuldu.", en: "User created." },
   "settings.users.creating": { tr: "Oluşturuluyor…", en: "Creating…" },
   "settings.users.create": { tr: "Kullanıcı oluştur", en: "Create user" },
@@ -5623,7 +5560,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "settings.users.statusActive": { tr: "Etkin", en: "Active" },
   "settings.users.statusDisabled": { tr: "Devre dışı", en: "Disabled" },
-  "settings.users.status": { tr: "DURUM", en: "STATUS" },
+  "settings.users.status": { tr: "Durum", en: "Status" },
   "settings.users.save": { tr: "Kaydet", en: "Save" },
   "settings.users.saving": { tr: "Kaydediliyor…", en: "Saving…" },
   "settings.users.resetPassword": { tr: "Parola sıfırla", en: "Reset password" },
@@ -5639,7 +5576,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "{name} değişikliklerini kaydet",
     en: "Save changes for {name}",
   },
-  "settings.users.newPassword": { tr: "YENİ PAROLA", en: "NEW PASSWORD" },
+  "settings.users.newPassword": { tr: "Yeni parola", en: "New password" },
   "settings.users.cancel": { tr: "Vazgeç", en: "Cancel" },
   "settings.users.passwordReset": { tr: "Parola sıfırlandı.", en: "Password reset." },
   "settings.users.passwordHelp": {
@@ -5656,9 +5593,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "settings.users.role.data_admin": { tr: "Veri Yöneticisi", en: "Data Administrator" },
   "settings.users.role.sys_admin": { tr: "Sistem Yöneticisi", en: "System Administrator" },
   "settings.users.role.owner": { tr: "Kurum Sahibi (tüm yetkiler)", en: "Owner (all permissions)" },
-  "dataQuality.eyebrow": { tr: "VERİ KALİTESİ", en: "DATA QUALITY" },
-  "dataQuality.title": { tr: "Karantina", en: "Quarantine" },
-  "dataQuality.titleAccent": { tr: "kuyruğu.", en: "queue." },
   "dataQuality.subtitle": {
     tr: "Entegrasyonlarda eşleştirilemeyen veya doğrulanamayan satırlar. Sessizce atılmaz; burada incelenir.",
     en: "Rows from integrations that could not be matched or validated. They are not silently dropped; they are reviewed here.",
@@ -5718,9 +5652,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "dataQuality.status.pending": { tr: "bekliyor", en: "pending" },
   "dataQuality.status.resolved": { tr: "çözüldü", en: "resolved" },
   "dataQuality.status.discarded": { tr: "atıldı", en: "discarded" },
-  "alerts.eyebrow": { tr: "ALARMLAR", en: "ALERTS" },
-  "alerts.title": { tr: "Aktif", en: "Active" },
-  "alerts.titleAccent": { tr: "sinyaller.", en: "signals." },
   "alerts.subtitle": {
     tr: "Sektörünüze özel risk sinyalleri. Bir sinyali açarak kaynaklarını görebilir, durumunu değiştirebilir ve War Room'da not bırakabilirsiniz.",
     en: "Risk signals specific to your sector. Open a signal to see its sources, change its status, and leave a note in the War Room.",
@@ -5732,7 +5663,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "Signals could not be loaded. This does not mean there are no signals; please try again.",
   },
   "alerts.retry": { tr: "Yeniden dene", en: "Try again" },
-  "alerts.recommendedAction": { tr: "ÖNERİLEN AKSİYON", en: "RECOMMENDED ACTION" },
+  "alerts.recommendedAction": { tr: "Önerilen aksiyon", en: "Recommended action" },
   "alerts.serviceType": { tr: "Hizmet türü:", en: "Service type:" },
   "alerts.customer": { tr: "Müşteri:", en: "Customer:" },
   "alerts.location": { tr: "Lokasyon:", en: "Location:" },
@@ -5741,7 +5672,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "alerts.confidence": { tr: "Güven seviyesi:", en: "Confidence:" },
   "alerts.confidenceValue": { tr: "%{value}", en: "{value}%" },
   "alerts.dataAsOf": { tr: "Veri güncelliği:", en: "Data as of:" },
-  "alerts.sources": { tr: "KAYNAKLAR", en: "SOURCES" },
+  "alerts.sources": { tr: "Kaynaklar", en: "Sources" },
   "alerts.generateCaseDrafts": {
     tr: "KPI sinyallerinden karar taslağı oluştur",
     en: "Create decision drafts from KPI signals",
@@ -5759,7 +5690,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Karar taslakları oluşturulamadı (HTTP {status}).",
     en: "Decision drafts could not be created (HTTP {status}).",
   },
-  "alerts.assignmentHeading": { tr: "SORUMLU VE SLA", en: "OWNER & SLA" },
+  "alerts.assignmentHeading": { tr: "Sorumlu ve SLA", en: "Owner & SLA" },
   "alerts.assignedTo": { tr: "Sorumlu", en: "Owner" },
   "alerts.assignee": { tr: "Atanacak kullanıcı", en: "Assigned user" },
   "alerts.chooseAssignee": { tr: "Kurum kullanıcısı seçin", en: "Choose an organization user" },
@@ -5777,7 +5708,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Bu sinyal kayıtlı KPI gözlemlerinden deterministik olarak üretildi; durum yönetimi bu ekranda kalıcı değildir.",
     en: "This signal was produced deterministically from recorded KPI observations; status changes are not persisted on this screen.",
   },
-  "alerts.warRoom": { tr: "SAVAŞ ODASI", en: "WAR ROOM" },
+  "alerts.warRoom": { tr: "Savaş odası", en: "War room" },
   "alerts.noNotes": { tr: "Henüz not yok.", en: "No notes yet." },
   "alerts.notePlaceholder": { tr: "Not ekle...", en: "Add a note..." },
   "alerts.noteSaveFailed": { tr: "War-room notu kaydedilemedi.", en: "Could not save the war-room note." },
@@ -5785,10 +5716,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "alerts.send": { tr: "Gönder", en: "Send" },
   "alerts.you": { tr: "Siz", en: "You" },
   "alerts.evidenceRef": { tr: "{type} kaydı: {id}", en: "{type} record: {id}" },
-  "alerts.severity.critical": { tr: "KRİTİK", en: "CRITICAL" },
-  "alerts.severity.warning": { tr: "DİKKAT", en: "WARNING" },
-  "alerts.severity.info": { tr: "BİLGİ", en: "INFO" },
-  "alerts.severity.healthy": { tr: "SAĞLIKLI", en: "HEALTHY" },
+  "alerts.severity.critical": { tr: "Kritik", en: "Critical" },
+  "alerts.severity.warning": { tr: "Dikkat", en: "Warning" },
+  "alerts.severity.info": { tr: "Bilgi", en: "Info" },
+  "alerts.severity.healthy": { tr: "Sağlıklı", en: "Healthy" },
   "alerts.status.open": { tr: "Açık", en: "Open" },
   "alerts.status.resolved": { tr: "Normale döndü (otomatik çözüldü)", en: "Back to normal (auto-resolved)" },
   "alerts.status.handled": { tr: "Çözüldü", en: "Handled" },
@@ -5818,9 +5749,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "alerts.serviceType.horeca": { tr: "HORECA Çözümleri", en: "HORECA Solutions" },
   "alerts.serviceType.property_mgmt": { tr: "Tesis Yönetimi", en: "Property Management" },
   "alerts.serviceType.office_mgmt": { tr: "Ofis Yönetimi", en: "Office Management" },
-  "process.eyebrow": { tr: "SÜREÇ ZEKÂSI", en: "PROCESS INTELLIGENCE" },
-  "process.title": { tr: "Süreç gerçekte", en: "How the process" },
-  "process.titleAccent": { tr: "nasıl işliyor?", en: "actually runs" },
   "process.subtitle": {
     tr: "Entegrasyon olay günlüğünden gözlenen akış: geçiş hacimleri, medyan/P90 süreler ve darboğazlar. Hedef model karşılaştırması yapılmadığı için sapma iddiası içermez.",
     en: "Observed flow from the integration event log: transition volumes, median/P90 durations and bottlenecks. It makes no deviation claim because no target model comparison is performed.",
@@ -5835,7 +5763,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "process.cardEvents": { tr: "Olay", en: "Events" },
   "process.cardTransitionTypes": { tr: "Geçiş türü", en: "Transition types" },
   "process.cardMedianCase": { tr: "Medyan vaka", en: "Median case" },
-  "process.bottlenecksHeading": { tr: "DARBOĞAZLAR (P90)", en: "BOTTLENECKS (P90)" },
+  "process.bottlenecksHeading": { tr: "Darboğazlar (P90)", en: "Bottlenecks (P90)" },
   "process.bottlenecksEmpty": {
     tr: "Darboğaz için yeterli geçiş verisi yok.",
     en: "Not enough transition data for a bottleneck.",
@@ -5844,12 +5772,12 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "medyan {median} · P90 {p90} · {count} kez",
     en: "median {median} · P90 {p90} · {count} times",
   },
-  "process.transitionsHeading": { tr: "GEÇİŞLER", en: "TRANSITIONS" },
+  "process.transitionsHeading": { tr: "Geçişler", en: "Transitions" },
   "process.colTransition": { tr: "Geçiş", en: "Transition" },
   "process.colCount": { tr: "Adet", en: "Count" },
   "process.colMedian": { tr: "Medyan", en: "Median" },
   "process.colP90": { tr: "P90", en: "P90" },
-  "process.coverageHeading": { tr: "KAPSAM VE KAYNAK", en: "COVERAGE AND SOURCE" },
+  "process.coverageHeading": { tr: "Kapsam ve kaynak", en: "Coverage and source" },
   "process.window": {
     tr: "Pencere: son {days} gün · okunan {read} olay · kullanılan {used} · öznesiz (dışlanan) {withoutSubject}",
     en: "Window: last {days} days · read {read} events · used {used} · without subject (excluded) {withoutSubject}",
@@ -5874,9 +5802,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "process.event.sale.started": { tr: "Satış başladı", en: "Sale started" },
   "process.event.sale.completed": { tr: "Satış tamamlandı", en: "Sale completed" },
   "process.event.department.snapshot": { tr: "Departman anlık görüntüsü", en: "Department snapshot" },
-  "integrations.eyebrow": { tr: "ENTEGRASYONLAR", en: "INTEGRATIONS" },
-  "integrations.title": { tr: "Veri", en: "Connect your" },
-  "integrations.titleAccent": { tr: "kaynaklarınızı bağlayın.", en: "data sources." },
   "integrations.subtitle": {
     tr: "Sektörünüze uygun veri kaynaklarını buradan içeri aktarın veya bağlayın.",
     en: "Import or connect data sources suited to your sector here.",
@@ -5947,7 +5872,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "{sector} için önerilen sistem bağlantıları. OAuth entegrasyonları henüz aktif değil — bağlantı kurulduğunda burada listelenecek.",
     en: "Recommended system connections for {sector}. OAuth integrations are not active yet — they will be listed here once connected.",
   },
-  "integrations.oauth.soon": { tr: "YAKINDA", en: "SOON" },
+  "integrations.oauth.soon": { tr: "Yakında", en: "Soon" },
   "integrations.oauth.connect": { tr: "Bağlan", en: "Connect" },
   "integrations.webhook.sessionRequired": {
     tr: "Webhook yapılandırması kurumsal oturum gerektirir.",
@@ -5972,12 +5897,12 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "Delivery: {accepted} accepted / {total} attempts",
   },
   "integrations.webhook.endpointActive": { tr: "● uç aktif", en: "● endpoint active" },
-  "integrations.webhook.urlLabel": { tr: "WEBHOOK URL", en: "WEBHOOK URL" },
-  "integrations.webhook.secretLabel": { tr: "GİZLİ ANAHTAR", en: "SECRET KEY" },
+  "integrations.webhook.urlLabel": { tr: "Webhook URL", en: "Webhook URL" },
+  "integrations.webhook.secretLabel": { tr: "Gizli anahtar", en: "Secret key" },
   "integrations.webhook.show": { tr: "göster", en: "show" },
   "integrations.webhook.hide": { tr: "gizle", en: "hide" },
   "integrations.webhook.rotate": { tr: "yenile", en: "rotate" },
-  "integrations.webhook.headersLabel": { tr: "ZORUNLU BAŞLIKLAR", en: "REQUIRED HEADERS" },
+  "integrations.webhook.headersLabel": { tr: "Zorunlu başlıklar", en: "Required headers" },
   "integrations.webhook.exampleLabel": { tr: "ÖRNEK (Node.js)", en: "EXAMPLE (Node.js)" },
   "integrations.apiKeys.loadFailed": { tr: "Anahtarlar alınamadı.", en: "Keys could not be loaded." },
   "integrations.apiKeys.loading": { tr: "Yükleniyor…", en: "Loading…" },
@@ -5985,7 +5910,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Portal entegrasyonlarınızın kullanacağı API anahtarlarını buradan yönetin. Anahtar yalnızca oluşturulduğu anda tam olarak gösterilir.",
     en: "Manage the API keys your portal integrations will use here. A key is shown in full only at the moment it is created.",
   },
-  "integrations.apiKeys.currentKeys": { tr: "MEVCUT ANAHTARLAR", en: "EXISTING KEYS" },
+  "integrations.apiKeys.currentKeys": { tr: "Mevcut anahtarlar", en: "Existing keys" },
   "integrations.apiKeys.empty": { tr: "Henüz API anahtarı oluşturulmadı.", en: "No API key has been created yet." },
   "integrations.apiKeys.colName": { tr: "Ad", en: "Name" },
   "integrations.apiKeys.colPrefix": { tr: "Önek", en: "Prefix" },
@@ -5993,11 +5918,11 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "integrations.apiKeys.colLastUsed": { tr: "Son kullanım", en: "Last used" },
   "integrations.apiKeys.colStatus": { tr: "Durum", en: "Status" },
   "integrations.apiKeys.neverUsed": { tr: "Hiç kullanılmadı", en: "Never used" },
-  "integrations.apiKeys.revoked": { tr: "İPTAL EDİLDİ", en: "REVOKED" },
-  "integrations.apiKeys.active": { tr: "AKTİF", en: "ACTIVE" },
+  "integrations.apiKeys.revoked": { tr: "İptal edildi", en: "Revoked" },
+  "integrations.apiKeys.active": { tr: "Aktif", en: "Active" },
   "integrations.apiKeys.revoking": { tr: "iptal ediliyor…", en: "revoking…" },
   "integrations.apiKeys.revoke": { tr: "iptal et", en: "revoke" },
-  "integrations.apiKeys.newKey": { tr: "YENİ ANAHTAR", en: "NEW KEY" },
+  "integrations.apiKeys.newKey": { tr: "Yeni anahtar", en: "New key" },
   "integrations.apiKeys.namePlaceholder": {
     tr: "Anahtar adı (örn: Portal Entegrasyonu)",
     en: "Key name (e.g. Portal Integration)",
@@ -6028,17 +5953,14 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "dataQuality.score.dimension.validity": { tr: "Geçerlilik", en: "Validity" },
   "dataQuality.score.dimension.uniqueness": { tr: "Tekillik", en: "Uniqueness" },
   "dataQuality.score.dimension.freshness": { tr: "Tazelik", en: "Freshness" },
-  "reports.eyebrow": { tr: "RAPORLAR", en: "REPORTS" },
-  "reports.title": { tr: "Kayıtlı", en: "Saved" },
-  "reports.titleAccent": { tr: "raporlar.", en: "reports." },
   "reports.subtitle": {
     tr: "Tüm KPI'lar ve otomatik üretilen günlük analizler burada.",
     en: "All KPIs and automatically generated daily analyses are here.",
   },
-  "reports.dailyHeading": { tr: "GÜNLÜK ANALİZ RAPORLARI", en: "DAILY ANALYSIS REPORTS" },
+  "reports.dailyHeading": { tr: "Günlük analiz raporları", en: "Daily analysis reports" },
   "reports.empty": {
-    tr: "Henüz kaydedilmiş rapor yok. Integrations > CSV Import'tan veri yükleyip risk değerlendirmesi yaptığınızda ya da Analysis sayfasında \"Rapor olarak kaydet\" dediğinizde buraya eklenir.",
-    en: "No saved reports yet. They are added here when you upload data and run a risk assessment in Integrations > CSV Import, or choose \"Save as report\" on the Analysis page.",
+    tr: "Henüz kaydedilmiş rapor yok. Veri Kaynakları'ndan veri yükleyip risk değerlendirmesi yaptığınızda ya da Analiz sayfasında \"Rapor olarak kaydet\" dediğinizde buraya eklenir.",
+    en: "No saved reports yet. They are added here when you upload data and run a risk assessment in Data Sources, or choose \"Save as report\" on the Analysis page.",
   },
   "dashboard.routeLoading": { tr: "Sayfa yükleniyor…", en: "Loading page…" },
   "reports.loading": { tr: "Raporlar yükleniyor…", en: "Loading reports…" },
@@ -6051,19 +5973,19 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "reports.delete": { tr: "Sil", en: "Delete" },
   "reports.deleteFailed": { tr: "Rapor silinemedi (yetki veya bağlantı sorunu).", en: "Could not delete the report (permission or connection problem)." },
   "reports.deleteConfirm": { tr: "Bu rapor silinsin mi? Bu işlem geri alınamaz.", en: "Delete this report? This cannot be undone." },
-  "reports.printHeader": { tr: "ABYS — RAPOR", en: "ABYS — REPORT" },
+  "reports.printHeader": { tr: "ABYS — Rapor", en: "ABYS — Report" },
   "reports.percent": { tr: "%{value}", en: "{value}%" },
-  "reports.kpi.heading": { tr: "TÜM KPI'LAR", en: "ALL KPIs" },
+  "reports.kpi.heading": { tr: "Tüm KPI'lar", en: "All KPIs" },
   "reports.kpi.serverSourceHint": { tr: "KPI geçmişi, senkronize edilmiş kurumsal veri kaynaklarından oluşturulur. Kaydedilmiş analiz raporları aşağıda listelenir.", en: "KPI history is built from synchronized enterprise data sources. Saved analysis reports are listed below." },
   "reports.kpi.source": {
     tr: "Kaynak: {file} · {start} – {end}",
     en: "Source: {file} · {start} – {end}",
   },
-  "reports.counselor.heading": { tr: "SATIŞ DANIŞMANLARI ({count})", en: "SALES COUNSELORS ({count})" },
-  "reports.counselor.colName": { tr: "DANIŞMAN", en: "COUNSELOR" },
-  "reports.counselor.colAssigned": { tr: "ATANAN", en: "ASSIGNED" },
-  "reports.counselor.colSales": { tr: "SATIŞ", en: "SALES" },
-  "reports.counselor.colAmount": { tr: "TUTAR", en: "AMOUNT" },
+  "reports.counselor.heading": { tr: "Satış danışmanları ({count})", en: "Sales counselors ({count})" },
+  "reports.counselor.colName": { tr: "Danışman", en: "Counselor" },
+  "reports.counselor.colAssigned": { tr: "Atanan", en: "Assigned" },
+  "reports.counselor.colSales": { tr: "Satış", en: "Sales" },
+  "reports.counselor.colAmount": { tr: "Tutar", en: "Amount" },
   "reports.counselor.assignedLabel": { tr: "Atanan Başvuru", en: "Assigned Leads" },
   "reports.counselor.salesLabel": { tr: "Satış Sayısı", en: "Sales Count" },
   "reports.counselor.amountLabel": { tr: "Satış Tutarı", en: "Sales Amount" },
@@ -6073,7 +5995,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "reports.status.done": { tr: "tamamlandı", en: "done" },
   "ledger.exportCsv": { tr: "CSV indir", en: "Download CSV" },
   "trace.link": { tr: "Karar izi", en: "Decision trace" },
-  "trace.eyebrow": { tr: "KARAR İZİ", en: "DECISION TRACE" },
   "trace.title": { tr: "Veriden sonuca uçtan uca iz", en: "End-to-end trace from data to outcome" },
   "trace.subtitle": { tr: "Her adım gerçek bir kayda bağlıdır; bulunmayan adımlar açıkça belirtilir.", en: "Every step links to a real record; missing steps are named explicitly." },
   "trace.back": { tr: "Karar defterine dön", en: "Back to decision ledger" },
@@ -6168,9 +6089,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "trace.choice.modified": { tr: "değiştirilerek kabul", en: "modified" },
   "audit.exportCsv": { tr: "CSV indir", en: "Download CSV" },
   "forecast.exportCsv": { tr: "Kalibrasyonu CSV indir", en: "Download calibration CSV" },
-  "decisions.eyebrow": { tr: "KARAR MERKEZİ", en: "DECISION CENTER" },
-  "decisions.title": { tr: "Ne oluyor, neden önemli,", en: "What is happening, why it matters," },
-  "decisions.titleAccent": { tr: "ne yapmalı.", en: "what to do." },
   "decisions.subtitle": { tr: "ABYS operasyonel veriyi kanıt zinciri, güven skoru, karşı senaryo ve kısıt-farkındalıklı seçeneklerle karar vakalarına dönüştürür. Karar sizde kalır — sistem her kararı hafızasına işler.", en: "ABYS turns operational data into decision cases with an evidence chain, confidence score, counterfactual and constraint-aware options. The decision stays with you — the system records every decision in its memory." },
   "decisions.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "decisions.casesLoading": { tr: "Karar vakaları yükleniyor…", en: "Loading decision cases…" },
@@ -6190,12 +6108,12 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.savedNoticeActionsLink": { tr: "Aksiyonları gör", en: "View actions" },
   "decisions.savedNoticeDismiss": { tr: "Bildirimi kapat", en: "Dismiss notice" },
   "decisions.defaultUser": { tr: "Kullanıcı", en: "User" },
-  "decisions.decidedHeading": { tr: "KARARA BAĞLANAN VAKALAR", en: "DECIDED CASES" },
+  "decisions.decidedHeading": { tr: "Karara bağlanan vakalar", en: "Decided cases" },
   "decisions.decidedBadge": { tr: "✓ karar verildi", en: "✓ decided" },
   "decisions.unknownError": { tr: "Bilinmeyen hata.", en: "Unknown error." },
-  "decisions.analyzer.dataHeading": { tr: "OPERASYONEL VERİ", en: "OPERATIONAL DATA" },
+  "decisions.analyzer.dataHeading": { tr: "Operasyonel veri", en: "Operational data" },
   "decisions.analyzer.dataPlaceholder": { tr: "Sistem export'u, vardiya raporu, operasyon notları... ABYS ham veriyi okur, uydurma sayı üretmez.", en: "System export, shift report, operations notes... ABYS reads raw data and never invents numbers." },
-  "decisions.analyzer.constraintsHeading": { tr: "CANLI KISIT MODELİ ({count})", en: "LIVE CONSTRAINT MODEL ({count})" },
+  "decisions.analyzer.constraintsHeading": { tr: "Canlı kısıt modeli ({count})", en: "Live constraint model ({count})" },
   "decisions.analyzer.constraintsHint": { tr: "ABYS aksiyon önermeden önce bu kısıtlara bakar — sahada uygulanamayacak seçenek önermez.", en: "ABYS checks these constraints before recommending an action — it will not suggest something that cannot be applied in the field." },
   "decisions.analyzer.deleteConstraint": { tr: "Kısıtı sil", en: "Delete constraint" },
   "decisions.analyzer.newConstraint": { tr: "Yeni kısıt", en: "New constraint" },
@@ -6204,14 +6122,14 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.analyzer.run": { tr: "Analiz et", en: "Analyze" },
   "decisions.analyzer.busyHint": { tr: "Yerel model çalışıyor — veri makinenizden çıkmıyor. Bu birkaç dakika sürebilir.", en: "The local model is running — data never leaves your machine. This can take a few minutes." },
   "decisions.analyzer.noData": { tr: "Analiz için operasyonel veri girin ya da bir senaryo seçin.", en: "Enter operational data or pick a scenario to analyze." },
-  "decisions.severity.critical": { tr: "KRİTİK", en: "CRITICAL" },
-  "decisions.severity.warning": { tr: "DİKKAT", en: "WARNING" },
-  "decisions.severity.info": { tr: "BİLGİ", en: "INFO" },
-  "decisions.severity.healthy": { tr: "SAĞLIKLI", en: "HEALTHY" },
+  "decisions.severity.critical": { tr: "Kritik", en: "Critical" },
+  "decisions.severity.warning": { tr: "Dikkat", en: "Warning" },
+  "decisions.severity.info": { tr: "Bilgi", en: "Info" },
+  "decisions.severity.healthy": { tr: "Sağlıklı", en: "Healthy" },
   "decisions.cancel": { tr: "Vazgeç", en: "Cancel" },
   "decisions.yes": { tr: "Evet", en: "Yes" },
   "decisions.no": { tr: "Hayır", en: "No" },
-  "decisions.causal.heading": { tr: "KÖK NEDEN ZİNCİRİ", en: "ROOT CAUSE CHAIN" },
+  "decisions.causal.heading": { tr: "Kök neden zinciri", en: "Root cause chain" },
   "decisions.causal.count": { tr: "({count})", en: "({count})" },
   "decisions.causal.addLink": { tr: "+ bağlantı ekle", en: "+ add link" },
   "decisions.causal.empty": { tr: "Henüz kök neden bağlantısı eklenmedi.", en: "No root-cause links added yet." },
@@ -6229,7 +6147,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.causal.addButton": { tr: "Bağlantı ekle", en: "Add link" },
   "decisions.causal.fromPlaceholder": { tr: "Neden (A)", en: "Cause (A)" },
   "decisions.causal.toPlaceholder": { tr: "Sonuç (B)", en: "Effect (B)" },
-  "decisions.causal.suggestionsHeading": { tr: "ÖNCÜL İLİŞKİ ADAYLARI", en: "UPSTREAM ASSOCIATION CANDIDATES" },
+  "decisions.causal.suggestionsHeading": { tr: "Öncül ilişki adayları", en: "Upstream association candidates" },
   "decisions.causal.suggestionsDisclaimer": { tr: "Aynı veri seti/varlıkta tekrarlayan zaman sırası ilişkileri. Nedensellik kanıtı değildir.", en: "Repeated time-order associations within the same dataset/entity. Not causal proof." },
   "decisions.causal.lagDays": { tr: "ortalama {days} gün önce", en: "avg. {days} days earlier" },
   "decisions.causal.addSuggestion": { tr: "Gözlem olarak ekle", en: "Add as observed" },
@@ -6238,18 +6156,18 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.trace.title": { tr: "Kanıt kökeni", en: "Evidence provenance" },
   "decisions.trace.close": { tr: "Kapat", en: "Close" },
   "decisions.trace.loadFailed": { tr: "İzlenebilirlik verisi yüklenemedi.", en: "Traceability data could not be loaded." },
-  "decisions.trace.modelRun": { tr: "MODEL KOŞUSU", en: "MODEL RUN" },
+  "decisions.trace.modelRun": { tr: "Model koşusu", en: "Model run" },
   "decisions.trace.provider": { tr: "Sağlayıcı:", en: "Provider:" },
   "decisions.trace.policy": { tr: "Politika:", en: "Policy:" },
   "decisions.trace.duration": { tr: "Süre:", en: "Duration:" },
   "decisions.trace.outputValid": { tr: "Çıktı geçerli mi:", en: "Output valid:" },
   "decisions.trace.noRecord": { tr: "Kayıt yok.", en: "No record." },
-  "decisions.trace.derived": { tr: "BU VAKADAN DOĞANLAR", en: "DERIVED FROM THIS CASE" },
+  "decisions.trace.derived": { tr: "Bu vakadan doğanlar", en: "Derived from this case" },
   "decisions.trace.decision": { tr: "Karar:", en: "Decision:" },
   "decisions.trace.reason": { tr: "Gerekçe: {reason}", en: "Rationale: {reason}" },
   "decisions.trace.outcome": { tr: "Sonuç:", en: "Outcome:" },
   "decisions.trace.action": { tr: "Aksiyon:", en: "Action:" },
-  "decisions.trace.auditEvents": { tr: "DENETİM OLAYLARI", en: "AUDIT EVENTS" },
+  "decisions.trace.auditEvents": { tr: "Denetim olayları", en: "Audit events" },
   "decisions.relation.observed_correlation": { tr: "Gözlemlenen korelasyon", en: "Observed correlation" },
   "decisions.relation.inferred": { tr: "Çıkarım", en: "Inference" },
   "decisions.relation.expert_confirmed": { tr: "Uzman onaylı", en: "Expert-confirmed" },
@@ -6291,7 +6209,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.choice.accepted": { tr: "Öneri kabul edildi", en: "Recommendation accepted" },
   "decisions.choice.rejected": { tr: "Öneri reddedildi", en: "Recommendation rejected" },
   "decisions.choice.modified": { tr: "Değiştirilerek uygulandı", en: "Applied with changes" },
-  "decisions.options.feasibleHeading": { tr: "UYGULANABİLİR SEÇENEKLER — KISIT KONTROLÜNDEN GEÇTİ", en: "FEASIBLE OPTIONS — PASSED CONSTRAINT CHECK" },
+  "decisions.options.feasibleHeading": { tr: "Uygulanabilir seçenekler — kısıt kontrolünden geçti", en: "Feasible options — passed constraint check" },
   "decisions.options.noFeasible": { tr: "Mevcut kısıtlar altında uygulanabilir seçenek bulunamadı — kısıt modelini gözden geçirin.", en: "No feasible option under the current constraints — review the constraint model." },
   "decisions.options.infeasibleSummary": { tr: "Kısıtlara takılan {count} seçenek (gerekçesiyle)", en: "{count} options blocked by constraints (with reasons)" },
   "decisions.options.acceptRecommended": { tr: "✓ Öneriyi kabul et", en: "✓ Accept recommendation" },
@@ -6303,7 +6221,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.options.reasonOptional": { tr: "Gerekçe (isteğe bağlı) — ABYS bundan öğrenir", en: "Rationale (optional) — ABYS learns from it" },
   "decisions.options.reasonRequired": { tr: "Gerekçe (zorunlu) — ABYS bir daha aynı hatayı yapmasın diye nedeninizi kaydeder", en: "Rationale (required) — ABYS records your reason so it does not repeat the mistake" },
   "decisions.options.save": { tr: "Kararı kaydet", en: "Save decision" },
-  "decisions.options.infeasibleBadge": { tr: "UYGULANAMAZ", en: "NOT APPLICABLE" },
+  "decisions.options.infeasibleBadge": { tr: "Uygulanamaz", en: "Not applicable" },
   "decisions.options.recommendedBadge": { tr: "★ ABYS önerisi", en: "★ ABYS recommendation" },
   "decisions.options.constraint": { tr: "Kısıt: {note}", en: "Constraint: {note}" },
   "decisions.options.feasibility": { tr: "Uygulanabilirlik:", en: "Feasibility:" },
@@ -6316,15 +6234,15 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.collapse": { tr: "kapat −", en: "close −" },
   "decisions.expand": { tr: "incele +", en: "inspect +" },
   "decisions.percent": { tr: "%{value}", en: "{value}%" },
-  "decisions.evidenceHeading": { tr: "KANIT ZİNCİRİ ({count})", en: "EVIDENCE CHAIN ({count})" },
+  "decisions.evidenceHeading": { tr: "Kanıt zinciri ({count})", en: "Evidence chain ({count})" },
   "decisions.evidenceSource": { tr: "Kaynak: {source}", en: "Source: {source}" },
   "decisions.assumptionsHeading": { tr: "Varsayımlar", en: "Assumptions" },
   "decisions.historicalHeading": { tr: "Geçmişle karşılaştırma", en: "Comparison with history" },
-  "decisions.counterfactualHeading": { tr: "KARŞI SENARYO — AKSİYON ALINMAZSA", en: "COUNTERFACTUAL — IF NO ACTION IS TAKEN" },
+  "decisions.counterfactualHeading": { tr: "Karşı senaryo — Aksiyon alınmazsa", en: "Counterfactual — If no action is taken" },
   "decisions.projectedImpact": { tr: "Tahmini etki:", en: "Projected impact:" },
   "decisions.timeHorizon": { tr: "Zaman ufku:", en: "Time horizon:" },
   "decisions.stateUpdateFailed": { tr: "Karar durumu güncellenemedi.", en: "Decision status could not be updated." },
-  "decisions.alternativesHeading": { tr: "ALTERNATİFLER (A/B/C)", en: "ALTERNATIVES (A/B/C)" },
+  "decisions.alternativesHeading": { tr: "Alternatifler (A/B/C)", en: "Alternatives (A/B/C)" },
   "decisions.statusLine": { tr: "Durum: {status} · karar kaydı sunucu oturumuna bağlıdır.", en: "Status: {status} · the decision record is bound to the server session." },
   "decisions.state.approve": { tr: "Onayla", en: "Approve" },
   "decisions.state.review": { tr: "İncelemeye al", en: "Send to review" },
@@ -6332,7 +6250,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "decisions.reliability.verified": { tr: "Doğrulanmış veri", en: "Verified data" },
   "decisions.reliability.estimated": { tr: "Tahmini", en: "Estimated" },
   "decisions.reliability.unknown": { tr: "Bilinmiyor", en: "Unknown" },
-  "decisions.confidenceHeading": { tr: "GÜVEN SKORU", en: "CONFIDENCE SCORE" },
+  "decisions.confidenceHeading": { tr: "Güven skoru", en: "Confidence score" },
   "decisions.calibration.measured": {
     tr: "Geçmişte bu güven düzeyinde ({outcomes} sonuç) iyileşme",
     en: "Historically at this confidence level ({outcomes} outcomes) improvement",
@@ -6359,9 +6277,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "geçmişte bu güven düzeyi temkinli kaldı",
     en: "this confidence level stayed cautious historically",
   },
-  "discovery.eyebrow": { tr: "İŞ KEŞFİ", en: "BUSINESS DISCOVERY" },
-  "discovery.title": { tr: "ABYS şirketinizi", en: "ABYS knows" },
-  "discovery.titleAccent": { tr: "tanıyor", en: "your company" },
   "discovery.subtitle": { tr: "Bağlı sistemlerin yapısından sektör, alt sektör ve iş modeli çıkarımı; kanıtlarla ve güven düzeyiyle. KPI önerileri yalnızca gerekli alanlar mevcutsa kullanılabilir sayılır.", en: "Inference of sector, subsector and business model from connected systems, with evidence and confidence. KPI suggestions count as available only when the required fields exist." },
   "discovery.loadFailed": { tr: "Keşif analizi yüklenemedi.", en: "Discovery analysis could not be loaded." },
   "discovery.loadFailedHttp": { tr: "Keşif analizi yüklenemedi (HTTP {status}).", en: "Discovery analysis could not be loaded (HTTP {status})." },
@@ -6372,21 +6287,21 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.profileCurrent": { tr: "Bu veri kümesi için onaylı profil zaten güncel.", en: "The confirmed profile is already current for this dataset." },
   "discovery.confirmFailed": { tr: "Onaylama başarısız.", en: "Confirmation failed." },
   "discovery.confirmFailedHttp": { tr: "Onaylama başarısız (HTTP {status}).", en: "Confirmation failed (HTTP {status})." },
-  "discovery.primaryHeading": { tr: "BİRİNCİL SINIFLANDIRMA", en: "PRIMARY CLASSIFICATION" },
+  "discovery.primaryHeading": { tr: "Birincil sınıflandırma", en: "Primary classification" },
   // Sektör sınıflandırmasının güveni; karar vakası "Güven"inden farklı kavram, adıyla ayrılır.
   "discovery.confidence": { tr: "Sınıflandırma güveni %{value}", en: "Classification confidence {value}%" },
   "discovery.subsectorPrefix": { tr: "Alt sektör: {label} · ", en: "Subsector: {label} · " },
   "discovery.score": { tr: "Skor {score}/100", en: "Score {score}/100" },
   "discovery.requiresConfirmation": { tr: "Güven düşük veya sınıflandırmalar birbirine yakın. Yönetici onayı gerekir; ABYS bu sınıflandırmayı kritik bir varsayım olarak otomatik uygulamaz.", en: "Confidence is low or the classifications are close. Manager approval is required; ABYS does not apply this classification automatically as a critical assumption." },
   "discovery.diversified": { tr: "Birden fazla iş kolu sinyali var; holding/çok iş kollu yapı olarak değerlendirilmeli.", en: "Multiple lines-of-business signals exist; treat it as a holding/multi-business structure." },
-  "discovery.evidenceHeading": { tr: "KANITLAR", en: "EVIDENCE" },
+  "discovery.evidenceHeading": { tr: "Kanıtlar", en: "Evidence" },
   "discovery.noEvidence": { tr: "Yapısal sinyal bulunamadı.", en: "No structural signal found." },
   "discovery.noSignal": { tr: "Henüz sınıflandırma için yeterli yapısal sinyal yok.", en: "Not enough structural signal to classify yet." },
   "discovery.connectLink": { tr: "Sistem Bağlantıları", en: "System Connections" },
   "discovery.connectHintBefore": { tr: "üzerinden ERP/CRM bağlayın veya", en: "connect an ERP/CRM there or" },
   "discovery.kpiLink": { tr: "KPI Verisi", en: "KPI Data" },
   "discovery.connectHintAfter": { tr: "ekleyin.", en: "add some." },
-  "discovery.contextHeading": { tr: "İŞ BAĞLAMI", en: "BUSINESS CONTEXT" },
+  "discovery.contextHeading": { tr: "İş bağlamı", en: "Business context" },
   "discovery.confirmedProfile": { tr: "Onaylı profil v{version}: {pack} v{packVersion}", en: "Confirmed profile v{version}: {pack} v{packVersion}" },
   "discovery.noConfirmedProfile": { tr: "Henüz onaylanmış iş profili yok. Aşağıdaki seçim yalnızca öneridir.", en: "No confirmed business profile yet. The selection below is a suggestion only." },
   "discovery.confirmedAt": { tr: "Onay: {at} · Sınıflandırma güveni %{confidence}{subsector}", en: "Confirmed: {at} · Classification confidence {confidence}%{subsector}" },
@@ -6400,8 +6315,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.confirmHint": { tr: "Onay, seçili paketin KPI tanımlarını kayıt defterine ekler. Elle yazılmış aynı adlı tanımlar korunur.", en: "Confirmation adds the selected pack's KPI definitions to the registry. Manually written definitions with the same name are preserved." },
   "discovery.confirming": { tr: "Onaylanıyor…", en: "Confirming…" },
   "discovery.confirm": { tr: "Profili onayla ve KPI’ları etkinleştir", en: "Confirm profile and enable KPIs" },
-  "discovery.alternativesHeading": { tr: "ALTERNATİF SINIFLANDIRMALAR", en: "ALTERNATIVE CLASSIFICATIONS" },
-  "discovery.kpiHeading": { tr: "ÖNERİLEN KPI ÇERÇEVESİ", en: "SUGGESTED KPI FRAMEWORK" },
+  "discovery.alternativesHeading": { tr: "Alternatif sınıflandırmalar", en: "Alternative classifications" },
+  "discovery.kpiHeading": { tr: "Önerilen KPI çerçevesi", en: "Suggested KPI framework" },
   "discovery.kpiEmpty": { tr: "Sınıflandırma oluşmadığı için KPI önerisi yok.", en: "No KPI suggestion because no classification was produced." },
   "discovery.colStatus": { tr: "Durum", en: "Status" },
   "discovery.colFormula": { tr: "Formül", en: "Formula" },
@@ -6417,7 +6332,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "discovery.observedNone": { tr: "Henüz hesaplanmadı", en: "Not computed yet" },
   "discovery.observedManual": { tr: "Manuel tanım", en: "Manual definition" },
-  "discovery.conceptsHeading": { tr: "ORTAK İŞ KAVRAMLARI", en: "COMMON BUSINESS CONCEPTS" },
+  "discovery.conceptsHeading": { tr: "Ortak iş kavramları", en: "Common business concepts" },
   "discovery.conceptsHint": {
     tr: "Sektör paketinden bağımsız; yalnızca gözlenen alan ve varlık adlarından çıkarıldı.",
     en: "Independent of industry packs; derived only from observed entity and field names.",
@@ -6426,7 +6341,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "{count} kavram · {evidence} kanıt satırı",
     en: "{count} concepts · {evidence} evidence rows",
   },
-  "discovery.modelsHeading": { tr: "OLASI İŞ MODELLERİ", en: "POSSIBLE BUSINESS MODELS" },
+  "discovery.modelsHeading": { tr: "Olası iş modelleri", en: "Possible business models" },
   "discovery.modelsEmpty": {
     tr: "Kavram kanıtı iş modeli önerisi için yeterli değil.",
     en: "Concept evidence is not enough for a business model suggestion.",
@@ -6435,7 +6350,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Kavram kombinasyonuna dayalı öneridir; doğrulanmış sektör değildir.",
     en: "Suggestions based on concept combinations; not a verified sector.",
   },
-  "discovery.draftHeading": { tr: "KEŞİF TASLAĞI", en: "DISCOVERY DRAFT" },
+  "discovery.draftHeading": { tr: "Keşif taslağı", en: "Discovery draft" },
   "discovery.draftBadge": { tr: "Taslak", en: "Draft" },
   "discovery.draftHint": {
     tr: "Katalogda güvenilir karşılığı olmayan veri için saklanır. Doğrulanmış profil değildir; KPI aktive etmez ve otomatik hesaplamaya girmez.",
@@ -6483,17 +6398,17 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.kpiEntityScope": { tr: "Varlık: {entity}", en: "Entity: {entity}" },
   "discovery.kpiSplitScope": { tr: "Dağınık alanlar: {entities}", en: "Split fields: {entities}" },
   "discovery.kpiNonNumeric": { tr: "Sayısal değil: {fields}", en: "Not numeric: {fields}" },
-  "discovery.schemaHeading": { tr: "GÖZLENEN KANONİK ŞEMA", en: "OBSERVED CANONICAL SCHEMA" },
+  "discovery.schemaHeading": { tr: "Gözlenen kanonik şema", en: "Observed canonical schema" },
   "discovery.schemaEmpty": { tr: "Bağlı kaynaklardan eşlenmiş alan yok.", en: "No mapped fields from connected sources." },
   "discovery.recordCount": { tr: "({count} kayıt)", en: "({count} records)" },
-  "discovery.graphHeading": { tr: "SEMANTİK GRAFİK TEMELİ", en: "SEMANTIC GRAPH FOUNDATION" },
+  "discovery.graphHeading": { tr: "Semantik grafik temeli", en: "Semantic graph foundation" },
   "discovery.graphCounts": { tr: "{nodes} düğüm · {edges} ilişki", en: "{nodes} nodes · {edges} relationships" },
   "discovery.unresolved": { tr: "{count} referans hedefi kaynakta çözülemedi.", en: "{count} reference targets could not be resolved at the source." },
   "discovery.multiSource": { tr: "Çok kaynaklı varlık", en: "Multi-source entity" },
   "discovery.strongIdentity": { tr: "Güçlü kimlik", en: "Strong identity" },
   "discovery.sourceScoped": { tr: "Kaynağa özgü", en: "Source-scoped" },
   "discovery.graphEmpty": { tr: "Grafik için kanonik kayıt yok.", en: "No canonical records for the graph." },
-  "discovery.goldenHeading": { tr: "ALTIN KAYIT KONTROLÜ", en: "GOLDEN RECORD CHECK" },
+  "discovery.goldenHeading": { tr: "Altın kayıt kontrolü", en: "Golden record check" },
   "discovery.goldenEmpty": { tr: "Çok kaynaklı kanonik varlık henüz yok.", en: "No multi-source canonical entity yet." },
   "discovery.goldenMeta": { tr: "{entity} · {sources} kaynak · {records} kayıt", en: "{entity} · {sources} sources · {records} records" },
   "discovery.conflicts": { tr: "{count} çelişki", en: "{count} conflicts" },
@@ -6501,7 +6416,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.policyApplied": { tr: "Onaylı kaynak güven sırası uygulanıyor.", en: "Approved source trust order applied." },
   "discovery.freshnessApplied": { tr: "Kaynak güncelliği kullanılıyor.", en: "Source freshness used." },
   "discovery.goldenNote": { tr: "Kaynak kayıtları değiştirilmez; alan seçimi ve kaynağı izlenebilir biçimde raporlanır.", en: "Source records are not modified; field selection and its source are reported traceably." },
-  "discovery.policyHeading": { tr: "ALTIN KAYIT GÜVEN SIRASI", en: "GOLDEN RECORD TRUST ORDER" },
+  "discovery.policyHeading": { tr: "Altın kayıt güven sırası", en: "Golden record trust order" },
   "discovery.policyHint": { tr: "Alan çakıştığında düşük sayılı kaynak önce gelir. Kaynak kayıtları değiştirilmez.", en: "When fields conflict the lower-numbered source wins. Source records are not modified." },
   "discovery.policyEntityAria": { tr: "Altın kayıt varlık türü", en: "Golden record entity type" },
   "discovery.policyNoSources": { tr: "Bu varlık türü için kaynak konnektör yok. Önce Sistem Bağlantıları ekranından bir kaynak tanımlayın.", en: "No source connector for this entity type. Define a source in System Connections first." },
@@ -6513,7 +6428,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.policySave": { tr: "Güven sırasını onayla", en: "Approve trust order" },
   "discovery.policySaved": { tr: "{entity} için kaynak güven sırası kaydedildi.", en: "Source trust order saved for {entity}." },
   "discovery.policySaveFailed": { tr: "Politika kaydedilemedi (HTTP {status}).", en: "Trust order could not be saved (HTTP {status})." },
-  "discovery.twinHeading": { tr: "DİJİTAL İKİZ · DURUM", en: "DIGITAL TWIN · STATE" },
+  "discovery.twinHeading": { tr: "Dijital ikiz · Durum", en: "Digital twin · State" },
   "discovery.twinAsOf": { tr: "Geçmiş an", en: "Historical as-of" },
   "discovery.twinEmpty": { tr: "Kurumsal durum projeksiyonu henüz oluşmadı.", en: "The enterprise state projection does not exist yet." },
   "discovery.twinCanonical": { tr: "Kanonik varlık", en: "Canonical entities" },
@@ -6530,20 +6445,17 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "discovery.twinMinutes": { tr: "{value} dk", en: "{value} min" },
   "discovery.twinStale": { tr: " · eşik aşıldı", en: " · threshold exceeded" },
   "discovery.twinFresh": { tr: " · taze", en: " · fresh" },
-  "discovery.inputsHeading": { tr: "GİRDİLER", en: "INPUTS" },
+  "discovery.inputsHeading": { tr: "Girdiler", en: "Inputs" },
   "discovery.inputsEntities": { tr: "Varlık kayıtları:", en: "Entity records:" },
   "discovery.inputsNone": { tr: "yok", en: "none" },
   "discovery.inputsSummary": { tr: "Eşlenmiş alan: {fields} · KPI etiketi: {labels} · Kayıtlı sektör: {sector}", en: "Mapped fields: {fields} · KPI labels: {labels} · Registered sector: {sector}" },
-  "discovery.missingHeading": { tr: "EKSİK BİLGİ", en: "MISSING INFORMATION" },
+  "discovery.missingHeading": { tr: "Eksik bilgi", en: "Missing information" },
   "discovery.catalogLine": { tr: "Katalog: {list}", en: "Catalog: {list}" },
   "kpiDrafts.pending": { tr: "{count} KPI taslağı oluşturuldu — onay bekliyor", en: "{count} KPI drafts created — awaiting approval" },
   "kpiDrafts.reviewLink": { tr: "KPI taslaklarını incele ve onayla", en: "Review and approve KPI drafts" },
   "kpiDrafts.confirmedMessage": { tr: "Profil v{version} onaylandı; {created} KPI taslağı oluşturuldu (onay bekliyor), {preserved} mevcut tanım korundu.", en: "Profile v{version} confirmed; {created} KPI drafts created (awaiting approval), {preserved} existing definitions preserved." },
   "kpiDrafts.provenanceNote": { tr: "Taslaklar onaylanan iş profilinden/sektör paketinden türetildi; doğrulama ve insan onayı olmadan izleme ve sinyallere katılmaz.", en: "Drafts are derived from the confirmed business profile / industry pack; they do not feed monitoring or signals until validated and approved by a person." },
   "kpiDrafts.otherPack": { tr: "{count} taslak önceki sektör paketinden kaldı; onaylı profile ait olmadığı için onay listesine alınmadı.", en: "{count} drafts remain from a previous industry pack; they are not listed for approval because they do not belong to the confirmed profile." },
-  "organization.eyebrow": { tr: "ORGANİZASYON", en: "ORGANIZATION" },
-  "organization.title": { tr: "Şirket ve", en: "Companies and" },
-  "organization.titleAccent": { tr: "şubeler.", en: "branches." },
   "organization.subtitle": { tr: "Oturumunuzun bağlı olduğu organizasyon ağacı ve konsolide açık iş yükü. Kapsam sunucu oturumundan belirlenir.", en: "The organization tree your session belongs to and the consolidated open workload. Scope comes from the server session." },
   "organization.sessionRequired": { tr: "Bu sayfa için oturum gerekir.", en: "This page requires a session." },
   "organization.forbidden": { tr: "Organizasyon görünümü için yetkiniz yok.", en: "You are not authorized for the organization view." },
@@ -6561,9 +6473,9 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "organization.retry": { tr: "Yeniden dene", en: "Try again" },
   "organization.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "organization.empty": { tr: "Organizasyon kaydı bulunamadı.", en: "No organization records found." },
-  "organization.topDecisions": { tr: "BUGÜNÜN ÖNCELİKLİ KARARLARI", en: "TODAY'S PRIORITY DECISIONS" },
+  "organization.topDecisions": { tr: "Bugünün öncelikli kararları", en: "Today's priority decisions" },
   "organization.confidence": { tr: "Güven: %{value}", en: "Confidence: {value}%" },
-  "organization.rootBadge": { tr: "KÖK", en: "ROOT" },
+  "organization.rootBadge": { tr: "KÖK", en: "Root" },
   "organization.totals.signals": { tr: "Açık risk", en: "Open risks" },
   "organization.totals.decisions": { tr: "Açık karar", en: "Open decisions" },
   "organization.totals.actions": { tr: "Açık aksiyon", en: "Open actions" },
@@ -6572,23 +6484,23 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "organization.metric.decisions": { tr: "Karar:", en: "Decision:" },
   "organization.metric.actions": { tr: "Aksiyon:", en: "Action:" },
   "organization.metric.overdue": { tr: "Gecikmiş:", en: "Overdue:" },
-  "organization.severity.critical": { tr: "KRİTİK", en: "CRITICAL" },
-  "organization.severity.high": { tr: "YÜKSEK", en: "HIGH" },
-  "organization.severity.medium": { tr: "ORTA", en: "MEDIUM" },
-  "organization.severity.low": { tr: "DÜŞÜK", en: "LOW" },
+  "organization.severity.critical": { tr: "Kritik", en: "Critical" },
+  "organization.severity.high": { tr: "Yüksek", en: "High" },
+  "organization.severity.medium": { tr: "Orta", en: "Medium" },
+  "organization.severity.low": { tr: "Düşük", en: "LOW" },
   "organization.kind.group": { tr: "Holding", en: "Group" },
   "organization.kind.company": { tr: "Şirket", en: "Company" },
   "organization.kind.branch": { tr: "Şube", en: "Branch" },
   "storeOverview.heading": { tr: "Mağaza ağı", en: "Store network" },
-  "storeOverview.eyebrow": { tr: "KURUMSAL GÖRÜNÜM", en: "ORGANIZATION OVERVIEW" },
+  "storeOverview.eyebrow": { tr: "Kurumsal görünüm", en: "Organization overview" },
   "storeOverview.locationsListed": { tr: "mağaza listelendi", en: "locations listed" },
   "storeOverview.locationsTitle": { tr: "Mağazalarınız", en: "Your locations" },
-  "storeOverview.selected": { tr: "SEÇİLİ MAĞAZA", en: "SELECTED LOCATION" },
+  "storeOverview.selected": { tr: "Seçili mağaza", en: "Selected location" },
   "storeOverview.store": { tr: "Mağaza", en: "Store" },
   "storeOverview.noCode": { tr: "Kod tanımlanmamış", en: "No code assigned" },
   "storeOverview.code": { tr: "Mağaza kodu", en: "Store code" },
   "storeOverview.noParent": { tr: "Üst şirket bilgisi yok", en: "No parent company" },
-  "storeOverview.recordedWorkload": { tr: "KAYITLI İŞ YÜKÜ", en: "RECORDED WORKLOAD" },
+  "storeOverview.recordedWorkload": { tr: "Kayıtlı iş yükü", en: "Recorded workload" },
   "storeOverview.selectHint": { tr: "Ayrıntılarını görüntülemek için bir mağaza seçin.", en: "Select a location to view its details." },
   "storeOverview.tableTitle": { tr: "Mağaza karşılaştırması", en: "Location comparison" },
   "storeOverview.tableDescription": { tr: "Erişiminiz olan tüm mağazaların kayıtlı durumları.", en: "Recorded status for every location you can access." },
@@ -6623,11 +6535,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Aramanızla eşleşen mağaza yok.",
     en: "No stores match your search.",
   },
-  "options.eyebrow": { tr: "KARAR SEÇENEKLERİ", en: "DECISION OPTIONS" },
-  "options.title": { tr: "Hangi seçenek,", en: "Which option," },
-  "options.titleAccent": { tr: "hangi ödünleşimle?", en: "at what trade-off?" },
   "options.subtitle": { tr: "Seçenekleri birden fazla kriterde puanlayın. Sonuç: ağırlıklı sıralama ve ağırlıktan bağımsız Pareto sınırı. Hiçbir seçenek tek doğru cevap olarak dayatılmaz.", en: "Score the options across several criteria. The result is a weighted ranking plus a weight-independent Pareto frontier. No option is pushed as the single right answer." },
-  "options.criteriaHeading": { tr: "KRİTERLER", en: "CRITERIA" },
+  "options.criteriaHeading": { tr: "Kriterler", en: "Criteria" },
   "options.addCriterion": { tr: "+ Kriter", en: "+ Criterion" },
   "options.criterionName": { tr: "Kriter adı", en: "Criterion name" },
   "options.direction": { tr: "Yön", en: "Direction" },
@@ -6635,7 +6544,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "options.lowerIsBetter": { tr: "Düşük iyi", en: "Lower is better" },
   "options.weight": { tr: "Ağırlık", en: "Weight" },
   "options.remove": { tr: "Kaldır", en: "Remove" },
-  "options.optionsHeading": { tr: "SEÇENEKLER", en: "OPTIONS" },
+  "options.optionsHeading": { tr: "Seçenekler", en: "Options" },
   "options.addOption": { tr: "+ Seçenek", en: "+ Option" },
   "options.colOption": { tr: "Seçenek", en: "Option" },
   "options.optionName": { tr: "Seçenek adı", en: "Option name" },
@@ -6648,13 +6557,13 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "options.newOptionLabel": { tr: "Seçenek {letter}", en: "Option {letter}" },
   "options.newAllocationLabel": { tr: "Tahsis {n}", en: "Allocation {n}" },
   "options.optimizeFailedHttp": { tr: "Optimizasyon başarısız (HTTP {status}).", en: "Optimization failed (HTTP {status})." },
-  "options.resultHeading": { tr: "SONUÇ — AĞIRLIKLI SIRALAMA", en: "RESULT — WEIGHTED RANKING" },
+  "options.resultHeading": { tr: "Sonuç — Ağırlıklı sıralama", en: "Result — Weighted ranking" },
   "options.colScore": { tr: "Skor", en: "Score" },
   "options.colPareto": { tr: "Pareto", en: "Pareto" },
   "options.colBestWorst": { tr: "En güçlü / zayıf", en: "Strongest / weakest" },
   "options.dominatedBy": { tr: "Baskın: {list}", en: "Dominated by: {list}" },
   "options.onFrontier": { tr: "Sınırda", en: "On frontier" },
-  "options.allocationHeading": { tr: "KAYNAK TAHSİSİ · OPTİMİZASYON", en: "RESOURCE ALLOCATION · OPTIMIZATION" },
+  "options.allocationHeading": { tr: "Kaynak tahsisi · Optimizasyon", en: "Resource allocation · Optimization" },
   "options.allocationDescription": { tr: "Kapasiteleri ve birim tüketimleri tanımlayın. Çözücü yalnızca verilen sayısal model altında en yüksek toplam katkıyı arar.", en: "Define capacities and per-unit consumption. The solver only searches for the highest total contribution under the given numeric model." },
   "options.addAllocation": { tr: "+ Tahsis", en: "+ Allocation" },
   "options.colAllocation": { tr: "Tahsis", en: "Allocation" },
@@ -6671,9 +6580,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "options.infeasibleLine": { tr: "{resource}: gereken {required} / kapasite {capacity}", en: "{resource}: required {required} / capacity {capacity}" },
   "options.allocationLine": { tr: "{label}: {units} birim · {value} {unit}", en: "{label}: {units} units · {value} {unit}" },
   "options.methodLine": { tr: "{method} · {nodes} düğüm", en: "{method} · {nodes} nodes" },
-  "advisors.eyebrow": { tr: "ADVISOR ANALYTICS", en: "ADVISOR ANALYTICS" },
-  "advisors.title": { tr: "Danışman", en: "Advisor" },
-  "advisors.titleAccent": { tr: "performans metrikleri.", en: "performance metrics." },
   "advisors.subtitle": { tr: "Portal iş olaylarından deterministik hesaplanan aktif/boşta süreleri, müdahale hızı ve satış döngüsü.", en: "Active/idle time, response speed and sales cycle computed deterministically from portal work events." },
   "advisors.loadFailed": { tr: "Danışman verileri alınamadı.", en: "Advisor data could not be loaded." },
   "advisors.loadFailedHttp": {
@@ -6710,9 +6616,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "advisors.minutes": { tr: "{value} dk", en: "{value} min" },
   "advisors.hoursMinutes": { tr: "{hours} sa {minutes} dk", en: "{hours} h {minutes} min" },
   "analysis.noProfile": { tr: "Bu oturum için kurum profili bulunamadı.", en: "No organization profile was found for this session." },
-  "analysis.eyebrow": { tr: "ANALYSIS", en: "ANALYSIS" },
-  "analysis.title": { tr: "Senaryonuzu", en: "Let us analyze" },
-  "analysis.titleAccent": { tr: "analiz edelim.", en: "your scenario." },
   "analysis.calc.fieldRequired": {
     tr: "Gerekli alan: kurum verisini veya kendi değerinizi girin; varsayılan kullanılmaz.",
     en: "Required field: enter organisation data or your own value; no default is used.",
@@ -6737,17 +6640,17 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "analysis.tab.ai": { tr: "AI Analiz", en: "AI Analysis" },
   "analysis.tab.calculator": { tr: "Hesaplayıcı", en: "Calculator" },
   "analysis.calculator.intro": { tr: "{sector} için hazırlanmış hesaplayıcılar.", en: "Calculators prepared for {sector}." },
-  "analysis.byCategoryHeading": { tr: "HİZMET TÜRÜNE GÖRE GÖREV", en: "TASKS BY SERVICE TYPE" },
-  "analysis.colService": { tr: "HİZMET", en: "SERVICE" },
-  "analysis.colTotal": { tr: "TOPLAM", en: "TOTAL" },
-  "analysis.colOpen": { tr: "AÇIK", en: "OPEN" },
-  "analysis.colOverdue": { tr: "GECİKEN", en: "OVERDUE" },
-  "analysis.byTeamHeading": { tr: "EKİBE GÖRE İŞ YÜKÜ", en: "WORKLOAD BY TEAM" },
-  "analysis.colTeam": { tr: "EKİP", en: "TEAM" },
-  "analysis.colOpenTask": { tr: "AÇIK GÖREV", en: "OPEN TASKS" },
-  "analysis.colCapacity": { tr: "KAPASİTE", en: "CAPACITY" },
-  "analysis.colUtilization": { tr: "KULLANIM", en: "UTILIZATION" },
-  "analysis.byLocationHeading": { tr: "LOKASYONA GÖRE AÇIK İŞ", en: "OPEN WORK BY LOCATION" },
+  "analysis.byCategoryHeading": { tr: "Hizmet türüne göre görev", en: "Tasks by service type" },
+  "analysis.colService": { tr: "Hizmet", en: "Service" },
+  "analysis.colTotal": { tr: "Toplam", en: "Total" },
+  "analysis.colOpen": { tr: "Açık", en: "Open" },
+  "analysis.colOverdue": { tr: "Geciken", en: "Overdue" },
+  "analysis.byTeamHeading": { tr: "Ekibe göre iş yükü", en: "Workload by team" },
+  "analysis.colTeam": { tr: "Ekip", en: "Team" },
+  "analysis.colOpenTask": { tr: "Açık görev", en: "Open tasks" },
+  "analysis.colCapacity": { tr: "Kapasite", en: "Capacity" },
+  "analysis.colUtilization": { tr: "Kullanım", en: "Utilization" },
+  "analysis.byLocationHeading": { tr: "Lokasyona göre açık iş", en: "Open work by location" },
   "analysis.noOpenWork": { tr: "Açık iş bulunmuyor.", en: "No open work." },
   "analysis.kpi.opsHealth": { tr: "Operasyon Sağlığı", en: "Operations health" },
   "analysis.kpi.sla": { tr: "SLA Uyum Oranı", en: "SLA compliance" },
@@ -6755,9 +6658,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "analysis.kpi.customerRisk": { tr: "Müşteri Risk Skoru", en: "Customer risk score" },
   "analysis.kpi.openDeals": { tr: "Açık Satış Fırsatı", en: "Open deals" },
   "analysis.kpi.upcomingRenewal": { tr: "Yaklaşan Yenileme", en: "Upcoming renewals" },
-  "memory.eyebrow": { tr: "KURUMSAL HAFIZA", en: "INSTITUTIONAL MEMORY" },
-  "memory.title": { tr: "Karar geçmişi ve", en: "Decision history and" },
-  "memory.titleAccent": { tr: "denetim günlüğü.", en: "the audit trail." },
   "memory.subtitle": { tr: "ABYS her öneriyi, her kararı ve her sonucu kaydeder. Sistemi değiştirmek bir yazılımı değiştirmek değil, kurumun karar hafızasını kaybetmek anlamına gelir — bu sayfa o hafızadır.", en: "ABYS records every recommendation, every decision and every outcome. Changing the system is not swapping software; it is losing the institution's decision memory — this page is that memory." },
   "memory.statTotal": { tr: "Toplam karar", en: "Total decisions" },
   "memory.statAcceptance": { tr: "Öneri kabul oranı", en: "Recommendation acceptance" },
@@ -6769,7 +6669,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "memory.emptyDecisions": { tr: "Henüz karar kaydı yok. Karar Merkezi'nde bir vakayı karara bağladığınızda burada görünür.", en: "No decision records yet. Once you decide a case in the Decision Center it appears here." },
   "memory.emptyAudit": { tr: "Henüz denetim kaydı yok.", en: "No audit records yet." },
   "memory.actor": { tr: "Aktör: {actor}", en: "Actor: {actor}" },
-  "memory.docs.heading": { tr: "BELGE EKLE", en: "ADD DOCUMENT" },
+  "memory.docs.heading": { tr: "Belge ekle", en: "Add document" },
   "memory.docs.intro": { tr: "Prosedür, politika, olay raporu veya toplantı kararı ekleyin. Belge parçalara bölünür ve Ask ABYS cevaplarında atıfla kullanılır. İçerik talimat olarak değil, yalnızca veri olarak işlenir.", en: "Add a procedure, policy, incident report or meeting decision. The document is split into chunks and cited in Ask ABYS answers. Content is treated as data, never as instructions." },
   "memory.docs.titlePlaceholder": { tr: "Belge başlığı", en: "Document title" },
   "memory.docs.typeTitle": { tr: "Belge türü", en: "Document type" },
@@ -6784,13 +6684,13 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "memory.docs.textPlaceholder": { tr: "Belge metnini yapıştırın ya da yukarıdan dosya seçin…", en: "Paste the document text or choose a file above…" },
   "memory.docs.adding": { tr: "Ekleniyor…", en: "Adding…" },
   "memory.docs.add": { tr: "Belgeyi kurumsal hafızaya ekle", en: "Add document to institutional memory" },
-  "memory.docs.fileHeading": { tr: "DOSYADAN BELGE EKLE (PDF / DOCX)", en: "ADD DOCUMENT FROM FILE (PDF / DOCX)" },
+  "memory.docs.fileHeading": { tr: "Dosyadan belge ekle (PDF / DOCX)", en: "Add document from file (PDF / DOCX)" },
   "memory.docs.fileIntro": { tr: "PDF veya Word (.docx) dosyasından metin otomatik çıkarılır. Diğer türler için yukarıdaki yapıştırma yolunu kullanın.", en: "Text is extracted automatically from PDF or Word (.docx) files. For other types use the paste path above." },
   "memory.docs.fileTitlePlaceholder": { tr: "Belge başlığı (boşsa dosya adı kullanılır)", en: "Document title (file name used if empty)" },
   "memory.docs.uploading": { tr: "Yükleniyor…", en: "Uploading…" },
   "memory.docs.addFile": { tr: "Dosyayı kurumsal hafızaya ekle", en: "Add file to institutional memory" },
-  "memory.docs.listHeading": { tr: "KURUMSAL BELGELER", en: "INSTITUTIONAL DOCUMENTS" },
-  "memory.docs.listHeadingCount": { tr: "KURUMSAL BELGELER ({count})", en: "INSTITUTIONAL DOCUMENTS ({count})" },
+  "memory.docs.listHeading": { tr: "Kurumsal belgeler", en: "Institutional documents" },
+  "memory.docs.listHeadingCount": { tr: "Kurumsal belgeler ({count})", en: "Institutional documents ({count})" },
   "memory.docs.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "memory.docs.empty": { tr: "Henüz belge yok. Yukarıdan ekleyin.", en: "No documents yet. Add one above." },
   "memory.docs.chunkInfo": { tr: "{chunks} parça · {kb} KB · {by}", en: "{chunks} chunks · {kb} KB · {by}" },
@@ -6803,7 +6703,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "memory.row.recommendation": { tr: "ABYS önerisi:", en: "ABYS recommendation:" },
   "memory.row.applied": { tr: "· Uygulanan: {action}", en: "· Applied: {action}" },
   "memory.row.reason": { tr: "Gerekçe: {reason}", en: "Rationale: {reason}" },
-  "memory.row.outcomeHeading": { tr: "SONUÇ:", en: "OUTCOME:" },
+  "memory.row.outcomeHeading": { tr: "Sonuç:", en: "Outcome:" },
   "memory.row.notePlaceholder": { tr: "Ne oldu? (örn: rötar 12 dk ile sınırlı kaldı)", en: "What happened? (e.g. delay stayed within 12 min)" },
   "memory.row.save": { tr: "Kaydet", en: "Save" },
   "memory.row.cancel": { tr: "Vazgeç", en: "Cancel" },
@@ -6819,9 +6719,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "memory.auditType.decision_made": { tr: "Karar verildi", en: "Decision made" },
   "memory.auditType.outcome_recorded": { tr: "Sonuç kaydedildi", en: "Outcome recorded" },
   "memory.auditType.data_ingested": { tr: "Veri alındı", en: "Data ingested" },
-  "scenarios.eyebrow": { tr: "SENARYO LABORATUVARI", en: "SCENARIO LAB" },
-  "scenarios.title": { tr: "Ya şöyle", en: "What if" },
-  "scenarios.titleAccent": { tr: "olsaydı?", en: "it were so?" },
   "scenarios.subtitle": {
     tr: "Değişkenleri değiştirin, taban/iyimser/kötümser karşılaştırın. Tüm sayılar deterministik formüllerle hesaplanır — model sayı üretmez; formül, sınırlar ve duyarlılık her sonuçla birlikte gösterilir.",
     en: "Change the variables and compare base/optimistic/pessimistic cases. Every number comes from deterministic formulas — the model invents no values; the formula, limits and sensitivity are shown with each result.",
@@ -6850,7 +6747,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "scenarios.compare": { tr: "Karşılaştır", en: "Compare" },
   "scenarios.calculateAndSave": { tr: "Hesapla ve kaydet", en: "Calculate and save" },
   "scenarios.formula": { tr: "Formül: {formula}", en: "Formula: {formula}" },
-  "scenarios.twinHeading": { tr: "SENARYO → DİJİTAL İKİZ", en: "SCENARIO → DIGITAL TWIN" },
+  "scenarios.twinHeading": { tr: "Senaryo → Dijital ikiz", en: "Scenario → Digital twin" },
   "scenarios.twinDescription": {
     tr: "Senaryo toplamı, açık bir nakit etkisi varsayımı olarak mevcut kurumsal durumla karşılaştırılır. Para birimleri toplanmaz.",
     en: "The scenario total is compared with the current enterprise state as an explicit cash-impact assumption. Currencies are never summed.",
@@ -6865,7 +6762,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   },
   "scenarios.twinCurrencyNew": { tr: "Yeni para birimi: {list}", en: "New currency: {list}" },
   "scenarios.twinCurrencyExisting": { tr: "Mevcut para birimleri", en: "Existing currencies" },
-  "scenarios.sensitivityHeading": { tr: "DUYARLILIK", en: "SENSITIVITY" },
+  "scenarios.sensitivityHeading": { tr: "Duyarlılık", en: "Sensitivity" },
   "scenarios.invalidData": {
     tr: "Yetersiz veri: {fields}. Sonuç, simülasyon veya kayıt üretilmedi.",
     en: "Insufficient data: {fields}. No result, simulation or record was produced.",
@@ -6936,7 +6833,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Ağırlık/kapsam alanı KPI alanlarından farklı olmalı.",
     en: "The weight/scope field must differ from the KPI fields.",
   },
-  "kpiDenominator.heading": { tr: "KESİT PAYDALI KPI YAPILANDIRMASI", en: "STOCK-DENOMINATOR KPI CONFIGURATION" },
+  "kpiDenominator.heading": { tr: "Kesit paydalı KPI yapılandırması", en: "Stock-denominator KPI configuration" },
   "kpiDenominator.help": { tr: "Bu KPI'larda payda bir kesittir (ör. hayvan, abone, açık talep sayısı); kayıtları toplamak çift sayar. Kesitin nasıl okunacağını kurumunuz belirler. Yapılandırma yoksa KPI hesaplanmaz; varsayılan kullanılmaz.", en: "These KPIs have a stock denominator (e.g. animals, customers, open tickets); summing records double counts. Your organisation decides how the stock is read. Without a configuration the KPI is not calculated; no default is used." },
   "kpiDenominator.active": { tr: "Etkin", en: "Active" },
   "kpiDenominator.fields": { tr: "Pay (akış): {flow} · Payda (kesit): {stock} — {meaning}, formül birimi: {unit}", en: "Numerator (flow): {flow} · Denominator (stock): {stock} — {meaning}, formula unit: {unit}" },
@@ -6991,12 +6888,12 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Girdi kaynakları: {measured} ölçülen KPI, {defaults} varsayılan/kullanıcı girdisi.",
     en: "Input sources: {measured} measured KPIs, {defaults} defaults/user inputs.",
   },
-  "scenarios.provenanceHeading": { tr: "HESAP KAYNAĞI", en: "CALCULATION SOURCE" },
+  "scenarios.provenanceHeading": { tr: "Hesap kaynağı", en: "Calculation source" },
   "scenarios.engine": { tr: "Motor: {engine}", en: "Engine: {engine}" },
   "scenarios.calculatedAt": { tr: "Hesaplandı: {at}", en: "Calculated: {at}" },
-  "scenarios.limitsHeading": { tr: "SINIRLAR", en: "LIMITS" },
+  "scenarios.limitsHeading": { tr: "Sınırlar", en: "Limits" },
   "scenarios.saved": { tr: "Senaryo kaydedildi (kurumsal hafızada).", en: "Scenario saved (institutional memory)." },
-  "scenarios.sim.heading": { tr: "BELİRSİZLİK ARALIĞI — MONTE CARLO", en: "UNCERTAINTY RANGE — MONTE CARLO" },
+  "scenarios.sim.heading": { tr: "Belirsizlik aralığı — Monte Carlo", en: "Uncertainty range — Monte Carlo" },
   "scenarios.sim.p10": { tr: "P10 (iyi)", en: "P10 (good)" },
   "scenarios.sim.p50": { tr: "P50 (beklenen)", en: "P50 (expected)" },
   "scenarios.sim.p90": { tr: "P90 (kötü)", en: "P90 (bad)" },
@@ -7008,15 +6905,12 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Tabanı aşma olasılığı %{above} · tabanın %20 üzerini aşma olasılığı %{above20} · {samples} örnek, tohum {seed}",
     en: "Probability of exceeding base {above}% · of exceeding base by 20% {above20}% · {samples} samples, seed {seed}",
   },
-  "scenarios.sim.assumptionsHeading": { tr: "VARSAYIMLAR", en: "ASSUMPTIONS" },
+  "scenarios.sim.assumptionsHeading": { tr: "Varsayımlar", en: "Assumptions" },
   "scenarios.sim.assumptionLine": {
     tr: "{label}: alt {low} · mod {mode} · üst {high} {unit}",
     en: "{label}: low {low} · mode {mode} · high {high} {unit}",
   },
   "scenarios.sim.engineNote": { tr: "Motor: {engine}. {note}", en: "Engine: {engine}. {note}" },
-  "kpi.eyebrow": { tr: "KPI VERİSİ", en: "KPI DATA" },
-  "kpi.title": { tr: "Ne ölçüyorsunuz,", en: "What are you measuring," },
-  "kpi.titleAccent": { tr: "hangi geçmişle?", en: "with which history?" },
   "kpi.subtitle": { tr: "Tahmin ve erken uyarı, kurumun gerçek zaman serisinden beslenir. Metriği tanımlayın, geçmiş değerleri tek tek veya toplu yapıştırarak ekleyin. Buradaki her nokta denetim kaydına ve veri soyuna bağlanır.", en: "Forecasting and early warning are fed by the institution's real time series. Define the metric, then add historical values one by one or by pasting a batch. Every point here is tied to the audit trail and data lineage." },
   "kpi.loadFailed": { tr: "KPI verisi yüklenemedi.", en: "KPI data could not be loaded." },
   "kpi.retry": { tr: "Yeniden dene", en: "Try again" },
@@ -7028,7 +6922,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.invalidDate": { tr: "Geçerli bir tarih seçin.", en: "Choose a valid date." },
   "kpi.numericValue": { tr: "Değer sayısal olmalı.", en: "The value must be numeric." },
   "kpi.bulkNoValidRows": { tr: "Yapıştırılan satırlarda geçerli tarih,değer bulunamadı.", en: "No valid date,value rows were found in the pasted text." },
-  "kpi.newValue": { tr: "YENİ DEĞER", en: "NEW VALUE" },
+  "kpi.newValue": { tr: "Yeni değer", en: "New value" },
   "kpi.metricPlaceholder": { tr: "Metrik adı (örn. Haftalık gelir)", en: "Metric name (e.g. Weekly revenue)" },
   "kpi.observedAtAria": { tr: "Gözlem zamanı", en: "Observation time" },
   "kpi.valuePlaceholder": { tr: "Değer", en: "Value" },
@@ -7036,13 +6930,13 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.save": { tr: "Kaydet", en: "Save" },
   "kpi.bulkSummary": { tr: "Toplu yapıştırma (tarih,değer)", en: "Bulk paste (date,value)" },
   "kpi.bulkSave": { tr: "Toplu kaydet", en: "Save batch" },
-  "kpi.metricsHeading": { tr: "METRİKLER", en: "METRICS" },
+  "kpi.metricsHeading": { tr: "Metrikler", en: "Metrics" },
   "kpi.goForecast": { tr: "tahmine git →", en: "go to forecast →" },
   "kpi.forecast": { tr: "tahmin", en: "forecast" },
   "kpi.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "kpi.emptyLabels": { tr: "Henüz KPI noktası yok. Yukarıdan ilk metriği ekleyin.", en: "No KPI points yet. Add the first metric above." },
   "kpi.pointCounts": { tr: "{numeric} sayısal / {total} toplam", en: "{numeric} numeric / {total} total" },
-  "kpi.latestPoints": { tr: "{label} — SON NOKTALAR", en: "{label} — LATEST POINTS" },
+  "kpi.latestPoints": { tr: "{label}: son noktalar", en: "{label}: latest points" },
   "kpi.emptyPoints": { tr: "Bu metrik için henüz nokta yok.", en: "No points for this metric yet." },
   "kpiAgg.heading": { tr: "Dönemsel hesaplama kökeni", en: "Period calculation provenance" },
   "kpiAgg.intro": { tr: "Ham kaynak kayıtlarından dönem toplamlarıyla hesaplanır; yalnızca tam dönemler seriye yazılır.", en: "Calculated from raw source records using period totals; only complete periods enter the series." },
@@ -7074,7 +6968,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.colTime": { tr: "Zaman", en: "Time" },
   "kpi.colValue": { tr: "Değer", en: "Value" },
   "kpi.delete": { tr: "Sil", en: "Delete" },
-  "kpiUpload.heading": { tr: "DOSYADAN KPI YÜKLE", en: "UPLOAD KPI FILE" },
+  "kpiUpload.heading": { tr: "Dosyadan KPI yükle", en: "Upload KPI file" },
   "kpiUpload.help": { tr: "CSV/TSV/XLSX (en fazla 2 MB). Tarih, KPI ve değer sütunları başlıklardan eşlenir; hatalı satır varsa hiçbir kayıt yazılmaz.", en: "CSV/TSV/XLSX (max 2 MB). Date, KPI and value columns are mapped from headers; if any row is invalid nothing is written." },
   "kpiUpload.numberFormat": { tr: "Sayı biçimi", en: "Number format" },
   "kpiUpload.fmtAuto": { tr: "Otomatik", en: "Auto" },
@@ -7090,9 +6984,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpiUpload.rowError": { tr: "Satır {row} ({column}): {message}", en: "Row {row} ({column}): {message}" },
   "kpiUpload.failed": { tr: "Yükleme başarısız.", en: "Upload failed." },
   "nav.sectorIntel": { tr: "Sektörel İstihbarat", en: "Sector Intelligence" },
-  "si.eyebrow": { tr: "SEKTÖREL İSTİHBARAT", en: "SECTOR INTELLIGENCE" },
-  "si.title": { tr: "Sektörünüzün sorunları,", en: "Your sector's problems," },
-  "si.titleAccent": { tr: "kanıtıyla ve çözümüyle.", en: "with evidence and solutions." },
   "si.subtitle": { tr: "NACE Rev. 2'nin tüm sektörleri. Her sorun kaynağıyla birlikte; çözülebilir olanı işletme verinizle analiz edip karar ve aksiyona dönüştürün.", en: "Every NACE Rev. 2 sector. Each problem with its source; analyse the solvable ones with your own data and turn them into decisions and actions." },
   "si.loading": { tr: "Yükleniyor…", en: "Loading…" },
   "si.loadFailed": { tr: "Sektör verisi yüklenemedi.", en: "Sector data could not be loaded." },
@@ -7126,7 +7017,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "si.ev.verified": { tr: "Kaynaklı", en: "Sourced" },
   "si.ev.inference": { tr: "Çıkarım", en: "Inference" },
   "si.ev.hypothesis": { tr: "Hipotez", en: "Hypothesis" },
-  "si.topProblems": { tr: "ÖNE ÇIKAN SORUNLAR", en: "TOP PROBLEMS" },
+  "si.topProblems": { tr: "Öne çıkan sorunlar", en: "Top problems" },
   "si.yourPriority": { tr: "Önceliğiniz", en: "Your priority" },
   "si.chain.evidence": { tr: "Kanıt", en: "Evidence" },
   "si.chain.impact": { tr: "Etki", en: "Impact" },
@@ -7137,29 +7028,29 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "si.noSource": { tr: "Kaynak yok — doğrulanmış gerçek olarak sunulmaz.", en: "No source — not presented as a verified fact." },
   "si.analyze": { tr: "Analiz et", en: "Analyse" },
   "si.noTool": { tr: "Bu sorun için henüz veri tabanlı ABYS aracı yok; aksiyon ve ölçüm yönetim takibiyle yürütülür.", en: "No data-driven ABYS tool yet; action and measurement run through management follow-up." },
-  "si.questions": { tr: "CEVAPSIZ SORULAR", en: "UNANSWERED QUESTIONS" },
-  "si.needs": { tr: "KARŞILANMAYAN İHTİYAÇLAR", en: "UNMET NEEDS" },
-  "si.opportunities": { tr: "FIRSATLAR", en: "OPPORTUNITIES" },
-  "si.risks": { tr: "RİSKLER", en: "RISKS" },
-  "si.outlook": { tr: "GELECEK GÖRÜNÜMÜ", en: "OUTLOOK" },
+  "si.questions": { tr: "Cevapsız sorular", en: "Unanswered questions" },
+  "si.needs": { tr: "Karşılanmayan ihtiyaçlar", en: "Unmet needs" },
+  "si.opportunities": { tr: "Fırsatlar", en: "Opportunities" },
+  "si.risks": { tr: "Riskler", en: "Risks" },
+  "si.outlook": { tr: "Gelecek görünümü", en: "Outlook" },
   "si.months": { tr: "{n} ay", en: "{n} months" },
-  "si.kpis": { tr: "SEKTÖR KPI SÖZLÜĞÜ", en: "SECTOR KPI DICTIONARY" },
+  "si.kpis": { tr: "Sektör KPI sözlüğü", en: "Sector KPI dictionary" },
   "si.costDrivers": { tr: "Maliyet sürücüleri", en: "Cost drivers" },
   "si.decisions": { tr: "Kritik kararlar", en: "Key decisions" },
-  "si.sources": { tr: "ARAŞTIRMA KAYNAKLARI", en: "RESEARCH SOURCES" },
+  "si.sources": { tr: "Araştırma kaynakları", en: "Research sources" },
   "si.recentConnected": { tr: "bağlı veri", en: "connected data" },
   "si.tool.runConnected": { tr: "Bağlı veriyle çalıştır", en: "Run on connected data" },
   "si.tool.connectedHint": { tr: "Konnektörle senkronlanan kayıtlardan: {need}", en: "From records synced by your connectors: {need}" },
-  "si.tool.measureTitle": { tr: "SONUÇ ÖLÇÜMÜ", en: "OUTCOME MEASUREMENT" },
+  "si.tool.measureTitle": { tr: "Sonuç ölçümü", en: "Outcome measurement" },
   "si.tool.measureHint": { tr: "Bu analiz karardan sonraki gerçek veriyle yapıldıysa, önceki kararın sonucunu veriyle ölçebilirsiniz.", en: "If this analysis uses real data from after the decision, you can measure the earlier decision's outcome with data." },
   "si.tool.measure": { tr: "Sonucu ölç: {title}", en: "Measure outcome: {title}" },
   "si.tool.measured": { tr: "Sonuç karar kaydına bağlandı", en: "Outcome linked to the decision record" },
-  "si.clarityTitle": { tr: "30 SANİYEDE SEKTÖRÜNÜZ", en: "YOUR SECTOR IN 30 SECONDS" },
+  "si.clarityTitle": { tr: "30 saniyede sektörünüz", en: "Your sector in 30 seconds" },
   "si.clarityAction": { tr: "İlk adım: \"{problem}\" sorununu analiz et", en: "First step: analyze \"{problem}\"" },
   "si.clarityHint": { tr: "Önce örnek veriyle deneyin; kendi dosyanızı yüklediğinizde sonuç Karar Merkezi'nde sorumlu ve vadesi olan bir aksiyona dönüşür.", en: "Try it with sample data first; when you upload your own file the result becomes an action with an owner and due date in the Decision Center." },
   "si.processes": { tr: "Operasyonel süreçler", en: "Operational processes" },
   "si.outOfScope": { tr: "Bu faaliyet işletme karar zekâsı kapsamı dışında. ABYS burada uydurma içerik göstermez; işletmenize en yakın sektörü seçin.", en: "This activity is outside business decision intelligence. ABYS shows no invented content here; please pick the sector closest to your business." },
-  "dash.sector.title": { tr: "SEKTÖRÜNÜZ", en: "YOUR SECTOR" },
+  "dash.sector.title": { tr: "Sektörünüz", en: "Your sector" },
   "dash.sector.empty": { tr: "Sektörünüzü ve alt sektörünüzü seçin: ABYS sektörünüzün kaynaklı sorunlarını gösterir ve ilk analizi örnek ya da kendi verinizle birkaç dakikada yapmanızı sağlar.", en: "Pick your sector and subsector: ABYS shows your sector's sourced problems and lets you run a first analysis on sample or your own data in minutes." },
   "dash.sector.start": { tr: "Sektörümü seç", en: "Choose my sector" },
   "dash.sector.priority": { tr: "Öncelikli sorununuz", en: "Your priority problem" },
@@ -7180,7 +7071,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "si.tool.running": { tr: "Analiz ediliyor…", en: "Analysing…" },
   "si.tool.sampleBanner": { tr: "ÖRNEK VERİ — gerçek işletme verisi değildir. Karar vakası için kendi verinizi yükleyin.", en: "SAMPLE DATA — not real business data. Upload your own data to create a decision case." },
   "si.tool.uploadBanner": { tr: "Kendi veriniz: {name} · {used} satır kullanıldı, {rejected} satır reddedildi.", en: "Your data: {name} · {used} rows used, {rejected} rejected." },
-  "si.tool.recommendation": { tr: "KARAR ÖNERİSİ", en: "RECOMMENDATION" },
+  "si.tool.recommendation": { tr: "Karar önerisi", en: "Recommendation" },
   "si.tool.owner": { tr: "Sorumlu", en: "Owner" },
   "si.tool.due": { tr: "Hedef süre: {n} gün", en: "Due in {n} days" },
   "si.tool.successKpi": { tr: "Başarı KPI'ı", en: "Success KPI" },
@@ -7191,7 +7082,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "si.tool.openDecisions": { tr: "Karar Merkezi'ne git →", en: "Go to Decision Center →" },
   "si.tool.failed": { tr: "Analiz yapılamadı", en: "Analysis failed" },
   "si.tool.close": { tr: "Kapat", en: "Close" },
-  "si.recent": { tr: "SON ANALİZLER", en: "RECENT ANALYSES" },
+  "si.recent": { tr: "Son analizler", en: "Recent analyses" },
   "si.recentSample": { tr: "örnek veri", en: "sample data" },
   "si.recentUpload": { tr: "kendi veri", en: "own data" },
   "si.recentCase": { tr: "vakaya dönüştü", en: "became a case" },
@@ -7232,18 +7123,16 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ops.issue.evren_key_missing": { tr: "EVREN_API_KEY tanımlı değil.", en: "EVREN_API_KEY is not set." },
   "ops.issue.gemini_key_missing": { tr: "GEMINI_API_KEY tanımlı değil.", en: "GEMINI_API_KEY is not set." },
   "ops.issue.cloud_fallback_missing": { tr: "Bulut yedeği (GEMINI_API_KEY) tanımlı değil; yalnızca yerel Ollama kullanılabilir.", en: "Cloud fallback (GEMINI_API_KEY) is not set; only local Ollama can be used." },
-  "ops.eyebrow": { tr: "ABYS / OPERATING SYSTEM", en: "ABYS / OPERATING SYSTEM" },
-  "ops.title": { tr: "ABYS Operasyon Haritası", en: "ABYS Operations Map" },
   "ops.subtitle": { tr: "Veri, AI, entegrasyon ve kalite durumunu gerçek kayıtlardan izle.", en: "Monitor data, AI, integration and quality status from real records." },
   "ops.governance": { tr: "Yönetim ilkesi", en: "Operating principle" },
   "ops.principle": { tr: "30 saniyede netlik: yöneticiye yalnızca karar vermesi gereken 3–5 konu gösterilir.", en: "30 seconds to clarity: show executives only the 3–5 things that require a decision." },
   "ops.architecture": { tr: "Ürün mimarisi", en: "Product architecture" },
-  "ops.flow.0": { tr: "VERİ", en: "DATA" },
-  "ops.flow.1": { tr: "ANLAMA", en: "UNDERSTANDING" },
-  "ops.flow.2": { tr: "RİSK", en: "RISK" },
-  "ops.flow.3": { tr: "TAHMİN", en: "FORECAST" },
-  "ops.flow.4": { tr: "KARAR", en: "DECISION" },
-  "ops.flow.5": { tr: "AKSİYON", en: "ACTION" },
+  "ops.flow.0": { tr: "Veri", en: "Data" },
+  "ops.flow.1": { tr: "Anlama", en: "Understanding" },
+  "ops.flow.2": { tr: "Risk", en: "Risk" },
+  "ops.flow.3": { tr: "Tahmin", en: "Forecast" },
+  "ops.flow.4": { tr: "Karar", en: "Decision" },
+  "ops.flow.5": { tr: "Aksiyon", en: "Action" },
   "ops.statusTitle": { tr: "Canlı sistem durumu", en: "Live system status" },
   "ops.statusSub": { tr: "Her satır veritabanı kaydından veya sunucu yapılandırmasından türetilir; sabit başarı durumu yoktur.", en: "Every row is derived from database records or server configuration; there are no static success states." },
   "ops.refresh": { tr: "Yenile", en: "Refresh" },
@@ -7298,7 +7187,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ops.links.audit": { tr: "Denetim günlüğü", en: "Audit log" },
   "ops.links.executive": { tr: "Yönetici görünümü", en: "Executive view" },
   "ops.open": { tr: "Aç", en: "Open" },
-  "kpi.govHeading": { tr: "KPI TANIM YÖNETİŞİMİ", en: "KPI DEFINITION GOVERNANCE" },
+  "kpi.govHeading": { tr: "KPI tanım yönetişimi", en: "KPI definition governance" },
   "kpi.govHelp": { tr: "Keşfedilen, eşlenen, hesaplanabilir, doğrulanmış ve onaylı durumlar ayrıdır. Yapısal doğrulama formülün çalıştırıldığını kanıtlamaz; yalnızca formül/birim/eşik/hedef tutarlılığını kontrol eder. Yalnızca insan onaylı tanımlar eşik sınıflandırmasına katılır.", en: "Discovered, mapped, calculable, validated and approved states are distinct. Structural validation does not execute the formula; it checks formula/unit/threshold/target consistency. Only human-approved definitions drive threshold classification." },
   "kpi.govEmpty": { tr: "Henüz KPI tanımı yok. Aşağıdan ilk tanımı ekleyin.", en: "No KPI definitions yet. Add the first one below." },
   "kpi.govFormula": { tr: "Formül", en: "Formula" },
@@ -7315,10 +7204,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.state.calculable": { tr: "hesaplanabilir", en: "calculable" },
   "kpi.state.validated": { tr: "doğrulandı", en: "validated" },
   "kpi.state.approved": { tr: "onaylı", en: "approved" },
-  "kpi.undefinedHeading": { tr: "TANIMSIZ METRİKLER", en: "METRICS WITHOUT A DEFINITION" },
+  "kpi.undefinedHeading": { tr: "Tanımsız metrikler", en: "Metrics without a definition" },
   "kpi.undefinedHelp": { tr: "Bu metriklerde veri var ama KPI tanımı yok. Tanımsız metrikteki aykırılıklar \"sınıflandırılmamış\" kalır; risk veya fırsat denmez.", en: "These metrics have data but no KPI definition. Anomalies on them stay \"unclassified\"; they are never called a risk or an opportunity." },
   "kpi.defineAction": { tr: "Tanımla", en: "Define" },
-  "kpi.defineHeading": { tr: "KPI TANIMLA", en: "DEFINE A KPI" },
+  "kpi.defineHeading": { tr: "KPI tanımla", en: "Define a KPI" },
   "kpi.defineHelp": { tr: "Ad, veri akışındaki metrik adıyla birebir aynı olmalıdır. Yapısal doğrulama için formül, birim ve en az bir eşik gerekir; hedef, eşiklerle tutarlı olmalıdır. Aynı adlı tanım varsa güncellenir ve yeniden doğrulama ile onay gerekir.", en: "The name must exactly match the metric name in the data flow. Structural validation needs a formula, a unit and at least one threshold; the target must be consistent with the thresholds. An existing definition with the same name is updated and needs validation and approval again." },
   "kpi.defineProvenance": { tr: "Onaydan sonra kaydedilen gözlemler ve yeniden içe aktarılan konnektör/dosya kayıtları bu tanım sürümüyle damgalanır ve sınıflandırılır. Geçmiş gözlemler sessizce yeniden etiketlenmez.", en: "Observations recorded after approval, and connector/file records imported again, are stamped with this definition version and classified. Past observations are never silently relabelled." },
   "kpi.defineName": { tr: "Metrik adı", en: "Metric name" },
@@ -7333,9 +7222,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "kpi.defineFailed": { tr: "Tanım kaydedilemedi.", en: "The definition could not be saved." },
   "kpi.defineNeedName": { tr: "Metrik adı gerekir.", en: "A metric name is required." },
   "kpi.defineNumeric": { tr: "Hedef ve eşikler sayısal olmalı.", en: "Target and thresholds must be numeric." },
-  "ask.eyebrow": { tr: "ASK ABYS", en: "ASK ABYS" },
-  "ask.title": { tr: "Kuruma", en: "Ask your" },
-  "ask.titleAccent": { tr: "sorun.", en: "institution." },
   "ask.subtitle": { tr: "ABYS yalnızca kurumun kendi kayıtlarından ve erişim izniniz olan belgelerden cevap verir. Her ifade kaynağıyla gelir; kanıt yoksa bunu açıkça söyler.", en: "ABYS answers only from the institution's own records and documents you are permitted to access. Every statement arrives with its source; when there is no evidence it says so plainly." },
   "ask.placeholder": { tr: "Örn: Hangi aksiyonlar gecikti?", en: "Example: Which actions are overdue?" },
   "ask.example.risk": { tr: "Bugün en kritik operasyonel risk nedir?", en: "What is today's most critical operational risk?" },
@@ -7350,15 +7236,15 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "ask.busy": { tr: "Yanıtlanıyor…", en: "Answering…" },
   "ask.sessionRequired": { tr: "Bu sayfa kurumsal oturum gerektirir. Lütfen giriş yapın.", en: "This page requires an institutional session. Please sign in." },
   "ask.failed": { tr: "Cevap alınamadı.", en: "No answer could be retrieved." },
-  "ask.label.fact": { tr: "KAYIT", en: "RECORD" },
-  "ask.label.derived": { tr: "HESAPLANAN", en: "CALCULATED" },
-  "ask.label.inference": { tr: "ÇIKARIM", en: "INFERENCE" },
-  "ask.label.recommendation": { tr: "ÖNERİ", en: "RECOMMENDATION" },
+  "ask.label.fact": { tr: "Kayıt", en: "Record" },
+  "ask.label.derived": { tr: "Hesaplanan", en: "Calculated" },
+  "ask.label.inference": { tr: "Çıkarım", en: "Inference" },
+  "ask.label.recommendation": { tr: "Öneri", en: "Recommendation" },
   "ask.statementSource": { tr: "kaynak: {source}", en: "source: {source}" },
   "ask.synthesisBy": { tr: "{provider} ile kanıta dayalı sentez", en: "Evidence-grounded synthesis \u00b7 {provider}" },
   "ask.answerEvidence": { tr: "Cevap dayanakları:", en: "Answer evidence:" },
-  "ask.sourcesHeading": { tr: "KAYNAKLAR ({count})", en: "SOURCES ({count})" },
-  "commandCenter.heading": { tr: "YÖNETİM KOMUTA MERKEZİ", en: "EXECUTIVE COMMAND CENTER" },
+  "ask.sourcesHeading": { tr: "Kaynaklar ({count})", en: "Sources ({count})" },
+  "commandCenter.heading": { tr: "Yönetim komuta merkezi", en: "Executive command center" },
   "commandCenter.modules": { tr: "Komuta merkezi bölümleri", en: "Command center modules" },
   "commandCenter.moduleOverview": { tr: "Yönetici Özeti", en: "Executive Overview" },
   "commandCenter.moduleCritical": { tr: "Kritik İstihbarat", en: "Critical Intelligence" },
@@ -7383,7 +7269,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.riskDistribution": { tr: "Risk dağılımı", en: "Risk distribution" },
   "commandCenter.signalsTotal": { tr: "Toplam açık sinyal", en: "Total open signals" },
   // Ufuk 1 adımdır; serinin sıklığı (gün/hafta/ay) veriye bağlıdır, "hafta" varsayılmaz.
-  "commandCenter.forecastEyebrow": { tr: "ÖNGÖRÜ — SONRAKİ DÖNEM", en: "FORECAST — NEXT PERIOD" },
+  "commandCenter.forecastEyebrow": { tr: "Öngörü — sonraki dönem", en: "Forecast — next period" },
   "commandCenter.forecastDetail": { tr: "tahmin detayı →", en: "forecast detail →" },
   "commandCenter.forecastExpected": { tr: "beklenen · aralık {low}–{high}", en: "expected · range {low}–{high}" },
   "commandCenter.forecastAnomaly": { tr: "Erken uyarı: {count} seride sapma tespit edildi.", en: "Early warning: deviations detected in {count} series." },
@@ -7441,8 +7327,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "AI sağlayıcı yapılandırılmadı: AI yorumları yok; sayılar ve sinyaller deterministik hesaplanır.",
     en: "AI provider not configured: no AI interpretations; numbers and signals are computed deterministically.",
   },
-  "commandCenter.focusKickerRecommended": { tr: "ÖNERİLEN AKSİYON", en: "RECOMMENDED ACTION" },
-  "commandCenter.focusKickerNext": { tr: "SIRADAKİ ADIM", en: "NEXT STEP" },
+  "commandCenter.focusKickerRecommended": { tr: "Önerilen aksiyon", en: "Recommended action" },
+  "commandCenter.focusKickerNext": { tr: "Sıradaki adım", en: "Next step" },
   "commandCenter.briefDetail": { tr: "En kritik açık vaka: {condition}", en: "Most critical open case: {condition}" },
   "commandCenter.ctaReviewDecision": { tr: "Kararı incele ve karar ver", en: "Review the case and decide" },
   "commandCenter.ctaDecisionCenter": { tr: "Karar Merkezi'ne git", en: "Go to Decision Center" },
@@ -7466,9 +7352,9 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.statusInProgress": { tr: "Yürütülüyor", en: "In progress" },
   "commandCenter.statusOpen": { tr: "Açık", en: "Open" },
   "commandCenter.metaStatusOwner": { tr: "{status} · {owner}", en: "{status} · {owner}" },
-  "commandCenter.focusHeading": { tr: "30 SANİYELİK ODAK", en: "30-SECOND FOCUS" },
+  "commandCenter.focusHeading": { tr: "30 Saniyelik odak", en: "30-Second focus" },
   "commandCenter.focusSubheading": { tr: "Önce karar, sonra yürütme", en: "Decision first, execution second" },
-  "commandCenter.developmentsHeading": { tr: "ÖNE ÇIKAN GELİŞMELER", en: "PROMINENT DEVELOPMENTS" },
+  "commandCenter.developmentsHeading": { tr: "Öne çıkan gelişmeler", en: "Prominent developments" },
   "commandCenter.viewAll": { tr: "tümü →", en: "all →" },
   "commandCenter.statDecisions": { tr: "Dikkat bekleyen karar", en: "Decisions awaiting attention" },
   "commandCenter.statSignals": { tr: "Kritik / uyarı sinyal", en: "Critical / warning signals" },
@@ -7481,7 +7367,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.blockCriticalSignals": { tr: "Kritik ve uyarı sinyalleri", en: "Critical and warning signals" },
   "commandCenter.emptyCriticalSignals": { tr: "Kritik veya uyarı seviyeli açık sinyal yok.", en: "No critical or warning-level open signals." },
   "commandCenter.emptyBrief": { tr: "Açık karar brifingi yok.", en: "No open decision brief." },
-  "dailyBrief.heading": { tr: "GÜNLÜK YÖNETİCİ BRİFİNGİ · 30 SANİYEDE NETLİK", en: "DAILY EXECUTIVE BRIEFING · 30 SECONDS TO CLARITY" },
+  "dailyBrief.heading": { tr: "Günlük yönetici brifingi · 30 Saniyede netlik", en: "Daily executive briefing · 30 Seconds to clarity" },
   "dailyBrief.loading": { tr: "Brifing hazırlanıyor…", en: "Preparing briefing…" },
   "dailyBrief.error": { tr: "Brifing yüklenemedi.", en: "The briefing could not be loaded." },
   "dailyBrief.retry": { tr: "Tekrar dene", en: "Try again" },
@@ -7530,7 +7416,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.emptyOutcomes": { tr: "Henüz sonuç kaydı yok.", en: "No outcome records yet." },
   "commandCenter.blockWorsened": { tr: "Kötüleşen sonuçlar", en: "Worsened outcomes" },
   "commandCenter.emptyWorsened": { tr: "Kötüleşen sonuç kaydı yok.", en: "No worsened outcomes." },
-  "commandCenter.briefHeading": { tr: "YÖNETİCİ BRİFİNGİ · EN KRİTİK VAKA", en: "EXECUTIVE BRIEFING · MOST CRITICAL CASE" },
+  "commandCenter.briefHeading": { tr: "Yönetici brifingi · En kritik vaka", en: "Executive briefing · Most critical case" },
   "commandCenter.briefConfidence": { tr: "Güven %{confidence}", en: "Confidence {confidence}%" },
   "commandCenter.briefCurrent": { tr: "Mevcut durum", en: "Current condition" },
   "commandCenter.briefImpact": { tr: "İş etkisi", en: "Business impact" },
@@ -7538,7 +7424,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "commandCenter.briefRecommended": { tr: "Önerilen aksiyon", en: "Recommended action" },
   "commandCenter.briefRationale": { tr: "Güven gerekçesi", en: "Confidence rationale" },
   "commandCenter.briefCalibration": { tr: "Geçmiş kalibrasyon", en: "Past calibration" },
-  "commandCenter.evidenceHeading": { tr: "KANIT", en: "EVIDENCE" },
+  "commandCenter.evidenceHeading": { tr: "Kanıt", en: "Evidence" },
   "commandCenter.calibrationMeasured": { tr: "Geçmişte bu güven düzeyinde ({count} sonuç) iyileşme %{rate} · {note}", en: "At this confidence level historically ({count} outcomes) improvement {rate}% · {note}" },
   "commandCenter.calibrationInsufficient": { tr: "Kalibrasyon için kanıt yetersiz · bu kovada {count}/{threshold} sonuç", en: "Not enough evidence for calibration · {count}/{threshold} outcomes in this bucket" },
   "commandCenter.calibrationNoteOverconfident": { tr: "geçmişte bu güven düzeyi fazla iyimser çıktı", en: "this confidence level proved too optimistic in the past" },

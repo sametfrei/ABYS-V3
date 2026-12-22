@@ -143,7 +143,7 @@ export function DecisionReviews() {
               if (items.length === 0) return null;
               return (
                 <div key={bucket} className="mb-4">
-                  <h3 className={`text-xs font-semibold uppercase tracking-wide mb-2 ${tone}`}>
+                  <h3 className={`text-xs font-semibold mb-2 ${tone}`}>
                     {t(locale, label)} · {items.length}
                   </h3>
                   <ul className="space-y-2 list-none p-0 m-0">

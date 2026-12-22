@@ -971,13 +971,10 @@ export default function ConnectorsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "nav.connectors").toLocaleUpperCase(locale)}
-        title={t(locale, "connectors.title")}
-        accent={t(locale, "connectors.titleAccent")}
         desc={t(locale, "connectors.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-5xl space-y-6">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-6">
         {error && (
           <p role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
             {error}
@@ -990,7 +987,7 @@ export default function ConnectorsPage() {
         )}
 
         <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-          <p className="text-xs tracking-widest text-abys-muted font-semibold mb-3 uppercase">
+          <p className="text-sm font-semibold text-abys-navy mb-3">
             {t(locale, "connectors.catalogHeading")}
           </p>
           {definitions === null ? (
@@ -1027,7 +1024,7 @@ export default function ConnectorsPage() {
 
         {selectedId && (
           <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-            <p className="text-xs tracking-widest text-abys-muted font-semibold uppercase">
+            <p className="text-sm font-semibold text-abys-navy">
               {t(locale, "connectors.newConnection")}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1233,7 +1230,7 @@ export default function ConnectorsPage() {
 
         <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <p className="text-xs tracking-widest text-abys-muted font-semibold uppercase">
+            <p className="text-sm font-semibold text-abys-navy">
               {t(locale, "connectors.scheduleHealthHeading")}
             </p>
             <span className="text-[10px] text-abys-muted">
@@ -1248,19 +1245,19 @@ export default function ConnectorsPage() {
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                 <div className="rounded-lg bg-white/60 px-2 py-2">
-                  <p className="font-serif text-lg text-abys-navy">{health.summary.scheduledCount}</p>
+                  <p className="text-lg font-semibold tabular-nums text-abys-navy">{health.summary.scheduledCount}</p>
                   <p className="text-[10px] text-abys-muted">{t(locale, "connectors.scheduledConnections")}</p>
                 </div>
                 <div className="rounded-lg bg-white/60 px-2 py-2">
-                  <p className="font-serif text-lg text-abys-navy">{health.summary.dueCount}</p>
+                  <p className="text-lg font-semibold tabular-nums text-abys-navy">{health.summary.dueCount}</p>
                   <p className="text-[10px] text-abys-muted">{t(locale, "connectors.due")}</p>
                 </div>
                 <div className="rounded-lg bg-white/60 px-2 py-2">
-                  <p className="font-serif text-lg text-abys-navy">{health.summary.staleRunningCount}</p>
+                  <p className="text-lg font-semibold tabular-nums text-abys-navy">{health.summary.staleRunningCount}</p>
                   <p className="text-[10px] text-abys-muted">{t(locale, "connectors.staleRunning")}</p>
                 </div>
                 <div className="rounded-lg bg-white/60 px-2 py-2">
-                  <p className="font-serif text-lg text-abys-navy">{health.summary.failingCount}</p>
+                  <p className="text-lg font-semibold tabular-nums text-abys-navy">{health.summary.failingCount}</p>
                   <p className="text-[10px] text-abys-muted">{t(locale, "connectors.consecutiveFailures")}</p>
                 </div>
               </div>
@@ -1308,7 +1305,7 @@ export default function ConnectorsPage() {
 
         <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <p className="text-xs tracking-widest text-abys-muted font-semibold uppercase">
+            <p className="text-sm font-semibold text-abys-navy">
               {t(locale, "connectors.connectionsHeading")}
             </p>
             <button

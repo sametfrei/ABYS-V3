@@ -195,12 +195,9 @@ export default function SourceDataPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "nav.erpData").toLocaleUpperCase(locale)}
-        title={t(locale, "erpData.title")}
-        accent={t(locale, "erpData.titleAccent")}
         desc={t(locale, "erpData.subtitle")}
       />
-      <div className="px-4 sm:px-6 lg:px-10 pb-10 space-y-4">
+      <div className="max-w-6xl px-4 sm:px-6 lg:px-10 pb-10 space-y-4">
         {sources && sources.length === 0 && !error && (
           <p className="rounded-lg border border-abys-cream-border bg-white/60 p-4 text-sm text-abys-muted">{t(locale, "erpData.empty")}</p>
         )}

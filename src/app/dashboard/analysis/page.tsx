@@ -61,9 +61,6 @@ export default function AnalysisPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "analysis.eyebrow")}
-        title={t(locale, "analysis.title")}
-        accent={t(locale, "analysis.titleAccent")}
         desc={t(locale, "analysis.subtitle")}
       />
 
@@ -174,7 +171,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
 
   return (
     <div>
-      <p className="text-xs tracking-widest text-abys-muted font-semibold mb-1">
+      <p className="text-sm font-semibold text-abys-navy mb-1">
         {role.label.toUpperCase()}
       </p>
       <p className="text-sm text-abys-muted mb-5">{role.focus}</p>
@@ -222,7 +219,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
 function ResultRow({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className={`rounded-xl border p-4 ${accent ? "border-abys-accent bg-abys-accent-soft" : "border-abys-cream-border bg-abys-cream"}`}>
-      <p className="text-[10px] tracking-widest text-abys-muted font-semibold mb-1">{label.toUpperCase()}</p>
+      <p className="text-[10px] text-abys-muted font-semibold mb-1">{label.toUpperCase()}</p>
       <p className="text-abys-ink leading-relaxed">{value}</p>
     </div>
   );

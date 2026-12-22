@@ -149,7 +149,7 @@ function KpiUploadPanel({ locale, onImported }: { locale: Locale; onImported: ()
 
   return (
     <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-      <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpiUpload.heading")}</h2>
+      <h2 className="text-sm font-semibold text-abys-navy">{t(locale, "kpiUpload.heading")}</h2>
       <p className="text-sm text-abys-muted">{t(locale, "kpiUpload.help")}</p>
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <input
@@ -449,13 +449,10 @@ export default function KpiDataPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "kpi.eyebrow")}
-        title={t(locale, "kpi.title")}
-        accent={t(locale, "kpi.titleAccent")}
         desc={t(locale, "kpi.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl space-y-6">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-6">
         {error && (
           <p role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
             {error}
@@ -468,7 +465,7 @@ export default function KpiDataPage() {
         )}
         <KpiUploadPanel locale={locale} onImported={() => void reloadLabels()} />
         <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-          <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpi.govHeading")}</h2>
+          <h2 className="text-sm font-semibold text-abys-navy">{t(locale, "kpi.govHeading")}</h2>
           <p className="text-sm text-abys-muted">{t(locale, "kpi.govHelp")}</p>
           {definitionsView(definitionsLoading, definitionsFailed, definitions.length) === "loading" && (
             <p role="status" className="text-sm text-abys-muted">{t(locale, "kpi.loading")}</p>
@@ -518,7 +515,7 @@ export default function KpiDataPage() {
 
         {undefinedLabels.length > 0 && (
           <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-2">
-            <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpi.undefinedHeading")}</h2>
+            <h2 className="text-sm font-semibold text-abys-navy">{t(locale, "kpi.undefinedHeading")}</h2>
             <p className="text-sm text-abys-muted">{t(locale, "kpi.undefinedHelp")}</p>
             <ul className="space-y-1 list-none p-0 m-0">
               {undefinedLabels.slice(0, 20).map((item) => (
@@ -540,7 +537,7 @@ export default function KpiDataPage() {
         )}
 
         <section id="kpi-define" className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3 scroll-mt-4">
-          <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpi.defineHeading")}</h2>
+          <h2 className="text-sm font-semibold text-abys-navy">{t(locale, "kpi.defineHeading")}</h2>
           <p className="text-sm text-abys-muted">{t(locale, "kpi.defineHelp")}</p>
           <div className="grid gap-2 sm:grid-cols-2">
             <input
@@ -612,7 +609,7 @@ export default function KpiDataPage() {
         </section>
 
         <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-          <p className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpi.newValue")}</p>
+          <p className="text-sm font-semibold text-abys-navy">{t(locale, "kpi.newValue")}</p>
           <div className="flex flex-wrap gap-2">
             <input
               list="kpi-names"
@@ -692,7 +689,7 @@ export default function KpiDataPage() {
 
         <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpi.metricsHeading")}</p>
+            <p className="text-sm font-semibold text-abys-navy">{t(locale, "kpi.metricsHeading")}</p>
             <Link href="/dashboard/forecast" className="text-[11px] text-abys-accent hover:underline">
               {t(locale, "kpi.goForecast")}
             </Link>
@@ -737,7 +734,7 @@ export default function KpiDataPage() {
 
         {metric.trim() && (points || pointsFailed) && (
           <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-            <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+            <p className="text-sm font-semibold text-abys-navy mb-2">
               {formatMessage(locale, "kpi.latestPoints", { label: metric.trim() })}
             </p>
             {pointsFailed || !points ? (

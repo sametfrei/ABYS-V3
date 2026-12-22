@@ -125,18 +125,15 @@ export default function AuditPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "audit.eyebrow")}
-        title={t(locale, "audit.title")}
-        accent={t(locale, "audit.titleAccent")}
         desc={t(locale, "audit.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-5xl space-y-6">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <label
               htmlFor="audit-limit"
-              className="block text-xs tracking-widest text-abys-muted font-semibold mb-2"
+              className="block text-sm font-semibold text-abys-navy mb-2"
             >
               {t(locale, "audit.limitLabel")}
             </label>
@@ -183,7 +180,7 @@ export default function AuditPage() {
         </div>
 
         <section aria-labelledby="audit-events-title">
-          <h2 id="audit-events-title" className="text-xs tracking-widest text-abys-muted font-semibold mb-3">
+          <h2 id="audit-events-title" className="text-sm font-semibold text-abys-navy mb-3">
             {t(locale, "audit.eventsHeading")}
           </h2>
 
@@ -207,7 +204,7 @@ export default function AuditPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-[10px] tracking-wide text-abys-muted uppercase border-b border-abys-ink/10">
+                    <tr className="text-left text-[10px] text-abys-muted border-b border-abys-ink/10">
                       <th scope="col" className="px-4 py-2.5 font-semibold whitespace-nowrap">{t(locale, "audit.tableTime")}</th>
                       <th scope="col" className="px-4 py-2.5 font-semibold whitespace-nowrap">{t(locale, "audit.tableActor")}</th>
                       <th scope="col" className="px-4 py-2.5 font-semibold whitespace-nowrap">{t(locale, "audit.tableType")}</th>

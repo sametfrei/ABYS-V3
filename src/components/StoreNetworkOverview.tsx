@@ -86,7 +86,7 @@ function MetricValue({
   return (
     <div className={compact ? "min-w-0" : "rounded-xl border border-abys-cream-border bg-white/80 px-3 py-2.5"}>
       <dt className="truncate text-[11px] leading-4 text-abys-muted">{label}</dt>
-      <dd className={["mt-0.5 font-serif tabular-nums", compact ? "text-lg" : "text-2xl", tones[tone] ?? tones.neutral].join(" ")}>
+      <dd className={["mt-0.5 font-semibold tabular-nums", compact ? "text-lg" : "text-2xl", tones[tone] ?? tones.neutral].join(" ")}>
         {numberFormat(value, locale)}
       </dd>
     </div>
@@ -184,7 +184,7 @@ function StoreDetail({
             <StoreMark selected />
           </span>
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-abys-accent">
+            <p className="text-[10px] font-semibold text-abys-accent">
               {message(locale, "storeOverview.selected")}
             </p>
             <h3 id={`${detailId}-heading`} className="mt-0.5 truncate font-serif text-lg leading-tight text-abys-navy">
@@ -217,7 +217,7 @@ function StoreDetail({
       </dl>
 
       <div className="mt-5">
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-abys-muted">
+        <p className="mb-2 text-[10px] font-semibold text-abys-muted">
           {message(locale, "storeOverview.recordedWorkload")}
         </p>
         <dl className="grid grid-cols-2 gap-2">
@@ -236,7 +236,8 @@ function StoreDetail({
   );
 }
 
-export function StoreNetworkOverview() {
+/** hideWhenSingle: tek mağazalı işletmede karşılaştıracak bir ağ yoktur. */
+export function StoreNetworkOverview({ hideWhenSingle = false }: { hideWhenSingle?: boolean }) {
   const locale = useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
   const detailId = useId();
   const searchId = useId();
@@ -326,11 +327,12 @@ export function StoreNetworkOverview() {
     { key: "storeOverview.overdue", value: totals.overdueActions, tone: "critical", field: "overdue" },
   ] as const;
 
+  if (hideWhenSingle && (state === "loading" || (state === "ready" && locations.length <= 1))) return null;
   return (
     <section className="mt-8 overflow-hidden rounded-2xl border border-abys-cream-border bg-abys-cream/45 shadow-sm" aria-labelledby="store-network-heading">
       <header className="flex flex-col gap-3 border-b border-abys-cream-border bg-white/60 px-4 py-5 sm:px-6 sm:py-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-abys-accent">
+          <p className="mb-1 text-[10px] font-semibold text-abys-accent">
             {message(locale, "storeOverview.eyebrow")}
           </p>
           <h2 id="store-network-heading" className="font-serif text-2xl text-abys-navy sm:text-[28px]">
@@ -490,7 +492,7 @@ export function StoreNetworkOverview() {
 
             <div className="overflow-x-auto" role="region" tabIndex={0} aria-label={message(locale, "storeOverview.tableTitle")}>
               <table className="min-w-[820px] w-full border-collapse text-left text-xs">
-                <thead className="bg-abys-cream/80 text-[10px] uppercase tracking-wide text-abys-muted">
+                <thead className="bg-abys-cream/80 text-[10px] text-abys-muted">
                   <tr>
                     <th scope="col" className="px-4 py-3 font-semibold">{message(locale, "storeOverview.nameCode")}</th>
                     <th scope="col" className="px-4 py-3 font-semibold">{message(locale, "storeOverview.parent")}</th>

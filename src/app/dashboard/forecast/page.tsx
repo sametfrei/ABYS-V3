@@ -152,12 +152,12 @@ function ForecastEvidencePanel({ data }: { data: ForecastData }) {
 
   return (
     <section aria-labelledby="forecast-evidence-heading" className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-      <h2 id="forecast-evidence-heading" className="text-xs tracking-widest text-abys-muted font-semibold mb-3">
-        {t(locale, "forecast.evidenceHeading").toLocaleUpperCase(locale)}
+      <h2 id="forecast-evidence-heading" className="text-sm font-semibold text-abys-navy mb-3">
+        {t(locale, "forecast.evidenceHeading")}
       </h2>
       <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-lg bg-white/70 px-3 py-2">
-          <dt className="text-[10px] tracking-wide text-abys-muted uppercase">
+          <dt className="text-[10px] text-abys-muted">
             {t(locale, "forecast.evidenceLevel")}
           </dt>
           <dd className="mt-0.5 text-sm font-medium text-abys-ink">
@@ -170,7 +170,7 @@ function ForecastEvidencePanel({ data }: { data: ForecastData }) {
           </dd>
         </div>
         <div className="rounded-lg bg-white/70 px-3 py-2">
-          <dt className="text-[10px] tracking-wide text-abys-muted uppercase">
+          <dt className="text-[10px] text-abys-muted">
             {t(locale, "forecast.dataFreshness")}
           </dt>
           <dd className="mt-0.5 text-sm font-medium text-abys-ink">
@@ -183,7 +183,7 @@ function ForecastEvidencePanel({ data }: { data: ForecastData }) {
           </dd>
         </div>
         <div className="rounded-lg bg-white/70 px-3 py-2">
-          <dt className="text-[10px] tracking-wide text-abys-muted uppercase">
+          <dt className="text-[10px] text-abys-muted">
             {t(locale, "forecast.uncertaintyRange")}
           </dt>
           <dd className="mt-0.5 text-sm font-medium text-abys-ink">
@@ -204,7 +204,7 @@ function ForecastEvidencePanel({ data }: { data: ForecastData }) {
         </p>
       )}
       <div className="mt-4 pt-3 border-t border-abys-cream-border">
-        <p className="text-[10px] tracking-wide text-abys-muted font-semibold uppercase mb-1">
+        <p className="text-[10px] text-abys-muted font-semibold mb-1">
           {t(locale, "forecast.assumptionsHeading")}
         </p>
         {assumptions.length > 0 ? (
@@ -386,13 +386,10 @@ export default function ForecastPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "nav.forecast").toLocaleUpperCase(locale)}
-        title={t(locale, "forecast.title")}
-        accent={t(locale, "forecast.titleAccent")}
         desc={t(locale, "forecast.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl space-y-6">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-6">
         {error && (
           <p role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
             {error}
@@ -450,10 +447,10 @@ export default function ForecastPage() {
         )}
         {anomaliesView(alerts, alertsFailed) === "alerts" && alerts && (
           <div className="rounded-xl border border-abys-critical/30 bg-abys-critical-soft px-4 py-3">
-            <p className="text-xs tracking-widest text-abys-critical font-semibold mb-1">
+            <p className="text-xs text-abys-critical font-semibold mb-1">
               {t(locale, "forecast.earlyWarning")
                 .replace("{count}", String(alerts.length))
-                .toLocaleUpperCase(locale)}
+                }
             </p>
             <ul className="space-y-0.5">
               {alerts.map((a) => {
@@ -602,7 +599,7 @@ export default function ForecastPage() {
 
             {data.forecast && (
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-                <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2 uppercase">
+                <p className="text-sm font-semibold text-abys-navy mb-2">
                   {t(locale, "forecast.modelComparisonHeading")}
                 </p>
                 <table className="w-full text-sm">
@@ -634,7 +631,7 @@ export default function ForecastPage() {
             )}
 
             <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 text-xs text-abys-muted space-y-1">
-              <p className="text-[11px] tracking-widest font-semibold uppercase">
+              <p className="text-[11px] font-semibold">
                 {t(locale, "forecast.provenanceHeading")}
               </p>
               <p>{formatMessage(locale, "forecast.engine", { engine: data.provenance.engine })}</p>
@@ -789,7 +786,7 @@ function ForecastSnapshotPanel({ label, scope }: { label: string; scope: string 
   return (
     <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <p className="text-xs tracking-widest text-abys-muted font-semibold uppercase">
+        <p className="text-sm font-semibold text-abys-navy">
           {t(locale, "forecast.calibrationHeading")}
         </p>
         <div className="flex flex-wrap items-center gap-2">

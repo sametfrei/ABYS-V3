@@ -96,8 +96,8 @@ export function CostPressurePanel({ locale }: { locale: Locale }) {
   return (
     <section aria-labelledby="cost-pressure-heading" className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-4">
       <div>
-        <h2 id="cost-pressure-heading" className="text-xs tracking-widest text-abys-muted font-semibold">
-          {t(locale, "costPressure.heading").toLocaleUpperCase(locale)}
+        <h2 id="cost-pressure-heading" className="text-sm font-semibold text-abys-navy">
+          {t(locale, "costPressure.heading")}
         </h2>
         <p className="mt-1 text-xs text-abys-muted">{t(locale, "costPressure.intro")}</p>
       </div>
@@ -129,7 +129,7 @@ export function CostPressurePanel({ locale }: { locale: Locale }) {
 
       {data?.external && data.external.signals.length > 0 && (
         <div className="border border-abys-cream-border rounded p-3 space-y-2" data-testid="external-cost-signals">
-          <h3 className="text-[11px] font-semibold text-abys-muted">{t(locale, "costPressure.extHeading")}</h3>
+          <h3 className="text-xs font-semibold text-abys-navy">{t(locale, "costPressure.extHeading")}</h3>
           <p className="text-[11px] text-abys-muted">{t(locale, "costPressure.extIntro")}</p>
           {!data.external.inputsConfigured && <p className="text-[11px] text-abys-muted">{t(locale, "costPressure.extNoInputs")}</p>}
           <ul className="space-y-1">
@@ -168,7 +168,7 @@ export function CostPressurePanel({ locale }: { locale: Locale }) {
               ["costPressure.revenue", nf(r.monthlyRevenue, 0)],
             ] as [ShellKey, string][]).map(([k, v]) => (
               <div key={k} className="rounded-lg bg-white/70 px-3 py-2">
-                <dt className="text-[10px] tracking-wide text-abys-muted uppercase">{t(locale, k)}</dt>
+                <dt className="text-[10px] text-abys-muted">{t(locale, k)}</dt>
                 <dd className="mt-0.5 text-lg font-medium text-abys-ink">{v}</dd>
               </div>
             ))}
@@ -187,7 +187,7 @@ export function CostPressurePanel({ locale }: { locale: Locale }) {
           </ol>
 
           <div>
-            <h3 className="text-[11px] font-semibold text-abys-muted mb-1">{t(locale, "costPressure.topImpacts")}</h3>
+            <h3 className="text-xs font-semibold text-abys-navy mb-1">{t(locale, "costPressure.topImpacts")}</h3>
             {r.topImpacts.length === 0 ? (
               <p className="text-xs text-abys-muted">{t(locale, "costPressure.noImpacts")}</p>
             ) : (
@@ -196,20 +196,20 @@ export function CostPressurePanel({ locale }: { locale: Locale }) {
                   <thead className="text-abys-muted">
                     <tr>
                       {(["colProduct", "colPrice", "colCostNow", "colCostNew", "colCover", "colImpact", "colKeepPrice"] as const).map((c) => (
-                        <th key={c} className="text-left font-medium py-1 pr-2">{t(locale, `costPressure.${c}`)}</th>
+                        <th key={c} className={`whitespace-nowrap py-1.5 pl-3 font-medium first:pl-0 ${c === "colProduct" ? "text-left" : "text-right"}`}>{t(locale, `costPressure.${c}`)}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {r.topImpacts.map((p) => (
                       <tr key={p.productId} className="border-t border-abys-cream-border">
-                        <td className="py-1 pr-2 text-abys-ink">{p.name ?? p.productId}</td>
-                        <td className="py-1 pr-2">{nf(p.avgPrice, 2)}</td>
-                        <td className="py-1 pr-2">{nf(p.costAtSale, 2)}</td>
-                        <td className="py-1 pr-2">{nf(p.replacementCost, 2)}</td>
-                        <td className="py-1 pr-2">{nf(p.coverDays, 0)}</td>
-                        <td className="py-1 pr-2 text-abys-critical">{nf(p.monthlyGrossProfitChange, 0)}</td>
-                        <td className="py-1 pr-2">{Number.isFinite(p.priceToKeepMargin) ? nf(p.priceToKeepMargin, 2) : "—"}</td>
+                        <td className="py-1.5 text-abys-ink">{p.name ?? p.productId}</td>
+                        <td className="py-1.5 pl-3 text-right tabular-nums">{nf(p.avgPrice, 2)}</td>
+                        <td className="py-1.5 pl-3 text-right tabular-nums">{nf(p.costAtSale, 2)}</td>
+                        <td className="py-1.5 pl-3 text-right tabular-nums">{nf(p.replacementCost, 2)}</td>
+                        <td className="py-1.5 pl-3 text-right tabular-nums">{nf(p.coverDays, 0)}</td>
+                        <td className="py-1.5 pl-3 text-right tabular-nums text-abys-critical">{nf(p.monthlyGrossProfitChange, 0)}</td>
+                        <td className="py-1.5 pl-3 text-right tabular-nums">{Number.isFinite(p.priceToKeepMargin) ? nf(p.priceToKeepMargin, 2) : "—"}</td>
                       </tr>
                     ))}
                   </tbody>

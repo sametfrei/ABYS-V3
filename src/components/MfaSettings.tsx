@@ -9,7 +9,7 @@ import { DEFAULT_LOCALE, readLocale, subscribeLocale, t, type ShellKey } from "@
  */
 const inputClass =
   "w-full rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3 text-abys-ink focus:outline-none focus:ring-2 focus:ring-abys-accent disabled:opacity-60";
-const labelClass = "block text-xs tracking-widest text-abys-muted font-semibold mb-2";
+const labelClass = "block text-xs text-abys-muted font-semibold mb-2";
 const buttonClass =
   "rounded-full bg-abys-accent text-white text-sm px-5 py-2.5 hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-abys-accent disabled:opacity-50";
 

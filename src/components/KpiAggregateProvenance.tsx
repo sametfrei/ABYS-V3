@@ -68,7 +68,7 @@ export function KpiAggregateProvenance({ label, locale }: { label: string; local
 
   return (
     <section aria-labelledby="kpi-agg-heading" className="rounded-xl border border-abys-cream-border bg-white/70 p-5">
-      <h3 id="kpi-agg-heading" className="text-xs tracking-widest text-abys-muted font-semibold mb-1">
+      <h3 id="kpi-agg-heading" className="text-sm font-semibold text-abys-navy mb-1">
         {t(locale, "kpiAgg.heading")}
       </h3>
       <p className="mb-3 text-xs text-abys-muted">{t(locale, "kpiAgg.intro")}</p>

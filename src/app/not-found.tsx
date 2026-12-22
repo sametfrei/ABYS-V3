@@ -8,7 +8,7 @@ export default async function NotFound() {
   return (
     <div className="min-h-screen flex items-center justify-center px-6 bg-abys-cream">
       <div className="w-full max-w-lg rounded-2xl border border-abys-cream-border bg-white/70 p-8 text-center">
-        <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+        <p className="text-sm font-semibold text-abys-navy mb-2">
           404
         </p>
         <h1 className="font-serif text-2xl text-abys-navy mb-3">

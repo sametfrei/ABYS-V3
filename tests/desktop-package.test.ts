@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { createRequire } from "node:module";
@@ -228,9 +228,10 @@ describe("ABYS Windows masaüstü teslim dosyaları", () => {
     expect(guide).toContain("node_modules, .git, önbellek, günlük ve eski ZIP bulunmaz");
   });
 
-  it("özgün logo tam tuval, object-contain ve Windows ikonu olarak kullanılır", () => {
+  it("özgün logonun geyik bölümü, object-contain ve Windows ikonu kullanılır", () => {
     const logo = read("src/components/Logo.tsx");
-    expect(logo).toContain("/logo-abys-original-transparent.png");
+    expect(logo).toContain("/logo-deer.png");
+    expect(existsSync(path.join(process.cwd(), "public/logo-deer.png"))).toBe(true);
     expect(logo).toContain("object-contain");
     expect(read("desktop/main.cjs")).toContain("abys.ico");
   });

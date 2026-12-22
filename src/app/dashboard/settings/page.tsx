@@ -48,9 +48,6 @@ export default function SettingsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "settings.eyebrow")}
-        title={t(locale, "settings.sessionTitle")}
-        accent={t(locale, "settings.sessionAccent")}
         desc={t(locale, "settings.sessionSubtitle")}
       />
       <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-2xl space-y-3 text-sm text-abys-ink">

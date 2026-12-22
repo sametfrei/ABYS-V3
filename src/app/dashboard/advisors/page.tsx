@@ -114,9 +114,6 @@ export default function AdvisorsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "advisors.eyebrow")}
-        title={t(locale, "advisors.title")}
-        accent={t(locale, "advisors.titleAccent")}
         desc={t(locale, "advisors.subtitle")}
       />
 

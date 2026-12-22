@@ -238,16 +238,13 @@ export default function DataQualityPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "dataQuality.eyebrow")}
-        title={t(locale, "dataQuality.title")}
-        accent={t(locale, "dataQuality.titleAccent")}
         desc={t(locale, "dataQuality.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl">
         <div className="mb-6 rounded-xl border border-abys-cream-border bg-abys-cream p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold tracking-widest text-abys-muted">
+            <p className="text-sm font-semibold text-abys-navy">
               {t(locale, "dataQuality.score.heading")}
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -293,10 +290,10 @@ export default function DataQualityPage() {
             <>
               <div className="mb-3 flex items-baseline gap-3">
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-abys-muted">
+                  <p className="text-[11px] text-abys-muted">
                     {t(locale, "dataQuality.score.overall")}
                   </p>
-                  <p className="font-serif text-3xl text-abys-navy">
+                  <p className="text-3xl font-semibold tabular-nums text-abys-navy">
                     {score.overall === null
                       ? t(locale, "dataQuality.score.noData")
                       : formatPercent(score.overall, locale)}

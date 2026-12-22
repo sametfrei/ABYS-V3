@@ -22,8 +22,8 @@ import {
 
 const ICONS: Record<string, (props: { className?: string }) => React.ReactElement> = {
   "/dashboard": DashboardIcon,
-  "/dashboard/profit": ReportsIcon,
-  "/dashboard/priorities": AlertsIcon,
+  "/dashboard/profit": ProfitIcon,
+  "/dashboard/priorities": ListIcon,
   "/dashboard/sector-intel": AnalysisIcon,
   "/dashboard/operations": SettingsIcon,
   "/dashboard/organization": AdvisorsIcon,
@@ -34,7 +34,7 @@ const ICONS: Record<string, (props: { className?: string }) => React.ReactElemen
   "/dashboard/kpi": AnalysisIcon,
   "/dashboard/data-quality": AlertsIcon,
   "/dashboard/ask": AskIcon,
-  "/dashboard/data": IntegrationsIcon,
+  "/dashboard/data": DataIcon,
   "/dashboard/decisions": DecisionsIcon,
   "/dashboard/actions": ActionsIcon,
   "/dashboard/scenarios": ScenarioIcon,
@@ -131,7 +131,7 @@ export function DashboardShell({
     <div className="min-h-screen">
       <SessionExpiryGuard />
       <header className="no-print sticky top-0 z-40 flex items-center gap-2 border-b border-abys-ink/10 bg-abys-cream/95 px-4 py-2.5 backdrop-blur lg:hidden">
-        <LogoMark className="w-6 h-6" />
+        <LogoMark className="w-7 h-7" />
         <span className="font-serif text-lg leading-none text-abys-navy">ABYS</span>
         <select
           aria-label={t(locale, "shell.navigation")}
@@ -159,13 +159,13 @@ export function DashboardShell({
       </header>
 
       <div className="flex">
-      <aside className="no-print hidden w-60 shrink-0 flex-col border-r border-abys-ink/10 px-4 py-6 lg:flex">
-        <div className="flex items-center gap-2 px-2 mb-8">
-          <LogoMark className="w-7 h-7" />
+      <aside className="no-print sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-abys-ink/10 px-4 py-5 lg:flex">
+        <div className="flex items-center gap-2 px-3 mb-6">
+          <LogoMark className="w-8 h-8" />
           <span className="font-serif text-lg leading-none text-abys-navy">ABYS</span>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto" aria-label={t(locale, "shell.navigation")}>
+        <nav className="flex-1 space-y-0.5 overflow-y-auto" aria-label={t(locale, "shell.navigation")}>
           {quick.map((item) => renderLink(item))}
           <div className="my-3 border-t border-abys-ink/10" />
           {groups.map((group) => {
@@ -178,7 +178,7 @@ export function DashboardShell({
                   aria-expanded={open}
                   aria-controls={`nav-group-${group.id}`}
                   onClick={() => setToggled((prev) => ({ ...prev, [group.id]: !open }))}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide transition-colors hover:bg-abys-ink/5 ${
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors hover:bg-abys-ink/5 ${
                     containsActive ? "text-abys-navy" : "text-abys-muted"
                   }`}
                 >
@@ -198,19 +198,16 @@ export function DashboardShell({
         </nav>
 
         <div className="pt-4 border-t border-abys-ink/10 space-y-1">
-          <div className="px-3 py-1.5 text-[11px] text-abys-healthy flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-abys-healthy" />
-            {t(locale, "shell.session")}: {session.displayName}
-          </div>
           <Link
             href="/dashboard/settings"
             className="flex flex-col rounded-lg px-3 py-2 hover:bg-abys-ink/5 transition-colors"
           >
             <span className="text-sm font-medium text-abys-navy">
-              {role?.label ?? t(locale, "shell.user")}
+              {session.displayName}
             </span>
-            <span className="text-xs text-abys-muted">{session.orgName}</span>
+            <span className="truncate text-xs text-abys-muted">{session.orgName}{role ? ` · ${role.label}` : ""}</span>
           </Link>
+          <div className="flex items-center justify-between px-3">
           <button
             onClick={async () => {
               // Önce istemci cache'ini geçersiz kıl: yavaş bir logout isteği
@@ -220,14 +217,11 @@ export function DashboardShell({
               router.replace("/login");
               router.refresh();
             }}
-            className="w-full text-left text-xs text-abys-muted hover:text-abys-ink px-3 py-1.5"
+            className="py-1.5 text-xs text-abys-muted hover:text-abys-ink"
           >
             {t(locale, "shell.logout")}
           </button>
-          <div className="flex items-center gap-1 px-3 pt-1" role="group" aria-label={t(locale, "shell.language")}>
-            <span className="text-[10px] uppercase tracking-wide text-abys-muted mr-1">
-              {t(locale, "shell.language")}
-            </span>
+          <div className="flex items-center gap-1" role="group" aria-label={t(locale, "shell.language")}>
             {LOCALES.map((value) => (
               <button
                 key={value}
@@ -242,6 +236,7 @@ export function DashboardShell({
                 {value.toUpperCase()}
               </button>
             ))}
+          </div>
           </div>
         </div>
       </aside>
@@ -259,6 +254,30 @@ function DashboardIcon({ className }: { className?: string }) {
       <rect x="11" y="3" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.4" />
       <rect x="3" y="11" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.4" />
       <rect x="11" y="11" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+function ProfitIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className}>
+      <path d="M3 14l4.5-4.5 3 3L17 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12.5 6H17v4.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+function ListIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className}>
+      <path d="M7.5 5.5H17M7.5 10H17M7.5 14.5H17" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M3.5 5.5h.01M3.5 10h.01M3.5 14.5h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+function DataIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className}>
+      <ellipse cx="10" cy="5.2" rx="6" ry="2.2" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M4 5.2v9.6c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2V5.2M4 10c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2" stroke="currentColor" strokeWidth="1.4" />
     </svg>
   );
 }

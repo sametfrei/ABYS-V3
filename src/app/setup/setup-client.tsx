@@ -92,14 +92,14 @@ export default function SetupClient({ locale }: SetupClientProps) {
       <div className="mx-auto w-full max-w-xl">
         <div className="mb-8 flex items-center justify-between">
           <Link href="/login" className="font-serif text-2xl text-abys-navy">ABYS</Link>
-          <span className="text-xs font-semibold tracking-widest text-abys-muted">
-            {isTr ? "GÜVENLİ İLK KURULUM" : "SECURE FIRST-TIME SETUP"}
+          <span className="text-sm font-semibold text-abys-navy">
+            {isTr ? "Güvenli ilk kurulum" : "Secure first-time setup"}
           </span>
         </div>
 
         <section className="rounded-2xl border border-abys-cream-border bg-white p-6 shadow-sm sm:p-8">
-          <p className="text-[11px] font-semibold tracking-[0.22em] text-abys-accent">
-            {isTr ? "SİSTEM YÖNETİCİSİ" : "SYSTEM ADMINISTRATOR"}
+          <p className="text-[11px] font-semibold text-abys-accent">
+            {isTr ? "Sistem yöneticisi" : "System administrator"}
           </p>
           <h1 className="mt-3 font-serif text-3xl text-abys-navy">{title}</h1>
           <p className="mt-3 text-sm leading-relaxed text-abys-muted">{description}</p>

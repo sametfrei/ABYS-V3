@@ -109,7 +109,7 @@ export function ForecastPreview({ locale }: { locale: Locale }) {
   return (
     <div className="mb-6 rounded-xl border border-abys-accent/25 bg-white/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] tracking-widest text-abys-accent font-semibold">
+        <p className="text-[11px] text-abys-accent font-semibold">
           {t(locale, "commandCenter.forecastEyebrow")}
         </p>
         <Link href="/dashboard/forecast" className="text-[11px] text-abys-accent hover:underline">

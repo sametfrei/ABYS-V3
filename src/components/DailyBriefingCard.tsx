@@ -113,7 +113,7 @@ export function DailyBriefingCard({ locale }: { locale: Locale }) {
       className="rounded-xl border border-abys-accent/25 bg-white/70 p-5"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 id="daily-brief-heading" className="text-[11px] font-semibold tracking-widest text-abys-accent">
+        <h3 id="daily-brief-heading" className="text-[11px] font-semibold text-abys-accent">
           {t(locale, "dailyBrief.heading")}
         </h3>
         <button

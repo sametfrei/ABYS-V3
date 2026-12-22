@@ -16,7 +16,7 @@ interface View {
  * öncelikli sorunu ve analize giden tek aksiyonu gösterir. Yetkisi olmayan
  * rollerde (403) ve hata durumunda hiç görünmez.
  */
-export function SectorFocusCard() {
+export function SectorFocusCard({ hideWhenEmpty = false }: { hideWhenEmpty?: boolean }) {
   const locale = useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
   type CardState = { status: "loading" } | { status: "hidden" } | { status: "empty" } | { status: "focus"; name: string; problem: string | null; measurable: number };
   const [state, setState] = useState<CardState>({ status: "loading" });
@@ -41,10 +41,11 @@ export function SectorFocusCard() {
   }, [locale]);
 
   if (state.status === "loading" || state.status === "hidden") return null;
+  if (hideWhenEmpty && state.status === "empty") return null;
 
   return (
     <section className="mb-6 rounded-2xl border border-abys-navy/25 bg-abys-cream/70 p-5" data-testid="sector-focus-card">
-      <p className="text-xs font-semibold tracking-widest text-abys-muted">{t(locale, "dash.sector.title")}</p>
+      <p className="text-sm font-semibold text-abys-navy">{t(locale, "dash.sector.title")}</p>
       {state.status === "empty" ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-2xl text-sm text-abys-ink">{t(locale, "dash.sector.empty")}</p>

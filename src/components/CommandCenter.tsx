@@ -148,7 +148,8 @@ function outcomeLabel(locale: Locale, result: string): string {
   return key ? t(locale, key) : result;
 }
 
-export function CommandCenter() {
+/** hideWhenEmpty: satış özeti olan ana ekranda henüz hiç karar, sinyal veya aksiyon yoksa sıfırlarla dolu bölüm gösterilmez. */
+export function CommandCenter({ hideWhenEmpty = false }: { hideWhenEmpty?: boolean }) {
   const locale = useLocale();
   const session = useSession();
   const tabBase = useId();
@@ -180,13 +181,14 @@ export function CommandCenter() {
   }, [attempt]);
 
   if (state.status === "loading") {
+    if (hideWhenEmpty) return null;
     return (
       <section
         aria-labelledby="command-center-heading"
         aria-busy="true"
         className="mb-10 rounded-2xl border border-abys-cream-border bg-abys-cream/60 p-6"
       >
-        <h2 id="command-center-heading" className="text-xs font-semibold tracking-widest text-abys-muted">
+        <h2 id="command-center-heading" className="text-sm font-semibold text-abys-navy">
           {t(locale, "commandCenter.heading")}
         </h2>
         <p role="status" className="mt-3 text-sm text-abys-muted">
@@ -204,7 +206,7 @@ export function CommandCenter() {
   if (state.status === "error") {
     return (
       <section aria-labelledby="command-center-heading" className="mb-10 rounded-2xl border border-abys-cream-border bg-abys-cream/60 p-6">
-        <h2 id="command-center-heading" className="text-xs font-semibold tracking-widest text-abys-muted">
+        <h2 id="command-center-heading" className="text-sm font-semibold text-abys-navy">
           {t(locale, "commandCenter.heading")}
         </h2>
         <div role="alert" className="mt-3 rounded-xl border border-abys-critical/30 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
@@ -235,12 +237,20 @@ export function CommandCenter() {
     data.outcomesImprovedTotal ?? data.outcomes.filter((outcome) => outcome.result === "improved").length;
   const activeHint = MODULES.find((item) => item.id === module)?.hint;
   const notices = deriveDataNotices(data.dataStatus);
+  if (
+    hideWhenEmpty &&
+    decisionsTotal + critCount + warnCount + openActions + improvedTotal === 0 &&
+    !data.brief &&
+    notices.every((notice) => notice.severity === "info")
+  ) {
+    return null;
+  }
 
   return (
     <section aria-labelledby="command-center-heading" className="mb-10 rounded-2xl border border-abys-cream-border bg-abys-cream/60 p-4 sm:p-6">
       <div className="flex flex-col gap-3 border-b border-abys-cream-border pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 id="command-center-heading" className="text-xs font-semibold tracking-widest text-abys-muted">
+          <h2 id="command-center-heading" className="text-sm font-semibold text-abys-navy">
             {t(locale, "commandCenter.heading")}
           </h2>
           {activeHint && (
@@ -409,7 +419,7 @@ function RiskModule({ data, locale }: { data: CommandData; locale: Locale }) {
   return (
     <div className="space-y-5">
       <div className="rounded-xl border border-abys-cream-border bg-white/60 p-4">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-abys-muted">
+        <p className="text-[10px] font-semibold text-abys-muted">
           {t(locale, "commandCenter.riskDistribution")}
         </p>
         <div className="mt-3 grid grid-cols-3 gap-2">
@@ -543,7 +553,7 @@ function RiskCount({ label, value, tone }: { label: string; value: number; tone:
   return (
     <div className="rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2">
       <p className="text-[10px] text-abys-muted">{label}</p>
-      <p className="mt-1 font-serif text-2xl tabular-nums" style={{ color: SEV_COLOR[tone] }}>
+      <p className="mt-1 text-2xl font-semibold tabular-nums" style={{ color: SEV_COLOR[tone] }}>
         {value}
       </p>
     </div>
@@ -597,7 +607,7 @@ function ExecutiveBrief({
   return (
     <div className="rounded-xl border border-abys-accent/25 bg-white/70 p-5">
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-[11px] font-semibold tracking-widest text-abys-accent">{t(locale, "commandCenter.briefHeading")}</p>
+        <p className="text-[11px] font-semibold text-abys-accent">{t(locale, "commandCenter.briefHeading")}</p>
         <span className="text-xs text-abys-muted">{formatMessage(locale, "commandCenter.briefConfidence", { confidence: brief.confidence })}</span>
       </div>
       <div className="space-y-2.5 text-sm">
@@ -610,7 +620,7 @@ function ExecutiveBrief({
       </div>
       {brief.topEvidence.length > 0 && (
         <div className="mt-3 border-t border-abys-cream-border pt-3">
-          <p className="mb-1.5 text-[11px] font-semibold text-abys-muted">{t(locale, "commandCenter.evidenceHeading")}</p>
+          <p className="mb-1.5 text-xs font-semibold text-abys-navy">{t(locale, "commandCenter.evidenceHeading")}</p>
           <ul className="space-y-1">
             {brief.topEvidence.map((evidence, index) => (
               <li key={index} className="flex items-start gap-2 text-xs text-abys-ink">

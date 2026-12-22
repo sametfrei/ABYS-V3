@@ -27,7 +27,7 @@ import {
 const inputClass =
   "w-full rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3 text-abys-ink focus:outline-none focus:ring-2 focus:ring-abys-accent disabled:opacity-60";
 const labelClass =
-  "block text-xs tracking-widest text-abys-muted font-semibold mb-2";
+  "block text-xs text-abys-muted font-semibold mb-2";
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);

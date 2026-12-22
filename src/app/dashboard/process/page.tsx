@@ -105,13 +105,10 @@ export default function ProcessPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "process.eyebrow")}
-        title={t(locale, "process.title")}
-        accent={t(locale, "process.titleAccent")}
         desc={t(locale, "process.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl space-y-5">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-5">
         {error && (
           <p role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
             {error}
@@ -132,15 +129,15 @@ export default function ProcessPage() {
                 ],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3">
-                  <p className="text-[11px] tracking-wide text-abys-muted uppercase">{label}</p>
-                  <p className="font-serif text-2xl text-abys-navy">{value}</p>
+                  <p className="text-[11px] text-abys-muted">{label}</p>
+                  <p className="text-2xl font-semibold tabular-nums text-abys-navy">{value}</p>
                 </div>
               ))}
             </div>
 
             <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <p className="text-xs tracking-widest text-abys-muted font-semibold">
+                <p className="text-sm font-semibold text-abys-navy">
                   {t(locale, "process.bottlenecksHeading")}
                 </p>
                 <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] text-abys-muted">
@@ -171,7 +168,7 @@ export default function ProcessPage() {
             </div>
 
             <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 overflow-x-auto">
-              <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+              <p className="text-sm font-semibold text-abys-navy mb-2">
                 {t(locale, "process.transitionsHeading")}
               </p>
               <table className="w-full text-sm">
@@ -200,7 +197,7 @@ export default function ProcessPage() {
             </div>
 
             <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 text-xs text-abys-muted space-y-1">
-              <p className="text-[11px] tracking-widest font-semibold">
+              <p className="text-[11px] font-semibold">
                 {t(locale, "process.coverageHeading")}
               </p>
               <p>

@@ -18,7 +18,7 @@ interface Item {
  * "30 Seconds to Clarity": en fazla 5 dış gelişme. Yalnızca SAKLANAN gözlemleri okur (dış API çağrısı yok).
  * Yetki yoksa veya hata olursa görünmez; ABYS dış veri olmadan çalışmaya devam eder.
  */
-export function ExternalHighlightsCard() {
+export function ExternalHighlightsCard({ hideWhenEmpty = false }: { hideWhenEmpty?: boolean }) {
   const locale = useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
   const [state, setState] = useState<{ status: "loading" | "hidden" } | { status: "ready"; items: Item[] }>({ status: "loading" });
 
@@ -31,12 +31,12 @@ export function ExternalHighlightsCard() {
     return () => { cancelled = true; };
   }, []);
 
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready" || (hideWhenEmpty && state.items.length === 0)) return null;
 
   return (
     <section className="my-6 rounded-2xl border border-abys-cream-border bg-abys-cream/70 p-5" data-testid="external-highlights-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold tracking-widest text-abys-muted">{t(locale, "dash.external.title")}</p>
+        <p className="text-sm font-semibold text-abys-navy">{t(locale, "dash.external.title")}</p>
         <Link href="/dashboard/external-sources" className="text-sm font-medium text-abys-accent hover:underline">{t(locale, "dash.external.open")}</Link>
       </div>
       {state.items.length === 0 ? (

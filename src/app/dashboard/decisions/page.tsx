@@ -170,13 +170,10 @@ export default function DecisionsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "decisions.eyebrow")}
-        title={t(locale, "decisions.title")}
-        accent={t(locale, "decisions.titleAccent")}
         desc={t(locale, "decisions.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 space-y-6 max-w-4xl">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 space-y-6 max-w-6xl">
         <div className="flex items-center gap-3">
           <button
             onClick={() => setShowAnalyzer(!showAnalyzer)}
@@ -310,7 +307,7 @@ export default function DecisionsPage() {
 
         {decidedCases.length > 0 && (
           <div>
-            <p className="text-xs tracking-widest text-abys-muted font-semibold mb-3 mt-8">
+            <p className="text-sm font-semibold text-abys-navy mb-3 mt-8">
               {t(locale, "decisions.decidedHeading")}
             </p>
             <div className="space-y-2">
@@ -323,7 +320,7 @@ export default function DecisionsPage() {
                     className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 rounded-xl border border-abys-cream-border bg-abys-cream/50 px-4 sm:px-5 py-3 opacity-70"
                   >
                     <span
-                      className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 shrink-0"
+                      className="text-[10px] font-semibold rounded-full px-2 py-1 shrink-0"
                       style={{ color: meta.color, background: meta.soft }}
                     >
                       {severityText(locale, c.severity)}
@@ -386,7 +383,7 @@ function Analyzer({ sector, onDone }: { sector: Sector; onDone: () => void }) {
   return (
     <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-6 space-y-4">
       <div>
-        <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+        <p className="text-sm font-semibold text-abys-navy mb-2">
           {t(locale, "decisions.analyzer.dataHeading")}
         </p>
         {scenarios.length > 0 && (
@@ -398,7 +395,7 @@ function Analyzer({ sector, onDone }: { sector: Sector; onDone: () => void }) {
                 title={sc.description}
                 className="text-xs rounded-full px-3 py-1.5 border border-abys-ink/15 text-abys-ink hover:bg-white/60 transition-colors"
               >
-                📋 {sc.label}
+                {sc.label}
               </button>
             ))}
           </div>
@@ -415,7 +412,7 @@ function Analyzer({ sector, onDone }: { sector: Sector; onDone: () => void }) {
       <div>
         <button
           onClick={() => setShowConstraints((v) => !v)}
-          className="text-xs tracking-widest text-abys-muted font-semibold flex items-center gap-1"
+          className="text-sm font-semibold text-abys-navy flex items-center gap-1"
         >
           {formatMessage(locale, "decisions.analyzer.constraintsHeading", {
             count: constraints.length,
@@ -554,7 +551,7 @@ function CaseCard({
         {/* Mobilde metin rozet/güven arasına sıkışmasın: kendi satırına iner. */}
         <div className="flex flex-wrap sm:flex-nowrap items-start gap-3" data-testid="case-card-header">
           <span
-            className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
+            className="text-[10px] font-semibold rounded-full px-2 py-1 mt-0.5 shrink-0"
             style={{ color: meta.color, background: meta.soft }}
           >
             {severityText(locale, c.severity)}
@@ -642,7 +639,7 @@ function ConfidencePanel({
   );
   return (
     <div>
-      <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+      <p className="text-sm font-semibold text-abys-navy mb-2">
         {t(locale, "decisions.confidenceHeading")}
       </p>
       <div className="flex items-center gap-3 mb-1.5">
@@ -697,7 +694,7 @@ function EvidencePanel({ c, defaultOpen }: { c: DecisionCase; defaultOpen: boole
     <div>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="text-xs tracking-widest text-abys-muted font-semibold mb-2 flex items-center gap-1"
+        className="text-sm font-semibold text-abys-navy mb-2 flex items-center gap-1"
       >
         {formatMessage(locale, "decisions.evidenceHeading", { count: c.evidence.length })}{" "}
         {open ? "−" : "+"}
@@ -728,7 +725,7 @@ function EvidencePanel({ c, defaultOpen }: { c: DecisionCase; defaultOpen: boole
 
           {c.assumptions.length > 0 && (
             <div>
-              <p className="text-xs text-abys-muted font-semibold mb-1">
+              <p className="text-sm font-semibold text-abys-navy mb-1">
                 {t(locale, "decisions.assumptionsHeading")}
               </p>
               <ul className="text-sm text-abys-ink list-disc list-inside space-y-0.5">
@@ -741,7 +738,7 @@ function EvidencePanel({ c, defaultOpen }: { c: DecisionCase; defaultOpen: boole
 
           {c.historicalComparison && (
             <div>
-              <p className="text-xs text-abys-muted font-semibold mb-1">
+              <p className="text-sm font-semibold text-abys-navy mb-1">
                 {t(locale, "decisions.historicalHeading")}
               </p>
               <p className="text-sm text-abys-ink">{localizeServerText(c.historicalComparison, locale)}</p>
@@ -757,7 +754,7 @@ function CounterfactualPanel({ c }: { c: DecisionCase }) {
   const locale = useLocale();
   return (
     <div className="rounded-lg border border-abys-critical/25 bg-abys-critical/5 px-4 py-3.5">
-      <p className="text-xs tracking-widest font-semibold mb-2" style={{ color: "var(--abys-critical)" }}>
+      <p className="text-xs font-semibold mb-2" style={{ color: "var(--abys-critical)" }}>
         {t(locale, "decisions.counterfactualHeading")}
       </p>
       <p className="text-sm text-abys-ink mb-2">{localizeServerText(c.counterfactual.narrative, locale)}</p>
@@ -968,7 +965,7 @@ function CausalPanel({ c, serverMode }: { c: DecisionCase; serverMode: boolean }
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs tracking-widest text-abys-muted font-semibold">
+        <p className="text-sm font-semibold text-abys-navy">
           {t(locale, "decisions.causal.heading")}{" "}
           {links ? formatMessage(locale, "decisions.causal.count", { count: links.length }) : ""}
         </p>
@@ -1424,7 +1421,7 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
 function TraceSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">{title}</p>
+      <p className="text-sm font-semibold text-abys-navy mb-2">{title}</p>
       {children}
     </div>
   );
@@ -1531,7 +1528,7 @@ function OptionsPanel({
 
   return (
     <div>
-      <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+      <p className="text-sm font-semibold text-abys-navy mb-2">
         {t(locale, "decisions.options.feasibleHeading")}
       </p>
       <div className="space-y-2 mb-3">

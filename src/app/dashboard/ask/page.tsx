@@ -102,9 +102,6 @@ export default function AskPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "ask.eyebrow")}
-        title={t(locale, "ask.title")}
-        accent={t(locale, "ask.titleAccent")}
         desc={t(locale, "ask.subtitle")}
       />
 
@@ -144,7 +141,7 @@ export default function AskPage() {
         {res && (
           <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
             {res.synthesis === "llm" && (
-              <p className="text-[10px] font-semibold tracking-wide text-abys-muted mb-2">
+              <p className="text-[10px] font-semibold text-abys-muted mb-2">
                 {formatMessage(locale, "ask.synthesisBy", { provider: res.synthesisProvider || "LLM" })}
               </p>
             )}

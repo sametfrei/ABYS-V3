@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/PageHeader";
 import { clientErrorMessage } from "@/lib/client-error-message";
 import Link from "next/link";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
@@ -12,8 +13,6 @@ type Locale = "tr" | "en";
 function opsCopy(locale: Locale) {
   const k = (key: string) => t(locale, `ops.${key}` as ShellKey);
   return {
-    eyebrow: k("eyebrow"),
-    title: k("title"),
     subtitle: k("subtitle"),
     governance: k("governance"),
     principle: k("principle"),
@@ -195,12 +194,9 @@ export default function OperationsPage() {
   const ai = status?.ai;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10">
-      <div>
-        <p className="text-[10px] font-semibold tracking-[.24em] text-abys-accent">{c.eyebrow}</p>
-        <h1 className="mt-2 font-serif text-3xl text-abys-navy">{c.title}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-abys-muted">{c.subtitle}</p>
-      </div>
+    <div>
+      <PageHeader desc={c.subtitle} />
+      <div className="max-w-6xl px-4 pb-10 sm:px-6 lg:px-10">
 
       <section className="mt-7 rounded-2xl border border-abys-cream-border bg-white/70 p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -367,19 +363,19 @@ export default function OperationsPage() {
       </section>
 
       <section className="mt-6 rounded-2xl border border-abys-cream-border bg-white/70 p-5">
-        <p className="text-[10px] font-semibold tracking-[.2em] text-abys-accent">{c.architecture}</p>
+        <p className="text-[10px] font-semibold text-abys-accent">{c.architecture}</p>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {c.flow.map((item, i) => (
             <div
               key={item}
-              className="rounded-xl bg-abys-navy px-3 py-4 text-center text-xs font-semibold tracking-wide text-white"
+              className="rounded-xl bg-abys-navy px-3 py-4 text-center text-xs font-semibold text-white"
             >
               <span className="block text-[9px] text-white/50">0{i + 1}</span>
               {item}
             </div>
           ))}
         </div>
-        <p className="mt-4 text-[10px] font-semibold tracking-[.2em] text-abys-accent">{c.governance}</p>
+        <p className="mt-4 text-[10px] font-semibold text-abys-accent">{c.governance}</p>
         <p className="mt-1 font-serif text-lg text-abys-navy">{c.principle}</p>
       </section>
 
@@ -397,6 +393,7 @@ export default function OperationsPage() {
           ))}
         </div>
       </section>
+      </div>
     </div>
   );
 }

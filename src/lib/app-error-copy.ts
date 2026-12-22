@@ -13,7 +13,7 @@ export interface AppErrorCopy {
 export function appErrorCopy(locale: Locale): AppErrorCopy {
   if (locale === "en") {
     return {
-      eyebrow: "UNEXPECTED ERROR",
+      eyebrow: "Unexpected error",
       title: "Something went wrong.",
       description:
         "Your request could not be completed. Your data is safe. You can try again or return to the Command Center.",
@@ -24,7 +24,7 @@ export function appErrorCopy(locale: Locale): AppErrorCopy {
   }
 
   return {
-    eyebrow: "BEKLENMEYEN HATA",
+    eyebrow: "Beklenmeyen hata",
     title: "Bir şeyler ters gitti.",
     description:
       "İşleminiz tamamlanamadı. Verileriniz korunuyor. Sayfayı yeniden deneyebilir ya da yönetim merkezine dönebilirsiniz.",

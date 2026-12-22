@@ -148,13 +148,10 @@ export default function MemoryPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "memory.eyebrow")}
-        title={t(locale, "memory.title")}
-        accent={t(locale, "memory.titleAccent")}
         desc={t(locale, "memory.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl space-y-6">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-6">
         {/* İstatistikler: yalnızca sunucu kayıtlarının sayımı */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <StatCard
@@ -272,7 +269,7 @@ function CaseRow({ r }: { r: ServerCase }) {
     <div className="rounded-xl border border-abys-cream-border bg-abys-cream px-5 py-4">
       <div className="flex items-start gap-3">
         <span
-          className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
+          className="text-[10px] font-semibold rounded-full px-2 py-1 mt-0.5 shrink-0"
           style={{ color: meta.color, background: meta.soft }}
         >
           {meta.label}
@@ -293,7 +290,7 @@ function CaseRow({ r }: { r: ServerCase }) {
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3.5">
-      <p className="font-serif text-2xl text-abys-navy">{value}</p>
+      <p className="text-2xl font-semibold tabular-nums text-abys-navy">{value}</p>
       <p className="text-xs text-abys-muted mt-0.5">{label}</p>
     </div>
   );
@@ -448,7 +445,7 @@ function DocumentsTab() {
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-        <p className="text-xs tracking-widest text-abys-muted font-semibold">
+        <p className="text-sm font-semibold text-abys-navy">
           {t(locale, "memory.docs.heading")}
         </p>
         <p className="text-xs text-abys-muted">
@@ -508,7 +505,7 @@ function DocumentsTab() {
       </div>
 
       <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-        <p className="text-xs tracking-widest text-abys-muted font-semibold">
+        <p className="text-sm font-semibold text-abys-navy">
           {t(locale, "memory.docs.fileHeading")}
         </p>
         <p className="text-xs text-abys-muted">
@@ -550,7 +547,7 @@ function DocumentsTab() {
       </div>
 
       <div>
-        <p className="text-xs tracking-widest text-abys-muted font-semibold mb-3">
+        <p className="text-sm font-semibold text-abys-navy mb-3">
           {docs
             ? formatMessage(locale, "memory.docs.listHeadingCount", { count: docs.length })
             : t(locale, "memory.docs.listHeading")}

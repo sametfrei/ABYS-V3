@@ -154,7 +154,7 @@ export function KpiDenominatorConfigPanel({ locale }: { locale: Locale }) {
   const input = "rounded-md border border-abys-cream-border bg-white/70 px-2 py-1 text-sm";
   return (
     <section data-testid="kpi-denominator-config" className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-      <h2 className="text-xs tracking-widest text-abys-muted font-semibold">{t(locale, "kpiDenominator.heading")}</h2>
+      <h2 className="text-sm font-semibold text-abys-navy">{t(locale, "kpiDenominator.heading")}</h2>
       <p className="text-sm text-abys-muted">{t(locale, "kpiDenominator.help")}</p>
       <p className="text-xs text-abys-muted" data-testid="denominator-average-note">{t(locale, "kpiDenominator.averageNote")}</p>
       {items.map((item) => {

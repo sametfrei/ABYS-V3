@@ -276,13 +276,10 @@ export default function AlertsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "alerts.eyebrow")}
-        title={t(locale, "alerts.title")}
-        accent={t(locale, "alerts.titleAccent")}
         desc={t(locale, "alerts.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-2xl space-y-3">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-3">
         {session && (
           <div className="rounded-xl border border-abys-accent/25 bg-white/70 p-4 flex flex-wrap items-center gap-2">
             <button
@@ -340,7 +337,7 @@ export default function AlertsPage() {
                 className="w-full flex items-start gap-3 px-5 py-4 text-left"
               >
                 <span
-                  className="text-[10px] font-semibold tracking-wide rounded-full px-2 py-1 mt-0.5 shrink-0"
+                  className="text-[10px] font-semibold rounded-full px-2 py-1 mt-0.5 shrink-0"
                   style={{ color: meta.color, background: meta.soft }}
                 >
                   {codeLabel(locale, "alerts.severity", s.severity)}
@@ -366,7 +363,7 @@ export default function AlertsPage() {
                 <div className="px-5 pb-5 border-t border-abys-ink/10 pt-4">
                    {s.recommendedAction && (
                     <>
-                      <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+                      <p className="text-sm font-semibold text-abys-navy mb-2">
                         {t(locale, "alerts.recommendedAction")}
                       </p>
                       <p className="text-sm text-abys-ink mb-4">{s.recommendedAction}</p>
@@ -400,7 +397,7 @@ export default function AlertsPage() {
                       )}
                     </div>
                   )}
-                   <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">{t(locale, "alerts.sources")}</p>
+                   <p className="text-sm font-semibold text-abys-navy mb-2">{t(locale, "alerts.sources")}</p>
                   <ul className="text-sm text-abys-ink mb-4 list-disc list-inside">
                     {s.sources.map((src) => (
                       <li key={src}>{src}</li>
@@ -486,7 +483,7 @@ function SignalTriagePlan({
 
   return (
     <div className="mb-4 rounded-lg border border-abys-cream-border bg-white/55 p-3 space-y-2">
-      <p className="text-[11px] tracking-widest font-semibold text-abys-muted">{t(locale, "alerts.assignmentHeading")}</p>
+      <p className="text-xs font-semibold text-abys-navy">{t(locale, "alerts.assignmentHeading")}</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-[11px] text-abys-muted">
           {t(locale, "alerts.assignee")}
@@ -592,7 +589,7 @@ function WarRoom({ signalId }: { signalId: string }) {
 
   return (
     <div>
-      <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">{t(locale, "alerts.warRoom")}</p>
+      <p className="text-sm font-semibold text-abys-navy mb-2">{t(locale, "alerts.warRoom")}</p>
       {notes.length === 0 && <p className="text-xs text-abys-muted mb-3">{t(locale, "alerts.noNotes")}</p>}
       <div className="space-y-2 mb-3">
         {notes.map((note) => (

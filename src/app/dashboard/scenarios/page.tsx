@@ -313,13 +313,10 @@ export default function ScenariosPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "scenarios.eyebrow")}
-        title={t(locale, "scenarios.title")}
-        accent={t(locale, "scenarios.titleAccent")}
         desc={t(locale, "scenarios.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-3xl space-y-6">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-6">
         {error && <p className="text-sm text-abys-critical bg-abys-critical-soft rounded-lg p-3">{error}</p>}
         {templates === null && (
           <p className="text-sm text-abys-muted">{t(locale, "scenarios.loading")}</p>
@@ -484,7 +481,7 @@ export default function ScenariosPage() {
             <div className="rounded-xl border border-abys-accent/25 bg-white/70 p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p className="text-xs tracking-widest text-abys-muted font-semibold">
+                  <p className="text-sm font-semibold text-abys-navy">
                     {t(locale, "scenarios.twinHeading")}
                   </p>
                   <p className="text-[11px] text-abys-muted mt-1">
@@ -546,7 +543,7 @@ export default function ScenariosPage() {
             </div>
 
             <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-              <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+              <p className="text-sm font-semibold text-abys-navy mb-2">
                 {t(locale, "scenarios.sensitivityHeading")}
               </p>
               <ul className="space-y-1 mb-4">
@@ -558,7 +555,7 @@ export default function ScenariosPage() {
                 ))}
               </ul>
 
-              <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+              <p className="text-sm font-semibold text-abys-navy mb-2">
                 {t(locale, "scenarios.provenanceHeading")}
               </p>
               <p className="text-xs text-abys-muted mb-1">
@@ -586,7 +583,7 @@ export default function ScenariosPage() {
                   })}
                 </p>
               )}
-              <p className="text-xs tracking-widest text-abys-muted font-semibold mb-1">
+              <p className="text-sm font-semibold text-abys-navy mb-1">
                 {t(locale, "scenarios.limitsHeading")}
               </p>
               <ul className="space-y-0.5">
@@ -613,7 +610,7 @@ function SimulationPanel({ sim, texts }: { sim: Simulation; texts: ReturnType<ty
   const peak = Math.max(...sim.histogram.map((x) => x.count), 1);
   return (
     <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-      <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+      <p className="text-sm font-semibold text-abys-navy mb-2">
         {t(locale, "scenarios.sim.heading")}
       </p>
       <div className="grid grid-cols-3 gap-3 mb-3">
@@ -659,7 +656,7 @@ function SimulationPanel({ sim, texts }: { sim: Simulation; texts: ReturnType<ty
           />
         ))}
       </div>
-      <p className="text-[11px] tracking-widest text-abys-muted font-semibold mt-4 mb-1">
+      <p className="text-[11px] text-abys-muted font-semibold mt-4 mb-1">
         {t(locale, "scenarios.sim.assumptionsHeading")}
       </p>
       <ul className="space-y-0.5">

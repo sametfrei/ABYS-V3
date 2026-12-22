@@ -100,7 +100,7 @@ function FindingList({ title, items, locale, sources }: { title: string; items: 
   if (items.length === 0) return null;
   return (
     <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-      <h2 className="mb-3 text-xs font-semibold tracking-widest text-abys-muted">{title}</h2>
+      <h2 className="mb-3 text-sm font-semibold text-abys-navy">{title}</h2>
       <ul className="m-0 list-none space-y-2 p-0">
         {items.map((f) => (
           <li key={f.id} className="text-sm leading-relaxed text-abys-ink">
@@ -275,7 +275,7 @@ function ToolPanel({ tool, naceCode, problemId, locale, onClose, onRun, baseline
               )}
               {result.recommendation && (
                 <div className="rounded-lg border border-abys-navy/20 bg-abys-cream p-3 text-xs">
-                  <p className="mb-1 font-semibold tracking-widest text-abys-muted">{tx(locale, "si.tool.recommendation")}</p>
+                  <p className="mb-1 font-semibold text-abys-muted">{tx(locale, "si.tool.recommendation")}</p>
                   <p className="text-sm font-semibold text-abys-navy">{result.recommendation.title}</p>
                   <p className="mt-1 text-abys-ink">{result.recommendation.detail}</p>
                   <p className="mt-2 text-abys-muted">
@@ -297,7 +297,7 @@ function ToolPanel({ tool, naceCode, problemId, locale, onClose, onRun, baseline
               )}
               {run.dataSource !== "sample" && baselines.filter((b) => b.toolId === tool.id && b.runId !== run.id).length > 0 && (
                 <div className="rounded-lg border border-abys-accent/30 bg-white p-3 text-xs" data-testid="si-measure">
-                  <p className="mb-1 font-semibold tracking-widest text-abys-muted">{tx(locale, "si.tool.measureTitle")}</p>
+                  <p className="mb-1 font-semibold text-abys-muted">{tx(locale, "si.tool.measureTitle")}</p>
                   <p className="text-abys-muted">{tx(locale, "si.tool.measureHint")}</p>
                   {measured ? (
                     <p role="status" className="mt-2 text-abys-ink"><strong>{tx(locale, "si.tool.measured")}:</strong> {measured.note}</p>
@@ -374,7 +374,7 @@ function Wizard({ locale, catalog, initialCode, onSaved }: { locale: Locale; cat
   return (
     <div className="space-y-5" data-testid="si-wizard">
       <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-        <h2 className="text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.step1")}</h2>
+        <h2 className="text-sm font-semibold text-abys-navy">{tx(locale, "si.step1")}</h2>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx(locale, "si.searchPlaceholder")} aria-label={tx(locale, "si.searchPlaceholder")} className="w-full rounded-lg border border-abys-cream-border bg-white/80 px-3 py-2 text-sm" />
         {query.trim() && matches.length === 0 && (
           <p role="status" className="text-xs text-abys-muted">{tx(locale, "si.searchNoResults")}</p>
@@ -406,7 +406,7 @@ function Wizard({ locale, catalog, initialCode, onSaved }: { locale: Locale; cat
 
       {code && (
         <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 grid gap-3 sm:grid-cols-2">
-          <h2 className="text-xs font-semibold tracking-widest text-abys-muted sm:col-span-2">{tx(locale, "si.step2")}</h2>
+          <h2 className="text-sm font-semibold text-abys-navy sm:col-span-2">{tx(locale, "si.step2")}</h2>
           <label className="text-xs text-abys-muted">{tx(locale, "si.scale")}
             <select value={scale} onChange={(e) => setScale(e.target.value)} className="mt-1 block w-full rounded-lg border border-abys-cream-border bg-white/80 px-3 py-2 text-sm text-abys-ink">
               {["micro", "small", "medium", "large"].map((v) => <option key={v} value={v}>{tx(locale, `si.scale.${v}`)}</option>)}
@@ -431,7 +431,7 @@ function Wizard({ locale, catalog, initialCode, onSaved }: { locale: Locale; cat
       )}
       {sectorViewState(viewStatus, view !== null) === "ready" && view && (
         <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-          <h2 className="text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.step3")}</h2>
+          <h2 className="text-sm font-semibold text-abys-navy">{tx(locale, "si.step3")}</h2>
           <p className="text-sm text-abys-ink">{view.dossier.summary}</p>
           <p className="text-xs text-abys-muted">{tx(locale, "si.pickPriorities")}</p>
           <ul className="m-0 list-none space-y-2 p-0">
@@ -544,8 +544,8 @@ export default function SectorIntelPage() {
 
   return (
     <div>
-      <PageHeader eyebrow={tx(locale, "si.eyebrow")} title={tx(locale, "si.title")} accent={tx(locale, "si.titleAccent")} desc={tx(locale, "si.subtitle")} />
-      <div className="max-w-5xl space-y-5 px-4 pb-16 sm:px-6 lg:px-10">
+      <PageHeader desc={tx(locale, "si.subtitle")} />
+      <div className="max-w-6xl space-y-5 px-4 pb-16 sm:px-6 lg:px-10">
         {catalogFailed && (
           <div role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
             <p>{tx(locale, "si.loadFailed")}</p>
@@ -599,7 +599,7 @@ export default function SectorIntelPage() {
 
             {view.dossier.problems.length > 0 && (
               <section className="rounded-xl border border-abys-navy/30 bg-white/70 p-5 space-y-3" data-testid="si-clarity">
-                <h2 className="text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.clarityTitle")}</h2>
+                <h2 className="text-sm font-semibold text-abys-navy">{tx(locale, "si.clarityTitle")}</h2>
                 {clarity.length > 0 && (
                   <ol className="m-0 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-abys-ink">
                     {clarity.map((f) => <li key={f.id}>{f.text} <EvidenceBadge locale={locale} finding={f} sources={sources} /></li>)}
@@ -618,7 +618,7 @@ export default function SectorIntelPage() {
 
             {view.dossier.problems.length > 0 && (
               <section className="space-y-3" aria-label={tx(locale, "si.topProblems")}>
-                <h2 className="text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.topProblems")}</h2>
+                <h2 className="text-sm font-semibold text-abys-navy">{tx(locale, "si.topProblems")}</h2>
                 {problems.map((p) => {
                   const isPriority = !browseCode && focus?.priorities.includes(p.id);
                   return (
@@ -635,7 +635,7 @@ export default function SectorIntelPage() {
                         <div className="sm:col-span-2"><dt className="inline font-semibold text-abys-muted">{tx(locale, "si.chain.kpi")}: </dt><dd className="inline text-abys-ink">{p.successKpi}</dd></div>
                       </dl>
                       <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold text-abys-muted">{tx(locale, "si.chain.solution")}:</span>
+                        <span className="text-sm font-semibold text-abys-navy">{tx(locale, "si.chain.solution")}:</span>
                         {p.toolIds.length === 0 && <span className="text-xs text-abys-muted">{tx(locale, "si.noTool")}</span>}
                         {p.toolIds.map((id) => {
                           const tool = toolById.get(id);
@@ -658,7 +658,7 @@ export default function SectorIntelPage() {
             )}
 
             <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-              <h2 className="mb-3 text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.questions")}</h2>
+              <h2 className="mb-3 text-sm font-semibold text-abys-navy">{tx(locale, "si.questions")}</h2>
               <ul className="m-0 list-none space-y-2 p-0">
                 {view.dossier.questions.map((q) => (
                   <li key={q.id} className="flex flex-wrap items-center gap-2 text-sm text-abys-ink">
@@ -680,7 +680,7 @@ export default function SectorIntelPage() {
               <FindingList title={tx(locale, "si.risks")} items={view.dossier.risks} locale={locale} sources={sources} />
               {view.dossier.outlook.length > 0 && (
                 <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-                  <h2 className="mb-3 text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.outlook")}</h2>
+                  <h2 className="mb-3 text-sm font-semibold text-abys-navy">{tx(locale, "si.outlook")}</h2>
                   <ul className="m-0 list-none space-y-2 p-0">
                     {[...view.dossier.outlook].sort((a, b) => a.horizon - b.horizon).map((o) => (
                       <li key={o.id} className="text-sm text-abys-ink"><span className="mr-2 font-mono text-xs text-abys-muted">{tx(locale, "si.months", { n: o.horizon })}</span>{o.text} <EvidenceBadge locale={locale} finding={o} sources={sources} /></li>
@@ -692,7 +692,7 @@ export default function SectorIntelPage() {
 
             {view.dossier.kpis.length > 0 && (
               <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 space-y-3">
-                <h2 className="text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.kpis")}</h2>
+                <h2 className="text-sm font-semibold text-abys-navy">{tx(locale, "si.kpis")}</h2>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
                     <tbody>{view.dossier.kpis.map((k) => <tr key={k.name} className="border-t border-abys-cream-border"><td className="py-1.5 pr-3 font-semibold text-abys-navy">{k.name}</td><td className="py-1.5 pr-3 font-mono text-abys-ink">{k.formula}</td><td className="py-1.5 text-abys-muted">{k.why}</td></tr>)}</tbody>
@@ -708,7 +708,7 @@ export default function SectorIntelPage() {
 
             {view.sources.length > 0 && (
               <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5" data-testid="si-sources">
-                <h2 className="mb-3 text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.sources")}</h2>
+                <h2 className="mb-3 text-sm font-semibold text-abys-navy">{tx(locale, "si.sources")}</h2>
                 <ul className="m-0 list-none space-y-3 p-0">
                   {view.sources.map((s) => (
                     <li key={s.id} className="text-xs">
@@ -730,7 +730,7 @@ export default function SectorIntelPage() {
 
             {recent.length > 0 && (
               <section className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-                <h2 className="mb-2 text-xs font-semibold tracking-widest text-abys-muted">{tx(locale, "si.recent")}</h2>
+                <h2 className="mb-2 text-sm font-semibold text-abys-navy">{tx(locale, "si.recent")}</h2>
                 <ul className="m-0 list-none space-y-1 p-0 text-xs text-abys-ink">
                   {recent.map((r) => (
                     <li key={r.id}>{new Date(r.createdAt).toLocaleString(locale === "tr" ? "tr-TR" : "en-GB")} · {r.toolId} · {tx(locale, r.dataSource === "sample" ? "si.recentSample" : r.dataSource === "connected" ? "si.recentConnected" : "si.recentUpload")}{r.caseId ? ` · ${tx(locale, "si.recentCase")}` : ""}</li>

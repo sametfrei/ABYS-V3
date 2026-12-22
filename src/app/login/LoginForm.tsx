@@ -109,7 +109,7 @@ export function LoginForm({
             <span className="font-serif text-2xl tracking-tight text-abys-navy">ABYS</span>
           </div>
 
-          <p className="mt-12 text-[11px] font-semibold tracking-[0.28em] text-abys-accent-soft">
+          <p className="mt-12 text-[11px] font-semibold text-abys-accent-soft">
             {t(locale, "login.brandKicker")}
           </p>
           <h1 className="mt-5 max-w-md font-serif text-5xl leading-[1.08]">
@@ -122,18 +122,13 @@ export function LoginForm({
 
         <ul className="relative mt-12 space-y-4 text-sm text-abys-cream/80">
           {(["login.point1", "login.point2", "login.point3"] as const).map(
-            (key, index) => (
-              <li key={key} className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-abys-cream/25 text-[10px] font-semibold tracking-wide">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <span>{t(locale, key)}</span>
-              </li>
+            (key) => (
+              <li key={key} className="border-t border-abys-cream/15 pt-4">{t(locale, key)}</li>
             )
           )}
         </ul>
 
-        <p className="relative text-[11px] tracking-wide text-abys-cream/45">
+        <p className="relative text-[11px] text-abys-cream/45">
           © 2026 ABYS
         </p>
       </section>
@@ -144,13 +139,13 @@ export function LoginForm({
             <LogoMark className="h-11 w-11" />
             <div>
               <p className="font-serif text-2xl leading-none text-abys-navy">ABYS</p>
-              <p className="mt-1 text-[10px] font-semibold tracking-[0.22em] text-abys-muted">
+              <p className="mt-1 text-[10px] font-semibold text-abys-muted">
                 {t(locale, "login.brandKicker")}
               </p>
             </div>
           </div>
 
-          <p className="text-[11px] font-semibold tracking-[0.24em] text-abys-accent">
+          <p className="text-[11px] font-semibold text-abys-accent">
             {t(locale, "login.formKicker")}
           </p>
           <h2 className="mt-3 font-serif text-4xl leading-tight text-abys-navy">
@@ -165,7 +160,7 @@ export function LoginForm({
             <div>
               <label
                 htmlFor="email"
-                className="mb-2 block text-xs font-semibold tracking-wide text-abys-navy"
+                className="mb-2 block text-xs font-semibold text-abys-navy"
               >
                 {t(locale, "login.email")}
               </label>
@@ -196,7 +191,7 @@ export function LoginForm({
             <div>
               <label
                 htmlFor="password"
-                className="mb-2 block text-xs font-semibold tracking-wide text-abys-navy"
+                className="mb-2 block text-xs font-semibold text-abys-navy"
               >
                 {t(locale, "login.password")}
               </label>
@@ -240,7 +235,7 @@ export function LoginForm({
 
             {mfaRequired && (
               <div>
-                <label htmlFor="mfa-code" className="mb-2 block text-xs font-semibold tracking-wide text-abys-navy">
+                <label htmlFor="mfa-code" className="mb-2 block text-xs font-semibold text-abys-navy">
                   {t(locale, "mfa.code")}
                 </label>
                 <input

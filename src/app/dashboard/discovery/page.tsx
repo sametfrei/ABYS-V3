@@ -555,13 +555,10 @@ export default function DiscoveryPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "discovery.eyebrow")}
-        title={t(locale, "discovery.title")}
-        accent={t(locale, "discovery.titleAccent")}
         desc={t(locale, "discovery.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-4xl space-y-5">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-5">
         {error && (
           <p role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
             {error}
@@ -580,14 +577,14 @@ export default function DiscoveryPage() {
               {data.primary ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs tracking-widest text-abys-accent font-semibold">
+                    <p className="text-xs text-abys-accent font-semibold">
                       {t(locale, "discovery.primaryHeading")}
                     </p>
                     <span className="text-[11px] text-abys-muted">
                       {formatMessage(locale, "discovery.confidence", { value: data.confidence })}
                     </span>
                   </div>
-                  <p className="font-serif text-2xl text-abys-navy mt-1">
+                  <p className="text-2xl font-semibold tabular-nums text-abys-navy mt-1">
                     {packName(data.catalog, data.primary.packId, data.primary.label, locale)}
                   </p>
                   <p className="text-sm text-abys-muted">
@@ -608,7 +605,7 @@ export default function DiscoveryPage() {
                       {t(locale, "discovery.diversified")}
                     </p>
                   )}
-                  <p className="text-[11px] tracking-widest text-abys-muted font-semibold mt-4 mb-1">
+                  <p className="text-[11px] text-abys-muted font-semibold mt-4 mb-1">
                     {t(locale, "discovery.evidenceHeading")}
                   </p>
                   <ul className="space-y-0.5 list-none p-0 m-0">
@@ -647,7 +644,7 @@ export default function DiscoveryPage() {
             <div className="rounded-xl border border-abys-accent/25 bg-white/70 p-5 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs tracking-widest text-abys-accent font-semibold">
+                  <p className="text-xs text-abys-accent font-semibold">
                     {t(locale, "discovery.contextHeading")}
                   </p>
                   <p className="text-sm text-abys-ink mt-1">
@@ -761,7 +758,7 @@ export default function DiscoveryPage() {
               <div className="rounded-xl border border-abys-warning/30 bg-white/70 p-5 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-xs tracking-widest text-abys-warning font-semibold">
+                    <p className="text-xs text-abys-warning font-semibold">
                       {t(locale, "discovery.draftHeading")}
                     </p>
                     <p className="text-sm text-abys-ink mt-1">
@@ -828,7 +825,7 @@ export default function DiscoveryPage() {
 
             {data.rankings.length > 1 && (
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-                <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+                <p className="text-sm font-semibold text-abys-navy mb-2">
                   {t(locale, "discovery.alternativesHeading")}
                 </p>
                 <ul className="space-y-1 list-none p-0 m-0">
@@ -843,7 +840,7 @@ export default function DiscoveryPage() {
             )}
 
             <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 overflow-x-auto">
-              <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+              <p className="text-sm font-semibold text-abys-navy mb-2">
                 {t(locale, "discovery.kpiHeading")}
               </p>
               {data.kpis.length === 0 ? (
@@ -936,7 +933,7 @@ export default function DiscoveryPage() {
             {data.concepts.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-                  <p className="text-xs tracking-widest text-abys-muted font-semibold mb-1">
+                  <p className="text-sm font-semibold text-abys-navy mb-1">
                     {t(locale, "discovery.conceptsHeading")}
                   </p>
                   <p className="text-[10px] text-abys-muted mb-3">{t(locale, "discovery.conceptsHint")}</p>
@@ -961,7 +958,7 @@ export default function DiscoveryPage() {
                 </div>
 
                 <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-                  <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+                  <p className="text-sm font-semibold text-abys-navy mb-2">
                     {t(locale, "discovery.modelsHeading")}
                   </p>
                   {data.businessModelHints.length === 0 ? (
@@ -986,7 +983,7 @@ export default function DiscoveryPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-                <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+                <p className="text-sm font-semibold text-abys-navy mb-2">
                   {t(locale, "discovery.schemaHeading")}
                 </p>
                 {data.observedSchema.length === 0 ? (
@@ -1016,10 +1013,10 @@ export default function DiscoveryPage() {
                 )}
               </div>
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-                <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+                <p className="text-sm font-semibold text-abys-navy mb-2">
                   {t(locale, "discovery.graphHeading")}
                 </p>
-                <p className="font-serif text-2xl text-abys-navy">
+                <p className="text-2xl font-semibold tabular-nums text-abys-navy">
                   {formatMessage(locale, "discovery.graphCounts", {
                     nodes: data.graphSummary.coverage.nodeCount,
                     edges: data.graphSummary.coverage.edgeCount,
@@ -1032,15 +1029,15 @@ export default function DiscoveryPage() {
                 </p>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                   <div className="rounded-lg bg-white/60 px-2 py-2">
-                    <p className="font-serif text-lg text-abys-navy">{data.graphSummary.coverage.multiSourceNodeCount}</p>
+                    <p className="text-lg font-semibold tabular-nums text-abys-navy">{data.graphSummary.coverage.multiSourceNodeCount}</p>
                     <p className="text-[10px] text-abys-muted">{t(locale, "discovery.multiSource")}</p>
                   </div>
                   <div className="rounded-lg bg-white/60 px-2 py-2">
-                    <p className="font-serif text-lg text-abys-navy">{data.graphSummary.resolution.strongLinkRecords}</p>
+                    <p className="text-lg font-semibold tabular-nums text-abys-navy">{data.graphSummary.resolution.strongLinkRecords}</p>
                     <p className="text-[10px] text-abys-muted">{t(locale, "discovery.strongIdentity")}</p>
                   </div>
                   <div className="rounded-lg bg-white/60 px-2 py-2">
-                    <p className="font-serif text-lg text-abys-navy">{data.graphSummary.resolution.sourceScopedRecords}</p>
+                    <p className="text-lg font-semibold tabular-nums text-abys-navy">{data.graphSummary.resolution.sourceScopedRecords}</p>
                     <p className="text-[10px] text-abys-muted">{t(locale, "discovery.sourceScoped")}</p>
                   </div>
                 </div>
@@ -1053,7 +1050,7 @@ export default function DiscoveryPage() {
                 <p className="text-[10px] text-abys-muted mt-2">{localizeServerText(data.graphSummary.provenance.note, locale)}</p>
               </div>
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-                <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+                <p className="text-sm font-semibold text-abys-navy mb-2">
                   {t(locale, "discovery.goldenHeading")}
                 </p>
                 {goldenRecordsError ? (
@@ -1103,7 +1100,7 @@ export default function DiscoveryPage() {
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-xs tracking-widest text-abys-muted font-semibold">
+                    <p className="text-sm font-semibold text-abys-navy">
                       {t(locale, "discovery.policyHeading")}
                     </p>
                     <p className="text-[11px] text-abys-muted mt-1">
@@ -1187,7 +1184,7 @@ export default function DiscoveryPage() {
               </div>
               <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <p className="text-xs tracking-widest text-abys-muted font-semibold">
+                  <p className="text-sm font-semibold text-abys-navy">
                     {t(locale, "discovery.twinHeading")}
                   </p>
                   <label className="text-[10px] text-abys-muted">
@@ -1212,15 +1209,15 @@ export default function DiscoveryPage() {
                   <>
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="rounded-lg bg-white/60 px-2 py-2">
-                        <p className="font-serif text-lg text-abys-navy">{digitalTwin.coverage.canonicalEntities}</p>
+                        <p className="text-lg font-semibold tabular-nums text-abys-navy">{digitalTwin.coverage.canonicalEntities}</p>
                         <p className="text-[10px] text-abys-muted">{t(locale, "discovery.twinCanonical")}</p>
                       </div>
                       <div className="rounded-lg bg-white/60 px-2 py-2">
-                        <p className="font-serif text-lg text-abys-navy">{digitalTwin.operations.orderCount}</p>
+                        <p className="text-lg font-semibold tabular-nums text-abys-navy">{digitalTwin.operations.orderCount}</p>
                         <p className="text-[10px] text-abys-muted">{t(locale, "discovery.twinOrders")}</p>
                       </div>
                       <div className="rounded-lg bg-white/60 px-2 py-2">
-                        <p className="font-serif text-lg text-abys-navy">{digitalTwin.risks.length}</p>
+                        <p className="text-lg font-semibold tabular-nums text-abys-navy">{digitalTwin.risks.length}</p>
                         <p className="text-[10px] text-abys-muted">{t(locale, "discovery.twinRisks")}</p>
                       </div>
                     </div>
@@ -1276,7 +1273,7 @@ export default function DiscoveryPage() {
             </div>
 
             <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 text-xs text-abys-muted space-y-1">
-              <p className="text-[11px] tracking-widest font-semibold">
+              <p className="text-[11px] font-semibold">
                 {t(locale, "discovery.inputsHeading")}
               </p>
               <p>
@@ -1296,7 +1293,7 @@ export default function DiscoveryPage() {
               </p>
               {data.missingInformation.length > 0 && (
                 <>
-                  <p className="pt-2 text-[11px] tracking-widest font-semibold">
+                  <p className="pt-2 text-[11px] font-semibold">
                     {t(locale, "discovery.missingHeading")}
                   </p>
                   <ul className="space-y-0.5">

@@ -71,20 +71,17 @@ export default function ReportsPage() {
     <div>
       <div className="no-print">
         <PageHeader
-          eyebrow={t(locale, "reports.eyebrow")}
-          title={t(locale, "reports.title")}
-          accent={t(locale, "reports.titleAccent")}
           desc={t(locale, "reports.subtitle")}
         />
 
-        <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-3xl space-y-12">
+        <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-12">
            <p className="text-sm text-abys-muted">{t(locale, "reports.kpi.serverSourceHint")}</p>
            {actionError && (
              <p role="alert" className="text-sm text-abys-critical bg-abys-critical-soft rounded-lg p-3">{actionError}</p>
            )}
 
            <div>
-            <p className="text-xs tracking-widest text-abys-muted font-semibold mb-4">
+            <p className="text-sm font-semibold text-abys-navy mb-4">
               {t(locale, "reports.dailyHeading")}
             </p>
             <div className="space-y-3" aria-busy={status === "loading"}>
@@ -155,7 +152,7 @@ export default function ReportsPage() {
 
        {printTarget && (
         <div className="print-area p-12">
-          <p className="text-xs tracking-widest text-gray-500 font-semibold mb-2">
+          <p className="text-xs text-gray-500 font-semibold mb-2">
             {t(locale, "reports.printHeader")}
           </p>
           <h1 className="text-2xl font-serif mb-1">{printTarget.title}</h1>

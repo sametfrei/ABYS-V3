@@ -6,7 +6,7 @@ import { appErrorCopy } from "../src/lib/app-error-copy";
 describe("application error boundary copy TR/EN", () => {
   it("provides complete English recovery copy without Turkish text", () => {
     const copy = appErrorCopy("en");
-    expect(copy.eyebrow).toBe("UNEXPECTED ERROR");
+    expect(copy.eyebrow).toBe("Unexpected error");
     expect(copy.title).toBe("Something went wrong.");
     expect(copy.description).toContain("Your data is safe.");
     expect(copy.retry).toBe("Try again");
@@ -17,7 +17,7 @@ describe("application error boundary copy TR/EN", () => {
 
   it("keeps the complete Turkish recovery copy", () => {
     const copy = appErrorCopy("tr");
-    expect(copy.eyebrow).toBe("BEKLENMEYEN HATA");
+    expect(copy.eyebrow).toBe("Beklenmeyen hata");
     expect(copy.title).toBe("Bir şeyler ters gitti.");
     expect(copy.description).toContain("Verileriniz korunuyor.");
     expect(copy.retry).toBe("Yeniden dene");

@@ -249,13 +249,10 @@ export default function OptionsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={t(locale, "options.eyebrow")}
-        title={t(locale, "options.title")}
-        accent={t(locale, "options.titleAccent")}
         desc={t(locale, "options.subtitle")}
       />
 
-      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-5xl space-y-6">
+      <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-6">
         {error && (
           <p role="alert" className="rounded-xl border border-abys-critical/40 bg-abys-critical-soft px-4 py-3 text-sm text-abys-critical">
             {error}
@@ -264,7 +261,7 @@ export default function OptionsPage() {
 
         <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
           <div className="flex items-center justify-between mb-3">
-            <p className="text-xs tracking-widest text-abys-muted font-semibold">
+            <p className="text-sm font-semibold text-abys-navy">
               {t(locale, "options.criteriaHeading")}
             </p>
             <button onClick={addCriterion} className="text-xs rounded-full border border-abys-accent/40 text-abys-accent px-3 py-1 hover:bg-abys-accent-soft">
@@ -314,7 +311,7 @@ export default function OptionsPage() {
 
         <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5 overflow-x-auto">
           <div className="flex items-center justify-between mb-3">
-            <p className="text-xs tracking-widest text-abys-muted font-semibold">
+            <p className="text-sm font-semibold text-abys-navy">
               {t(locale, "options.optionsHeading")}
             </p>
             <button onClick={addOption} className="text-xs rounded-full border border-abys-accent/40 text-abys-accent px-3 py-1 hover:bg-abys-accent-soft">
@@ -387,7 +384,7 @@ export default function OptionsPage() {
 
         {result && (
           <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
-            <p className="text-xs tracking-widest text-abys-muted font-semibold mb-2">
+            <p className="text-sm font-semibold text-abys-navy mb-2">
               {t(locale, "options.resultHeading")}
             </p>
             <table className="w-full text-sm">
@@ -430,7 +427,7 @@ export default function OptionsPage() {
         <div className="rounded-xl border border-abys-cream-border bg-abys-cream p-5">
           <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
             <div>
-              <p className="text-xs tracking-widest text-abys-muted font-semibold">
+              <p className="text-sm font-semibold text-abys-navy">
                 {t(locale, "options.allocationHeading")}
               </p>
               <p className="text-[11px] text-abys-muted mt-1">

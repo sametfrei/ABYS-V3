@@ -31,7 +31,7 @@ describe("P0.6 — TAIS çekirdekte değil, sektör bağlamı sızmaz", () => {
     const page = readFileSync(path.join(SRC, "app/dashboard/page.tsx"), "utf8");
     const uses = page.match(/<StoreNetworkOverview\b/g) ?? [];
     expect(uses).toHaveLength(1);
-    expect(page).toMatch(/session\.sectorId === "retail" && <StoreNetworkOverview \/>/);
+    expect(page).toMatch(/session\.sectorId === "retail" && <StoreNetworkOverview hideWhenSingle \/>/);
   });
 
   it("yönetici ana ekranında kurumun öncelikleri (Komuta Merkezi) dış gelişmelerden önce gelir", () => {
