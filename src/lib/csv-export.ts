@@ -42,6 +42,11 @@ export function csvCell(value: unknown, locale: CsvLocale): string {
 
 /** BOM'lu, CRLF satırlı CSV metni. */
 export function toCsv(rows: unknown[][], locale: CsvLocale): string {
+  return `\uFEFF${csvRows(rows, locale)}`;
+}
+
+/** Başlıksız satır parçası: büyük dosyalar parça parça yazılır. */
+export function csvRows(rows: unknown[][], locale: CsvLocale): string {
   const separator = locale === "tr" ? ";" : ",";
-  return `\uFEFF${rows.map((row) => row.map((c) => csvCell(c, locale)).join(separator)).join("\r\n")}`;
+  return rows.map((row) => row.map((c) => csvCell(c, locale)).join(separator)).join("\r\n");
 }

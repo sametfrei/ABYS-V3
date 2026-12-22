@@ -20,14 +20,15 @@ const { ERP12_TEMPLATES } = await import("../src/lib/connectors/templates/erp12-
 
 const ORG = "org-accuracy";
 let sales = "";
+let inventory = "";
 const line = (pid: string, day: string, qty: number, readAt: string): CanonicalRecord => ({
   entity: "order_line", externalId: `${pid}-${day}`, sourceUpdatedAt: readAt,
   fields: { productId: pid, order_date: `${day}T00:00:00.000Z`, quantity: qty, line_amount: qty * 10, unit_cost: 7, currency: "TRY" },
 });
-const commit = async (records: CanonicalRecord[], readCount = records.length) => {
-  const row = (await getConnectorConfig(ORG, sales))!;
+const commit = async (records: CanonicalRecord[], readCount = records.length, configId = sales) => {
+  const row = (await getConnectorConfig(ORG, configId))!;
   return commitConnectorSync({
-    orgId: ORG, configId: sales, configName: row.name, config: row.config, runId: await startSyncRun(ORG, sales), records, rejected: [],
+    orgId: ORG, configId, configName: row.name, config: row.config, runId: await startSyncRun(ORG, configId), records, rejected: [],
     pages: 1, readCount, skippedCount: 0, checkpoint: null, warnings: [], sourceSchema: [], mappingSuggestions: [],
   });
 };
@@ -39,7 +40,7 @@ const qty = async (id: string) =>
 beforeAll(async () => {
   await migrate();
   await getDb().query("INSERT INTO organizations (id, name, sector_id) VALUES ($1,'Dükkan','retail')", [ORG]);
-  sales = (await ensureErp12Connectors(ORG)).sales;
+  ({ sales, inventory } = await ensureErp12Connectors(ORG));
 });
 afterAll(async () => {
   await getDb().close();
@@ -67,6 +68,22 @@ describe("ERP12 aktarım doğruluğu", () => {
     expect(await history()).toBe(7);
     await commit([line("9", "2026-12-17", 1, T3), d18, line("2", "2026-12-18", 3, "2026-12-20T11:00:00.000Z"), d19]);
     expect(await qty("2-2026-12-18")).toBe("3");
+  });
+
+  it("stok hareketi kalmayan ürün sıfırlanır; boş veya kırpılmış okuma kanıt sayılmaz", async () => {
+    const stock = (pid: string, quantity: number): CanonicalRecord => ({ entity: "inventory", externalId: `s${pid}`, sourceUpdatedAt: null, fields: { productId: pid, quantity, unit_cost: 7, currency: "TRY" } });
+    await commit([stock("1", 5), stock("2", 8)], 2, inventory);
+    await commit([], 0, inventory);
+    await commit([stock("1", 5)], 100_000, inventory);
+    expect(await qty("s2")).toBe("8");
+    const cleared = await commit([stock("1", 5)], 1, inventory);
+    expect(cleared.warnings.join()).toContain("1 ürünün stok hareketi");
+    expect([await qty("s1"), await qty("s2")]).toEqual(["5", "0"]);
+    const before = await history();
+    await commit([stock("1", 5)], 1, inventory);
+    expect(await history()).toBe(before);
+    await commit([stock("1", 5), stock("2", 3)], 2, inventory);
+    expect(await qty("s2")).toBe("3");
   });
 
   it("5.000'den fazla ürün için satır sınırı yeterlidir", () => {

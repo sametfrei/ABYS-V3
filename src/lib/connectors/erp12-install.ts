@@ -109,6 +109,7 @@ function templateFingerprint(config: Partial<SqlConnectorConfig>): string {
     config.skipUnchanged ?? false,
     config.dayWindow?.batchRows ?? null,
     config.dayWindow?.clearMissing ?? false,
+    config.clearMissingStock ?? false,
     // JSONB anahtar sırasını değiştirir; karşılaştırma sıradan bağımsız olmalı.
     Object.entries(config.fieldMap ?? {}).sort(([a], [b]) => a.localeCompare(b)),
   ]);

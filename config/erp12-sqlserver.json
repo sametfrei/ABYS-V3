@@ -42,7 +42,8 @@
         "currency": "currency"
       },
       "maxRows": 100000,
-      "skipUnchanged": true
+      "skipUnchanged": true,
+      "clearMissingStock": true
     },
     {
       "name": "ERP12 günlük satış özeti",

@@ -70,6 +70,7 @@ export const ERP12_TEMPLATES: Erp12ConnectorTemplate[] = [
       "entity": "inventory",
       "maxRows": 100000,
       "skipUnchanged": true,
+      "clearMissingStock": true,
       "idField": "id",
       "fieldMap": {
         "productId": "product_id",

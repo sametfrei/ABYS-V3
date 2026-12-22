@@ -90,6 +90,37 @@ describe("GET /api/source-records", () => {
     expect(await ids("inventory", "gizli")).toEqual([]);
   });
 
+  it("gün aralığıyla süzer, sıralar ve süzgeçteki bütün kayıtları indirir", async () => {
+    state.session = { role: "ceo", orgId: ORG, userId: "u", displayName: "u" };
+    await upsertCanonicalRecords(ORG, configA, Array.from({ length: 5200 }, (_, i) => ({
+      entity: "order_line" as const, externalId: `L${String(i).padStart(5, "0")}`, sourceUpdatedAt: null,
+      fields: { productId: "P3", order_date: `2026-12-${String(1 + (i % 20)).padStart(2, "0")}T00:00:00.000Z`, quantity: i, line_amount: i * 1.5, ...(i === 5199 ? { note: "=1+1" } : {}) },
+    })));
+    await upsertCanonicalRecords(OTHER, configB, [{ entity: "order_line", externalId: "GIZLI", sourceUpdatedAt: null, fields: { productId: "X1", order_date: "2026-12-05T00:00:00.000Z", quantity: 1 } }]);
+    const base = `?configId=${configA}&entity=order_line`;
+    const get = async (q: string) => (await (await GET(req(base + q))).json()).records as { externalId: string; fields: { order_date: string; quantity: number } }[];
+    expect((await get("&limit=1"))[0].fields.order_date).toContain("2026-12-20");
+    expect(new Set((await get("&from=2026-12-05&to=2026-12-05&limit=100")).map((r) => r.fields.order_date))).toEqual(new Set(["2026-12-05T00:00:00.000Z"]));
+    expect((await get("&sort=quantity&dir=desc&limit=2")).map((r) => r.fields.quantity)).toEqual([5199, 5198]);
+    expect((await get("&sort=quantity&dir=asc&limit=2")).map((r) => r.fields.quantity)).toEqual([0, 1]);
+    const csv = async (q: string) => {
+      const res = await GET(req(base + q + "&format=csv"));
+      expect(res.headers.get("content-disposition")).toContain("abys-order_line-");
+      return (await res.text()).split("\r\n");
+    };
+    const all = await csv("");
+    expect(all).toHaveLength(5201);
+    expect(new Set(all).size).toBe(5201);
+    expect(all[0]).toContain("Ürün adı");
+    expect(all[2]).toBe("L00001;P3;2026-12-02;1;1,5;;Çikolata Bitter;");
+    expect(all[5200]).toContain("'=1+1");
+    expect(all.join()).not.toContain("GIZLI");
+    expect(await csv("&from=2026-12-05&to=2026-12-05")).toHaveLength(261);
+    const audit = await getDb().query<{ summary: string }>("SELECT summary FROM audit_events WHERE org_id = $1 AND type = 'source_records_exported' ORDER BY created_at", [ORG]);
+    expect(audit.rows[0].summary).toContain("5200");
+    for (const q of ["&from=2026-02-31", "&to=dün", "&sort=productId", "&sort=name'--"]) expect((await GET(req(base + encodeURI(q)))).status, q).toBe(400);
+  });
+
   it("başka kurumun bağlantısını 404 ile reddeder; geçersiz parametre 400", async () => {
     state.session = { role: "ceo", orgId: ORG, userId: "u", displayName: "u" };
     expect((await GET(req(`?configId=${configB}&entity=product`))).status).toBe(404);

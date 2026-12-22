@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { clientErrorMessage } from "@/lib/client-error-message";
-import { toCsv } from "@/lib/csv-export";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale, t, type Locale, type ShellKey } from "@/lib/i18n";
+import { DATED_ENTITIES, fieldLabel, orderFields, SORTABLE } from "@/lib/source-record-fields";
 
 interface SourceSummary {
   configId: string;
@@ -42,19 +42,7 @@ function entityLabel(locale: Locale, entity: string): string {
   return ENTITY_KEYS.has(entity) ? t(locale, `erpData.entity.${entity}` as ShellKey) : entity;
 }
 
-const FIELD_KEYS = new Set([
-  "name", "sku", "productId", "category", "order_date", "observed_at", "quantity", "unit_cost", "line_amount",
-  "currency", "net_sales", "cogs", "units_sold", "returned_units", "transactions", "metric", "value", "price",
-  "customerId", "email",
-]);
-/** Önemli alanlar başta; geri kalanlar sıklık sırasıyla. */
-const FIELD_ORDER = ["name", "productId", "sku", "category", "order_date", "observed_at", "metric", "quantity", "units_sold", "price", "unit_cost", "line_amount", "net_sales", "cogs", "value", "transactions", "returned_units"];
-
-function fieldLabel(locale: Locale, field: string): string {
-  return FIELD_KEYS.has(field) ? t(locale, `erpData.field.${field}` as ShellKey) : field;
-}
-
-/** CSV ve ipucu için ham metin. */
+/** İpucu için ham metin. */
 function cellText(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "object") return JSON.stringify(value);
@@ -77,15 +65,40 @@ function cellDisplay(locale: Locale, value: unknown): string {
   return cellText(value);
 }
 
+interface Request {
+  configId: string;
+  entity: string;
+  query: string;
+  from: string;
+  to: string;
+  sort: string;
+  dir: "asc" | "desc";
+  offset: number;
+}
+
+const START: Request = { configId: "", entity: "", query: "", from: "", to: "", sort: "", dir: "desc", offset: 0 };
+
+function toParams(r: Request): URLSearchParams {
+  const params = new URLSearchParams({ configId: r.configId, entity: r.entity });
+  if (r.query) params.set("q", r.query);
+  if (r.from) params.set("from", r.from);
+  if (r.to) params.set("to", r.to);
+  if (r.sort) {
+    params.set("sort", r.sort);
+    params.set("dir", r.dir);
+  }
+  return params;
+}
+
 /** ERP ve diğer kaynaklardan gelen kayıtların işlenmemiş, salt okunur görünümü. */
 export default function SourceDataPage() {
   const locale = useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
   const [sources, setSources] = useState<SourceSummary[] | null>(null);
-  const [configId, setConfigId] = useState("");
-  const [entity, setEntity] = useState("");
+  const [request, setRequest] = useState<Request>(START);
+  const { configId, entity, query, offset } = request;
   const [queryInput, setQueryInput] = useState("");
-  const [query, setQuery] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [range, setRange] = useState({ from: "", to: "" });
+  const [exporting, setExporting] = useState(false);
   const [page, setPage] = useState<{ records: SourceRecord[]; hasMore: boolean; productNames: Record<string, string> } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -113,8 +126,7 @@ export default function SourceDataPage() {
           .flatMap((s) => s.entities.map((e) => ({ configId: s.configId, ...e })))
           .sort((a, b) => b.count - a.count)[0];
         if (!best) return setLoading(false);
-        setConfigId(best.configId);
-        setEntity(best.entity);
+        setRequest({ ...START, configId: best.configId, entity: best.entity });
         const first = await fetchPage(new URLSearchParams({ configId: best.configId, entity: best.entity, limit: String(PAGE_SIZE) }));
         if (!cancelled) setPage({ records: first.records ?? [], hasMore: Boolean(first.hasMore), productNames: first.productNames ?? {} });
       })
@@ -128,20 +140,13 @@ export default function SourceDataPage() {
   }, [fetchPage]);
 
   const load = useCallback(
-    (next: { configId: string; entity: string; query: string; offset: number }) => {
-      setConfigId(next.configId);
-      setEntity(next.entity);
-      setQuery(next.query);
-      setOffset(next.offset);
+    (next: Request) => {
+      setRequest(next);
       setLoading(true);
       setError(null);
-      const params = new URLSearchParams({
-        configId: next.configId,
-        entity: next.entity,
-        limit: String(PAGE_SIZE),
-        offset: String(next.offset),
-      });
-      if (next.query) params.set("q", next.query);
+      const params = toParams(next);
+      params.set("limit", String(PAGE_SIZE));
+      params.set("offset", String(next.offset));
       fetchPage(params)
         .then((body) => {
           setPage({ records: body.records ?? [], hasMore: Boolean(body.hasMore), productNames: body.productNames ?? {} });
@@ -157,11 +162,7 @@ export default function SourceDataPage() {
   const columns = useMemo(() => {
     const counts = new Map<string, number>();
     for (const r of page?.records ?? []) for (const k of Object.keys(r.fields)) counts.set(k, (counts.get(k) ?? 0) + 1);
-    const rank = (k: string) => (FIELD_ORDER.includes(k) ? FIELD_ORDER.indexOf(k) : FIELD_ORDER.length);
-    return [...counts.entries()]
-      .sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([k]) => k)
-      .slice(0, 14);
+    return orderFields(counts).slice(0, 14);
   }, [page]);
 
   const show = (record: SourceRecord, field: string) => {
@@ -170,16 +171,25 @@ export default function SourceDataPage() {
     return name ? `${name} (${cellText(raw)})` : cellDisplay(locale, raw);
   };
 
-  const downloadCsv = () => {
-    const header = [t(locale, "erpData.id"), ...columns.map((c) => fieldLabel(locale, c)), t(locale, "erpData.updated"), t(locale, "erpData.received")];
-    const rows = (page?.records ?? []).map((r) => [r.externalId, ...columns.map((c) => r.fields[c]), r.sourceUpdatedAt, r.syncedAt]);
-    const blob = new Blob([toCsv([header, ...rows], locale === "en" ? "en" : "tr")], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `abys-${entity}-${offset + 1}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const downloadCsv = async () => {
+    setExporting(true);
+    setError(null);
+    try {
+      const params = toParams(request);
+      params.set("format", "csv");
+      const res = await fetch(`/api/source-records?${params.toString()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "");
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `abys-${entity}-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(clientErrorMessage(err, t(locale, "erpData.failed")));
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -208,7 +218,8 @@ export default function SourceDataPage() {
                       aria-pressed={active}
                       onClick={() => {
                         setQueryInput("");
-                        load({ configId: s.configId, entity: e.entity, query: "", offset: 0 });
+                        setRange({ from: "", to: "" });
+                        load({ ...START, configId: s.configId, entity: e.entity });
                       }}
                       className={`rounded-lg border px-3 py-1.5 text-left text-xs transition-colors ${
                         active ? "border-abys-navy bg-abys-navy text-white" : "border-abys-cream-border bg-white/70 text-abys-ink hover:border-abys-navy/40"
@@ -230,7 +241,7 @@ export default function SourceDataPage() {
               className="flex flex-wrap items-end gap-2"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (configId && entity) load({ configId, entity, query: queryInput.trim().slice(0, 80), offset: 0 });
+                if (configId && entity) load({ ...request, ...range, query: queryInput.trim().slice(0, 80), offset: 0 });
               }}
             >
               <label className="text-xs text-abys-muted">
@@ -244,8 +255,22 @@ export default function SourceDataPage() {
                   className="mt-1 block w-64 rounded-lg border border-abys-cream-border bg-white px-3 py-1.5 text-sm text-abys-ink"
                 />
               </label>
+              {DATED_ENTITIES.has(entity) &&
+                (["from", "to"] as const).map((side) => (
+                  <label key={side} className="text-xs text-abys-muted">
+                    {t(locale, side === "from" ? "erpData.from" : "erpData.to")}
+                    <input
+                      type="date"
+                      value={range[side]}
+                      min={side === "to" ? range.from || undefined : undefined}
+                      max={side === "from" ? range.to || undefined : undefined}
+                      onChange={(event) => setRange((r) => ({ ...r, [side]: event.target.value }))}
+                      className="mt-1 block rounded-lg border border-abys-cream-border bg-white px-3 py-1.5 text-sm text-abys-ink"
+                    />
+                  </label>
+                ))}
               <button type="submit" disabled={loading} className="rounded-lg bg-abys-navy px-3 py-1.5 text-sm text-white disabled:opacity-50">
-                {t(locale, "erpData.search")}
+                {t(locale, "erpData.apply")}
               </button>
               {currentEntity && (
                 <span className="ml-auto text-xs text-abys-muted">
@@ -259,7 +284,7 @@ export default function SourceDataPage() {
         {error && <p role="alert" className="text-sm text-abys-critical">{error}</p>}
         {loading && <p className="text-sm text-abys-muted">{t(locale, "erpData.loading")}</p>}
 
-        {page && !loading && page.records.length === 0 && query && <p className="text-sm text-abys-muted">{t(locale, "erpData.noMatch")}</p>}
+        {page && !loading && page.records.length === 0 && (query || request.from || request.to) && <p className="text-sm text-abys-muted">{t(locale, "erpData.noMatch")}</p>}
 
         {page && page.records.length > 0 && (
           <>
@@ -269,7 +294,20 @@ export default function SourceDataPage() {
                   <tr>
                     <th className="px-2 py-2 text-left font-medium">{t(locale, "erpData.id")}</th>
                     {columns.map((c) => (
-                      <th key={c} className="px-2 py-2 text-left font-medium" title={c}>{fieldLabel(locale, c)}</th>
+                      <th key={c} scope="col" className="px-2 py-2 text-left font-medium" title={c} aria-sort={request.sort === c ? (request.dir === "asc" ? "ascending" : "descending") : undefined}>
+                        {SORTABLE.has(c) ? (
+                          <button
+                            type="button"
+                            disabled={loading}
+                            onClick={() => load({ ...request, sort: c, dir: request.sort === c && request.dir === "desc" ? "asc" : "desc", offset: 0 })}
+                            className="whitespace-nowrap font-medium hover:text-abys-navy"
+                          >
+                            {fieldLabel(locale, c)} <span aria-hidden>{request.sort === c ? (request.dir === "asc" ? "▲" : "▼") : "↕"}</span>
+                          </button>
+                        ) : (
+                          fieldLabel(locale, c)
+                        )}
+                      </th>
                     ))}
                     <th className="px-2 py-2 text-left font-medium">{t(locale, "erpData.updated")}</th>
                   </tr>
@@ -297,7 +335,7 @@ export default function SourceDataPage() {
               <button
                 type="button"
                 disabled={loading || offset === 0}
-                onClick={() => load({ configId, entity, query, offset: Math.max(0, offset - PAGE_SIZE) })}
+                onClick={() => load({ ...request, offset: Math.max(0, offset - PAGE_SIZE) })}
                 className="rounded-lg border border-abys-cream-border px-3 py-1.5 disabled:opacity-40"
               >
                 {t(locale, "erpData.prev")}
@@ -305,14 +343,14 @@ export default function SourceDataPage() {
               <button
                 type="button"
                 disabled={loading || !page.hasMore}
-                onClick={() => load({ configId, entity, query, offset: offset + PAGE_SIZE })}
+                onClick={() => load({ ...request, offset: offset + PAGE_SIZE })}
                 className="rounded-lg border border-abys-cream-border px-3 py-1.5 disabled:opacity-40"
               >
                 {t(locale, "erpData.next")}
               </button>
               <span className="text-abys-muted">{fill(t(locale, "erpData.page"), { from: offset + 1, to: offset + page.records.length })}</span>
-              <button type="button" onClick={downloadCsv} className="ml-auto text-abys-navy underline">
-                {t(locale, "erpData.csv")}
+              <button type="button" disabled={exporting} onClick={() => void downloadCsv()} className="ml-auto text-abys-navy underline disabled:opacity-50">
+                {t(locale, exporting ? "erpData.exporting" : "erpData.csv")}
               </button>
             </div>
           </>

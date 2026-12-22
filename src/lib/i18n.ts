@@ -138,6 +138,13 @@ export type ShellKey =
   | "nav.group.admin"
   | "nav.quick"
   | "erpData.title"
+  | "erpData.from"
+  | "erpData.to"
+  | "erpData.apply"
+  | "erpData.exporting"
+  | "erpData.productName"
+  | "api.sourceRecords.tooMany"
+  | "audit.type.source_records_exported"
   | "erpData.titleAccent"
   | "erpData.subtitle"
   | "erpData.source"
@@ -3200,6 +3207,13 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "nav.group.data": { tr: "Veri ve Bağlantılar", en: "Data & Connections" },
   "nav.group.admin": { tr: "Kurum ve Yönetim", en: "Organization & Admin" },
   "nav.quick": { tr: "Hızlı erişim", en: "Quick access" },
+  "erpData.from": { tr: "Başlangıç", en: "From" },
+  "erpData.to": { tr: "Bitiş", en: "To" },
+  "erpData.apply": { tr: "Göster", en: "Show" },
+  "erpData.exporting": { tr: "Dosya hazırlanıyor…", en: "Preparing the file…" },
+  "erpData.productName": { tr: "Ürün adı", en: "Product name" },
+  "api.sourceRecords.tooMany": { tr: "{count} kayıt tek dosya için çok fazla (en fazla {max}). Tarih aralığını daraltın.", en: "{count} records are too many for one file (at most {max}). Narrow the date range." },
+  "audit.type.source_records_exported": { tr: "Kaynak kayıtları dışa aktarıldı", en: "Source records exported" },
   "erpData.title": { tr: "Kaynaktan gelen", en: "Data as it came" },
   "erpData.titleAccent": { tr: "veriler", en: "from your systems" },
   "erpData.subtitle": { tr: "ERP ve diğer bağlantılardan alınan kayıtlar, işlenmeden önceki halleriyle. Salt okunurdur; kayıtlar değiştirilmez.", en: "Records received from your ERP and other connections, before any processing. Read-only; records are never changed." },
@@ -3219,7 +3233,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "erpData.prev": { tr: "Önceki", en: "Previous" },
   "erpData.next": { tr: "Sonraki", en: "Next" },
   "erpData.page": { tr: "{from}–{to}. kayıtlar", en: "Records {from}–{to}" },
-  "erpData.csv": { tr: "Bu sayfayı CSV indir", en: "Download this page as CSV" },
+  "erpData.csv": { tr: "Tümünü indir (Excel)", en: "Download all (Excel)" },
   "erpData.entity.product": { tr: "Ürünler", en: "Products" },
   "erpData.entity.inventory": { tr: "Stok", en: "Inventory" },
   "erpData.entity.order_line": { tr: "Satış satırları", en: "Sales lines" },

@@ -185,6 +185,11 @@ export interface SqlConnectorConfig {
    * (iptal edilen fiş) sıfırlanır.
    */
   dayWindow?: { batchRows: number; clearMissing?: boolean };
+  /**
+   * Sorgu her turda stokun TAMAMINI döndürür: sonuçta artık bulunmayan ürünün
+   * (bütün fişleri iptal edilmiş) saklı miktarı sıfırlanır.
+   */
+  clearMissingStock?: boolean;
 }
 
 /**

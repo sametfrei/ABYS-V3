@@ -1,4 +1,6 @@
 import { getDb, migrate } from "../client";
+import { DATED_ENTITIES, orderFields, SORTABLE } from "@/lib/source-record-fields";
+import { field, numeric, SALE_DAY } from "./sales-facts";
 
 /**
  * ERP/kaynak sistemlerden alınan kayıtların işlenmemiş (kanonik alanlarıyla)
@@ -75,15 +77,33 @@ export async function sourceBelongsToOrg(orgId: string, configId: string): Promi
   return r.rows.length > 0;
 }
 
-export async function listSourceRecords(
-  orgId: string,
-  params: { configId: string; entity: string; query?: string; limit: number; offset: number }
-): Promise<{ records: SourceRecordRow[]; hasMore: boolean; productNames: Record<string, string> }> {
-  await migrate();
-  const q = searchPattern(params.query?.trim() ?? "");
+export interface SourceRecordFilter {
+  configId: string;
+  entity: string;
+  query?: string;
+  /** Dahil gün aralığı (YYYY-MM-DD); yalnızca günü olan türlerde. */
+  from?: string;
+  to?: string;
+}
+
+/** Satış günü ifadesi dizinlidir; diğer günlü türler (günlük özet) az satırlıdır. */
+const dayOf = (entity: string) => (entity === "order_line" ? SALE_DAY : `left(${field("observed_at", "order_date", "orderDate", "date")}, 10)`);
+
+/** Liste ve indirme aynı süzgeci kullanır. Tablo takma adı `r`; parametreler $1'den başlar. */
+async function recordFilter(orgId: string, f: SourceRecordFilter): Promise<{ where: string; values: unknown[] }> {
+  const values: unknown[] = [orgId, f.configId, f.entity];
+  const add = (v: unknown) => `$${values.push(v)}`;
+  // Tür sabit yazılırsa planlayıcı satış günü dizinini (kısmi dizin) kullanabilir.
+  let where = `r.org_id = $1 AND r.config_id = $2 AND r.entity = $3${f.entity === "order_line" ? " AND r.entity = 'order_line'" : ""}`;
+  if (DATED_ENTITIES.has(f.entity)) {
+    if (f.from) where += ` AND ${dayOf(f.entity)} >= ${add(f.from)}`;
+    if (f.to) where += ` AND ${dayOf(f.entity)} <= ${add(f.to)}`;
+  }
+  const q = searchPattern(f.query?.trim() ?? "");
+  if (!q) return { where, values };
   // Satış/stok kayıtlarında yalnızca ürün kodu vardır: ada uyan ürünlerin kodlarıyla da aranır.
   let productIds: string[] = [];
-  if (q && params.entity !== "product") {
+  if (f.entity !== "product") {
     const products = await getDb().query<{ external_id: string }>(
       `SELECT DISTINCT external_id FROM connector_records
         WHERE org_id = $1 AND entity = 'product'
@@ -92,6 +112,26 @@ export async function listSourceRecords(
     );
     productIds = products.rows.map((r) => r.external_id);
   }
+  where += ` AND ((r.data->'fields')::text ~* ${add(q)} OR r.data->'fields'->>'productId' = ANY(${add(productIds)}::text[]))`;
+  return { where, values };
+}
+
+/** Yalnızca SORTABLE listesindeki alan adları SQL'e girer. Boş değerler sonda. */
+function orderBy(entity: string, sort: string | undefined, dir: "asc" | "desc"): string {
+  const kind = sort ? SORTABLE.get(sort) : undefined;
+  if (sort && kind) {
+    const raw = field(sort);
+    return `${kind === "number" ? numeric(raw) : raw} ${dir === "asc" ? "ASC" : "DESC"} NULLS LAST, r.external_id`;
+  }
+  return DATED_ENTITIES.has(entity) ? `${dayOf(entity)} DESC, r.external_id` : "r.synced_at DESC, r.external_id DESC";
+}
+
+export async function listSourceRecords(
+  orgId: string,
+  params: SourceRecordFilter & { sort?: string; dir?: "asc" | "desc"; limit: number; offset: number }
+): Promise<{ records: SourceRecordRow[]; hasMore: boolean; productNames: Record<string, string> }> {
+  await migrate();
+  const { where, values } = await recordFilter(orgId, params);
   const rows = await getDb().query<{
     external_id: string;
     entity: string;
@@ -99,14 +139,12 @@ export async function listSourceRecords(
     source_updated_at: string | Date | null;
     synced_at: string | Date;
   }>(
-    `SELECT external_id, entity, data, source_updated_at, synced_at
-       FROM connector_records
-      WHERE org_id = $1 AND config_id = $2 AND entity = $3
-        AND ($4 = '' OR (data->'fields')::text ~* $4
-             OR data->'fields'->>'productId' = ANY($7::text[]))
-      ORDER BY synced_at DESC, external_id DESC
-      LIMIT $5 OFFSET $6`,
-    [orgId, params.configId, params.entity, q, params.limit + 1, params.offset, productIds]
+    `SELECT r.external_id, r.entity, r.data, r.source_updated_at, r.synced_at
+       FROM connector_records r
+      WHERE ${where}
+      ORDER BY ${orderBy(params.entity, params.sort, params.dir ?? "desc")}
+      LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+    [...values, params.limit + 1, params.offset]
   );
   const records = rows.rows.slice(0, params.limit).map((r) => {
     const data = typeof r.data === "string" ? JSON.parse(r.data) : r.data;
@@ -132,4 +170,57 @@ export async function listSourceRecords(
     for (const n of names.rows) if (n.name) productNames[n.external_id] = n.name;
   }
   return { records, hasMore: rows.rows.length > params.limit, productNames };
+}
+
+/** Tek dosyada en fazla satır: Excel ve az bellekli bilgisayar sorunsuz açabilsin. */
+export const MAX_EXPORT_ROWS = 300_000;
+const EXPORT_CHUNK = 5000;
+
+export interface SourceExport {
+  total: number;
+  columns: string[];
+  /** Ürün kaydı dışındaki türlerde ürün kodunun yanına adı da yazılır. */
+  withProductName: boolean;
+  rows: AsyncGenerator<{ externalId: string; productName: string | null; fields: Record<string, unknown>; sourceUpdatedAt: string | null }[]>;
+}
+
+/** Süzgece uyan bütün kayıtlar, kaynak kimliği sırasıyla parça parça (sayfa kaydırması yoktur; her satır bir kez okunur). */
+export async function exportSourceRecords(orgId: string, f: SourceRecordFilter): Promise<SourceExport> {
+  await migrate();
+  const { where, values } = await recordFilter(orgId, f);
+  const count = await getDb().query<{ n: number }>(`SELECT count(*)::int AS n FROM connector_records r WHERE ${where}`, values);
+  const total = count.rows[0]?.n ?? 0;
+  if (total > MAX_EXPORT_ROWS) return { total, columns: [], withProductName: false, rows: (async function* () {})() };
+  const keys = await getDb().query<{ k: string; n: number }>(
+    `SELECT k, count(*)::int AS n FROM connector_records r CROSS JOIN LATERAL jsonb_object_keys(r.data->'fields') AS k WHERE ${where} GROUP BY k`,
+    values
+  );
+  const columns = orderFields(new Map(keys.rows.map((r) => [r.k, r.n])));
+  const withProductName = f.entity !== "product" && columns.includes("productId");
+  const names = new Map<string, string>();
+  if (withProductName) {
+    const products = await getDb().query<{ external_id: string; name: string | null }>(
+      "SELECT external_id, data->'fields'->>'name' AS name FROM connector_records WHERE org_id = $1 AND entity = 'product' ORDER BY synced_at",
+      [orgId]
+    );
+    for (const p of products.rows) if (p.name) names.set(p.external_id, p.name);
+  }
+  async function* rows() {
+    let after = "";
+    for (;;) {
+      const page = await getDb().query<{ external_id: string; data: { fields?: Record<string, unknown> }; source_updated_at: string | Date | null }>(
+        `SELECT r.external_id, r.data, r.source_updated_at FROM connector_records r
+          WHERE ${where} AND r.external_id > $${values.length + 1} ORDER BY r.external_id LIMIT ${EXPORT_CHUNK}`,
+        [...values, after]
+      );
+      if (page.rows.length === 0) return;
+      after = page.rows[page.rows.length - 1].external_id;
+      yield page.rows.map((r) => {
+        const fields = r.data?.fields ?? {};
+        return { externalId: r.external_id, productName: names.get(String(fields.productId ?? "")) ?? null, fields, sourceUpdatedAt: iso(r.source_updated_at) };
+      });
+      if (page.rows.length < EXPORT_CHUNK) return;
+    }
+  }
+  return { total, columns, withProductName, rows: rows() };
 }

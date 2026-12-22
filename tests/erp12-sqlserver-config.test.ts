@@ -84,7 +84,7 @@ describe("ERP12 şablon modülü", () => {
       expect(t.config.updatedAtField).toBe(c.updatedAtField);
       expect(t.config.checkpointField).toBe(c.checkpointField);
       expect(t.config.kpiObservedAtField).toBe(c.kpiObservedAtField);
-      for (const k of ["maxRows", "skipUnchanged", "dayWindow"] as const) expect(t.config[k], k).toEqual((c as unknown as Record<string, unknown>)[k]);
+      for (const k of ["maxRows", "skipUnchanged", "dayWindow", "clearMissingStock"] as const) expect(t.config[k], k).toEqual((c as unknown as Record<string, unknown>)[k]);
       expect(validateSqlConfig(t.config)).toEqual([]);
     }
   });

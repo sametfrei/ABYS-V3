@@ -7,9 +7,9 @@ import { getDb, migrate } from "../client";
  * bağlantılarını bulur ve toplamları SQL'de hesaplar (satır sınırı yoktur).
  */
 
-const field = (...names: string[]) => `COALESCE(${names.map((n) => `r.data->'fields'->>'${n}'`).join(", ")})`;
+export const field = (...names: string[]) => `COALESCE(${names.map((n) => `r.data->'fields'->>'${n}'`).join(", ")})`;
 /** Sayı olmayan metin hata vermez; NULL sayılır. */
-const numeric = (expr: string) => `CASE WHEN ${expr} ~ '^\\s*-?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?\\s*$' THEN (${expr})::float8 END`;
+export const numeric = (expr: string) => `CASE WHEN ${expr} ~ '^\\s*-?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?\\s*$' THEN (${expr})::float8 END`;
 
 const PRODUCT = field("productId", "product_id");
 /**

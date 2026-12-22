@@ -124,6 +124,22 @@ async function missingSaleLines(tx: Transaction, input: ConnectorSyncCommitInput
     }));
 }
 
+/** Tam stok okumasında artık gelmeyen ürün: miktar sıfırlanır. Boş ya da kırpılmış sonuç kanıt sayılmaz. */
+async function missingStock(tx: Transaction, input: ConnectorSyncCommitInput): Promise<CanonicalRecord[]> {
+  const { config } = input;
+  if (config.kind !== "sql" || !config.clearMissingStock || input.records.length === 0 || input.records.some((r) => r.entity !== "inventory")) return [];
+  if (!config.maxRows || input.readCount >= config.maxRows) return [];
+  const present = new Set([...input.records.map((r) => r.externalId), ...input.rejected.map((r) => r.sourceRef)]);
+  const stored = await tx.query<{ external_id: string; data: { fields?: CanonicalRecord["fields"] } }>(
+    `SELECT external_id, data FROM connector_records
+      WHERE org_id = $1 AND config_id = $2 AND entity = 'inventory' AND data->'fields'->>'quantity' IS DISTINCT FROM '0'`,
+    [input.orgId, input.configId]
+  );
+  return stored.rows
+    .filter((r) => !present.has(r.external_id))
+    .map((r) => ({ entity: "inventory" as const, externalId: r.external_id, sourceUpdatedAt: null, fields: { ...r.data.fields, quantity: 0 } }));
+}
+
 export async function commitConnectorSync(
   input: ConnectorSyncCommitInput
 ): Promise<ConnectorSyncCommitResult> {
@@ -160,10 +176,11 @@ export async function commitConnectorSync(
     }
 
     const cleared = await missingSaleLines(tx, input);
+    const clearedStock = await missingStock(tx, input);
     const upsert = await upsertCanonicalRecordsVersioned(
       input.orgId,
       input.configId,
-      [...input.records, ...cleared],
+      [...input.records, ...cleared, ...clearedStock],
       tx,
       { runId: input.runId, skipUnchanged: input.config.kind === "sql" && input.config.skipUnchanged === true }
     );
@@ -188,6 +205,7 @@ export async function commitConnectorSync(
     });
     const warnings = [...input.warnings, ...promotion.warnings];
     if (cleared.length > 0) warnings.push(`${cleared.length} satış satırı kaynakta artık yok (iptal/düzeltme); ABYS'de sıfırlandı.`);
+    if (clearedStock.length > 0) warnings.push(`${clearedStock.length} ürünün stok hareketi kaynakta kalmadı; stok sıfırlandı.`);
     if (integrity.flagged > 0) {
       warnings.push(
         `${integrity.flagged} kayıt bu kurumda bulunmayan bir varlığa referans veriyor (veri kalitesi kaydı açıldı; kayıtlar yazıldı)` +
