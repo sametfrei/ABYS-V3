@@ -49,5 +49,11 @@ Ayrıca: kurulumun ağ erişimi (ABYS sunucusundan ERP12 sunucusuna), kapsam (ha
 - [ ] Yabancı para birimli kayıtlarda kur kaynağı ve bülten tarihleri doğrulandı.
 - [ ] Kurum izolasyonu: başka kurum bu verileri göremiyor (tenant testi).
 
+## Kendi kendini denetleme
+- Kâr Merkezi, son 30 kapanmış günün her birinde ürün satırlarının toplamını ERP12 günlük satış özetiyle karşılaştırır
+  (tolerans: 1 TL veya binde 1, büyük olan). Tutmayan günler ekranda gösterilir.
+- `scripts/qa/mssql-import-check.ts` CI'da geçici bir SQL Server'a ERP12 biçimli sentetik veri yazar (6.000 ürün, 60 gün),
+  kurulum koduyla aktarır ve her günü karşılaştırır; fiş iptallerini de sınar. Gerçek bir ERP12 veritabanının yerine geçmez.
+
 ## Yapılmayanlar (kasıtlı)
 ERP12'ye yazma/komut adaptörü yoktur. Cari, tahsilat ve satın alma kayıtları henüz okunmaz.

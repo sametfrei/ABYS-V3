@@ -12,7 +12,15 @@ ABYS WINDOWS MASAÜSTÜ
   penceresinde açılır; tarayıcı veya komut penceresi açmanız gerekmez.
 - Yeni sürüm aynı yolla, eski kurulumun üstüne kurulur; veriler korunur.
 - Uygulama gereken yerel hizmeti ve boş bir yerel portu otomatik yönetir.
-- Pencere kapatıldığında yerel hizmet de durdurulur. Aynı anda ikinci ABYS örneği açılmaz.
+- ERP12 bağlı değilse pencere kapatıldığında yerel hizmet de durdurulur.
+- ERP12 bağlıysa pencere kapanınca ABYS saatin yanındaki simgede çalışmayı sürdürür ve
+  ERP12 verisini almaya devam eder. Simgeye tıklayınca pencere yeniden açılır; sağ tık >
+  "Tamamen kapat" ile durdurulur. Az bellekli bilgisayarda bu özellik kapalı gelir.
+- Ayarlar ABYS menüsünde (Alt tuşu) ve simgenin sağ tık menüsündedir: "Pencere
+  kapalıyken veri almayı sürdür", "Windows açılınca arka planda başlat" (kapalı gelir),
+  "Günlük bildirim göster". Bildirim günde en fazla bir kez, 08.00-20.00 arasında çıkar;
+  tutar ve ürün adı yazmaz.
+- Aynı anda ikinci ABYS örneği açılmaz.
 
 2) İlk giriş
 ------------
@@ -56,7 +64,8 @@ ABYS WINDOWS MASAÜSTÜ
 - Yeni kurulumda günlükler: %APPDATA%\ABYS\logs\desktop.log
 - Önceki sürümden yükseltilen kurulumda aynı klasörler %APPDATA%\TAIS ABYS altında kalır.
 - Kaldırma sırasında yerel veri otomatik silinmez.
-- Otomatik yedek: veritabanının kopyası günde bir kez (açılışta, gerekirse kapanışta)
+- Otomatik yedek: veritabanının kopyası günde bir kez (açılışta, gerekirse kapanışta;
+  ABYS hiç kapatılmıyorsa bilgisayar boştayken)
   %APPDATA%\ABYS\backups altına alınır; son 7 günlük yedek tutulur. Menü:
   ABYS > Yedekler > "Şimdi yedek al", "Yedekten geri yükle…", "Yedek klasörünü aç".
   Geri yükleme mevcut veriyi silmez, "geri yükleme öncesi" yedeği olarak saklar.
@@ -68,6 +77,9 @@ ABYS WINDOWS MASAÜSTÜ
   yalnızca siz onaylarsanız indirir, dosyanın özetini doğrular, verilerin yedeğini alır
   ve kurulumu başlatır.
   Elle denetim: ABYS > "Güncellemeleri denetle…".
+- Sorun olursa: ABYS > "Tanı dosyası oluştur" masaüstüne bir metin dosyası yazar. Dosya
+  hiçbir yere gönderilmez; parola, anahtar ve satış tutarı ayıklanır. Göndermeden önce
+  açıp bakabilirsiniz.
 - Kaynak koddan kullanılan ABYS-*.cmd dosyaları geliştirme/servis tanısı içindir;
   normal masaüstü kullanımında gerekli değildir. Eski TAIS-ABYS-*.cmd adları
   uyumluluk için yeni dosyalara yönlendirir.
