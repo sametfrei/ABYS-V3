@@ -85,7 +85,9 @@
     "app-builder-lib": {
       "@electron/asar": "4.3.4",
       "@electron/universal": "3.0.6",
-      "minimatch@^10": "11.0.10"
+      "minimatch@^10": "11.0.10",
+      "plist": "5.2.2",
+      "semver@~7.7": "7.8.6"
     },
     "@typescript-eslint/typescript-estree": {
       "minimatch@^11": "11.0.10"
