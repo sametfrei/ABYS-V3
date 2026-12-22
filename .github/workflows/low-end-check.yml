@@ -1,7 +1,7 @@
 name: ABYS ERP lock check
 
 # ABYS'in ERP okuması canlı kasa yazmalarını bekletiyor mu? Geçici bir SQL Server
-# konteynerine karşı ölçer (müşteri verisi yok).
+# konteynerine karşı ölçer (müşteri verisi yok). Aktarımın eksiksizliğini de aynı sunucuda doğrular.
 on:
   push:
     branches: [main, feat/ask-sector-context]
@@ -9,7 +9,14 @@ on:
       - "src/lib/connectors/sql-adapter.ts"
       - "src/lib/connectors/sql-target-policy.ts"
       - "src/lib/connectors/templates/erp12-sqlserver.ts"
+      - "src/lib/connectors/erp12-install.ts"
+      - "src/lib/connectors/scheduler.ts"
+      - "src/lib/connectors/sync-execution.ts"
+      - "src/lib/db/repos/connector-sync.ts"
+      - "src/lib/db/repos/connectors.ts"
+      - "src/lib/db/repos/sales-facts.ts"
       - "scripts/qa/mssql-lock-check.ts"
+      - "scripts/qa/mssql-import-check.ts"
       - ".github/workflows/low-end-check.yml"
   workflow_dispatch:
 
@@ -46,3 +53,8 @@ jobs:
         env:
           ABYS_SQL_CONNECTOR_HOST_POLICY: warn
         run: npx tsx scripts/qa/mssql-lock-check.ts
+      - name: Import a large ERP12-shaped shop and compare every day
+        env:
+          ABYS_SQL_CONNECTOR_HOST_POLICY: warn
+          ABYS_MIGRATION_18_APPROVED: "true"
+        run: npx tsx scripts/qa/mssql-import-check.ts

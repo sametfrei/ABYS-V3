@@ -87,6 +87,17 @@ export interface PeriodSummary {
   profitChangePct: number | null;
 }
 
+export interface CategorySummary {
+  /** null: kategorisi olmayan ürünler. */
+  name: string | null;
+  revenue: number;
+  sharePct: number;
+  profit: number | null;
+  marginPct: number | null;
+  /** Önceki 30 güne göre ciro değişimi; kıyas yoksa null. */
+  revenueChangePct: number | null;
+}
+
 export interface BusinessPulse {
   /** Kapanmış son satış günü. */
   asOf: string;
@@ -100,6 +111,10 @@ export interface BusinessPulse {
   month: PeriodSummary;
   /** Son 30 gün cirosunun maliyeti bilinen kısmı (%). */
   costCoveragePct: number;
+  /** Son 30 kapanmış gün (satışsız gün 0). */
+  daily: { date: string; revenue: number; profit: number }[];
+  /** Son 30 günün kategorileri, ciroya göre. */
+  categories: CategorySummary[];
   topProducts: { productId: string; name: string; revenue: number; units: number; profit: number | null }[];
   findings: Record<FindingKind, Finding[]>;
   totals: Record<FindingKind, { count: number; impact: number }>;
@@ -147,6 +162,55 @@ function period(daily: DailySales[], from: string, to: string, compare: { revenu
     revenueChangePct: compare ? changePct(s.revenue, compare.revenue) : null,
     profitChangePct: compare ? changePct(s.profit, compare.profit) : null,
   };
+}
+
+function summarizeCategories(products: PulseProduct[], comparable: boolean): CategorySummary[] {
+  const groups = new Map<string | null, { now: WindowSales; before: number }>();
+  for (const p of products) {
+    if (p.current.revenue === 0 && p.previous.revenue === 0) continue;
+    const name = p.category?.trim() || null;
+    const g = groups.get(name) ?? { now: emptyWindow(), before: 0 };
+    for (const k of ["units", "revenue", "costedUnits", "costedRevenue", "cost"] as const) g.now[k] += p.current[k];
+    g.before += p.previous.revenue;
+    groups.set(name, g);
+  }
+  const total = [...groups.values()].reduce((s, g) => s + g.now.revenue, 0);
+  return [...groups]
+    .map(([name, { now, before }]) => ({
+      name,
+      revenue: r2(now.revenue),
+      sharePct: total > 0 ? Math.round((now.revenue / total) * 1000) / 10 : 0,
+      profit: now.costedRevenue > 0 ? r2(now.costedRevenue - now.cost) : null,
+      marginPct: now.costedRevenue > 0 ? Math.round(((now.costedRevenue - now.cost) / now.costedRevenue) * 1000) / 10 : null,
+      revenueChangePct: comparable ? changePct(now.revenue, before) : null,
+    }))
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 12);
+}
+
+export interface Reconciliation {
+  days: number;
+  matched: number;
+  /** Kaynağın günlük toplamı ile ürün satırlarının toplamı tutmayan günler (yeniden eskiye). */
+  mismatches: { date: string; source: number; lines: number }[];
+}
+
+/**
+ * Kendi kendini denetleme: aynı ERP'den bağımsız gelen günlük satış özeti ile ürün
+ * satırlarının toplamı her gün için karşılaştırılır. Kuruş farkı sayılmaz.
+ */
+export function reconcileDaily(daily: DailySales[], source: Map<string, number>, from: string, to: string): Reconciliation | null {
+  const lines = new Map(daily.map((d) => [d.date, d.revenue]));
+  const mismatches: Reconciliation["mismatches"] = [];
+  let days = 0;
+  for (let d = to; d >= from; d = addDays(d, -1)) {
+    const expected = source.get(d);
+    if (expected === undefined) continue;
+    days++;
+    const actual = lines.get(d) ?? 0;
+    if (Math.abs(expected - actual) > Math.max(1, Math.abs(expected) * 0.001)) mismatches.push({ date: d, source: r2(expected), lines: r2(actual) });
+  }
+  return days === 0 ? null : { days, matched: days - mismatches.length, mismatches: mismatches.slice(0, 10) };
 }
 
 /** Kapanmış son gün: bugünden önceki en son satış günü. */
@@ -258,6 +322,12 @@ export function analyzeBusinessPulse(daily: DailySales[], products: PulseProduct
     week: period(daily, addDays(asOf, -6), asOf, against(7)),
     month,
     costCoveragePct: monthTotals.revenue > 0 ? Math.round(Math.min(1, monthTotals.costedRevenue / monthTotals.revenue) * 1000) / 10 : 0,
+    daily: Array.from({ length: windowDays }, (_, i) => {
+      const date = addDays(asOf, i - windowDays + 1);
+      const s = summarizeRange(daily, date, date);
+      return { date, revenue: r2(s.revenue), profit: r2(s.profit) };
+    }),
+    categories: summarizeCategories(products, historyDays >= 60),
     topProducts: [...products]
       .filter((p) => p.current.revenue > 0)
       .sort((a, b) => b.current.revenue - a.current.revenue)

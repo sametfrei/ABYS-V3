@@ -1,0 +1,125 @@
+/**
+ * ERP12 aktarımı eksiksiz mi? Gerçek bir SQL Server'daki ERP12 biçimli veriyi masaüstü
+ * kurulumunun kullandığı kodla boş bir ABYS veritabanına aktarır ve gün gün karşılaştırır.
+ *
+ *  - 6.000 ürün (eski 5.000 satır sınırının üstü), günde 2.000 farklı ürün satışı
+ *    (eski 4.000 satırlık turun ilerleyemediği yoğunluk);
+ *  - dün ve 10 gün önce kesilmiş fişlerin iptali;
+ *  - hiçbir şey değişmediğinde geçmişe satır eklenmemesi.
+ *
+ * Kullanım: mssql-lock-check.ts ile aynı değişkenler. Yalnızca `abys_import_qa` veritabanına yazar.
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import * as mssql from "mssql";
+
+const base = process.env.ABYS_QA_MSSQL_URL;
+if (!base) throw new Error("ABYS_QA_MSSQL_URL gerekli");
+const DB = "abys_import_qa";
+const PRODUCTS = 6000;
+const DAYS = 60;
+const url = `${base.replace(/;?\s*Database=[^;]*/i, "")};Database=${DB}`;
+const dir = mkdtempSync(path.join(os.tmpdir(), "abys-import-qa-"));
+process.env.ABYS_DB_DIR = dir;
+process.env.ABYS_CONN_ERP12 = url;
+process.env.ABYS_CONNECTOR_SECRET_STRICT_SCOPE = "0";
+
+async function connect(cs: string): Promise<mssql.ConnectionPool> {
+  for (let i = 0; i < 60; i++) {
+    try {
+      return await new mssql.ConnectionPool({ ...mssql.ConnectionPool.parseConnectionString(cs), requestTimeout: 300_000 }).connect();
+    } catch {
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  throw new Error("SQL Server'a bağlanılamadı");
+}
+
+async function setup(): Promise<mssql.ConnectionPool> {
+  const master = await connect(base!);
+  await master.request().query(`IF DB_ID('${DB}') IS NOT NULL BEGIN ALTER DATABASE ${DB} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE ${DB}; END; CREATE DATABASE ${DB};`);
+  await master.close();
+  const db = await connect(url);
+  await db.request().batch(`
+    CREATE TABLE dbo.STOK_GRUP (ID int PRIMARY KEY, AD nvarchar(60));
+    CREATE TABLE dbo.STOK (ID int PRIMARY KEY, AD nvarchar(80), KOD nvarchar(30), STOK_GRUP int, SON_ALIS_FIYAT decimal(18,4));
+    CREATE TABLE dbo.FIS_TURU (ID int PRIMARY KEY, IADE bit);
+    CREATE TABLE dbo.FIS (ID int IDENTITY PRIMARY KEY, FIS_TARIHI datetime, AKTIF bit, FIS_TURU int, FIS_STOK_HAREKETLERINI_ETKILER bit);
+    CREATE TABLE dbo.FIS_DETAY (ID int IDENTITY PRIMARY KEY, FIS int, STOK int, MIKTAR_GIRIS decimal(18,4), MIKTAR_CIKIS decimal(18,4),
+      TOPLAM_KDV_MATRAHI decimal(18,4), BELGE_TARIHINDEKI_SON_ALIS_FIYATI decimal(18,4));
+    INSERT dbo.STOK_GRUP VALUES (1, N'Gıda'), (2, N'Temizlik');
+    INSERT dbo.FIS_TURU VALUES (2,0),(4,1);
+    ;WITH n AS (SELECT TOP (${PRODUCTS}) ROW_NUMBER() OVER (ORDER BY (SELECT 1)) k FROM sys.all_objects a CROSS JOIN sys.all_objects b)
+      INSERT dbo.STOK SELECT k, CONCAT(N'Ürün ', k), CONCAT('K', k), 1 + k % 2, 10 + k % 90 FROM n;
+    ;WITH n AS (SELECT TOP (${DAYS * 50}) ROW_NUMBER() OVER (ORDER BY (SELECT 1)) - 1 k FROM sys.all_objects a CROSS JOIN sys.all_objects b)
+      INSERT dbo.FIS (FIS_TARIHI, AKTIF, FIS_TURU, FIS_STOK_HAREKETLERINI_ETKILER)
+      SELECT DATEADD(minute, (k % 50) * 10, DATEADD(day, -(k / 50), CAST(CAST(GETDATE() AS date) AS datetime))), 1, CASE WHEN k % 50 = 49 THEN 4 ELSE 2 END, 1 FROM n ORDER BY k;
+    ;WITH n AS (SELECT TOP (40) ROW_NUMBER() OVER (ORDER BY (SELECT 1)) j FROM sys.all_objects)
+      INSERT dbo.FIS_DETAY (FIS, STOK, MIKTAR_GIRIS, MIKTAR_CIKIS, TOPLAM_KDV_MATRAHI, BELGE_TARIHINDEKI_SON_ALIS_FIYATI)
+      SELECT f.ID, 1 + (((f.ID - 1) / 50) * 37 + ((f.ID - 1) % 50) * 40 + n.j) % ${PRODUCTS}, CASE WHEN f.FIS_TURU = 4 THEN 1 ELSE 0 END, CASE WHEN f.FIS_TURU = 4 THEN 0 ELSE 2 END, 25.5 + n.j, 12
+      FROM dbo.FIS f CROSS JOIN n;
+  `);
+  return db;
+}
+
+async function main() {
+  const erp = await setup();
+  const { migrate, getDb } = await import("../../src/lib/db/client");
+  const install = await import("../../src/lib/connectors/erp12-install");
+  const { runDueConnectorSyncs } = await import("../../src/lib/connectors/scheduler");
+  const { loadBusinessPulse } = await import("../../src/lib/db/repos/business-pulse");
+  const { SALE_LINES } = await import("../../src/lib/db/repos/sales-facts");
+  await migrate();
+  await getDb().query("INSERT INTO organizations (id, name, sector_id) VALUES ('qa','QA','retail')");
+  const ids = await install.ensureErp12Connectors("qa");
+  const one = async (sql: string) => Number((await getDb().query<{ n: number }>(sql)).rows[0].n);
+
+  const compare = async (label: string) => {
+    const source = await erp.request().query(
+      `SELECT CONVERT(char(10), CAST(f.FIS_TARIHI AS date), 23) AS day, CAST(SUM(CASE WHEN t.IADE = 1 THEN -d.TOPLAM_KDV_MATRAHI ELSE d.TOPLAM_KDV_MATRAHI END) AS float) AS v
+         FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS JOIN dbo.FIS_TURU t ON t.ID = f.FIS_TURU WHERE f.AKTIF = 1 GROUP BY CAST(f.FIS_TARIHI AS date)`
+    );
+    const abys = new Map((await getDb().query<{ day: string; v: number }>(`SELECT day, sum(amount)::float8 AS v FROM (${SALE_LINES}) l GROUP BY day`, ["qa", ids.sales])).rows.map((r) => [r.day, r.v]));
+    const bad = source.recordset.filter((r: { day: string; v: number }) => Math.abs((abys.get(r.day) ?? 0) - r.v) > 0.01);
+    if (source.recordset.length !== DAYS || abys.size !== DAYS || bad.length) throw new Error(`${label}: kaynak ${source.recordset.length} gün, ABYS ${abys.size} gün, tutmayan ${bad.length} (${JSON.stringify(bad[0] ?? null)})`);
+    const pulse = await loadBusinessPulse("qa");
+    if (!pulse?.reconciliation || pulse.reconciliation.mismatches.length) throw new Error(`${label}: mutabakat ${JSON.stringify(pulse?.reconciliation ?? null)}`);
+    console.log(`${label}: ${DAYS} günün tamamı aynı`);
+  };
+  const syncDue = async () => {
+    await getDb().query("UPDATE connector_configs SET next_run_at = now() - interval '1 minute'");
+    const s = await runDueConnectorSyncs({ limit: 5, now: new Date() });
+    if (s.failed || s.succeeded !== 4) throw new Error(`eşitleme: ${JSON.stringify(s.outcomes.map((o) => [o.name, o.status, o.error]))}`);
+  };
+
+  const started = Date.now();
+  await install.runErp12InitialImport("qa", ids, install.getErp12Progress());
+  const importSec = Math.round((Date.now() - started) / 1000);
+  const [products, stock] = [await one("SELECT count(*) n FROM connector_records WHERE entity = 'product'"), await one("SELECT count(*) n FROM connector_records WHERE entity = 'inventory'")];
+  if (products !== PRODUCTS || stock !== PRODUCTS) throw new Error(`ürün ${products}, stok ${stock}; beklenen ${PRODUCTS}`);
+  await compare("ilk aktarım");
+
+  await erp.request().query("UPDATE dbo.FIS SET AKTIF = 0 WHERE (ID - 1) / 50 IN (1, 10) AND (ID - 1) % 50 IN (0, 7)");
+  await syncDue();
+  await compare("fiş iptalinden sonra");
+
+  const history = "SELECT count(*) n FROM connector_record_history";
+  const before = await one(history);
+  await syncDue();
+  const grown = (await one(history)) - before;
+  if (grown !== 0) throw new Error(`değişiklik yokken geçmişe ${grown} satır eklendi`);
+  console.log(`::notice title=ERP12 aktarim dogrulugu::${PRODUCTS} urun, ${DAYS} gun x 2000 cesit; ilk aktarim ${importSec} sn; toplamlar birebir, iptaller islendi, bos tur 0 satir yazdi`);
+  await erp.close();
+  await getDb().close();
+}
+
+main()
+  .then(() => 0, (e) => {
+    console.log(`::error title=ERP12 aktarim dogrulugu::${String(e instanceof Error ? e.message : e).slice(0, 400)}`);
+    return 1;
+  })
+  .then((code) => {
+    rmSync(dir, { recursive: true, force: true });
+    process.exit(code);
+  });

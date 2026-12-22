@@ -6,6 +6,7 @@ import { hasPermission, type Permission } from "@/lib/auth/permissions";
 import { localizedError, permissionDenied } from "@/lib/api-i18n";
 import { parseBody } from "@/lib/validation";
 import { closeFollowup, createFollowup, listFollowups, loadBusinessPulse } from "@/lib/db/repos/business-pulse";
+import { loadSourceSync } from "@/lib/db/repos/sales-facts";
 import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { FINDING_KINDS, type FindingKind } from "@/lib/intelligence/business-pulse";
 
@@ -27,6 +28,8 @@ export async function GET(req: NextRequest) {
   const loaded = await loadBusinessPulse(session.orgId);
   return NextResponse.json({
     source: loaded ? { name: loaded.source.salesName, hasProducts: loaded.source.productConfigId !== null, hasStock: loaded.source.inventoryConfigId !== null } : null,
+    sync: loaded ? await loadSourceSync(session.orgId, loaded.source.salesConfigId) : null,
+    reconciliation: loaded?.reconciliation ?? null,
     pulse: loaded?.pulse ?? null,
     followups: await listFollowups(session.orgId, loaded),
     canFollow: hasPermission(session.role, "record_decision"),

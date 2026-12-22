@@ -54,6 +54,7 @@ describe("ERP12 kurulum biçimi: ürün, stok ve satış AYRI bağlantılarda", 
       lines.push(rec("order_line", `3-${d}`, { productId: "3", order_date: day, quantity: 5, line_amount: 150, unit_cost: 20 }));
     }
     await upsertCanonicalRecords(ORG, ids.sales, lines);
+    await upsertCanonicalRecords(ORG, ids.summary, Array.from({ length: 40 }, (_, d) => rec("measurement", `g${d}`, { metric: "Günlük net satış", observed_at: at(d), value: 450, net_sales: d === 5 ? 500 : 450 })));
     // Başka bir kaynak aynı numaraları kullanıyor: karışmamalı.
     const foreign = await createConnectorConfig({ orgId: ORG, connectorId: "file-import", name: "Eski liste", config: { kind: "file", entity: "product", idField: "id", fieldMap: {} }, createdBy: "t" });
     await upsertCanonicalRecords(ORG, foreign, [rec("product", "1", { name: "YANLIŞ ÜRÜN", unit_cost: 1 })]);
@@ -75,6 +76,10 @@ describe("ERP12 kurulum biçimi: ürün, stok ve satış AYRI bağlantılarda", 
     as(ORG);
     const body = await (await GET(new NextRequest("http://localhost/api/business-pulse"))).json();
     expect(body.pulse).toMatchObject({ asOf: addDays(TODAY, -1), day: { revenue: 450, profit: 130 }, month: { revenue: 13_500 }, costCoveragePct: 100, today: { revenue: 450 } });
+    expect(body.reconciliation).toEqual({ days: 30, matched: 29, mismatches: [{ date: addDays(TODAY, -5), source: 500, lines: 450 }] });
+    expect(body.sync).toEqual({ lastSuccessAt: null, error: null });
+    expect(body.pulse.daily).toHaveLength(30);
+    expect(body.pulse.categories[0]).toEqual({ name: "İçecek", revenue: 6000, sharePct: 44.4, profit: 3000, marginPct: 50, revenueChangePct: 0 });
     expect(body.pulse.findings.below_cost[0]).toMatchObject({ name: "ÇİKOLATA Bitter 80g", impact: 600, suggestedPrice: 13 });
     expect(body.pulse.findings.margin_squeeze[0]).toMatchObject({ productId: "2", suggestedPrice: 120 });
     expect(body.pulse.findings.stockout[0]).toMatchObject({ productId: "3", coverDays: 2, impact: 600 });

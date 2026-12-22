@@ -8,20 +8,23 @@ import {
   DEAD_STOCK_DAYS,
   emptyWindow,
   measureFollowup,
+  reconcileDaily,
   type BusinessPulse,
   type DailySales,
   type FindingKind,
   type FollowupBaseline,
   type FollowupMeasurement,
   type PulseProduct,
+  type Reconciliation,
   type WindowSales,
 } from "@/lib/intelligence/business-pulse";
-import { loadProducts, loadStock, primarySalesConfig, resolveSalesSource, saleDayRange, SALE_LINES, SALE_SUMS, VALID_LINE, type SalesSource, type SumRow } from "./sales-facts";
+import { loadDailySummary, loadProducts, loadStock, primarySalesConfig, resolveSalesSource, saleDayRange, SALE_LINES, SALE_SUMS, VALID_LINE, type SalesSource, type SumRow } from "./sales-facts";
 
 export interface LoadedPulse {
   source: SalesSource;
   pulse: BusinessPulse | null;
   products: Map<string, PulseProduct>;
+  reconciliation: Reconciliation | null;
 }
 
 const toWindow = (r: SumRow): WindowSales => ({
@@ -34,7 +37,7 @@ async function compute(orgId: string, configId: string, today: string): Promise<
   const db = getDb();
   const products = new Map<string, PulseProduct>();
   const range = await saleDayRange(orgId, configId, today);
-  if (!range) return { source, pulse: null, products };
+  if (!range) return { source, pulse: null, products, reconciliation: null };
   const { first: firstDay, last: asOf } = range;
   // Tek tarama, son 90 gün: gün toplamları ve ürün pencereleri birlikte.
   const facts = await db.query<SumRow & { day: string | null; pid: string | null; win: string | null; last_day: string; by_day: number }>(
@@ -67,7 +70,9 @@ async function compute(orgId: string, configId: string, today: string): Promise<
     else if (r.win === "previous") p.previous = toWindow(r);
     if (p.lastSale === null || r.last_day > p.lastSale) p.lastSale = r.last_day;
   }
-  return { source, pulse: analyzeBusinessPulse(daily, [...products.values()], today, { firstDay }), products };
+  const from = addDays(asOf, -29);
+  const reconciliation = reconcileDaily(daily, await loadDailySummary(orgId, source.summaryConfigId, from, asOf), from, asOf);
+  return { source, reconciliation, pulse: analyzeBusinessPulse(daily, [...products.values()], today, { firstDay }), products };
 }
 
 type Cache = { key: string; at: number; value: Promise<LoadedPulse | null> };
@@ -84,7 +89,7 @@ export async function loadBusinessPulse(orgId: string, now = new Date()): Promis
   if (!configId) return null;
   const stamp = await getDb().query<{ v: string | null }>(
     `SELECT string_agg(e || ':' || COALESCE((SELECT max(synced_at)::text FROM connector_records WHERE org_id = $1 AND entity = e), ''), '|') AS v
-       FROM unnest(ARRAY['order_line','product','inventory']) AS e`,
+       FROM unnest(ARRAY['order_line','product','inventory','measurement']) AS e`,
     [orgId]
   );
   const today = businessDay(now);

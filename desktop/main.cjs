@@ -1,9 +1,10 @@
 "use strict";
 /* eslint-disable @typescript-eslint/no-require-imports */
 
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net: electronNet, safeStorage, screen, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net: electronNet, Notification, powerMonitor, safeStorage, screen, shell, Tray } = require("electron");
 const backups = require("./backup.cjs");
 const updates = require("./update.cjs");
+const background = require("./background.cjs");
 const os = require("node:os");
 const { createHash, randomBytes } = require("node:crypto");
 const { once } = require("node:events");
@@ -55,6 +56,8 @@ const erpConfig = require("./erp-config.cjs");
 // yoksa "%APPDATA%\ABYS". Tek örnek kilidi de bu dizine bağlıdır; bu yüzden
 // setPath, requestSingleInstanceLock'tan önce çağrılır.
 app.setName(APP_DISPLAY_NAME);
+// Windows bildirimleri kurulumun Başlat menüsü kısayoluyla eşleşen kimliği ister (package.json build.appId).
+app.setAppUserModelId("tr.com.tais.abys.demo");
 const userDataSelection = resolveUserDataDir({
   appDataDir: app.getPath("appData"),
   override: process.env.ABYS_DESKTOP_USER_DATA_DIR,
@@ -78,6 +81,23 @@ let aiSetupWindow = null;
 let initialAiSetupActive = false;
 let erpSetupWindow = null;
 let desktopToken = null;
+let tray = null;
+let serviceUrl = null;
+let windowIcon = null;
+let serviceRestarts = 0;
+
+/** Pencere kapalıyken (arka plan) de çalışan iletişim kutuları. */
+function openWindow() {
+  return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+}
+function showBox(options) {
+  const parent = openWindow();
+  return parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options);
+}
+function showOpenFolder(options) {
+  const parent = openWindow();
+  return parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options);
+}
 
 const LOG_ROTATE_BYTES = 5 * 1024 * 1024;
 let logBytes = -1;
@@ -590,6 +610,7 @@ async function desktopApi(method) {
 /** Bağlantıyı kaydeder, hizmeti yeni ortamla yeniden başlatır ve ilk aktarımı başlatır. */
 async function applyErpConnection(config, password) {
   saveErpConfig(config, password);
+  refreshMenus();
   erpProgress("info", "ABYS yeni bağlantıyla yeniden başlatılıyor…");
   await restartServerWithNewAiConfig("/dashboard");
   return { ok: true, progress: await desktopApi("POST") };
@@ -736,6 +757,9 @@ function buildApplicationMenu() {
         },
         { label: "Güncellemeleri denetle…", click: () => void checkForUpdates({ manual: true }) },
         { type: "separator" },
+        ...backgroundMenuItems(),
+        { label: "Tanı dosyası oluştur", click: () => void createDiagnostics() },
+        { type: "separator" },
         { label: "Çıkış", role: "quit" },
       ],
     },
@@ -753,6 +777,154 @@ function buildApplicationMenu() {
     },
   ];
   return Menu.buildFromTemplate(template);
+}
+
+// ---------------------------------------------------------------------------
+// Arka planda çalışma: pencere kapanınca (belleği boşalır) yerel hizmet görev
+// çubuğundaki simgeyle sürer; ERP eşitlemesi ve günlük yedek aksamaz.
+// ---------------------------------------------------------------------------
+const QA = Boolean(process.env.ABYS_DESKTOP_QA_FILE);
+
+function keepsRunning() {
+  return background.staysInBackground(readDesktopState(), { erpConfigured: Boolean(readStoredErpConfig()), lowMemory, qa: QA });
+}
+
+function startsWithWindows() {
+  return process.platform === "win32" && app.getLoginItemSettings({ args: [background.HIDDEN_ARG] }).openAtLogin;
+}
+
+function setStartWithWindows(on) {
+  app.setLoginItemSettings({ openAtLogin: on, args: [background.HIDDEN_ARG] });
+  log(`Start with Windows=${on}`);
+}
+
+function refreshMenus() {
+  Menu.setApplicationMenu(buildApplicationMenu());
+  updateTray();
+}
+
+function backgroundMenuItems() {
+  if (!readStoredErpConfig()) return [];
+  const state = readDesktopState();
+  return [
+    { label: "Pencere kapalıyken veri almayı sürdür", type: "checkbox", checked: keepsRunning(), click: (item) => { writeDesktopState({ runInBackground: item.checked }); refreshMenus(); } },
+    ...(process.platform === "win32" ? [{ label: "Windows açılınca arka planda başlat", type: "checkbox", checked: startsWithWindows(), click: (item) => { setStartWithWindows(item.checked); refreshMenus(); } }] : []),
+    { label: "Günlük bildirim göster", type: "checkbox", checked: state.dailyNotification !== false, click: (item) => { writeDesktopState({ dailyNotification: item.checked }); refreshMenus(); } },
+    { type: "separator" },
+  ];
+}
+
+function updateTray() {
+  if (QA || !windowIcon) return;
+  if (!keepsRunning()) {
+    tray?.destroy();
+    tray = null;
+    return;
+  }
+  if (!tray) {
+    try {
+      tray = new Tray(windowIcon);
+    } catch (error) {
+      log(`Tray unavailable: ${error?.message || error}`);
+      return;
+    }
+    tray.setToolTip("ABYS — ERP verisi güncel tutuluyor");
+    tray.on("click", () => void showMainWindow());
+    tray.on("double-click", () => void showMainWindow());
+  }
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "ABYS'yi aç", click: () => void showMainWindow() },
+    { type: "separator" },
+    ...backgroundMenuItems(),
+    { label: "Tamamen kapat", click: () => app.quit() },
+  ]));
+}
+
+/** Pencere ilk kez kapatıldığında ne olduğunu anlatır; seçim hatırlanır. */
+async function explainBackgroundOnce() {
+  if (readDesktopState().backgroundExplained) return;
+  const { response, checkboxChecked } = await dialog.showMessageBox({
+    type: "info",
+    buttons: ["Tamam", "Tamamen kapat"],
+    defaultId: 0,
+    cancelId: 0,
+    title: "ABYS çalışmayı sürdürüyor",
+    message: "ABYS arka planda ERP12 verisini almaya devam ediyor.",
+    detail: "Açmak için saatin yanındaki ABYS simgesine tıklayın. Bu ayarı ABYS menüsünden değiştirebilirsiniz.",
+    ...(process.platform === "win32" ? { checkboxLabel: "Windows açılınca arka planda başlat", checkboxChecked: startsWithWindows() } : {}),
+  });
+  writeDesktopState({ backgroundExplained: true, ...(response === 1 ? { runInBackground: false } : {}) });
+  if (process.platform === "win32") setStartWithWindows(response !== 1 && checkboxChecked);
+  if (response === 1 && !openWindow()) app.quit();
+  else refreshMenus();
+}
+
+async function desktopSummary(query = "") {
+  const response = await fetch(`http://127.0.0.1:${serverPort}/api/desktop/summary${query}`, {
+    headers: { "x-abys-desktop-token": desktopToken },
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+async function dailyNotificationTick() {
+  const now = new Date();
+  if (QA || restartingServer || quitting || !keepsRunning() || !Notification.isSupported() || !background.notificationDue(readDesktopState(), now)) return;
+  try {
+    const text = background.notificationFor(await desktopSummary(), now);
+    if (!text) return;
+    writeDesktopState({ lastNotificationDay: background.localDay(now) });
+    // Pencere önündeyse kullanıcı özeti zaten görüyordur.
+    if (openWindow()?.isFocused()) return;
+    const notification = new Notification({ ...text, icon: windowIcon });
+    notification.on("click", () => void showMainWindow("/dashboard/profit"));
+    notification.show();
+  } catch (error) {
+    log(`Daily notification skipped: ${error?.message || error}`);
+  }
+}
+
+/** Hiç kapatılmayan bilgisayar: günlük yedek, kullanıcı yokken ve eşitleme sürmüyorken alınır. */
+async function idleBackupTick() {
+  if (QA || restartingServer || quitting || erpSetupWindow || aiSetupWindow) return;
+  if (!backups.needsDailyBackup(backups.listBackups(backupRootPath()), Date.now())) return;
+  if (openWindow() && powerMonitor.getSystemIdleTime() < 30 * 60) return;
+  try {
+    if ((await desktopSummary("?part=status")).busy) return;
+    // Yedek, hizmet yeniden başlatılırken (startServer) alınır.
+    await withServiceStopped(async () => undefined, "/login");
+  } catch (error) {
+    log(`Idle backup failed: ${error?.message || error}`);
+  }
+}
+
+/** Destek için tek dosya; hiçbir yere gönderilmez, masaüstüne yazılır. */
+async function createDiagnostics() {
+  const attempt = async (work) => {
+    try {
+      return await work();
+    } catch (error) {
+      return `alınamadı: ${error?.message || error}`;
+    }
+  };
+  try {
+    const state = readDesktopState();
+    const text = background.buildDiagnostics({
+      Uygulama: { surum: app.getVersion(), paketli: app.isPackaged, arkaPlan: keepsRunning(), windowsIleBasla: startsWithWindows() },
+      Bilgisayar: { sistem: `${os.type()} ${os.release()} ${os.arch()}`, bellekMB: Math.round(os.totalmem() / 1048576), bosBellekMB: Math.round(os.freemem() / 1048576), islemci: os.cpus()[0]?.model, cekirdek: os.cpus().length },
+      Hizmet: await attempt(async () => (await fetch(`http://127.0.0.1:${serverPort}/api/health`, { signal: AbortSignal.timeout(10000) })).json()),
+      Esitleme: await attempt(() => desktopSummary("?part=status")),
+      Yedekler: backups.listBackups(backupRootPath()).slice(0, 5).map((b) => ({ tur: b.kind, tarih: new Date(b.createdAt).toISOString(), bayt: b.bytes })),
+      Durum: { sonYedek: state.lastBackupAt, yedekSorunu: state.lastBackupProblem, ikinciYedekSorunu: state.lastExternalBackupProblem, sonGuncellemeDenetimi: state.lastUpdateCheckAt, ekranKartiCokmesi: state.gpuCrashReason },
+      Gunluk: existsSync(logFile) ? readFileSync(logFile, "utf8").split("\n").slice(-600).join("\n") : "",
+    });
+    const file = path.join(app.getPath("desktop"), `ABYS-tani-${background.localDay(new Date())}.txt`);
+    writeFileSync(file, text, "utf8");
+    shell.showItemInFolder(file);
+  } catch (error) {
+    dialog.showErrorBox("Tanı dosyası oluşturulamadı", error instanceof Error ? error.message : String(error));
+  }
 }
 
 function desktopStatePath() {
@@ -916,7 +1088,7 @@ async function externalBackupTick(reason) {
     if (process.env.ABYS_DESKTOP_QA_FILE || !mainWindow || mainWindow.isDestroyed()) return;
     if (!backups.externalBackupStale(state, Date.now())) return;
     writeDesktopState({ externalBackupWarnedAt: new Date().toISOString() });
-    await dialog.showMessageBox(mainWindow, {
+    await showBox({
       type: "warning",
       title: "İkinci yedek alınamıyor",
       message: "Yedekler birkaç gündür ikinci konuma kopyalanamadı.",
@@ -939,7 +1111,7 @@ async function configureExternalBackup() {
     const state = readDesktopState();
     if (state.externalBackupDir) {
       const problem = EXTERNAL_PROBLEMS[state.lastExternalBackupProblem];
-      const { response } = await dialog.showMessageBox(mainWindow, {
+      const { response } = await showBox({
         type: "info",
         buttons: ["Kapat", "Konumu değiştir…", "İkinci yedeği durdur"],
         defaultId: 0,
@@ -952,11 +1124,11 @@ async function configureExternalBackup() {
       });
       if (response === 2) {
         writeDesktopState({ externalBackupDir: null, lastExternalBackupProblem: null });
-        await dialog.showMessageBox(mainWindow, { type: "info", title: "İkinci yedek durduruldu", message: "Yeni yedekler artık ikinci konuma kopyalanmayacak. Oradaki eski yedekler silinmedi." });
+        await showBox({ type: "info", title: "İkinci yedek durduruldu", message: "Yeni yedekler artık ikinci konuma kopyalanmayacak. Oradaki eski yedekler silinmedi." });
       }
       if (response !== 1) return;
     }
-    const choice = await dialog.showOpenDialog(mainWindow, {
+    const choice = await showOpenFolder({
       title: "Yedeklerin ayrıca kopyalanacağı USB veya ağ klasörünü seçin",
       properties: ["openDirectory", "createDirectory"],
     });
@@ -967,7 +1139,7 @@ async function configureExternalBackup() {
       return;
     }
     const sameDisk = statSync(dir).dev === statSync(app.getPath("userData")).dev;
-    const { response } = await dialog.showMessageBox(mainWindow, {
+    const { response } = await showBox({
       type: sameDisk ? "warning" : "question",
       buttons: ["Bu klasörü kullan", "Vazgeç"],
       defaultId: sameDisk ? 1 : 0,
@@ -986,7 +1158,7 @@ async function configureExternalBackup() {
     const result = await syncExternalBackup("setup");
     const ok = result.status === "created" || result.status === "exists";
     if (result.status === "exists") writeDesktopState({ lastExternalBackupAt: new Date().toISOString() });
-    await dialog.showMessageBox(mainWindow, {
+    await showBox({
       type: ok || result.reason === "empty" ? "info" : "warning",
       title: "İkinci yedek konumu",
       message: ok ? "Son yedek ikinci konuma kopyalandı." : "Konum kaydedildi, kopya henüz alınamadı.",
@@ -1035,7 +1207,7 @@ async function backupNow() {
       const external = await syncExternalBackup("manual");
       const externalLine =
         external.reason === "off" ? "" : external.reason ? `\n\nİkinci konum: ${EXTERNAL_PROBLEMS[external.reason]}` : "\n\nİkinci konuma da kopyalandı.";
-      await dialog.showMessageBox(mainWindow, {
+      await showBox({
         type: "info",
         title: "Yedek alındı",
         message: "Veritabanının yedeği alındı.",
@@ -1055,7 +1227,7 @@ async function backupNow() {
 
 async function restoreFromBackup() {
   const root = backupRootPath();
-  const choice = await dialog.showOpenDialog(mainWindow, {
+  const choice = await showOpenFolder({
     title: "Geri yüklenecek yedeği seçin",
     defaultPath: existsSync(root) ? root : app.getPath("userData"),
     properties: ["openDirectory"],
@@ -1067,7 +1239,7 @@ async function restoreFromBackup() {
     dialog.showErrorBox("Geçersiz yedek", "Seçilen klasör bir ABYS yedeği değil (yedek klasörlerinin adı abys-db- ile başlar).");
     return;
   }
-  const confirm = await dialog.showMessageBox(mainWindow, {
+  const confirm = await showBox({
     type: "warning",
     buttons: ["Geri yükle", "Vazgeç"],
     defaultId: 1,
@@ -1087,7 +1259,7 @@ async function restoreFromBackup() {
     }, "/login");
     log(`Restored backup ${result.restored}; previous kept as ${result.previous}`);
     await backups.pruneBackups(root);
-    await dialog.showMessageBox(mainWindow, { type: "info", title: "Geri yüklendi", message: "Yedek geri yüklendi. Lütfen yeniden giriş yapın." });
+    await showBox({ type: "info", title: "Geri yüklendi", message: "Yedek geri yüklendi. Lütfen yeniden giriş yapın." });
   } catch (error) {
     log(`Restore failed: ${error?.stack || error}`);
     const detail = error instanceof Error ? error.message : String(error);
@@ -1172,6 +1344,8 @@ async function checkForUpdates({ manual }) {
     if (manual) dialog.showErrorBox("Güncelleme denetlenemedi", "Güncelleme kaynağı yapılandırılmamış.");
     return;
   }
+  // Arka plandayken iş ortasında soru penceresi açılmaz; pencere açılınca denetlenir.
+  if (!manual && !openWindow()) return;
   if (!manual && !updates.shouldCheck(readDesktopState(), Date.now())) return;
   let update;
   try {
@@ -1185,11 +1359,11 @@ async function checkForUpdates({ manual }) {
   }
   if (!update) {
     log(`Update check: up to date (${app.getVersion()})`);
-    if (manual) await dialog.showMessageBox(mainWindow, { type: "info", title: "ABYS güncel", message: `ABYS güncel (sürüm ${app.getVersion()}).` });
+    if (manual) await showBox({ type: "info", title: "ABYS güncel", message: `ABYS güncel (sürüm ${app.getVersion()}).` });
     return;
   }
   if (!manual && readDesktopState().skippedUpdateVersion === update.version) return;
-  const answer = await dialog.showMessageBox(mainWindow, {
+  const answer = await showBox({
     type: "info",
     buttons: ["İndir ve kur", "Daha sonra", "Bu sürümü atla"],
     defaultId: 0,
@@ -1268,7 +1442,17 @@ async function startServer() {
   serverProcess.stderr.on("data", (chunk) => log(`[service:error] ${chunk.toString().trimEnd()}`));
   serverProcess.once("exit", (code, signal) => {
     log(`Local service exited code=${code} signal=${signal || "none"}`);
-    if (!quitting && !restartingServer && mainWindow && !mainWindow.isDestroyed()) {
+    if (quitting || restartingServer) return;
+    // Pencere kapalıyken çöken hizmet sessizce yeniden açılır (oturum başına en fazla 3 kez).
+    if (tray && !openWindow() && serviceRestarts < 3) {
+      serviceRestarts++;
+      setTimeout(() => void withServiceStopped(async () => undefined, "/login").catch((error) => {
+        log(`Background service restart failed: ${error?.message || error}`);
+        app.quit();
+      }), 5000);
+      return;
+    }
+    if (openWindow() || tray) {
       if (!process.env.ABYS_DESKTOP_QA_FILE) {
         dialog.showErrorBox(
           "ABYS hizmet hatası",
@@ -1283,7 +1467,9 @@ async function startServer() {
   const healthStarted = Date.now();
   await waitForHealth(serverPort, serverProcess);
   log(`[perf] service_ready_ms=${Date.now() - healthStarted}`);
-  return { url: `http://127.0.0.1:${serverPort}`, icon: paths.icon };
+  serviceUrl = `http://127.0.0.1:${serverPort}`;
+  windowIcon = paths.icon;
+  return { url: serviceUrl, icon: paths.icon };
 }
 
 /** Mevcut GET /api/auth/bootstrap: ilk kurum kurulumu açık mı (boş veritabanı)? */
@@ -1318,7 +1504,7 @@ function isInitialSetupAvailable(port) {
  */
 async function showInitialSetupToken() {
   if (process.env.ABYS_DESKTOP_QA_FILE || !mainWindow || !bootstrapToken) return;
-  const { response } = await dialog.showMessageBox(mainWindow, {
+  const { response } = await showBox({
     type: "info",
     title: "ABYS ilk kurulum",
     message: "İlk kurum ve sistem yöneticisi kurulumu",
@@ -1463,8 +1649,39 @@ async function createWindow() {
       initialAiSetupActive = false;
     }
   }
-  const { url, icon } = await startServer();
-  Menu.setApplicationMenu(buildApplicationMenu());
+  await startServer();
+  refreshMenus();
+  // Windows ile gizli açılış: yalnızca arka planda çalışacak bir iş varsa penceresiz kalır.
+  if (process.argv.includes(background.HIDDEN_ARG) && tray) log("Started hidden");
+  else await openMainWindow();
+  await runQaIfRequested();
+  // İkinci yedek konumu: açılıştan sonra, ardından saatte bir (yeni yedek yoksa iş yapmaz).
+  setTimeout(() => void externalBackupTick("startup"), 15_000).unref?.();
+  setInterval(() => void idleBackupTick().then(() => externalBackupTick("hourly")), 60 * 60 * 1000).unref?.();
+  // İlk eşitleme bitsin diye açılıştan 5 dakika sonra, sonra yarım saatte bir bakılır; günde bir bildirim çıkar.
+  setTimeout(() => void dailyNotificationTick(), 5 * 60_000).unref?.();
+  setInterval(() => void dailyNotificationTick(), 30 * 60_000).unref?.();
+}
+
+let openingWindow = null;
+/** Var olan pencereyi öne getirir ya da (arka plandayken) yeniden açar. */
+async function showMainWindow(page) {
+  const current = openWindow();
+  if (current) {
+    if (current.isMinimized()) current.restore();
+    current.show();
+    current.focus();
+    if (page) await current.loadURL(`${serviceUrl}${page}`);
+    return;
+  }
+  if (!serviceUrl || quitting) return;
+  openingWindow ??= openMainWindow(page).catch((error) => log(`Window could not be opened: ${error?.message || error}`)).finally(() => { openingWindow = null; });
+  await openingWindow;
+}
+
+async function openMainWindow(page) {
+  // Yedek için yeniden başlatılıyorsa hizmetin dönmesi beklenir.
+  for (let i = 0; restartingServer && i < 360; i++) await new Promise((resolve) => setTimeout(resolve, 500));
   const bounds = initialWindowBounds(screen.getPrimaryDisplay().workAreaSize);
   mainWindow = new BrowserWindow({
     width: bounds.width,
@@ -1474,7 +1691,7 @@ async function createWindow() {
     show: false,
     title: APP_DISPLAY_NAME,
     backgroundColor: "#f3efe6",
-    icon,
+    icon: windowIcon,
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
@@ -1486,29 +1703,33 @@ async function createWindow() {
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event, navigationUrl) => {
-    if (!navigationUrl.startsWith(url)) event.preventDefault();
+    // Hizmet yeniden başlayınca port değişir: güncel adresle karşılaştırılır.
+    if (!navigationUrl.startsWith(`${serviceUrl}/`)) event.preventDefault();
   });
   mainWindow.once("ready-to-show", () => {
     if (bounds.maximize) mainWindow.maximize();
     mainWindow.show();
   });
+  mainWindow.once("closed", () => {
+    mainWindow = null;
+  });
   const setupAvailable = await isInitialSetupAvailable(serverPort);
-  await mainWindow.loadURL(`${url}${setupAvailable ? "/setup" : "/login"}`);
+  // Kullanıcı yükleme bitmeden pencereyi kapatabilir; bu bir açılış hatası değildir.
+  const opened = openWindow();
+  try {
+    await opened?.loadURL(`${serviceUrl}${setupAvailable ? "/setup" : page ?? "/login"}`);
+  } catch (error) {
+    if (openWindow()) throw error;
+  }
+  if (!openWindow()) return;
   log(`Desktop window loaded ${mainWindow.webContents.getURL()} initialSetup=${setupAvailable}`);
   if (setupAvailable) await showInitialSetupToken();
-  await runQaIfRequested();
   // Açılışı geciktirmez: arka planda, günde en fazla bir kez.
   setTimeout(() => void checkForUpdates({ manual: false }), 60_000).unref?.();
-  // İkinci yedek konumu: açılıştan sonra, ardından saatte bir (yeni yedek yoksa iş yapmaz).
-  setTimeout(() => void externalBackupTick("startup"), 15_000).unref?.();
-  setInterval(() => void externalBackupTick("hourly"), 60 * 60 * 1000).unref?.();
 }
 
-app.on("second-instance", () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  }
+app.on("second-instance", (_event, argv) => {
+  if (!argv.includes(background.HIDDEN_ARG)) void showMainWindow();
 });
 
 let quitBackupDone = false;
@@ -1530,7 +1751,12 @@ app.on("before-quit", (event) => {
 app.on("window-all-closed", () => {
   // İlk açılış kurulum penceresi ana pencereden önce tek başına açılır;
   // kapanması uygulamayı kapatmamalı (ardından ana pencere açılır).
-  if (!initialAiSetupActive) app.quit();
+  if (initialAiSetupActive) return;
+  if (!quitting && tray) {
+    void explainBackgroundOnce();
+    return;
+  }
+  app.quit();
 });
 
 // Önceki açılışta GPU süreci çöktüyse donanım hızlandırması kapalı açılır

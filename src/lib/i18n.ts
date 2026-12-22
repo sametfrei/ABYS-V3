@@ -32,6 +32,26 @@ export type ShellKey =
   | "nav.alerts"
   | "nav.erpData"
   | "nav.profit"
+  | "profit.syncFailing"
+  | "profit.reconciled"
+  | "profit.mismatch"
+  | "profit.mismatch.line"
+  | "profit.lastSync"
+  | "profit.vatNote"
+  | "profit.daily"
+  | "profit.daily.hint"
+  | "profit.daily.point"
+  | "profit.table"
+  | "profit.categories"
+  | "profit.noCategory"
+  | "profit.col.date"
+  | "profit.col.category"
+  | "profit.col.revenue"
+  | "profit.col.share"
+  | "profit.col.profit"
+  | "profit.col.margin"
+  | "profit.col.change"
+  | "profit.showAll"
   | "profit.eyebrow"
   | "profit.title"
   | "profit.titleAccent"
@@ -3075,6 +3095,26 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "nav.alerts": { tr: "Riskler ve Sinyaller", en: "Risks & Signals" },
   "nav.erpData": { tr: "ERP Verileri", en: "ERP Data" },
   "nav.profit": { tr: "Kâr Merkezi", en: "Profit Center" },
+  "profit.syncFailing": { tr: "ERP'den veri alınamıyor. Son başarılı eşitleme: {time}. Neden: {error}", en: "Data cannot be read from the ERP. Last successful sync: {time}. Reason: {error}" },
+  "profit.reconciled": { tr: "Son {days} günün toplamı ERP günlük toplamıyla aynı.", en: "The last {days} days match the ERP daily totals." },
+  "profit.mismatch": { tr: "{days} günün {count} tanesinde ürün satışları ERP günlük toplamını tutmuyor. O günlerin rakamlarını kesin saymayın.", en: "On {count} of {days} days product sales do not match the ERP daily total. Do not rely on those days." },
+  "profit.mismatch.line": { tr: "{date}: ERP {source}, ABYS {lines}", en: "{date}: ERP {source}, ABYS {lines}" },
+  "profit.lastSync": { tr: "Son eşitleme: {time}.", en: "Last sync: {time}." },
+  "profit.vatNote": { tr: "Tüm tutarlar ve önerilen fiyatlar KDV hariçtir.", en: "All amounts and suggested prices exclude VAT." },
+  "profit.daily": { tr: "Günlük ciro (30 gün)", en: "Daily revenue (30 days)" },
+  "profit.daily.hint": { tr: "Günün rakamı için sütunun üzerine gelin.", en: "Hover a column for that day's figure." },
+  "profit.daily.point": { tr: "{date} · brüt kâr {profit}", en: "{date} · gross profit {profit}" },
+  "profit.table": { tr: "Tablo olarak göster", en: "Show as table" },
+  "profit.categories": { tr: "Kategoriler (30 gün)", en: "Categories (30 days)" },
+  "profit.noCategory": { tr: "Kategorisiz", en: "No category" },
+  "profit.col.date": { tr: "Gün", en: "Day" },
+  "profit.col.category": { tr: "Kategori", en: "Category" },
+  "profit.col.revenue": { tr: "Ciro", en: "Revenue" },
+  "profit.col.share": { tr: "Pay", en: "Share" },
+  "profit.col.profit": { tr: "Brüt kâr", en: "Gross profit" },
+  "profit.col.margin": { tr: "Marj", en: "Margin" },
+  "profit.col.change": { tr: "Önceki 30 güne göre", en: "vs previous 30 days" },
+  "profit.showAll": { tr: "{count} ürünü göster", en: "Show {count} products" },
   "profit.eyebrow": { tr: "KÂR MERKEZİ", en: "PROFIT CENTER" },
   "profit.title": { tr: "Para nerede", en: "Where the money is" },
   "profit.titleAccent": { tr: "kazanılıyor, nerede kaçıyor?", en: "made and lost" },

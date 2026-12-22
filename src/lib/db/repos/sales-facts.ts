@@ -50,6 +50,8 @@ export interface SalesSource {
   salesName: string;
   productConfigId: string | null;
   inventoryConfigId: string | null;
+  /** Aynı sunucunun günlük satış özeti bağlantısı (mutabakat için). */
+  summaryConfigId: string | null;
 }
 
 interface ConfigRow {
@@ -101,7 +103,8 @@ export async function resolveSalesSource(orgId: string, salesConfigId: string): 
     return total > 0 && matched / total >= 0.8 ? ids[0] : null;
   };
   const [productConfigId, inventoryConfigId] = [await find("product"), await find("inventory")];
-  return { salesConfigId, salesName: sales.name, productConfigId, inventoryConfigId };
+  const summaryConfigId = configs.rows.find((c) => sameServer.has(c.id) && (parsed(c) as { entity?: string }).entity === "measurement")?.id ?? null;
+  return { salesConfigId, salesName: sales.name, productConfigId, inventoryConfigId, summaryConfigId };
 }
 
 /** Kayıtlı ilk ve (verilen günden önceki) son satış günü; dizinden okunur. */
@@ -117,6 +120,35 @@ export async function saleDayRange(orgId: string, configId: string, before: stri
     ).rows[0]?.day;
   const [first, last] = [await edge("ASC"), await edge("DESC")];
   return first && last ? { first, last } : null;
+}
+
+/** Kaynağın kendi hesapladığı günlük net satışlar (YYYY-MM-DD → tutar). */
+export async function loadDailySummary(orgId: string, configId: string | null, from: string, to: string): Promise<Map<string, number>> {
+  if (!configId) return new Map();
+  const r = await getDb().query<{ day: string; v: number | null }>(
+    `SELECT left(${field("observed_at")}, 10) AS day, ${numeric(field("net_sales"))} AS v
+       FROM connector_records r
+      WHERE r.org_id = $1 AND r.config_id = $2 AND r.entity = 'measurement' AND left(${field("observed_at")}, 10) BETWEEN $3 AND $4`,
+    [orgId, configId, from, to]
+  );
+  return new Map(r.rows.filter((x): x is { day: string; v: number } => x.v !== null).map((x) => [x.day, x.v]));
+}
+
+export interface SourceSync {
+  lastSuccessAt: string | null;
+  /** Son biten eşitleme başarısızsa nedeni. */
+  error: string | null;
+}
+
+export async function loadSourceSync(orgId: string, configId: string): Promise<SourceSync> {
+  const r = await getDb().query<{ ok: string | Date | null; status: string | null; error: string | null }>(
+    `SELECT (SELECT max(finished_at) FROM connector_sync_runs WHERE org_id = $1 AND config_id = $2 AND status = 'success') AS ok, l.status, l.error
+       FROM (SELECT 1) one LEFT JOIN LATERAL (
+         SELECT status, error FROM connector_sync_runs WHERE org_id = $1 AND config_id = $2 AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1) l ON true`,
+    [orgId, configId]
+  );
+  const row = r.rows[0];
+  return { lastSuccessAt: row?.ok ? new Date(row.ok).toISOString() : null, error: row?.status === "failed" ? row.error ?? "" : null };
 }
 
 /** Satış kaydı en çok olan bağlantı (Maliyet Baskısı ile aynı seçim). */

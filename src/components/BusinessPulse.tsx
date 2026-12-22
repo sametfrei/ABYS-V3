@@ -5,11 +5,14 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { clientErrorMessage } from "@/lib/client-error-message";
 import { toCsv } from "@/lib/csv-export";
 import { DEFAULT_LOCALE, readLocale, subscribeLocale, t, type Locale, type ShellKey } from "@/lib/i18n";
-import { FINDING_KINDS, findingSentence, money, type BusinessPulse, type Finding, type FindingKind, type PeriodSummary } from "@/lib/intelligence/business-pulse";
+import { FINDING_KINDS, findingSentence, money, type BusinessPulse, type Finding, type FindingKind, type PeriodSummary, type Reconciliation } from "@/lib/intelligence/business-pulse";
 import type { Followup } from "@/lib/db/repos/business-pulse";
+import type { SourceSync } from "@/lib/db/repos/sales-facts";
 
 export interface PulseResponse {
   source: { name: string; hasProducts: boolean; hasStock: boolean } | null;
+  sync: SourceSync | null;
+  reconciliation: Reconciliation | null;
   pulse: BusinessPulse | null;
   followups: Followup[];
   canFollow: boolean;
@@ -75,6 +78,7 @@ function Periods({ pulse, locale }: { pulse: BusinessPulse; locale: Locale }) {
 
 function Notices({ data, pulse, locale }: { data: PulseResponse; pulse: BusinessPulse; locale: Locale }) {
   const notes: string[] = [];
+  if (data.sync?.error !== null && data.sync?.error !== undefined) notes.push(t(locale, "profit.syncFailing", { time: data.sync.lastSuccessAt ? new Date(data.sync.lastSuccessAt).toLocaleString(locale === "en" ? "en-GB" : "tr-TR") : "—", error: data.sync.error }));
   if (pulse.dataAgeDays > 3) notes.push(t(locale, "profit.stale", { days: pulse.dataAgeDays, date: showDay(locale, pulse.asOf) }));
   if (data.source && !data.source.hasProducts) notes.push(t(locale, "profit.noProducts"));
   if (data.source && !data.source.hasStock) notes.push(t(locale, "profit.noStock"));
@@ -225,10 +229,120 @@ function FindingRow({ f, locale, following, canFollow, busy, onFollow }: { f: Fi
   );
 }
 
+const pct = (value: number, locale: Locale) => (locale === "en" ? `${value.toLocaleString("en-US")}%` : `%${value.toLocaleString("tr-TR")}`);
+const compact = (value: number, locale: Locale) => value.toLocaleString(locale === "en" ? "en-US" : "tr-TR", { notation: "compact", maximumFractionDigits: 1 });
+
+/** Eksen üst sınırı: 1, 2 veya 5 ile başlayan yuvarlak sayı. */
+function niceMax(value: number): number {
+  if (value <= 0) return 1;
+  const base = 10 ** Math.floor(Math.log10(value));
+  return ([1, 2, 5, 10].find((m) => m * base >= value) ?? 10) * base;
+}
+
+function DailyRevenue({ daily, locale }: { daily: BusinessPulse["daily"]; locale: Locale }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const max = niceMax(Math.max(...daily.map((d) => d.revenue)));
+  const shown = hover === null ? null : daily[hover];
+  return (
+    <section aria-labelledby="daily-heading" className="rounded-2xl border border-abys-cream-border bg-abys-cream p-5" data-testid="daily-revenue">
+      <div className="flex min-h-10 flex-wrap items-baseline justify-between gap-2">
+        <h2 id="daily-heading" className="text-xs font-semibold tracking-widest text-abys-muted">{t(locale, "profit.daily").toLocaleUpperCase(locale)}</h2>
+        <p className="text-xs text-abys-muted" aria-live="polite">
+          {shown
+            ? <><span className="text-sm font-semibold text-abys-navy">{money(shown.revenue, locale)}</span> · {t(locale, "profit.daily.point", { date: new Date(`${shown.date}T00:00:00Z`).toLocaleDateString(locale === "en" ? "en-GB" : "tr-TR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }), profit: money(shown.profit, locale) })}</>
+            : t(locale, "profit.daily.hint")}
+        </p>
+      </div>
+      <div className="mt-2 flex gap-2">
+        <div aria-hidden className="flex h-40 flex-col justify-between text-right text-[11px] leading-none text-abys-muted">
+          <span>{compact(max, locale)}</span><span>{compact(max / 2, locale)}</span><span>0</span>
+        </div>
+        <div className="relative h-40 min-w-0 flex-1" onPointerLeave={() => setHover(null)}>
+          {[0, 50, 100].map((top) => <div key={top} aria-hidden className="absolute inset-x-0 border-t border-abys-cream-border" style={{ top: `${top}%` }} />)}
+          <div className="absolute inset-0 flex">
+            {daily.map((d, i) => (
+              <button key={d.date} type="button" aria-label={`${showDay(locale, d.date)}: ${money(d.revenue, locale)}`}
+                onPointerEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+                className="flex h-full min-w-0 flex-1 cursor-default items-end justify-center px-px focus-visible:outline-1">
+                <span className={`block w-full max-w-6 rounded-t bg-abys-accent ${hover === null || hover === i ? "" : "opacity-50"}`} style={{ height: `${Math.max(0, d.revenue / max) * 100}%` }} />
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div aria-hidden className="mt-1 flex justify-between pl-10 text-[11px] text-abys-muted">
+        <span>{showDay(locale, daily[0].date)}</span><span>{showDay(locale, daily[daily.length - 1].date)}</span>
+      </div>
+      <details className="mt-3 text-xs text-abys-muted">
+        <summary className="cursor-pointer">{t(locale, "profit.table")}</summary>
+        <table className="mt-2 w-full max-w-md text-left">
+          <thead><tr><th className="font-medium">{t(locale, "profit.col.date")}</th><th className="text-right font-medium">{t(locale, "profit.col.revenue")}</th><th className="text-right font-medium">{t(locale, "profit.col.profit")}</th></tr></thead>
+          <tbody>{[...daily].reverse().map((d) => <tr key={d.date}><td>{showDay(locale, d.date)}</td><td className="text-right tabular-nums">{money(d.revenue, locale)}</td><td className="text-right tabular-nums">{money(d.profit, locale)}</td></tr>)}</tbody>
+        </table>
+      </details>
+    </section>
+  );
+}
+
+function Categories({ pulse, locale }: { pulse: BusinessPulse; locale: Locale }) {
+  if (pulse.categories.length < 2) return null;
+  return (
+    <section aria-labelledby="category-heading" className="rounded-2xl border border-abys-cream-border bg-abys-cream p-5" data-testid="categories">
+      <h2 id="category-heading" className="text-xs font-semibold tracking-widest text-abys-muted">{t(locale, "profit.categories").toLocaleUpperCase(locale)}</h2>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-sm text-abys-ink">
+          <thead>
+            <tr className="text-xs text-abys-muted">
+              {(["profit.col.category", "profit.col.revenue", "profit.col.share", "profit.col.profit", "profit.col.margin", "profit.col.change"] as const).map((key, i) => (
+                <th key={key} scope="col" className={`whitespace-nowrap px-2 pb-1 font-medium ${i === 0 ? "text-left" : "text-right"}`}>{t(locale, key)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {pulse.categories.map((c) => (
+              <tr key={c.name ?? "-"} className="border-t border-abys-cream-border">
+                <th scope="row" className="px-2 py-1.5 text-left font-normal">{c.name ?? t(locale, "profit.noCategory")}</th>
+                <td className="whitespace-nowrap px-2 text-right font-medium tabular-nums text-abys-navy">{money(c.revenue, locale)}</td>
+                <td className="px-2 text-right tabular-nums">{pct(c.sharePct, locale)}</td>
+                <td className="whitespace-nowrap px-2 text-right tabular-nums">{c.profit === null ? "—" : money(c.profit, locale)}</td>
+                <td className="px-2 text-right tabular-nums">{c.marginPct === null ? "—" : pct(c.marginPct, locale)}</td>
+                <td className="px-2 text-right tabular-nums">{c.revenueChangePct === null ? "—" : `${c.revenueChangePct > 0 ? "▲ " : c.revenueChangePct < 0 ? "▼ " : ""}${pct(Math.abs(c.revenueChangePct), locale)}`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** Verinin güveni: ERP'nin günlük toplamıyla karşılaştırma ve son eşitleme zamanı. */
+function DataTrust({ data, locale }: { data: PulseResponse; locale: Locale }) {
+  const r = data.reconciliation;
+  const last = data.sync?.lastSuccessAt;
+  return (
+    <div className="space-y-1 text-xs text-abys-muted" data-testid="data-trust">
+      <p>
+        {r && r.mismatches.length === 0 && <span className="text-abys-healthy">✓ {t(locale, "profit.reconciled", { days: r.days })} </span>}
+        {last && t(locale, "profit.lastSync", { time: new Date(last).toLocaleString(locale === "en" ? "en-GB" : "tr-TR", { dateStyle: "short", timeStyle: "short" }) })} {t(locale, "profit.vatNote")}
+      </p>
+      {r && r.mismatches.length > 0 && (
+        <details className="rounded-lg bg-abys-warning-soft px-3 py-2 text-abys-warning">
+          <summary className="cursor-pointer">{t(locale, "profit.mismatch", { count: r.mismatches.length, days: r.days })}</summary>
+          <ul className="mt-1 list-none p-0">{r.mismatches.map((m) => <li key={m.date}>{t(locale, "profit.mismatch.line", { date: showDay(locale, m.date), source: money(m.source, locale), lines: money(m.lines, locale) })}</li>)}</ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+const FIRST_ROWS = 10;
+
 export function ProfitCenter() {
   const locale = useLocale();
   const { data, error, load } = usePulse(locale);
   const [tab, setTab] = useState<FindingKind | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copy, setCopy] = useState<"idle" | "ok" | "failed">("idle");
@@ -268,13 +382,14 @@ export function ProfitCenter() {
           {t(locale, copy === "ok" ? "profit.copied" : copy === "failed" ? "profit.copyFailed" : "profit.copy")}
         </button>
       </div>
+      <DataTrust data={data} locale={locale} />
       {actionError && <p role="alert" className="text-sm text-abys-critical">{actionError}</p>}
       <Followups data={data} locale={locale} busy={busy} onClose={(id) => void send(id, "PATCH", { id })} />
 
       <section className="space-y-3">
         <div role="group" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {FINDING_KINDS.map((kind) => (
-            <button key={kind} type="button" aria-pressed={active === kind} onClick={() => setTab(kind)}
+            <button key={kind} type="button" aria-pressed={active === kind} onClick={() => { setTab(kind); setShowAll(false); }}
               className={`rounded-xl border px-3 py-2 text-left ${active === kind ? "border-abys-navy bg-white" : "border-abys-cream-border bg-abys-cream"}`}>
               <span className="block text-xs text-abys-ink">{t(locale, kindKey(kind))} ({pulse.totals[kind].count})</span>
               <span className="block font-serif text-lg text-abys-navy">{money(pulse.totals[kind].impact, locale)}</span>
@@ -287,18 +402,22 @@ export function ProfitCenter() {
         ) : (
           <>
             <ul data-testid="finding-list" className="list-none divide-y divide-abys-cream-border rounded-xl border border-abys-cream-border bg-abys-cream p-0">
-              {list.map((f) => {
+              {(showAll ? list : list.slice(0, FIRST_ROWS)).map((f) => {
                 const key = `${f.kind}:${f.productId}`;
                 return <FindingRow key={key} f={f} locale={locale} following={open.has(key)} canFollow={data.canFollow} busy={busy !== null} onFollow={() => void send(key, "POST", { kind: f.kind, productId: f.productId })} />;
               })}
             </ul>
             <div className="flex flex-wrap items-center gap-3 text-xs text-abys-muted">
-              {pulse.totals[active].count > list.length && <span>{t(locale, "profit.shown", { shown: list.length, total: pulse.totals[active].count })}</span>}
+              {!showAll && list.length > FIRST_ROWS && <button type="button" onClick={() => setShowAll(true)} className="rounded-full border px-3 py-1 text-abys-navy">{t(locale, "profit.showAll", { count: list.length })}</button>}
+              {showAll && pulse.totals[active].count > list.length && <span>{t(locale, "profit.shown", { shown: list.length, total: pulse.totals[active].count })}</span>}
               <button type="button" onClick={() => downloadFindings(pulse, active, locale)} className="ml-auto text-abys-navy underline">{t(locale, "profit.csv")}</button>
             </div>
           </>
         )}
       </section>
+
+      <DailyRevenue daily={pulse.daily} locale={locale} />
+      <Categories pulse={pulse} locale={locale} />
 
       <section className="rounded-2xl border border-abys-cream-border bg-abys-cream p-5">
         <h2 className="text-xs font-semibold tracking-widest text-abys-muted">{t(locale, "profit.top").toLocaleUpperCase(locale)}</h2>

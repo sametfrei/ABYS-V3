@@ -68,4 +68,39 @@ if (@($qa.initialWindow.backups).Count -lt 1) { throw "Yerel yedek yok." }
 Wait-Until "İkinci konuma yedek kopyası" 90 { @(Get-ChildItem (Join-Path $usb "ABYS-Yedekler") -Recurse -Filter "abys-db-*.manifest.json" -ErrorAction SilentlyContinue).Count -gt 0 }
 Stop-Abys
 Invoke-Db verify $userData
+Write-Output "4) Pencere kapalıyken çalışma"
+# Sahte ERP kaydı (parolası çözülemez, bağlantı kurulmaz): yalnızca arka plan davranışını açar.
+node -e @'
+const fs = require("fs"), path = require("path"), dir = process.argv[1];
+const ai = require("./desktop/ai-config.cjs"), erp = require("./desktop/erp-config.cjs");
+const write = (name, value) => fs.writeFileSync(path.join(dir, name), JSON.stringify(value));
+write("ai-config.json", ai.buildStoredConfig({ provider: "demo" }, null));
+write("erp-config.json", erp.buildStoredErpConfig({ method: "manual", host: "127.0.0.1", instance: null, port: 1, useInstanceName: false, database: "TEST", user: "abys_okuma" }, "AAAA"));
+const state = path.join(dir, "desktop-state.json");
+write("desktop-state.json", { ...JSON.parse(fs.readFileSync(state, "utf8")), backgroundExplained: true, lastUpdateCheckAt: new Date().toISOString() });
+'@ $userData
+if ($LASTEXITCODE -ne 0) { throw "Arka plan testi hazırlanamadı." }
+function Get-Windowed { @(Get-AbysProcess | Where-Object { $_.MainWindowHandle -ne 0 }) }
+function Test-Service {
+  $ids = @(Get-AbysProcess | Where-Object { $_.ProcessName -eq "node" }).Id
+  if (-not $ids) { return $false }
+  $port = (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -in $ids } | Select-Object -First 1).LocalPort
+  if (-not $port) { return $false }
+  try { (Invoke-WebRequest "http://127.0.0.1:$port/api/health" -TimeoutSec 5).StatusCode -eq 200 } catch { $false }
+}
+Start-Process -FilePath (Get-AbysExe).FullName -ArgumentList "--hidden" | Out-Null
+Wait-Until "Gizli açılışta hizmet" 180 { Test-Service }
+Start-Sleep -Seconds 5
+if (@(Get-Windowed).Count -ne 0) { Show-Log; throw "Gizli açılışta pencere göründü." }
+$hiddenMb = [math]::Round(((Get-AbysProcess | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)
+Start-Process -FilePath (Get-AbysExe).FullName | Out-Null
+Wait-Until "Simge durumundan pencerenin açılması" 60 { @(Get-Windowed).Count -gt 0 }
+Start-Sleep -Seconds 5
+Get-Windowed | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+Wait-Until "Pencerenin kapanması" 30 { @(Get-Windowed).Count -eq 0 }
+Start-Sleep -Seconds 5
+if (-not (Test-Service)) { Show-Log; throw "Pencere kapanınca hizmet durdu." }
+Stop-Abys
+Write-Output "::notice title=ABYS arka plan testi::gizli acilis, pencere ac/kapat tamam; pencere yokken toplam bellek ${hiddenMb}MB"
+
 Write-Output "::notice title=ABYS yukseltme testi::$OldVersion -> $NewVersion tamam: veri yerinde, yerel yedek ve ikinci konum kopyasi var"
