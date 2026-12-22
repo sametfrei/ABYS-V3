@@ -69,7 +69,9 @@ describe("veri kalitesi skoru API", () => {
       ["ds-dq", ORG, "aviation", "test.csv", "kpi", "tester"]
     );
     // Tazelik bugüne göre ölçülür: sabit tarihler zamanla 30 günlük pencerenin dışına düşer.
-    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    // Tek "şimdi": yük altında iki Date.now() çağrısı farklı milisaniye verir ve tekrar eden satır benzersiz görünür.
+    const now = Date.now();
+    const daysAgo = (n: number) => new Date(now - n * 86_400_000).toISOString();
     const rows: Array<[string, string, string]> = [
       ["dq-1", "100", daysAgo(1)],
       ["dq-2", "101", daysAgo(2)],

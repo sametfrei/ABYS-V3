@@ -22,6 +22,7 @@ export const DASHBOARD_NAV: NavItemDefinition[] = [
   { href: "/dashboard/kpi", labelKey: "nav.kpi" },
   { href: "/dashboard/data-quality", labelKey: "nav.dataQuality" },
   { href: "/dashboard/ask", labelKey: "nav.ask" },
+  { href: "/dashboard/data", labelKey: "nav.erpData" },
   { href: "/dashboard/decisions", labelKey: "nav.decisions" },
   { href: "/dashboard/actions", labelKey: "nav.actions" },
   { href: "/dashboard/scenarios", labelKey: "nav.scenarios" },
@@ -38,6 +39,74 @@ export const DASHBOARD_NAV: NavItemDefinition[] = [
   { href: "/dashboard/audit", labelKey: "nav.audit" },
   { href: "/dashboard/settings", labelKey: "nav.settings" },
 ];
+
+/**
+ * Kenar çubuğu düzeni: en sık kullanılanlar ve başlangıç ekranı her zaman
+ * görünür; geri kalanlar açılır gruplarda. Her DASHBOARD_NAV öğesi tam olarak
+ * bir yerde bulunur (tests/navigation-groups.test.ts).
+ */
+export const QUICK_NAV_HREFS = [
+  "/dashboard",
+  "/dashboard/priorities",
+  "/dashboard/ask",
+  "/dashboard/data",
+  "/dashboard/forecast",
+  "/dashboard/alerts",
+];
+
+export interface NavGroupDefinition {
+  id: string;
+  labelKey: ShellKey;
+  hrefs: string[];
+}
+
+export const NAV_GROUPS: NavGroupDefinition[] = [
+  {
+    id: "decide",
+    labelKey: "nav.group.decide",
+    hrefs: [
+      "/dashboard/decisions",
+      "/dashboard/actions",
+      "/dashboard/options",
+      "/dashboard/scenarios",
+      "/dashboard/decision-ledger",
+      "/dashboard/analysis",
+      "/dashboard/risk",
+      "/dashboard/process",
+    ],
+  },
+  {
+    id: "monitor",
+    labelKey: "nav.group.monitor",
+    hrefs: ["/dashboard/reports", "/dashboard/kpi", "/dashboard/sector-intel", "/dashboard/memory"],
+  },
+  {
+    id: "data",
+    labelKey: "nav.group.data",
+    hrefs: [
+      "/dashboard/connectors",
+      "/dashboard/integrations",
+      "/dashboard/data-quality",
+      "/dashboard/external-sources",
+      "/dashboard/discovery",
+    ],
+  },
+  {
+    id: "admin",
+    labelKey: "nav.group.admin",
+    hrefs: ["/dashboard/organization", "/dashboard/operations", "/dashboard/advisors", "/dashboard/audit", "/dashboard/settings"],
+  },
+];
+
+/** Görünür öğeleri hızlı erişim + boş olmayan gruplar olarak düzenler. */
+export function arrangeNav<T extends { href: string }>(visible: T[]): { quick: T[]; groups: (NavGroupDefinition & { items: T[] })[] } {
+  const byHref = new Map(visible.map((item) => [item.href, item]));
+  const pick = (hrefs: string[]) => hrefs.map((href) => byHref.get(href)).filter((item): item is T => Boolean(item));
+  return {
+    quick: pick(QUICK_NAV_HREFS),
+    groups: NAV_GROUPS.map((group) => ({ ...group, items: pick(group.hrefs) })).filter((group) => group.items.length > 0),
+  };
+}
 
 /**
  * Yönlendirme takma adları: eski bağlantı yeni sayfaya yönlenir

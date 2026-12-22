@@ -90,5 +90,8 @@ describe("GET /api/cost-pressure", () => {
 
   it("bilinmeyen bağlantı 404", async () => {
     expect((await GET(req(`?configId=${"b".repeat(32)}`))).status).toBe(404);
+    // Gerçek bağlantı kimlikleri 16 haneli (veya bitrix24:<kurum>): biçim nedeniyle 400 değil, kurumda yoksa 404.
+    expect((await GET(req(`?configId=${"c".repeat(16)}`))).status).toBe(404);
+    expect((await GET(req("?configId=bitrix24:org-x"))).status).toBe(404);
   });
 });

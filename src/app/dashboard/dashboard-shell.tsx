@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogoMark } from "@/components/Logo";
@@ -9,7 +9,7 @@ import { clearSessionCache } from "@/lib/use-session";
 import { getRole } from "@/lib/roles";
 import { hasPermission } from "@/lib/auth/permissions";
 import type { SessionInfo } from "@/lib/auth/core";
-import { DASHBOARD_NAV, resolveActiveNavHref } from "@/lib/navigation";
+import { arrangeNav, DASHBOARD_NAV, resolveActiveNavHref } from "@/lib/navigation";
 import {
   DEFAULT_LOCALE,
   LOCALES,
@@ -33,6 +33,7 @@ const ICONS: Record<string, (props: { className?: string }) => React.ReactElemen
   "/dashboard/kpi": AnalysisIcon,
   "/dashboard/data-quality": AlertsIcon,
   "/dashboard/ask": AskIcon,
+  "/dashboard/data": IntegrationsIcon,
   "/dashboard/decisions": DecisionsIcon,
   "/dashboard/actions": ActionsIcon,
   "/dashboard/scenarios": ScenarioIcon,
@@ -90,7 +91,8 @@ export function DashboardShell({
       item.href === "/dashboard/forecast" ||
       item.href === "/dashboard/process" ||
       item.href === "/dashboard/discovery" ||
-      item.href === "/dashboard/external-sources"
+      item.href === "/dashboard/external-sources" ||
+      item.href === "/dashboard/data"
     ) {
       return hasPermission(session.role, "view_decisions");
     }
@@ -101,6 +103,27 @@ export function DashboardShell({
   });
 
   const activeHref = resolveActiveNavHref(pathname, visibleNav.map((item) => item.href));
+  const { quick, groups } = arrangeNav(visibleNav);
+  // Grup, içinde açık sayfa varsa kendiliğinden açılır; kullanıcı tıklarsa onun seçimi geçerlidir.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const isOpen = (id: string, hrefs: { href: string }[]) => toggled[id] ?? hrefs.some((item) => item.href === activeHref);
+  const renderLink = (item: (typeof visibleNav)[number], nested = false) => {
+    const active = item.href === activeHref;
+    const Icon = item.icon;
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        aria-current={active ? "page" : undefined}
+        className={`flex items-center gap-2.5 rounded-lg ${nested ? "py-1.5 pl-9 pr-3 text-[13px]" : "px-3 py-2 text-sm"} transition-colors ${
+          active ? "bg-abys-cream text-abys-navy font-medium" : "text-abys-muted hover:bg-abys-ink/5 hover:text-abys-ink"
+        }`}
+      >
+        {!nested && <Icon className="w-4 h-4" />}
+        {t(locale, item.labelKey)}
+      </Link>
+    );
+  };
 
   return (
     <div className="min-h-screen">
@@ -114,10 +137,21 @@ export function DashboardShell({
           onChange={(event) => router.push(event.target.value)}
           className="ml-auto max-w-[62%] rounded-lg border border-abys-cream-border bg-white/80 px-2 py-1.5 text-xs text-abys-navy"
         >
-          {visibleNav.map((item) => (
-            <option key={item.href} value={item.href}>
-              {t(locale, item.labelKey)}
-            </option>
+          <optgroup label={t(locale, "nav.quick")}>
+            {quick.map((item) => (
+              <option key={item.href} value={item.href}>
+                {t(locale, item.labelKey)}
+              </option>
+            ))}
+          </optgroup>
+          {groups.map((group) => (
+            <optgroup key={group.id} label={t(locale, group.labelKey)}>
+              {group.items.map((item) => (
+                <option key={item.href} value={item.href}>
+                  {t(locale, item.labelKey)}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </header>
@@ -129,25 +163,34 @@ export function DashboardShell({
           <span className="font-serif text-lg leading-none text-abys-navy">ABYS</span>
         </div>
 
-        <nav className="flex-1 space-y-1">
-          {visibleNav.map((item) => {
-            const active = item.href === activeHref;
-            const Icon = item.icon;
+        <nav className="flex-1 space-y-1 overflow-y-auto" aria-label={t(locale, "shell.navigation")}>
+          {quick.map((item) => renderLink(item))}
+          <div className="my-3 border-t border-abys-ink/10" />
+          {groups.map((group) => {
+            const open = isOpen(group.id, group.items);
+            const containsActive = group.items.some((item) => item.href === activeHref);
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center justify-between gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
-                  active
-                    ? "bg-abys-cream text-abys-navy font-medium"
-                    : "text-abys-muted hover:bg-abys-ink/5 hover:text-abys-ink"
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="w-4 h-4" />
-                  {t(locale, item.labelKey)}
-                </span>
-              </Link>
+              <div key={group.id}>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={`nav-group-${group.id}`}
+                  onClick={() => setToggled((prev) => ({ ...prev, [group.id]: !open }))}
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide transition-colors hover:bg-abys-ink/5 ${
+                    containsActive ? "text-abys-navy" : "text-abys-muted"
+                  }`}
+                >
+                  {t(locale, group.labelKey)}
+                  <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-90" : ""}`}>
+                    <path fillRule="evenodd" d="M7.2 14.8a.75.75 0 0 1 0-1.06L10.94 10 7.2 6.26a.75.75 0 1 1 1.06-1.06l4.27 4.27a.75.75 0 0 1 0 1.06l-4.27 4.27a.75.75 0 0 1-1.06 0Z" clipRule="evenodd" />
+                  </svg>
+                </button>
+                {open && (
+                  <div id={`nav-group-${group.id}`} className="mt-0.5 space-y-0.5">
+                    {group.items.map((item) => renderLink(item, true))}
+                  </div>
+                )}
+              </div>
             );
           })}
         </nav>

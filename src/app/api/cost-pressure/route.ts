@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
     shocks.push({ category: m[1] === "*" ? null : m[1].trim(), pct: pct / 100 });
   }
   const configParam = params.get("configId");
-  if (windowDays === null || horizonMonths === null || rawShocks.length > 10 || (configParam !== null && !/^[0-9a-f]{32}$/.test(configParam))) {
+  if (windowDays === null || horizonMonths === null || rawShocks.length > 10 || (configParam !== null && !/^[A-Za-z0-9:_-]{1,100}$/.test(configParam))) {
     return localizedError(req, "api.costPressure.invalidParams", 400);
   }
 

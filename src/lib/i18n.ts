@@ -30,6 +30,65 @@ export type ShellKey =
   | "nav.analysis"
   | "nav.reports"
   | "nav.alerts"
+  | "nav.erpData"
+  | "nav.group.decide"
+  | "nav.group.monitor"
+  | "nav.group.data"
+  | "nav.group.admin"
+  | "nav.quick"
+  | "erpData.title"
+  | "erpData.titleAccent"
+  | "erpData.subtitle"
+  | "erpData.source"
+  | "erpData.type"
+  | "erpData.search"
+  | "erpData.searchPlaceholder"
+  | "erpData.loading"
+  | "erpData.failed"
+  | "erpData.empty"
+  | "erpData.noMatch"
+  | "erpData.count"
+  | "erpData.lastSync"
+  | "erpData.id"
+  | "erpData.updated"
+  | "erpData.received"
+  | "erpData.prev"
+  | "erpData.next"
+  | "erpData.page"
+  | "erpData.csv"
+  | "erpData.entity.product"
+  | "erpData.entity.inventory"
+  | "erpData.entity.order_line"
+  | "erpData.entity.order"
+  | "erpData.entity.measurement"
+  | "erpData.entity.customer"
+  | "erpData.entity.supplier"
+  | "erpData.entity.invoice"
+  | "erpData.entity.payment"
+  | "erpData.entity.cash_movement"
+  | "erpData.entity.price_history"
+  | "erpData.field.name"
+  | "erpData.field.sku"
+  | "erpData.field.productId"
+  | "erpData.field.category"
+  | "erpData.field.order_date"
+  | "erpData.field.observed_at"
+  | "erpData.field.quantity"
+  | "erpData.field.unit_cost"
+  | "erpData.field.line_amount"
+  | "erpData.field.currency"
+  | "erpData.field.net_sales"
+  | "erpData.field.cogs"
+  | "erpData.field.units_sold"
+  | "erpData.field.returned_units"
+  | "erpData.field.transactions"
+  | "erpData.field.metric"
+  | "erpData.field.value"
+  | "erpData.field.price"
+  | "erpData.field.customerId"
+  | "erpData.field.email"
+  | "api.sourceRecords.invalidParams"
+  | "api.sourceRecords.unknownSource"
   | "risk.nav"
   | "risk.eyebrow"
   | "risk.title"
@@ -2909,6 +2968,65 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "nav.analysis": { tr: "Analiz", en: "Analysis" },
   "nav.reports": { tr: "Raporlar", en: "Reports" },
   "nav.alerts": { tr: "Riskler ve Sinyaller", en: "Risks & Signals" },
+  "nav.erpData": { tr: "ERP Verileri", en: "ERP Data" },
+  "nav.group.decide": { tr: "Karar ve Analiz", en: "Decisions & Analysis" },
+  "nav.group.monitor": { tr: "Raporlar ve İzleme", en: "Reports & Monitoring" },
+  "nav.group.data": { tr: "Veri ve Bağlantılar", en: "Data & Connections" },
+  "nav.group.admin": { tr: "Kurum ve Yönetim", en: "Organization & Admin" },
+  "nav.quick": { tr: "Hızlı erişim", en: "Quick access" },
+  "erpData.title": { tr: "Kaynaktan gelen", en: "Data as it came" },
+  "erpData.titleAccent": { tr: "veriler", en: "from your systems" },
+  "erpData.subtitle": { tr: "ERP ve diğer bağlantılardan alınan kayıtlar, işlenmeden önceki halleriyle. Salt okunurdur; kayıtlar değiştirilmez.", en: "Records received from your ERP and other connections, before any processing. Read-only; records are never changed." },
+  "erpData.source": { tr: "Kaynak", en: "Source" },
+  "erpData.type": { tr: "Kayıt türü", en: "Record type" },
+  "erpData.search": { tr: "Kayıtlarda ara", en: "Search records" },
+  "erpData.searchPlaceholder": { tr: "ürün adı, kod, tarih…", en: "product name, code, date…" },
+  "erpData.loading": { tr: "Kayıtlar yükleniyor…", en: "Loading records…" },
+  "erpData.failed": { tr: "Kayıtlar yüklenemedi.", en: "Records could not be loaded." },
+  "erpData.empty": { tr: "Henüz bağlı bir kaynaktan kayıt alınmadı. ERP bağlantısı kurulduktan sonra kayıtlar burada görünür.", en: "No records have been received from a connected source yet. They appear here once the ERP connection is set up." },
+  "erpData.noMatch": { tr: "Aramaya uyan kayıt yok.", en: "No records match the search." },
+  "erpData.count": { tr: "{count} kayıt", en: "{count} records" },
+  "erpData.lastSync": { tr: "son alım {date}", en: "last received {date}" },
+  "erpData.id": { tr: "Kaynak kimliği", en: "Source ID" },
+  "erpData.updated": { tr: "Kaynakta güncellenme", en: "Updated at source" },
+  "erpData.received": { tr: "Alınma", en: "Received" },
+  "erpData.prev": { tr: "Önceki", en: "Previous" },
+  "erpData.next": { tr: "Sonraki", en: "Next" },
+  "erpData.page": { tr: "{from}–{to}. kayıtlar", en: "Records {from}–{to}" },
+  "erpData.csv": { tr: "Bu sayfayı CSV indir", en: "Download this page as CSV" },
+  "erpData.entity.product": { tr: "Ürünler", en: "Products" },
+  "erpData.entity.inventory": { tr: "Stok", en: "Inventory" },
+  "erpData.entity.order_line": { tr: "Satış satırları", en: "Sales lines" },
+  "erpData.entity.order": { tr: "Siparişler", en: "Orders" },
+  "erpData.entity.measurement": { tr: "Günlük özetler", en: "Daily summaries" },
+  "erpData.entity.customer": { tr: "Müşteriler", en: "Customers" },
+  "erpData.entity.supplier": { tr: "Tedarikçiler", en: "Suppliers" },
+  "erpData.entity.invoice": { tr: "Faturalar", en: "Invoices" },
+  "erpData.entity.payment": { tr: "Ödemeler", en: "Payments" },
+  "erpData.entity.cash_movement": { tr: "Kasa hareketleri", en: "Cash movements" },
+  "erpData.entity.price_history": { tr: "Fiyat geçmişi", en: "Price history" },
+  "erpData.field.name": { tr: "Ad", en: "Name" },
+  "erpData.field.sku": { tr: "Stok kodu", en: "SKU" },
+  "erpData.field.productId": { tr: "Ürün", en: "Product" },
+  "erpData.field.category": { tr: "Kategori", en: "Category" },
+  "erpData.field.order_date": { tr: "Tarih", en: "Date" },
+  "erpData.field.observed_at": { tr: "Tarih", en: "Date" },
+  "erpData.field.quantity": { tr: "Miktar", en: "Quantity" },
+  "erpData.field.unit_cost": { tr: "Birim maliyet", en: "Unit cost" },
+  "erpData.field.line_amount": { tr: "Tutar", en: "Amount" },
+  "erpData.field.currency": { tr: "Para birimi", en: "Currency" },
+  "erpData.field.net_sales": { tr: "Net satış", en: "Net sales" },
+  "erpData.field.cogs": { tr: "Satış maliyeti", en: "Cost of sales" },
+  "erpData.field.units_sold": { tr: "Satılan adet", en: "Units sold" },
+  "erpData.field.returned_units": { tr: "İade adedi", en: "Returned units" },
+  "erpData.field.transactions": { tr: "Fiş sayısı", en: "Receipts" },
+  "erpData.field.metric": { tr: "Ölçü", en: "Metric" },
+  "erpData.field.value": { tr: "Değer", en: "Value" },
+  "erpData.field.price": { tr: "Fiyat", en: "Price" },
+  "erpData.field.customerId": { tr: "Müşteri", en: "Customer" },
+  "erpData.field.email": { tr: "E-posta", en: "Email" },
+  "api.sourceRecords.invalidParams": { tr: "Geçersiz kayıt sorgusu.", en: "Invalid record query." },
+  "api.sourceRecords.unknownSource": { tr: "Kaynak bulunamadı.", en: "Source not found." },
   "risk.nav": { tr: "Risk Merkezi", en: "Risk Center" },
   "risk.eyebrow": { tr: "RİSK MERKEZİ", en: "RISK CENTER" },
   "risk.title": { tr: "Önce", en: "What needs" },
