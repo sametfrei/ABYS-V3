@@ -49,8 +49,10 @@ describe("konnektör senkronu planlayıcı istatistiği", () => {
       }));
       const runId = await startSyncRun(org, id, { trigger: "manual" });
       await executeConnectorSync({ configRow, runId, actor: "test", trigger: "manual", inlineRows: rows });
+      // Tek büyük aktarımdan sonra ikinci bir senkron beklenmeden istatistik güncel olmalı.
+      const rel = await getDb().query<{ n: number }>("SELECT reltuples::int AS n FROM pg_class WHERE relname = 'connector_records'");
+      expect(rel.rows[0].n).toBe(1500 * (round + 1));
     }
-    // İkinci senkron, commit öncesinde ilk senkronun 1500 satırıyla istatistiği tazeledi.
     const plan = await getDb().query<Record<string, string>>(
       `EXPLAIN SELECT data, source_updated_at FROM connector_records
         WHERE org_id = $1 AND config_id = $2 AND entity = $3 AND external_id = $4 FOR UPDATE`,

@@ -145,8 +145,8 @@ export async function commitConnectorSync(
 ): Promise<ConnectorSyncCommitResult> {
   await migrate();
   const db = getDb();
-  await refreshLookupStatistics(db, input.records.length);
-  return db.transaction(async (tx) => {
+  await refreshLookupStatistics(db, 0);
+  const result = await db.transaction(async (tx) => {
     const run = await tx.query<{ config_id: string; status: string }>(
       `SELECT config_id, status FROM connector_sync_runs
         WHERE id = $1 AND org_id = $2
@@ -246,4 +246,10 @@ export async function commitConnectorSync(
 
     return { written, promotion, warnings, sourceVersion: { unchanged: upsert.unchanged, rejected: upsert.rejected } };
   });
+  // Tek seferlik büyük aktarımdan sonra ekran sorguları boş tablo istatistiğiyle planlanmasın
+  // (ölçüm: 18 bin satırda İş Keşfi 44 sn, tazelenince 0,1 sn). Veri yazıldı; hata senkronu bozmaz.
+  await refreshLookupStatistics(db, input.records.length).catch(() => {
+    console.warn("[connector-sync] istatistik tazelenemedi");
+  });
+  return result;
 }
