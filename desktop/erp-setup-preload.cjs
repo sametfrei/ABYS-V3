@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld("abysErpSetup", {
   load: () => ipcRenderer.invoke("abys-erp:load"),
   auto: (selected) => ipcRenderer.invoke("abys-erp:auto", selected),
   manual: (form) => ipcRenderer.invoke("abys-erp:manual", form),
+  review: () => ipcRenderer.invoke("abys-erp:review"),
+  decide: (decision) => ipcRenderer.invoke("abys-erp:decide", decision),
   status: () => ipcRenderer.invoke("abys-erp:status"),
   schema: () => ipcRenderer.invoke("abys-erp:schema"),
   close: () => ipcRenderer.invoke("abys-erp:close"),

@@ -82,22 +82,18 @@ function parseErp12Activity(line) {
   return m ? { latest: m[1], recent: Number(m[2]) } : { latest: "0000-00-00", recent: 0 };
 }
 
-const AMBIGUOUS_DAYS = 7;
-
 /** En güncel veritabanı: [{ instance, database, latest, recent }]. */
 function pickErp12Candidate(candidates) {
   return [...candidates].sort((a, b) => String(b.latest).localeCompare(String(a.latest)) || (b.recent ?? 0) - (a.recent ?? 0))[0] || null;
 }
 
 /**
- * Birden fazla veritabanı da son günlerde kullanılıyorsa (iki şirket, deneme kopyası)
- * hangisinin doğru olduğu tahmin edilmez; kullanıcıya sorulacak liste döner, yoksa [].
+ * Birden fazla ERP12 veritabanı varsa (iki şirket, deneme kopyası, geçmiş yıl) hangisinin doğru
+ * olduğu tahmin edilmez: en güncel başta olmak üzere kullanıcıya sorulacak liste döner, yoksa [].
  */
 function ambiguousErp12Candidates(candidates) {
-  const best = pickErp12Candidate(candidates);
-  if (!best || best.latest === "0000-00-00") return [];
-  const near = candidates.filter((c) => Date.parse(best.latest) - Date.parse(c.latest) <= AMBIGUOUS_DAYS * 86400000);
-  return near.length > 1 ? near.sort((a, b) => (b.recent ?? 0) - (a.recent ?? 0)) : [];
+  if (candidates.length < 2) return [];
+  return [...candidates].sort((a, b) => String(b.latest).localeCompare(String(a.latest)) || (b.recent ?? 0) - (a.recent ?? 0));
 }
 
 const CAN_CREATE_LOGIN_SQL =

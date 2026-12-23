@@ -17,6 +17,8 @@ const backups = req("../desktop/backup.cjs") as {
   pruneBackups: (root: string, keep?: Record<string, number>) => Promise<string[]>;
   recoverInterruptedRestore: (dataDir: string, root: string) => Promise<string | null>;
   verifyBackup: (dir: string) => Promise<string>;
+  createVerifiedBackup: (dataDir: string, root: string, o?: { now?: number }) => Promise<{ dir: string; name: string }>;
+  setAsideDatabase: (dataDir: string, now?: number) => Promise<string>;
   restoreBackup: (backupDir: string, dataDir: string, root: string, o?: { now?: number }) => Promise<{ restored: string; previous: string | null }>;
 };
 
@@ -262,5 +264,33 @@ describe("ikinci yedek konumu", () => {
     expect(backups.externalBackupStale({ externalBackupDir: "E:\\", externalBackupSetAt: at(0) }, T0 + 3 * day)).toBe(true);
     expect(backups.externalBackupStale({ externalBackupDir: "E:\\", externalBackupSetAt: at(0), lastExternalBackupAt: at(2) }, T0 + 3 * day)).toBe(false);
     expect(backups.externalBackupStale({ externalBackupDir: "E:\\", externalBackupSetAt: at(0), externalBackupWarnedAt: at(3) }, T0 + 3 * day + 3600_000)).toBe(false);
+  });
+
+  it("kaynak değişikliği yedeği doğrulanır, hiç silinmez ve geri yüklenir", async () => {
+    const { data, root } = sandbox();
+    const first = await backups.createVerifiedBackup(data, root, { now: T0 });
+    expect(await backups.verifyBackup(first.dir)).toBe("ok");
+    for (let i = 1; i <= 9; i++) await backups.createVerifiedBackup(data, root, { now: T0 + i * 1000 });
+    expect(await backups.pruneBackups(root)).toEqual([]);
+    expect(backups.newestForExternal(backups.listBackups(root))?.kind).toBe("source-change");
+    writeFileSync(path.join(data, "base", "1", "1259"), "baska-isletme");
+    await backups.restoreBackup(first.dir, data, root, { now: T0 + 60_000 });
+    expect(readFileSync(path.join(data, "base", "1", "1259"), "utf8")).toBe("satirlar-v1");
+  });
+
+  it("yedek alınamıyorsa kaynak değişikliği ilerlemez", async () => {
+    const { base, root } = sandbox();
+    mkdirSync(path.join(base, "bos"));
+    await expect(backups.createVerifiedBackup(path.join(base, "bos"), root)).rejects.toThrow("Yedek alınamadı");
+  });
+
+  it("başka işletmeye geçişte önceki veritabanı silinmez, aynen kenara alınır", async () => {
+    const { data } = sandbox();
+    const kept = await backups.setAsideDatabase(data, T0);
+    expect(existsSync(data)).toBe(false);
+    expect(readFileSync(path.join(kept, "base", "1", "1259"), "utf8")).toBe("satirlar-v1");
+    mkdirSync(data);
+    await expect(backups.setAsideDatabase(data, T0)).rejects.toThrow("zaten var");
+    expect(existsSync(data)).toBe(true);
   });
 });

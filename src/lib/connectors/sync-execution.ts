@@ -107,7 +107,7 @@ export async function executeConnectorSync(params: {
   try {
     const adapter = getAdapter(configRow.connectorId);
     if (!adapter) throw new Error("Adaptör bulunamadı.");
-    await assertSameErp12Source(configRow);
+    const readFrom = await assertSameErp12Source(configRow);
 
     const deepKey = `${configRow.orgId}:${configRow.id}`;
     const deep = trigger === "scheduled" && configRow.config.kind === "sql" && configRow.config.dayWindow ? deepReadCheckpoint(deepKey, checkpoint, Date.now()) : null;
@@ -115,6 +115,8 @@ export async function executeConnectorSync(params: {
     if (params.inlineRows) ctx.inlineRows = params.inlineRows;
 
     const outcome = await adapter.sync(configRow.config, ctx);
+    // Okuma sırasında veritabanı değiştirilmiş olabilir: yazmadan hemen önce kaynak yeniden denetlenir.
+    await assertSameErp12Source(configRow, readFrom);
     const partition = partitionCanonicalRecords(outcome.records);
     const rejected = [
       ...outcome.rejected,

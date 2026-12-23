@@ -14,6 +14,8 @@
   #log { margin: 14px 0; padding: 10px 12px; border-radius: 10px; background: #fbf9f4; border: 1px solid #d6cfbf; min-height: 120px; max-height: 260px; overflow: auto; font-size: 13px; }
   #log div.ok { color: #1d5c2e; } #log div.err { color: #a3261c; } #log div.info { color: #1f2a24; }
   table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  h2 { font-size: 15px; margin: 0 0 4px; } #review p { margin: 4px 0; }
+  th { text-align: left; font-size: 13px; padding: 4px 6px; }
   td { padding: 4px 6px; border-bottom: 1px solid #e3dccb; }
   details { margin-top: 14px; } summary { cursor: pointer; font-weight: 600; }
   .field { margin: 6px 0; } .field label { display: block; font-weight: 600; font-size: 13px; }
@@ -34,6 +36,20 @@
 
 <div id="log" role="status" aria-live="polite"></div>
 <div id="choices" class="actions" role="group" aria-label="Bulunan ERP12 veritabanları" hidden></div>
+<section id="review" hidden aria-labelledby="reviewTitle">
+  <h2 id="reviewTitle">Bu veritabanı için onayınız gerekiyor</h2>
+  <p id="reviewReason"></p>
+  <table>
+    <tr><th></th><th>ABYS'de kayıtlı</th><th>Şimdi bağlanılan</th></tr>
+    <tbody id="reviewRows"></tbody>
+  </table>
+  <p id="reviewEvidence"></p>
+  <div class="actions">
+    <button type="button" id="reviewContinue">Aynı işletme, devam et</button>
+    <button type="button" id="reviewSeparate">Başka işletme, ayrı başlat</button>
+    <button type="button" id="reviewCancel">Vazgeç</button>
+  </div>
+</section>
 <table id="progress" hidden>
   <tr><td>Ürünler</td><td id="p-products">—</td></tr>
   <tr><td>Stok bakiyeleri</td><td id="p-inventory">—</td></tr>

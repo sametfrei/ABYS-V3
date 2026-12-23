@@ -11,6 +11,8 @@
  *  - 2062 tarihli yanlış fişin sonraki satışları durdurmaması;
  *  - brüt satış/iade ayrımı, tarih aralıklı rapor ve ERP12 ile canlı karşılaştırma;
  *  - başka işletmenin veritabanına bağlanınca hiçbir kaydın yazılmaması;
+ *  - aynı adla değiştirilen veya yeniden kurulan veritabanının onaysız aktarılmaması; onaydan sonra sürmesi;
+ *  - ABYS yedeğinin SHA-256 ile doğrulanıp geri yüklenmesi;
  *  - tablo haritasının yalnızca yapı içermesi; art arda turlarda belleğin büyümemesi.
  *
  * Kullanım: mssql-lock-check.ts ile aynı değişkenler. Yalnızca `abys_import_qa` veritabanına yazar.
@@ -116,7 +118,7 @@ async function setup(): Promise<mssql.ConnectionPool> {
 }
 
 async function main() {
-  const erp = await setup();
+  let erp = await setup();
   await provisionLikeDesktop();
   const { migrate, getDb } = await import("../../src/lib/db/client");
   const install = await import("../../src/lib/connectors/erp12-install");
@@ -233,13 +235,59 @@ async function main() {
   await getDb().query("UPDATE connector_configs SET next_run_at = now() - interval '1 minute'");
   const wrong = await runDueConnectorSyncs({ limit: 5, now: new Date() });
   if (wrong.failed !== 4 || (await sum()) !== kept2) throw new Error(`başka işletme engellenmedi: ${JSON.stringify(wrong.outcomes.map((o) => [o.status, o.error]))}`);
+  const guard = await import("../../src/lib/connectors/erp12-source-guard");
+  const foreign = await guard.reviewErp12Source("qa");
+  if (!foreign || foreign.canContinue || foreign.connected.database !== `${DB}_2` || foreign.previous.database !== DB) throw new Error(`başka işletme incelemesi: ${JSON.stringify(foreign)}`);
+  if ((await guard.approveErp12Source("qa", { key: foreign.key, actor: "qa", backup: "qa" })) !== "not_same_business") throw new Error("başka işletme onayla birleştirilebildi");
   process.env.ABYS_CONN_ERP12 = right;
   await syncDue();
   await compare("başka işletme denemesinden sonra");
   await other.close();
+
+  // Aynı sunucu, aynı ad: önce içerik yerinde değiştirilir (kimlik aynı), sonra veritabanı silinip yedekten kurulur (kimlik yeni).
+  const blockedRound = async (label: string) => {
+    const before = await sum();
+    await getDb().query("UPDATE connector_configs SET next_run_at = now() - interval '1 minute'");
+    const s = await runDueConnectorSyncs({ limit: 5, now: new Date() });
+    if (s.failed !== 4 || !s.outcomes.every((o) => o.error?.includes("Aktarım durduruldu")) || (await sum()) !== before) throw new Error(`${label} engellenmedi: ${JSON.stringify(s.outcomes.map((o) => [o.status, o.error]))}`);
+    return (await guard.reviewErp12Source("qa"))!;
+  };
+  const bak = `/var/opt/mssql/data/${DB}.bak`;
+  await erp.request().query(`BACKUP DATABASE ${DB} TO DISK = '${bak}' WITH INIT`);
+  await erp.request().query("UPDATE dbo.FIS SET FIS_TARIHI = DATEADD(minute, -7, FIS_TARIHI)");
+  await blockedRound("yerinde değiştirilen veritabanı");
+  await erp.close();
+  const master = await connect(base!);
+  await master.request().batch(`ALTER DATABASE ${DB} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE ${DB};`);
+  await master.request().batch(`RESTORE DATABASE ${DB} FROM DISK = '${bak}'`);
+  await master.close();
+  erp = await connect(url);
+  const same = await blockedRound("yeniden kurulan veritabanı");
+  if (!same.canContinue) throw new Error(`aynı işletme tanınmadı: ${JSON.stringify(same)}`);
+  const approved = await guard.approveErp12Source("qa", { key: same.key, actor: "qa", backup: "qa" });
+  if (approved !== "approved") throw new Error(`onay: ${approved}`);
+  await erp.request().query("INSERT dbo.FIS VALUES (GETDATE(), 1, 2, 1); INSERT dbo.FIS_DETAY VALUES (SCOPE_IDENTITY(), 3, 0, 1, 33, 12)");
+  await syncDue();
+  await compare("onaydan sonra");
+  console.log("::notice title=ERP12 kaynak kimligi::yerinde degistirilen ve ayni adla yeniden kurulan veritabani onaysiz aktarilmadi; ayni isletme onayla surdu; baska isletme onayla da birlestirilemedi");
   console.log(`::notice title=ERP12 rapor ve koruma::20 gunluk brut/iade/net ERP12 ile ayni; 2062 tarihli fis satislari durdurmadi; baska isletmenin veritabani reddedildi; 25 turda yigin ${heapGrowth} MB degisti`);
   await erp.close();
+  const finalSum = await sum();
   await getDb().close();
+  const backups = createRequire(import.meta.url)("../../desktop/backup.cjs") as {
+    createVerifiedBackup: (d: string, r: string) => Promise<{ dir: string }>;
+    restoreBackup: (b: string, d: string, r: string) => Promise<unknown>;
+  };
+  const work = `${dir}-yedek`;
+  const saved = await backups.createVerifiedBackup(dir, work);
+  await backups.restoreBackup(saved.dir, path.join(work, "geri"), path.join(work, "kenar"));
+  const { PGlite } = await import("@electric-sql/pglite");
+  const restored = new PGlite(path.join(work, "geri"));
+  const back = Number((await restored.query<{ n: number }>(total, ["qa", ids.sales])).rows[0].n);
+  await restored.close();
+  rmSync(work, { recursive: true, force: true });
+  if (back !== finalSum) throw new Error(`geri yüklenen toplam ${back}, beklenen ${finalSum}`);
+  console.log("ABYS yedeği SHA-256 ile doğrulandı, geri yüklendi, satış toplamı aynı");
 }
 
 main()

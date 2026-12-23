@@ -75,9 +75,12 @@ if (-not $qa.wrongPassword.previousKept) { throw "Yanlış parola çalışan ba�
 if ($qa.schema.tables -lt 5 -or -not (Test-Path $qa.schema.file)) { throw "ERP12 tablo listesi kaydedilmedi." }
 if ((Get-Content $qa.schema.file -Raw) -match "Urun 1") { throw "Tablo listesinde kayıt içeriği var!" }
 if ($qa.erp.database -ne "ERP12_GUNCEL") { throw "Yanlış veritabanı seçildi: $($qa.erp.database)" }
+if ($qa.source.newDatabase -ne "ERP12_ESKI") { throw "Ayrı başlatmadan sonra bağlantı: $($qa.source.newDatabase)" }
 $config = Get-Content (Join-Path $userData "erp-config.json") -Raw
 if ($config -notmatch '"encryptedPassword"' -or $config -match '"password"') { throw "Parola saklama biçimi beklenen gibi değil." }
 Stop-Abys
+node scripts/qa/desktop-source-switch-check.mjs $userData
+if ($LASTEXITCODE -ne 0) { throw "Kaynak değişikliğinden sonra veri denetimi başarısız." }
 
 Write-Output "4) SQL Server tarafı"
 if ("$(Invoke-Sql ERP12_GUNCEL $checksum)" -ne $before) { throw "ERP12 verisi veya şeması değişti!" }
@@ -85,4 +88,4 @@ $roles = "$(Invoke-Sql ERP12_GUNCEL "SET NOCOUNT ON; SELECT r.name FROM sys.data
 if ($roles -ne "db_datareader") { throw "abys_okuma rolleri: $roles" }
 $other = "$(Invoke-Sql BASKA_PROGRAM "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.database_principals WHERE name = 'abys_okuma';`nGO")".Trim()
 if ($other -ne "0") { throw "Başka programın veritabanına kullanıcı eklendi." }
-Write-Output "::notice title=ABYS ERP12 otomatik kurulum testi::$instance bulundu, guncel veritabani secildi, dort kaynak aktarildi, yalnizca okuma yetkisi, ERP verisi degismedi, yanlis parola calisan baglantiyi bozmadi"
+Write-Output "::notice title=ABYS ERP12 otomatik kurulum testi::$instance bulundu, iki veritabani soruldu, dort kaynak aktarildi, yalnizca okuma yetkisi, ERP verisi degismedi, yanlis parola calisan baglantiyi bozmadi; ikinci veritabani onaysiz aktarilmadi, onayla ayri ve bos basladi, onceki veri ve yedek yerinde"
