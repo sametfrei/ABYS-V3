@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +15,7 @@ const backups = req("../desktop/backup.cjs") as {
   listBackups: (root: string) => { name: string; dir: string; kind: string; createdAt: number; files: number; bytes: number }[];
   needsDailyBackup: (list: { kind: string; createdAt: number }[], now: number) => boolean;
   pruneBackups: (root: string, keep?: Record<string, number>) => Promise<string[]>;
+  recoverInterruptedRestore: (dataDir: string, root: string) => Promise<string | null>;
   restoreBackup: (backupDir: string, dataDir: string, root: string, o?: { now?: number }) => Promise<{ restored: string; previous: string | null }>;
 };
 
@@ -107,6 +108,34 @@ describe("masaüstü veritabanı yedekleri", () => {
     expect(backups.listBackups(root).some((b) => b.kind === "pre-restore")).toBe(false);
   });
 
+  it("kopya yarıda kalırsa mevcut veritabanı hiç yerinden oynamamıştır", async () => {
+    if (process.platform === "win32" || process.getuid?.() === 0) return;
+    const { data, root } = sandbox();
+    const first = await backups.createBackup(data, root, { now: T0 });
+    writeFileSync(path.join(data, "base", "1", "1259"), "guncel-veri");
+    chmodSync(path.join(first.dir!, "base", "1", "1259"), 0o000);
+    await expect(backups.restoreBackup(first.dir!, data, root, { now: T0 + 1000 })).rejects.toThrow();
+    expect(readFileSync(path.join(data, "base", "1", "1259"), "utf8")).toBe("guncel-veri");
+    expect(existsSync(`${data}.restoring`)).toBe(false);
+    expect(readdirSync(root).some((n) => n.includes("pre-restore"))).toBe(false);
+  });
+
+  it("geri yükleme ortasında elektrik kesilirse açılışta eski veritabanı yerine konur", async () => {
+    const { data, root } = sandbox();
+    expect(await backups.recoverInterruptedRestore(data, root)).toBeNull();
+    // Kesinti anı: veri kenara alınmış (manifest henüz yok), yeni kopya yerine konmamış.
+    const aside = path.join(root, "abys-db-pre-restore-20261220T080000Z");
+    mkdirSync(root, { recursive: true });
+    renameSync(data, aside);
+    mkdirSync(`${data}.restoring`);
+    expect(await backups.recoverInterruptedRestore(data, root)).toBe(path.basename(aside));
+    expect(readFileSync(path.join(data, "base", "1", "1259"), "utf8")).toBe("satirlar-v1");
+    expect(existsSync(`${data}.restoring`)).toBe(false);
+    // Yeni kurulumda (kesinti izi yok) hiçbir şey yapılmaz.
+    rmSync(data, { recursive: true });
+    expect(await backups.recoverInterruptedRestore(data, root)).toBeNull();
+  });
+
   it("ABYS yedeği olmayan klasörü geri yüklemez", async () => {
     const { data, root, base } = sandbox();
     const other = path.join(base, "baska");
@@ -121,6 +150,8 @@ describe("masaüstü veritabanı yedekleri", () => {
     const main = readFileSync(path.join(__dirname, "..", "desktop", "main.cjs"), "utf8");
     expect(main).toContain('runDailyBackupIfDue("startup")');
     expect(main).toContain("Yedekten geri yükle…");
+    // Kesinti onarımı, yeni kurulum kararından (boş klasör) önce çalışmalı.
+    expect(main.indexOf("backups.recoverInterruptedRestore(")).toBeLessThan(main.indexOf("await resolveMigration18Approval(dataDirectory)"));
   });
 });
 

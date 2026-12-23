@@ -1374,6 +1374,7 @@ async function checkForUpdates({ manual }) {
   });
   if (answer.response === 2) writeDesktopState({ skippedUpdateVersion: update.version });
   if (answer.response !== 0) return;
+  let serviceStopped = false;
   try {
     const file = await downloadVerified(update);
     const own = authenticode(process.execPath);
@@ -1384,13 +1385,20 @@ async function checkForUpdates({ manual }) {
       }
     }
     await backupBeforeUpdate();
+    serviceStopped = true;
     log(`Starting installer for ${update.version}`);
+    const installer = spawn(file, updates.INSTALLER_ARGS, { detached: true, stdio: "ignore", windowsHide: false });
+    // Antivirüs dosyayı engellerse burada hata alınır; ABYS kapanmadan eski sürümle sürer.
+    await once(installer, "spawn");
+    installer.unref();
     // Yedek az önce alındı; kurulum ABYS'nin kapanmasını beklediği için kapanışta yinelenmez.
     quitBackupDone = true;
-    spawn(file, updates.INSTALLER_ARGS, { detached: true, stdio: "ignore", windowsHide: false }).unref();
     app.quit();
   } catch (error) {
     log(`Update install failed: ${error?.message || error}`);
+    if (serviceStopped) {
+      await withServiceStopped(async () => undefined, "/dashboard").catch((restartError) => log(`Service restart after failed update: ${restartError?.message || restartError}`));
+    }
     dialog.showErrorBox("Güncelleme kurulamadı", error instanceof Error ? error.message : String(error));
   }
 }
@@ -1401,6 +1409,8 @@ async function startServer() {
 
   serverPort = await getAvailablePort();
   const dataDirectory = dataDirectoryPath();
+  const recovered = await backups.recoverInterruptedRestore(dataDirectory, backupRootPath());
+  if (recovered) log(`Interrupted restore undone; database put back from ${recovered}`);
   await runDailyBackupIfDue("startup");
   // Onay kararı dizin oluşturulmadan önce verilir: boş dizin = yeni kurulum.
   const migration18Approved = await resolveMigration18Approval(dataDirectory);
@@ -1443,13 +1453,17 @@ async function startServer() {
   serverProcess.once("exit", (code, signal) => {
     log(`Local service exited code=${code} signal=${signal || "none"}`);
     if (quitting || restartingServer) return;
-    // Pencere kapalıyken çöken hizmet sessizce yeniden açılır (oturum başına en fazla 3 kez).
-    if (tray && !openWindow() && serviceRestarts < 3) {
+    // Çöken hizmet kendiliğinden yeniden açılır (oturum başına en fazla 3 kez).
+    if ((tray || openWindow()) && !QA && serviceRestarts < 3) {
       serviceRestarts++;
-      setTimeout(() => void withServiceStopped(async () => undefined, "/login").catch((error) => {
-        log(`Background service restart failed: ${error?.message || error}`);
-        app.quit();
-      }), 5000);
+      setTimeout(() => {
+        if (quitting || restartingServer) return;
+        void withServiceStopped(async () => undefined, "/dashboard").catch((error) => {
+          log(`Service restart failed: ${error?.message || error}`);
+          if (openWindow()) dialog.showErrorBox("ABYS hizmet hatası", "Yerel ABYS hizmeti yeniden başlatılamadı. Ayrıntılar uygulama günlüklerindedir.");
+          app.quit();
+        });
+      }, openWindow() ? 1000 : 5000);
       return;
     }
     if (openWindow() || tray) {

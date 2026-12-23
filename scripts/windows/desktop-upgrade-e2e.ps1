@@ -96,11 +96,28 @@ $hiddenMb = [math]::Round(((Get-AbysProcess | Measure-Object WorkingSet64 -Sum).
 Start-Process -FilePath (Get-AbysExe).FullName | Out-Null
 Wait-Until "Simge durumundan pencerenin açılması" 60 { @(Get-Windowed).Count -gt 0 }
 Start-Sleep -Seconds 5
+# Hizmet çökerse (burada zorla öldürülür) pencere kapanmadan kendiliğinden yeniden açılmalı.
+Get-AbysProcess | Where-Object { $_.ProcessName -eq "node" } | Stop-Process -Force
+Start-Sleep -Seconds 1
+Wait-Until "Çöken hizmetin yeniden açılması" 180 { Test-Service }
+if (@(Get-Windowed).Count -eq 0) { Show-Log; throw "Hizmet çökünce pencere kapandı." }
+Start-Sleep -Seconds 5
 Get-Windowed | ForEach-Object { $_.CloseMainWindow() | Out-Null }
 Wait-Until "Pencerenin kapanması" 30 { @(Get-Windowed).Count -eq 0 }
 Start-Sleep -Seconds 5
 if (-not (Test-Service)) { Show-Log; throw "Pencere kapanınca hizmet durdu." }
 Stop-Abys
 Write-Output "::notice title=ABYS arka plan testi::gizli acilis, pencere ac/kapat tamam; pencere yokken toplam bellek ${hiddenMb}MB"
+
+Write-Output "5) Geri yükleme ortasında elektrik kesintisi"
+$db = Join-Path $userData "data/abys-db"
+Move-Item $db (Join-Path $userData "backups/abys-db-pre-restore-20991231T235959Z")
+New-Item -ItemType Directory -Path "$db.restoring" | Out-Null
+Start-Process -FilePath (Get-AbysExe).FullName -ArgumentList "--hidden" | Out-Null
+Wait-Until "Kesintiden sonra açılış" 180 { Test-Service }
+Stop-Abys
+if (Test-Path "$db.restoring") { Show-Log; throw "Yarım geri yükleme temizlenmedi." }
+Invoke-Db verify $userData
+Write-Output "::notice title=ABYS dayaniklilik testi::coken hizmet yeniden acildi; yarida kalan geri yuklemede veri yerinde"
 
 Write-Output "::notice title=ABYS yukseltme testi::$OldVersion -> $NewVersion tamam: veri yerinde, yerel yedek ve ikinci konum kopyasi var"

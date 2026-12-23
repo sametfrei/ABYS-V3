@@ -87,6 +87,9 @@ describe("masaüstü güncelleme denetimi", () => {
     const main = readFileSync(path.join(root, "desktop/main.cjs"), "utf8");
     expect(main).toContain("İndirilen dosyanın özeti eşleşmiyor");
     expect(main).toContain("aynı yayıncı tarafından imzalanmamış");
+    // Kurulum başlatılamazsa (antivirüs) durdurulan hizmet yeniden açılır.
+    expect(main).toMatch(/await once\(installer, "spawn"\)/);
+    expect(main).toMatch(/if \(serviceStopped\) \{\s+await withServiceStopped/);
   });
 
   it("electron-builder yapılandırması şemaya uyar (bilinmeyen alan paketlemeyi durdurur)", async () => {

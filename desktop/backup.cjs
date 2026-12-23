@@ -226,28 +226,47 @@ async function restoreBackup(backupDir, dataDir, root, { now = Date.now() } = {}
     throw new Error("Yedek eksik veya bozuk; geri yükleme yapılmadı.");
   }
   await fsp.mkdir(root, { recursive: true, mode: 0o700 });
-  let aside = null;
-  if (fs.existsSync(dataDir)) {
-    const current = await scanTree(dataDir);
-    aside = path.join(root, `abys-db-pre-restore-${stamp(now)}`);
-    await fsp.rename(dataDir, aside);
-    await writeManifest(aside, "pre-restore", now, current);
-  }
+  // Önce kopya hazırlanıp doğrulanır; mevcut veri ancak ondan sonra kenara alınır.
+  // Böylece uzun süren kopya sırasında elektrik kesilirse veritabanı yerinde durur.
   const partial = `${dataDir}.restoring`;
+  let aside = null;
   try {
     await fsp.rm(partial, { recursive: true, force: true });
     await fsp.cp(backupDir, partial, { recursive: true, errorOnExist: true, force: false });
     if (!sameTree(backup, await scanTree(partial))) throw new Error("Geri yüklenen kopya doğrulanamadı.");
+    if (fs.existsSync(dataDir)) {
+      const current = await scanTree(dataDir);
+      const target = path.join(root, `abys-db-pre-restore-${stamp(now)}`);
+      await fsp.rename(dataDir, target);
+      aside = target;
+      await writeManifest(aside, "pre-restore", now, current);
+    }
     await fsp.rename(partial, dataDir);
   } catch (error) {
-    await fsp.rm(partial, { recursive: true, force: true });
     if (aside) {
       await fsp.rm(manifestPath(aside), { force: true });
       await fsp.rename(aside, dataDir);
     }
+    await fsp.rm(partial, { recursive: true, force: true });
     throw error;
   }
   return { restored: path.basename(backupDir), previous: aside ? path.basename(aside) : null };
+}
+
+/**
+ * Yarıda kesilen geri yükleme (elektrik kesintisi): veri klasörü yok ama
+ * `.restoring` duruyorsa kenara alınan son veritabanı yerine konur. Yapılmazsa
+ * açılış "yeni kurulum" sanılıp boş veritabanı oluşturulurdu.
+ */
+async function recoverInterruptedRestore(dataDir, root) {
+  const partial = `${dataDir}.restoring`;
+  if (fs.existsSync(dataDir) || !fs.existsSync(partial) || !fs.existsSync(root)) return null;
+  const aside = fs.readdirSync(root).filter((n) => NAME_PATTERN.exec(n)?.[1] === "pre-restore").sort().pop();
+  if (!aside) return null;
+  await fsp.rename(path.join(root, aside), dataDir);
+  await fsp.rm(manifestPath(path.join(root, aside)), { force: true });
+  await fsp.rm(partial, { recursive: true, force: true });
+  return aside;
 }
 
 module.exports = {
@@ -261,6 +280,7 @@ module.exports = {
   needsDailyBackup,
   newestForExternal,
   pruneBackups,
+  recoverInterruptedRestore,
   restoreBackup,
   scanTree,
 };
