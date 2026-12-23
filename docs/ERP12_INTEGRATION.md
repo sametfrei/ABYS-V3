@@ -56,4 +56,6 @@ Ayrıca: kurulumun ağ erişimi (ABYS sunucusundan ERP12 sunucusuna), kapsam (ha
   kurulum koduyla aktarır ve her günü karşılaştırır; fiş iptallerini de sınar. Gerçek bir ERP12 veritabanının yerine geçmez.
 
 ## Yapılmayanlar (kasıtlı)
-ERP12'ye yazma/komut adaptörü yoktur. Cari, tahsilat ve satın alma kayıtları henüz okunmaz.
+ERP12'ye yazma/komut adaptörü yoktur. Cari, tahsilat, satın alma, şube ve gider kayıtları henüz okunmaz: tabloları
+görülmedi. Gerekli liste kurulum penceresindeki "Tablo listesini kaydet" ile alınır (`docs/ERP12_KABUL_TESTI.md`).
+Formüller ve eksik veri kuralları: `docs/KPI_SOZLUGU.md`.

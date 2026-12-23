@@ -76,6 +76,8 @@ jobs:
 
       - name: Verify installer and report SHA-256
         shell: pwsh
+        env:
+          SIGNING_EXPECTED: ${{ secrets.WINDOWS_CSC_LINK != '' }}
         run: |
           $installer = Get-ChildItem -Path "dist-desktop" -Filter "ABYS-Desktop-Setup-*-x64.exe" -File | Select-Object -First 1
           if ($null -eq $installer) {
@@ -87,6 +89,8 @@ jobs:
           # Uygulama içi güncelleme bu özet dosyasıyla indirilen kurulumu doğrular.
           [IO.File]::WriteAllText("$($installer.FullName).sha256", "$sha  $($installer.Name)`n")
           $sig = Get-AuthenticodeSignature -LiteralPath $installer.FullName
+          # Sertifika tanımlıyken geçersiz imza sessizce yayımlanmasın (docs/KOD_IMZALAMA.md).
+          if ($env:SIGNING_EXPECTED -eq "true" -and $sig.Status -ne "Valid") { throw "Signing was configured but the signature is $($sig.Status)." }
           $signing = if ($sig.Status -eq "Valid") { "signed by $($sig.SignerCertificate.Subject)" } else { "not signed ($($sig.Status))" }
           @(
             "### Windows desktop installer"
