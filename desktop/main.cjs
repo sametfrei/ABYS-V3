@@ -1660,6 +1660,8 @@ async function startServer() {
 
 /** Mevcut GET /api/auth/bootstrap: ilk kurum kurulumu açık mı (boş veritabanı)? */
 function isInitialSetupAvailable(port) {
+  // İlk istek boş veritabanını kurar; yavaş bilgisayarda saniyeler sürer. Erken vazgeçilirse
+  // yeni kullanıcı kurulum yerine giriş ekranını görür. (agent: false: hazır bağlantının 4 sn sınırı uygulanmaz.)
   const started = Date.now();
   return new Promise((done) => {
     const resolve = (available, reason) => {
@@ -1667,7 +1669,7 @@ function isInitialSetupAvailable(port) {
       done(available);
     };
     const request = http.get(
-      { hostname: "127.0.0.1", port, path: "/api/auth/bootstrap", timeout: 5000 },
+      { hostname: "127.0.0.1", port, path: "/api/auth/bootstrap", timeout: 60000, agent: false },
       (response) => {
         let body = "";
         response.setEncoding("utf8");
