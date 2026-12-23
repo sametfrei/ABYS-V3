@@ -65,6 +65,11 @@ body {
   display: none;
 }
 
+/* Her sayfada kenar boşluğu: uzun raporun 2. sayfası kâğıdın kenarından başlamasın. */
+@page {
+  margin: 14mm;
+}
+
 @media print {
   body {
     background: white;

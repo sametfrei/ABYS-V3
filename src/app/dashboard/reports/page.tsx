@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { SalesReport } from "@/components/SalesReport";
 import { getRole } from "@/lib/roles";
 import { useSession } from "@/lib/use-session";
 import { loadSavedReports, type SavedReportView } from "@/lib/reports/load-saved";
@@ -73,7 +74,9 @@ export default function ReportsPage() {
         <PageHeader
           desc={t(locale, "reports.subtitle")}
         />
-
+      </div>
+      <div className="px-4 sm:px-6 lg:px-10 pb-12 max-w-6xl print:p-0 print:max-w-none"><SalesReport /></div>
+      <div className="no-print">
         <div className="px-4 sm:px-6 lg:px-10 pb-16 max-w-6xl space-y-12">
            <p className="text-sm text-abys-muted">{t(locale, "reports.kpi.serverSourceHint")}</p>
            {actionError && (

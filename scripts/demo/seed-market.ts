@@ -98,7 +98,7 @@ async function main() {
   }
   const summary: Rec[] = [...totals].map(([iso, t]) => ({
     entity: "measurement", externalId: `gun-${iso}`, sourceUpdatedAt: null,
-    fields: { metric: "Günlük net satış", observed_at: `${iso}T00:00:00.000Z`, value: r2(t.net), net_sales: r2(t.net), cogs: r2(t.cost), units_sold: t.units, returned_units: 0, transactions: Math.round(t.net / 214) },
+    fields: { metric: "Günlük net satış", observed_at: `${iso}T00:00:00.000Z`, value: r2(t.net), net_sales: r2(t.net), gross_sales: r2(t.net), returns_total: 0, cogs: r2(t.cost), units_sold: t.units, returned_units: 0, transactions: Math.round(t.net / 214) },
   }));
   for (const [key, records] of Object.entries({ products, inventory: stock, sales, summary })) {
     await upsertCanonicalRecords(ORG, ids[key], records);
