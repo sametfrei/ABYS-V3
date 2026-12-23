@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { logSafeServerError } from "@/lib/server-diagnostics";
 import { z } from "zod";
 import { getDb, getPendingMigrationApprovals, migrate } from "@/lib/db/client";
 import { hashPassword } from "@/lib/auth/core";
@@ -64,7 +65,8 @@ async function setupIsAvailable(): Promise<boolean> {
 export async function GET() {
   try {
     return NextResponse.json({ available: await setupIsAvailable() });
-  } catch {
+  } catch (error) {
+    logSafeServerError("auth-bootstrap-status", error);
     return NextResponse.json(
       { available: false, error: await apiErrorText("api.err.bootstrapUnavailable") },
       { status: 503 }
