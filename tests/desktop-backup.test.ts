@@ -16,6 +16,7 @@ const backups = req("../desktop/backup.cjs") as {
   needsDailyBackup: (list: { kind: string; createdAt: number }[], now: number) => boolean;
   pruneBackups: (root: string, keep?: Record<string, number>) => Promise<string[]>;
   recoverInterruptedRestore: (dataDir: string, root: string) => Promise<string | null>;
+  verifyBackup: (dir: string) => Promise<string>;
   restoreBackup: (backupDir: string, dataDir: string, root: string, o?: { now?: number }) => Promise<{ restored: string; previous: string | null }>;
 };
 
@@ -134,6 +135,62 @@ describe("masaüstü veritabanı yedekleri", () => {
     // Yeni kurulumda (kesinti izi yok) hiçbir şey yapılmaz.
     rmSync(data, { recursive: true });
     expect(await backups.recoverInterruptedRestore(data, root)).toBeNull();
+  });
+
+  it("boyutu aynı kalan bozulmayı içerik özetiyle yakalar", async () => {
+    const { base, data, root } = sandbox();
+    const usb = path.join(base, "usb");
+    mkdirSync(usb);
+    const first = await backups.createBackup(data, root, { now: T0 });
+    expect(await backups.verifyBackup(first.dir!)).toBe("ok");
+    writeFileSync(path.join(first.dir!, "base", "1", "1259"), "satirlar-vX");
+    expect(await backups.verifyBackup(first.dir!)).toBe("damaged");
+    await expect(backups.restoreBackup(first.dir!, data, root, { now: T0 + 1000 })).rejects.toThrow(/bozuk/);
+    await expect(backups.copyToExternal(backups.listBackups(root)[0], usb, "pc")).rejects.toThrow(/bozuk/);
+    expect(readFileSync(path.join(data, "base", "1", "1259"), "utf8")).toBe("satirlar-v1");
+    expect(backups.listBackups(backups.externalRoot(usb, "pc"))).toHaveLength(0);
+  });
+
+  it("eksik ve fazladan dosyayı bozuk sayar", async () => {
+    const { data, root } = sandbox();
+    const a = await backups.createBackup(data, root, { now: T0 });
+    rmSync(path.join(a.dir!, "PG_VERSION"));
+    expect(await backups.verifyBackup(a.dir!)).toBe("damaged");
+    const b = await backups.createBackup(data, root, { now: T0 + 1000 });
+    writeFileSync(path.join(b.dir!, "bos"), "");
+    expect(await backups.verifyBackup(b.dir!)).toBe("damaged");
+  });
+
+  it("1.0.6'nın özet içermeyen yedeği hâlâ geri yüklenir", async () => {
+    const { data, root } = sandbox();
+    const first = await backups.createBackup(data, root, { now: T0 });
+    const file = `${first.dir}.manifest.json`;
+    const manifest = JSON.parse(readFileSync(file, "utf8"));
+    expect(manifest.entries.every((e: { sha256: string }) => /^[0-9a-f]{64}$/.test(e.sha256))).toBe(true);
+    writeFileSync(file, JSON.stringify({ ...manifest, entries: manifest.entries.map((e: { path: string; size: number }) => ({ path: e.path, size: e.size })) }));
+    expect(await backups.verifyBackup(first.dir!)).toBe("size-only");
+    writeFileSync(path.join(data, "base", "1", "1259"), "yeni");
+    await backups.restoreBackup(first.dir!, data, root, { now: T0 + 1000 });
+    expect(readFileSync(path.join(data, "base", "1", "1259"), "utf8")).toBe("satirlar-v1");
+  });
+
+  it("kesintiden kalan sahipsiz kopya ve manifest temizlenir; geri yükleme öncesi veri asla silinmez", async () => {
+    const { data, root } = sandbox();
+    for (const n of ["abys-db-auto-20261219T090000Z", "abys-db-pre-restore-20261219T090000Z"]) mkdirSync(path.join(root, n), { recursive: true });
+    writeFileSync(path.join(root, "abys-db-manual-20261219T080000Z.manifest.json"), "{}");
+    await backups.pruneBackups(root);
+    expect(existsSync(path.join(root, "abys-db-auto-20261219T090000Z"))).toBe(true);
+    await backups.createBackup(data, root, { now: T0 });
+    await backups.pruneBackups(root);
+    expect(readdirSync(root).sort()).toEqual(["abys-db-auto-20261220T080000Z", "abys-db-auto-20261220T080000Z.manifest.json", "abys-db-pre-restore-20261219T090000Z"]);
+  });
+
+  it("kopya hazırlanırken kesilen geri yüklemenin artığı açılışta silinir, veri yerinde kalır", async () => {
+    const { data, root } = sandbox();
+    mkdirSync(`${data}.restoring`);
+    expect(await backups.recoverInterruptedRestore(data, root)).toBeNull();
+    expect(existsSync(`${data}.restoring`)).toBe(false);
+    expect(readFileSync(path.join(data, "base", "1", "1259"), "utf8")).toBe("satirlar-v1");
   });
 
   it("ABYS yedeği olmayan klasörü geri yüklemez", async () => {

@@ -6,10 +6,11 @@
  *
  * - Kopya yalnızca yerel hizmet çalışmıyorken alınır (PGlite tek süreçlidir;
  *   çalışırken alınan dosya kopyası tutarsız olabilir).
- * - Kopya önce `.partial` adıyla yazılır, dosya sayısı ve bayt toplamı kaynakla
- *   karşılaştırılır, ardından atomik olarak yeniden adlandırılır. Yarım kalan
- *   kopya (elektrik kesintisi, kapatma) hiçbir zaman geçerli yedek sayılmaz.
- * - Her yedeğin yanında `<yedek>.manifest.json` durur (dosya başına boyut).
+ * - Kopya önce `.partial` adıyla yazılır, her dosyanın boyutu ve SHA-256 özeti kaynakla
+ *   karşılaştırılır, diske işlenir (fsync), ardından atomik olarak yeniden adlandırılır.
+ *   Yarım kalan kopya (elektrik kesintisi, kapatma) hiçbir zaman geçerli yedek sayılmaz.
+ * - Her yedeğin yanında `<yedek>.manifest.json` durur (dosya başına boyut ve SHA-256).
+ *   1.0.6 ve öncesinin özet içermeyen yedekleri boyutla denetlenir ve geri yüklenebilir.
  * - Sembolik bağlantı veya özel dosya içeren ağaç reddedilir.
  * - Geri yükleme mevcut veritabanını silmez; önce "geri-yukleme-oncesi" yedeği
  *   olarak kenara alır, kopya doğrulanamazsa eski hali geri koyar.
@@ -18,6 +19,7 @@
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 
 const MANIFEST_FORMAT = "abys-desktop-backup/1";
 const DAILY_INTERVAL_MS = 20 * 60 * 60 * 1000;
@@ -53,10 +55,61 @@ async function scanTree(root) {
   return { files: entries.length, bytes: entries.reduce((n, e) => n + e.size, 0), entries };
 }
 
+const CHUNK = 1024 * 1024;
+
+/** Dosyanın SHA-256 özeti; `flush` ise önce diske işlenir. Bellek kullanımı dosya boyutundan bağımsızdır. */
+async function hashFile(file, buffer, flush) {
+  const handle = await fsp.open(file, flush ? "r+" : "r");
+  try {
+    if (flush) await handle.sync();
+    const hash = createHash("sha256");
+    for (;;) {
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+      if (bytesRead === 0) return hash.digest("hex");
+      hash.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+/** scanTree + dosya başına içerik özeti. */
+async function hashTree(root, { flush = false } = {}) {
+  const tree = await scanTree(root);
+  const buffer = Buffer.allocUnsafe(CHUNK);
+  for (const entry of tree.entries) entry.sha256 = await hashFile(path.join(root, entry.path), buffer, flush);
+  return tree;
+}
+
+const hasHashes = (tree) => tree.entries.length > 0 && tree.entries.every((e) => typeof e.sha256 === "string");
+
+/** Yollar ve boyutlar aynı mı; iki tarafta da özet varsa içerik de aynı mı? */
 function sameTree(a, b) {
-  if (a.files !== b.files || a.bytes !== b.bytes) return false;
-  const sizes = new Map(a.entries.map((e) => [e.path, e.size]));
-  return b.entries.every((e) => sizes.get(e.path) === e.size);
+  if (a.files !== b.files || a.bytes !== b.bytes || a.entries.length !== b.entries.length) return false;
+  const known = new Map(a.entries.map((e) => [e.path, e]));
+  return b.entries.every((e) => {
+    const other = known.get(e.path);
+    return other !== undefined && other.size === e.size && (!other.sha256 || !e.sha256 || other.sha256 === e.sha256);
+  });
+}
+
+async function readManifest(dir) {
+  const manifest = JSON.parse(await fsp.readFile(manifestPath(dir), "utf8"));
+  if (manifest.format !== MANIFEST_FORMAT || !Array.isArray(manifest.entries)) throw new Error("Bu klasör bir ABYS yedeği değil.");
+  return manifest;
+}
+
+/**
+ * Yedeği içeriğiyle denetler: "ok" | "size-only" (özet içermeyen eski yedek, boyutlar tutuyor) | "damaged".
+ */
+async function verifyBackup(dir) {
+  try {
+    const manifest = await readManifest(dir);
+    const hashed = hasHashes(manifest);
+    return sameTree(manifest, hashed ? await hashTree(dir) : await scanTree(dir)) ? (hashed ? "ok" : "size-only") : "damaged";
+  } catch {
+    return "damaged";
+  }
 }
 
 function manifestPath(dir) {
@@ -69,7 +122,7 @@ async function writeManifest(dir, kind, createdAt, tree) {
   return manifest;
 }
 
-/** Yedek klasöründeki geçerli (manifesti olan) yedekleri yeniden eskiye listeler. */
+/** Yedek klasöründeki geçerli (klasörü ve manifesti olan) yedekleri yeniden eskiye listeler. */
 function listBackups(root) {
   if (!fs.existsSync(root)) return [];
   const out = [];
@@ -79,7 +132,7 @@ function listBackups(root) {
     const dir = path.join(root, name);
     try {
       const manifest = JSON.parse(fs.readFileSync(manifestPath(dir), "utf8"));
-      if (manifest.format !== MANIFEST_FORMAT) continue;
+      if (manifest.format !== MANIFEST_FORMAT || !fs.statSync(dir).isDirectory()) continue;
       out.push({ name, dir, kind: m[1], createdAt: parseStamp(m[2]), files: manifest.files, bytes: manifest.bytes });
     } catch {
       // Manifesti olmayan (yarım kalmış) kopya listelenmez.
@@ -107,7 +160,11 @@ async function removeBackup(dir) {
   await fsp.rm(manifestPath(dir), { force: true });
 }
 
-/** Her türden yalnızca son N yedeği tutar; yarım kalmış `.partial` klasörlerini temizler. */
+/**
+ * Her türden yalnızca son N yedeği tutar; yarım kalmış `.partial` klasörlerini, klasörsüz
+ * manifestleri ve (daha yeni sağlam yedek varsa) manifesti hiç yazılamamış kopyaları temizler.
+ * "Geri yükleme öncesi" klasörü manifestsiz de olsa kullanıcının verisidir; silinmez.
+ */
 async function pruneBackups(root, keep = KEEP) {
   if (!fs.existsSync(root)) return [];
   for (const name of fs.readdirSync(root)) {
@@ -115,7 +172,20 @@ async function pruneBackups(root, keep = KEEP) {
   }
   const removed = [];
   const byKind = new Map();
-  for (const b of listBackups(root)) {
+  const listed = listBackups(root);
+  const newest = listed[0]?.createdAt ?? -Infinity;
+  for (const name of fs.readdirSync(root)) {
+    const m = NAME_PATTERN.exec(name.replace(/\.manifest\.json$/, ""));
+    if (!m) continue;
+    const dir = path.join(root, m[0]);
+    if (name !== m[0]) {
+      if (!fs.existsSync(dir)) await fsp.rm(manifestPath(dir), { force: true });
+    } else if (m[1] !== "pre-restore" && !fs.existsSync(manifestPath(dir)) && parseStamp(m[2]) < newest) {
+      await removeBackup(dir);
+      removed.push(name);
+    }
+  }
+  for (const b of listed) {
     const list = byKind.get(b.kind) ?? [];
     list.push(b);
     byKind.set(b.kind, list);
@@ -145,11 +215,12 @@ async function createBackup(dataDir, root, { kind = "auto", now = Date.now() } =
   await fsp.rm(partial, { recursive: true, force: true });
   try {
     await fsp.cp(dataDir, partial, { recursive: true, errorOnExist: true, force: false });
-    const copy = await scanTree(partial);
-    if (!sameTree(source, copy)) throw new Error("Kopya kaynakla uyuşmuyor.");
+    const copy = await hashTree(partial, { flush: true });
+    if (!sameTree(await hashTree(dataDir), copy)) throw new Error("Kopya kaynakla uyuşmuyor.");
     if (fs.existsSync(final)) await removeBackup(final);
-    await fsp.rename(partial, final);
+    // Manifest önce: araya kesinti girerse manifestsiz tam kopya kalıp yer kaplamaz.
     await writeManifest(final, kind, now, copy);
+    await fsp.rename(partial, final);
   } catch (error) {
     await fsp.rm(partial, { recursive: true, force: true });
     throw error;
@@ -184,8 +255,8 @@ async function copyToExternal(backup, chosenDir, hostname) {
   }
   const root = externalRoot(chosenDir, hostname);
   if (listBackups(root).some((b) => b.name === backup.name)) return { status: "exists", name: backup.name };
-  const manifest = JSON.parse(await fsp.readFile(manifestPath(backup.dir), "utf8"));
-  const source = await scanTree(backup.dir);
+  const manifest = await readManifest(backup.dir);
+  const source = await hashTree(backup.dir);
   if (!sameTree(manifest, source)) throw new Error("Yerel yedek eksik veya bozuk; ikinci konuma kopyalanmadı.");
   await fsp.mkdir(root, { recursive: true });
   if ((await freeBytes(root)) < source.bytes * 1.1 + 20 * 1024 * 1024) return { status: "skipped", reason: "disk-full", bytes: source.bytes };
@@ -194,10 +265,10 @@ async function copyToExternal(backup, chosenDir, hostname) {
   await fsp.rm(partial, { recursive: true, force: true });
   try {
     await fsp.cp(backup.dir, partial, { recursive: true, errorOnExist: true, force: false });
-    if (!sameTree(source, await scanTree(partial))) throw new Error("İkinci konumdaki kopya kaynakla uyuşmuyor.");
+    if (!sameTree(source, await hashTree(partial, { flush: true }))) throw new Error("İkinci konumdaki kopya kaynakla uyuşmuyor.");
     await fsp.rm(final, { recursive: true, force: true });
-    await fsp.rename(partial, final);
     await writeManifest(final, backup.kind, backup.createdAt, source);
+    await fsp.rename(partial, final);
   } catch (error) {
     await fsp.rm(partial, { recursive: true, force: true }).catch(() => {});
     throw error;
@@ -219,10 +290,9 @@ function externalBackupStale(state, now, days = 3) {
  * Mevcut veri önce "pre-restore" yedeği olarak kenara alınır (silinmez).
  */
 async function restoreBackup(backupDir, dataDir, root, { now = Date.now() } = {}) {
-  const manifest = JSON.parse(await fsp.readFile(manifestPath(backupDir), "utf8"));
-  if (manifest.format !== MANIFEST_FORMAT) throw new Error("Bu klasör bir ABYS yedeği değil.");
-  const backup = await scanTree(backupDir);
-  if (!sameTree({ files: manifest.files, bytes: manifest.bytes, entries: manifest.entries }, backup)) {
+  const manifest = await readManifest(backupDir);
+  const backup = await hashTree(backupDir);
+  if (!sameTree(manifest, backup)) {
     throw new Error("Yedek eksik veya bozuk; geri yükleme yapılmadı.");
   }
   await fsp.mkdir(root, { recursive: true, mode: 0o700 });
@@ -233,9 +303,9 @@ async function restoreBackup(backupDir, dataDir, root, { now = Date.now() } = {}
   try {
     await fsp.rm(partial, { recursive: true, force: true });
     await fsp.cp(backupDir, partial, { recursive: true, errorOnExist: true, force: false });
-    if (!sameTree(backup, await scanTree(partial))) throw new Error("Geri yüklenen kopya doğrulanamadı.");
+    if (!sameTree(backup, await hashTree(partial, { flush: true }))) throw new Error("Geri yüklenen kopya doğrulanamadı.");
     if (fs.existsSync(dataDir)) {
-      const current = await scanTree(dataDir);
+      const current = await hashTree(dataDir);
       const target = path.join(root, `abys-db-pre-restore-${stamp(now)}`);
       await fsp.rename(dataDir, target);
       aside = target;
@@ -260,7 +330,12 @@ async function restoreBackup(backupDir, dataDir, root, { now = Date.now() } = {}
  */
 async function recoverInterruptedRestore(dataDir, root) {
   const partial = `${dataDir}.restoring`;
-  if (fs.existsSync(dataDir) || !fs.existsSync(partial) || !fs.existsSync(root)) return null;
+  if (fs.existsSync(dataDir)) {
+    // Kopya hazırlanırken kesilmiş: veri yerinde, yarım kopya yalnızca yer kaplar.
+    await fsp.rm(partial, { recursive: true, force: true });
+    return null;
+  }
+  if (!fs.existsSync(partial) || !fs.existsSync(root)) return null;
   const aside = fs.readdirSync(root).filter((n) => NAME_PATTERN.exec(n)?.[1] === "pre-restore").sort().pop();
   if (!aside) return null;
   await fsp.rename(path.join(root, aside), dataDir);
@@ -283,4 +358,5 @@ module.exports = {
   recoverInterruptedRestore,
   restoreBackup,
   scanTree,
+  verifyBackup,
 };
