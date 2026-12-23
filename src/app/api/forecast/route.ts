@@ -134,7 +134,7 @@ export async function GET(req: NextRequest) {
       numericPoints: series.numericPoints,
       excludedPoints: series.excludedPoints,
       lastAt: series.timestamps[series.timestamps.length - 1] ?? null,
-      engine: "forecasting.ts (naive / SES / linear-trend / seasonal backtest)",
+      engine: "forecasting.ts (naive / moving average / SES / linear trend / ridge / seasonal backtest)",
       assumptions: [
         `En az ${MIN_FORECAST_POINTS} sayısal gözlem gerekir; eksikse tahmin üretilmez.`,
         "Geçmiş sırası kayıt zamanına göredir (created_at ASC).",

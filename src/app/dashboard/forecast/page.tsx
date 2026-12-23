@@ -1,5 +1,7 @@
 "use client";
 
+import { MIN_CALIBRATION_EVALUATIONS } from "@/lib/forecast-calibration";
+import type { BaselineComparison } from "@/lib/forecasting";
 import { clientErrorMessage } from "@/lib/client-error-message";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { pickDefaultForecastLabel } from "@/lib/forecast-default";
@@ -69,6 +71,7 @@ interface ForecastData {
     selectedMae: number;
     evidence: "low" | "medium" | "high";
     note: string;
+    comparison: BaselineComparison;
   } | null;
   intervalAdjustment?: {
     status: "insufficient_evidence" | "applied";
@@ -107,9 +110,31 @@ const MODEL_LABEL: Record<string, ShellKey> = {
   naive: "forecast.modelNaive",
   ses: "forecast.modelSes",
   "linear-trend": "forecast.modelLinearTrend",
+  "moving-average": "forecast.modelMovingAverage",
+  ridge: "forecast.modelRidge",
   "seasonal-naive": "forecast.modelSeasonalNaive",
   "seasonal-growth": "forecast.modelSeasonalGrowth",
 };
+
+/** Tahmin basit yöntemi geçti mi; gerçekleşen sonuçla yeterince ölçülmediyse "deneysel" yazılır. */
+function BaselineNote({ comparison: c, evaluated, locale }: { comparison: BaselineComparison; evaluated: number; locale: Locale }) {
+  const name = (model: string) => (MODEL_LABEL[model] ? t(locale, MODEL_LABEL[model]) : model);
+  return (
+    <div className="mt-2 space-y-1 text-xs text-abys-muted" data-testid="baseline-comparison">
+      <p>
+        {c.challengerUsed
+          ? formatMessage(locale, "forecast.beatsBaseline", { baseline: name(c.baseline), pct: fmt(c.improvementPct ?? 0, locale), won: c.periodsWon, periods: c.periods })
+          : formatMessage(locale, "forecast.usesBaseline", { baseline: name(c.baseline) })}
+      </p>
+      {evaluated < MIN_CALIBRATION_EVALUATIONS && (
+        <p>
+          <span className="font-semibold text-abys-ink">{t(locale, "forecast.experimental")}</span>{" "}
+          {formatMessage(locale, "forecast.experimentalWhy", { done: evaluated, need: MIN_CALIBRATION_EVALUATIONS })}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
@@ -577,6 +602,7 @@ export default function ForecastPage() {
                     <span className="text-abys-ink">{MODEL_LABEL[data.forecast.model] ? t(locale, MODEL_LABEL[data.forecast.model]) : data.forecast.model}</span>
                     {data.forecast.model === "ses" && ` (α=${data.forecast.backtest.find((b) => b.model === "ses")?.params.alpha ?? "-"})`}
                   </p>
+                  <BaselineNote comparison={data.forecast.comparison} evaluated={data.intervalAdjustment?.evaluated ?? 0} locale={locale} />
 
                   <div className="grid grid-cols-3 gap-3 mt-4">
                     {(data.adjustedPoints ?? data.forecast.points).map((p) => (

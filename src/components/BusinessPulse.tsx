@@ -259,6 +259,11 @@ function FindingTable({ list, locale, showKind = false, action }: { list: Findin
               <div className="min-w-0">
                 <p className="font-medium text-abys-navy">{f.name}</p>
                 <p className="text-xs text-abys-muted">{[f.category, f.stockSuspect ? t(locale, "profit.suspect") : null].filter(Boolean).join(" · ")}</p>
+                {f.confidence !== "high" && (
+                  <p className="text-xs text-abys-muted" data-testid="finding-confidence">
+                    {t(locale, `profit.confidence.${f.confidence}` as ShellKey)}: {f.doubts.map((d) => t(locale, `profit.doubt.${d}` as ShellKey)).join(", ")}
+                  </p>
+                )}
               </div>
               {showKind && <div className="justify-self-end md:justify-self-start"><KindBadge kind={f.kind} locale={locale} /></div>}
               <p className="col-span-2 text-abys-ink md:col-span-1">{why}</p>

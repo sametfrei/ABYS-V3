@@ -139,3 +139,17 @@ describe("yanıltıcı uyarılar", () => {
     expect(deriveDataNotices({ ...status, lastObservationAt: "2026-12-10T00:00:00.000Z" }, Date.parse("2026-12-22T10:00:00Z")).some((n) => n.kind === "stale_data")).toBe(true);
   });
 });
+
+describe("bulgu güveni", () => {
+  const base = { units: 100, costedUnits: 100, stock: 5, historyDays: 90, dataAgeDays: 1 };
+  it("veri yeterliyse yüksek; eksik neden varsa düşer ve nedeni söylenir", async () => {
+    const { findingConfidence } = await import("../src/lib/intelligence/business-pulse");
+    expect(findingConfidence("below_cost", base)).toEqual({ confidence: "high", doubts: [] });
+    expect(findingConfidence("below_cost", { ...base, units: 4, costedUnits: 4 })).toEqual({ confidence: "medium", doubts: ["few_sales"] });
+    expect(findingConfidence("margin_squeeze", { ...base, costedUnits: 50, dataAgeDays: 9 })).toEqual({ confidence: "low", doubts: ["partial_cost", "old_data"] });
+    expect(findingConfidence("stockout", { ...base, stock: -3 })).toEqual({ confidence: "low", doubts: ["stock_record"] });
+    // Zararına satış stok kaydına dayanmaz; ölü stokta satış azlığı kuşku değil, bulgunun kendisidir.
+    expect(findingConfidence("below_cost", { ...base, stock: -3 }).confidence).toBe("high");
+    expect(findingConfidence("dead_stock", { ...base, units: 0, costedUnits: 0 }).confidence).toBe("high");
+  });
+});

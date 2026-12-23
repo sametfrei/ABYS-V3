@@ -69,7 +69,7 @@ describe("Tahmin motoru", () => {
   it("model karşılaştırması ve metrikler tutarlıdır", () => {
     const series = [10, 12, 11, 13, 12, 14, 15, 14, 16, 17];
     const r = forecastSeries(series, 3)!;
-    expect(r.backtest.map((b) => b.model).sort()).toEqual(["linear-trend", "naive", "ses"]);
+    expect(r.backtest.map((b) => b.model).sort()).toEqual(["linear-trend", "moving-average", "naive", "ridge", "ses"]);
     for (const b of r.backtest) {
       expect(b.mae).toBeGreaterThanOrEqual(0);
       expect(b.rmse).toBeGreaterThanOrEqual(b.mae);
@@ -177,7 +177,7 @@ describe("GET /api/forecast", () => {
     expect(body.insufficientData).toBe(false);
     expect(body.history.values).toEqual([10, 12, 11, 13, 14, 15]);
     expect(body.forecast?.points).toHaveLength(2);
-    expect(body.forecast?.backtest).toHaveLength(3);
+    expect(body.forecast?.backtest).toHaveLength(5);
     expect(body.provenance.numericPoints).toBe(6);
     expect(body.provenance.engine).toContain("forecasting.ts");
   });
@@ -309,6 +309,57 @@ describe("küçük ölçekli ve eksi olamayan seriler", () => {
   it("geçmişte eksi değer varsa tahmin sıfırla kırpılmaz", () => {
     const result = forecastSeries([5, 3, 1, -1, -3, -5, -7, -9], 2)!;
     expect(result.points[0].value).toBeLessThan(0);
+  });
+});
+
+describe("basit referansla karşılaştırma", () => {
+  // Tohumlu sahte rastgele: test her makinede aynı seriyi görür.
+  const noise = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+
+  it("karmaşık model referansı geçemezse yayımlanmaz", () => {
+    let kept = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const next = noise(seed * 7919);
+      // Rastgele yürüyüş: en iyi tahmin kuramsal olarak son değerdir, öğrenilecek örüntü yoktur.
+      let level = 1000;
+      const r = forecastSeries(Array.from({ length: 60 }, () => (level += 20 * next())), 1)!;
+      if (r.comparison.challengerUsed) {
+        expect(r.comparison.improvementPct).toBeGreaterThanOrEqual(5);
+        expect(r.comparison.periodsWon * 2).toBeGreaterThan(r.comparison.periods);
+      } else {
+        kept++;
+        expect(["naive", "moving-average", "seasonal-naive"]).toContain(r.model);
+        expect(r.model).toBe(r.comparison.baseline);
+      }
+    }
+    expect(kept).toBeGreaterThanOrEqual(36);
+  });
+
+  it("gerçek trendde karmaşık model kullanılır", () => {
+    const next = noise(42);
+    const r = forecastSeries(Array.from({ length: 30 }, (_, i) => 100 + 5 * i + 4 * next()), 3)!;
+    expect(r.comparison).toMatchObject({ challengerUsed: true, periods: 3, periodsWon: 3 });
+    expect(Math.abs(r.points[2].value - 260)).toBeLessThan(6);
+  });
+
+  it("geriye dönük test geleceği görmez: son değerin değişmesi önceki hataları değiştirmez", () => {
+    const series = [10, 12, 11, 13, 12, 14, 15, 14, 16, 17];
+    const mae = (s: number[], model: string) => { const b = forecastSeries(s, 1)!.backtest.find((x) => x.model === model)!; return b.mae * b.points; };
+    const spiked = [...series.slice(0, -1), 1017];
+    for (const model of ["naive", "linear-trend", "ridge"]) expect(Math.abs(mae(spiked, model) - mae(series, model) - 1000)).toBeLessThan(5);
+  });
+
+  it("günlük satışta haftanın günü örüntüsü bulunur; pazarı kapalı dükkânda döngü 6 gündür", () => {
+    const days = Array.from({ length: 56 }, (_, i) => new Date(Date.UTC(2026, 9, 5 + i)));
+    const iso = (list: Date[]) => list.map((d) => d.toISOString());
+    expect(inferSeasonLength(iso(days))).toBe(7);
+    const open = days.filter((d) => d.getUTCDay() !== 0);
+    expect(inferSeasonLength(iso(open))).toBe(6);
+    expect(inferSeasonLength(iso(open.filter((_, i) => i % 5 !== 2)))).toBeNull();
+    const shape = [0, 100, 110, 105, 120, 180, 240];
+    const r = forecastSeries(open.map((d) => shape[d.getUTCDay()]), 6, { seasonLength: 6 })!;
+    expect(r.model.startsWith("seasonal")).toBe(true);
+    expect(r.points.map((p) => p.value)).toEqual([100, 110, 105, 120, 180, 240]);
   });
 });
 

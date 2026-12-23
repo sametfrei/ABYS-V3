@@ -221,6 +221,7 @@ interface SeriesRow {
   created_at: string;
   scope: string;
   aggregate: boolean;
+  external_id: string | null;
 }
 
 /** Etiket ve kapsam başına son `limit` satır (SQL'de sınırlanır). */
@@ -261,6 +262,7 @@ async function loadRows(orgId: string, limit: number, label?: string): Promise<S
     created_at: toIso(row.created_at),
     scope: row.scope,
     aggregate: (row.external_id ?? "").startsWith("aggregate:"),
+    external_id: row.external_id,
   }));
 }
 
@@ -343,6 +345,20 @@ async function pooledPoints(orgId: string, label: string, contract: KpiSeriesMer
   return { points, excluded };
 }
 
+/**
+ * Henüz bitmemiş dönem: bugünün gün ortasındaki satışı tam gün gibi seriye girerse
+ * tahmin aşağı kayar ve sahte "düşüş" uyarısı doğar. Yalnızca konnektörden gelen toplu
+ * dönemler ve gece yarısı damgalı (gün düzeyinde) günlük seriler için uygulanır.
+ */
+function isOpenPeriod(row: SeriesRow, previousAt: string | undefined, now: Date): boolean {
+  if (!row.scope.startsWith("connector:")) return false;
+  const current = aggregatePeriodLabel(row.external_id, now.toISOString());
+  if (current !== null) return aggregatePeriodLabel(row.external_id, row.created_at) === current;
+  if (!/T(00|21):00:00\.000Z$/.test(row.created_at) || previousAt === undefined) return false;
+  const today = aggregatePeriodLabel("aggregate:day", now.toISOString());
+  return aggregatePeriodLabel("aggregate:day", row.created_at) === today && Date.parse(row.created_at) - Date.parse(previousAt) <= 4 * 86_400_000;
+}
+
 async function buildSeries(
   orgId: string,
   label: string,
@@ -353,6 +369,8 @@ async function buildSeries(
 ): Promise<KpiSeries> {
   const wanted = new Set(selection.rowScopes);
   const picked = rows.filter((row) => row.label === label && wanted.has(row.scope));
+  const last = picked[picked.length - 1];
+  if (last && isOpenPeriod(last, picked[picked.length - 2]?.created_at, new Date())) picked.pop();
   let points: Point[] = [];
   let excluded = 0;
   let mergeExcluded = 0;

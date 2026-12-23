@@ -46,8 +46,14 @@ export interface PulseProduct {
 export type FindingKind = "below_cost" | "margin_squeeze" | "stockout" | "decline" | "dead_stock";
 export const FINDING_KINDS: readonly FindingKind[] = ["below_cost", "margin_squeeze", "stockout", "decline", "dead_stock"];
 
+/** Bulgunun güvenini düşüren nedenler; hiçbiri yoksa güven yüksektir. */
+export type FindingDoubt = "stock_record" | "few_sales" | "partial_cost" | "short_history" | "old_data";
+export type FindingConfidence = "high" | "medium" | "low";
+
 export interface Finding {
   kind: FindingKind;
+  confidence: FindingConfidence;
+  doubts: FindingDoubt[];
   productId: string;
   name: string;
   category: string | null;
@@ -270,7 +276,11 @@ export function analyzeBusinessPulse(daily: DailySales[], products: PulseProduct
       stockSuspect: p.stock !== null && p.stock < 0,
     };
     const push = (kind: FindingKind, impact: number, extra: Partial<Finding> = {}) => {
-      if (impact >= minImpact) findings[kind].push({ ...base, kind, impact: r2(impact), ...extra });
+      if (impact < minImpact) return;
+      // Düşüşte kanıt önceki dönemin satışıdır; bugünkü az satış bulgunun kendisidir.
+      const evidence = kind === "decline" ? p.previous : c;
+      const trust = findingConfidence(kind, { units: evidence.units, costedUnits: evidence.costedUnits, stock: p.stock, historyDays, dataAgeDays: dayDiff(today, asOf) });
+      findings[kind].push({ ...base, ...trust, kind, impact: r2(impact), ...extra });
     };
 
     if (costAtSale !== null && costedPrice !== null) {
@@ -391,6 +401,24 @@ export function measureFollowup(
 type TextLocale = "tr" | "en";
 export function money(value: number, locale: TextLocale = "tr"): string {
   return `${value.toLocaleString(locale === "en" ? "en-US" : "tr-TR", { maximumFractionDigits: Math.abs(value) < 100 ? 2 : 0 })} ${locale === "en" ? "TRY" : "TL"}`;
+}
+
+/**
+ * Güven kuralı (tahmin değil, veri yeterliliği): hiç kuşku yoksa yüksek, tek kuşku orta,
+ * iki ve üzeri ya da hatalı görünen stok kaydına dayanan bulgu düşük.
+ */
+export function findingConfidence(
+  kind: FindingKind,
+  x: { units: number; costedUnits: number; stock: number | null; historyDays: number; dataAgeDays: number }
+): Pick<Finding, "confidence" | "doubts"> {
+  const doubts: FindingDoubt[] = [];
+  const usesStock = kind === "stockout" || kind === "dead_stock";
+  if (usesStock && x.stock !== null && x.stock < 0) doubts.push("stock_record");
+  if (kind !== "dead_stock" && x.units < 10) doubts.push("few_sales");
+  if (kind !== "dead_stock" && x.units > 0 && x.costedUnits < x.units * 0.8) doubts.push("partial_cost");
+  if (x.historyDays < 28) doubts.push("short_history");
+  if (x.dataAgeDays > 3) doubts.push("old_data");
+  return { doubts, confidence: doubts.length === 0 ? "high" : doubts.length > 1 || doubts.includes("stock_record") ? "low" : "medium" };
 }
 
 /** Bulgunun tek cümlelik, sayıyla desteklenen anlatımı (ana ekran, Öncelikler ve Ask aynı metni kullanır). */
