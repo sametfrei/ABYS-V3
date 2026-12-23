@@ -5,11 +5,15 @@
  *  - 6.000 ürün (eski 5.000 satır sınırının üstü), günde 2.000 farklı ürün satışı
  *    (eski 4.000 satırlık turun ilerleyemediği yoğunluk);
  *  - dün ve 10 gün önce kesilmiş fişlerin iptali;
- *  - hiçbir şey değişmediğinde geçmişe satır eklenmemesi.
+ *  - hiçbir şey değişmediğinde geçmişe satır eklenmemesi;
+ *  - aktarım masaüstünün açtığı salt okunur abys_okuma girişiyle yapılır, yazma denemeleri reddedilir;
+ *  - bağlantı kesilince eldeki verinin bozulmaması ve dönünce eksiğin tamamlanması.
  *
  * Kullanım: mssql-lock-check.ts ile aynı değişkenler. Yalnızca `abys_import_qa` veritabanına yazar.
  */
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import * as mssql from "mssql";
@@ -22,8 +26,52 @@ const DAYS = 60;
 const url = `${base.replace(/;?\s*Database=[^;]*/i, "")};Database=${DB}`;
 const dir = mkdtempSync(path.join(os.tmpdir(), "abys-import-qa-"));
 process.env.ABYS_DB_DIR = dir;
-process.env.ABYS_CONN_ERP12 = url;
-process.env.ABYS_CONNECTOR_SECRET_STRICT_SCOPE = "0";
+
+const erpConfig = createRequire(import.meta.url)("../../desktop/erp-config.cjs") as {
+  CAN_CREATE_LOGIN_SQL: string;
+  LISTENING_PORT_SQL: string;
+  LIST_DATABASES_SQL: string;
+  erp12TableCheckSql: (db: string) => string;
+  erpConfigToEnv: (cfg: Record<string, unknown>, password: string) => Record<string, string>;
+  extraPrivilegeCountSql: (db: string) => string;
+  generatePassword: (r: typeof randomBytes) => string;
+  provisionReadOnlyLoginSql: (db: string, password: string) => string;
+};
+
+/** Masaüstü "otomatik kur" adımlarının T-SQL'i; dönen değer ABYS'nin kullanacağı bağlantıdır. */
+async function provisionLikeDesktop(): Promise<void> {
+  const master = await connect(base!);
+  const scalar = async (sql: string) => Object.values((await master.request().batch(sql)).recordset[0] ?? {})[0];
+  const names = (await master.request().batch(erpConfig.LIST_DATABASES_SQL)).recordset.map((r: { name: string }) => r.name);
+  if (!names.includes(DB) || Number(await scalar(erpConfig.erp12TableCheckSql(DB))) !== 4) throw new Error("ERP12 veritabanı tanınmadı");
+  if (!(Number(await scalar(erpConfig.CAN_CREATE_LOGIN_SQL)) > 0)) throw new Error("giriş açma yetkisi görülmedi");
+  await master.request().batch(erpConfig.provisionReadOnlyLoginSql(DB, erpConfig.generatePassword(randomBytes)));
+  // İkinci kurulum parolayı yeniler; yetki artmaz.
+  const password = erpConfig.generatePassword(randomBytes);
+  await master.request().batch(erpConfig.provisionReadOnlyLoginSql(DB, password));
+  const extra = async () => Number(await scalar(erpConfig.extraPrivilegeCountSql(DB)));
+  if ((await extra()) !== 0) throw new Error("abys_okuma okuma dışında yetki aldı");
+  await master.request().batch(`USE ${DB}; ALTER ROLE db_datawriter ADD MEMBER abys_okuma;`);
+  if ((await extra()) === 0) throw new Error("fazladan yetki fark edilmedi");
+  await master.request().batch(`USE ${DB}; ALTER ROLE db_datawriter DROP MEMBER abys_okuma;`);
+  await master.close();
+  const parsed = mssql.ConnectionPool.parseConnectionString(base!);
+  Object.assign(process.env, erpConfig.erpConfigToEnv({ host: parsed.server, port: parsed.port ?? 1433, database: DB, user: "abys_okuma" }, password));
+
+  const reader = await connect(process.env.ABYS_CONN_ERP12!);
+  for (const sql of [
+    "INSERT dbo.STOK_GRUP VALUES (99, N'x')",
+    "UPDATE dbo.STOK SET AD = N'x' WHERE ID = 1",
+    "DELETE dbo.FIS_DETAY WHERE ID = 1",
+    "CREATE TABLE dbo.X (ID int)",
+    "DROP TABLE dbo.STOK_GRUP",
+  ]) {
+    const denied = await reader.request().query(sql).then(() => false, () => true);
+    if (!denied) throw new Error(`salt okunur hesap yazabildi: ${sql}`);
+  }
+  await reader.close();
+  console.log("abys_okuma: dört tablo okunur, beş yazma denemesi reddedildi");
+}
 
 async function connect(cs: string): Promise<mssql.ConnectionPool> {
   for (let i = 0; i < 60; i++) {
@@ -65,6 +113,7 @@ async function setup(): Promise<mssql.ConnectionPool> {
 
 async function main() {
   const erp = await setup();
+  await provisionLikeDesktop();
   const { migrate, getDb } = await import("../../src/lib/db/client");
   const install = await import("../../src/lib/connectors/erp12-install");
   const { runDueConnectorSyncs } = await import("../../src/lib/connectors/scheduler");
@@ -109,6 +158,21 @@ async function main() {
   await syncDue();
   const grown = (await one(history)) - before;
   if (grown !== 0) throw new Error(`değişiklik yokken geçmişe ${grown} satır eklendi`);
+
+  // Bağlantı kopması: giriş kapalıyken eşitleme başarısız olur, eldeki toplamlar değişmez; açılınca eksik satış gelir.
+  const total = `SELECT coalesce(sum(amount), 0)::float8 AS n FROM (${SALE_LINES}) l`;
+  const sum = async () => Number((await getDb().query<{ n: number }>(total, ["qa", ids.sales])).rows[0].n);
+  const kept = await sum();
+  await erp.request().batch("ALTER LOGIN abys_okuma DISABLE");
+  await erp.request().query(`INSERT dbo.FIS VALUES (GETDATE(), 1, 2, 1); INSERT dbo.FIS_DETAY VALUES (SCOPE_IDENTITY(), 1, 0, 1, 77, 12)`);
+  await getDb().query("UPDATE connector_configs SET next_run_at = now() - interval '1 minute'");
+  const outage = await runDueConnectorSyncs({ limit: 5, now: new Date() });
+  if (outage.failed !== 4 || (await sum()) !== kept) throw new Error(`kesintide beklenmeyen sonuç: ${JSON.stringify(outage.outcomes.map((o) => o.status))}`);
+  await erp.request().batch("ALTER LOGIN abys_okuma ENABLE");
+  await syncDue();
+  if (Math.abs((await sum()) - kept - 77) > 0.01) throw new Error("kesinti sırasında yapılan satış sonradan gelmedi");
+  await compare("bağlantı kesintisinden sonra");
+  console.log("::notice title=ERP12 baglanti kesintisi::kesintide veri korundu, donunce eksik satis geldi; abys_okuma yazma denemeleri reddedildi");
   console.log(`::notice title=ERP12 aktarim dogrulugu::${PRODUCTS} urun, ${DAYS} gun x 2000 cesit; ilk aktarim ${importSec} sn; toplamlar birebir, iptaller islendi, bos tur 0 satir yazdi`);
   await erp.close();
   await getDb().close();

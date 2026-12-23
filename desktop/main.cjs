@@ -6,18 +6,16 @@ const backups = require("./backup.cjs");
 const updates = require("./update.cjs");
 const background = require("./background.cjs");
 const os = require("node:os");
-const { createHash, randomBytes } = require("node:crypto");
+const { randomBytes } = require("node:crypto");
 const { once } = require("node:events");
 const {
   appendFileSync,
-  createWriteStream,
   cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   statSync,
   writeFileSync,
 } = require("node:fs");
@@ -1291,38 +1289,6 @@ async function fetchJson(url) {
   return res.json();
 }
 
-async function downloadVerified(update) {
-  const sumRes = await electronNet.fetch(update.checksumUrl, { headers: { "user-agent": "ABYS-Desktop" } });
-  if (!sumRes.ok) throw new Error(`Özet dosyası indirilemedi (HTTP ${sumRes.status}).`);
-  const expected = updates.parseChecksum(await sumRes.text(), update.installer.name);
-  if (!expected) throw new Error("Özet dosyası okunamadı.");
-  const dir = path.join(app.getPath("temp"), "abys-update");
-  mkdirSync(dir, { recursive: true });
-  const target = path.join(dir, update.installer.name);
-  const res = await electronNet.fetch(update.installer.url, { headers: { "user-agent": "ABYS-Desktop" } });
-  if (!res.ok || !res.body) throw new Error(`Kurulum dosyası indirilemedi (HTTP ${res.status}).`);
-  // Doğrudan diske akıtılır (eski bilgisayarda yüz MB'lık dosya belleğe alınmaz).
-  const hash = createHash("sha256");
-  const out = createWriteStream(target, { mode: 0o600 });
-  let total = 0;
-  try {
-    for await (const chunk of res.body) {
-      total += chunk.byteLength;
-      if (total > update.installer.size + 1024) throw new Error("Kurulum dosyası beklenenden büyük.");
-      hash.update(chunk);
-      if (!out.write(chunk)) await once(out, "drain");
-    }
-    out.end();
-    await once(out, "finish");
-    if (hash.digest("hex") !== expected) throw new Error("İndirilen dosyanın özeti eşleşmiyor; kurulum başlatılmadı.");
-  } catch (error) {
-    out.destroy();
-    rmSync(target, { force: true });
-    throw error;
-  }
-  return target;
-}
-
 /** Windows Authenticode imzası: { status, subject } (imzasızsa status "NotSigned"). */
 function authenticode(file) {
   if (process.platform !== "win32") return { status: "NotSigned", subject: "" };
@@ -1376,7 +1342,7 @@ async function checkForUpdates({ manual }) {
   if (answer.response !== 0) return;
   let serviceStopped = false;
   try {
-    const file = await downloadVerified(update);
+    const file = await updates.downloadVerified(update, path.join(app.getPath("temp"), "abys-update"), (url, init) => electronNet.fetch(url, init));
     const own = authenticode(process.execPath);
     if (own.status === "Valid") {
       const incoming = authenticode(file);
@@ -1537,6 +1503,22 @@ async function showInitialSetupToken() {
   if (response === 0) clipboard.writeText(bootstrapToken);
 }
 
+/** QA: "Otomatik kur" düğmesinin yaptığı işin aynısı; sonuç parolasız raporlanır. */
+async function qaErp12Auto() {
+  try {
+    const detected = await autoDetectErp12();
+    if (!detected.ok) return { status: "failed", error: detected.error };
+    let { progress } = await applyErpConnection(detected.config, detected.password);
+    for (let i = 0; progress.state === "running" && i < 300; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      progress = await desktopApi("GET");
+    }
+    return { status: progress.state === "done" ? "passed" : "failed", error: progress.error, erp: detected.config, progress };
+  } catch (error) {
+    return { status: "failed", error: String(error?.message || error) };
+  }
+}
+
 async function runQaIfRequested() {
   const reportPath = process.env.ABYS_DESKTOP_QA_FILE;
   if (!reportPath || !mainWindow) return;
@@ -1629,7 +1611,7 @@ async function runQaIfRequested() {
         ? `Promise.resolve({ status: "skipped", reason: "ABYS_DESKTOP_QA_EMAIL/ABYS_DESKTOP_QA_PASSWORD verilmedi", path: location.pathname })`
         : `Promise.resolve({ status: "passed", path: location.pathname, title: document.title })`;
 
-  const result = await mainWindow.webContents.executeJavaScript(script, true);
+  const result = mode === "erp12-auto" ? await qaErp12Auto() : await mainWindow.webContents.executeJavaScript(script, true);
   writeFileSync(
     reportPath,
     JSON.stringify(

@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import os from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,6 +9,7 @@ const req = createRequire(import.meta.url);
 const u = req("../desktop/update.cjs") as {
   CHECK_INTERVAL_MS: number;
   compareVersions: (a: string, b: string) => number | null;
+  downloadVerified: (update: unknown, dir: string, fetchImpl: (url: string) => Promise<Response>) => Promise<string>;
   installerName: (v: string) => string;
   parseChecksum: (text: string, name: string) => string | null;
   pickUpdate: (release: unknown, current: string) => null | { version: string; installer: { name: string; url: string; size: number }; checksumUrl: string };
@@ -75,6 +78,31 @@ describe("masaüstü güncelleme denetimi", () => {
     expect(u.releaseApiUrl(null)).toBeNull();
   });
 
+  it("indirilen kurulumu doğrular; bozuk, büyük veya yarıda kopan indirmeyi siler", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "abys-update-"));
+    try {
+      const good = Buffer.from("yeni kurulum dosyası");
+      const update = u.pickUpdate(release("1.1.0"), "1.0.0")!;
+      const target = path.join(dir, update.installer.name);
+      const sum = `${createHash("sha256").update(good).digest("hex")}  ${update.installer.name}\n`;
+      const serve = (body: BodyInit, size = good.length) =>
+        u.downloadVerified({ ...update, installer: { ...update.installer, size } }, dir, async (url) => new Response(url.endsWith(".sha256") ? sum : body));
+      expect(readFileSync(await serve(good))).toEqual(good);
+      await expect(serve(Buffer.from("değiştirilmiş dosya"))).rejects.toThrow(/özeti eşleşmiyor/);
+      expect(existsSync(target)).toBe(false);
+      await expect(serve(Buffer.alloc(5000))).rejects.toThrow(/beklenenden büyük/);
+      const cut = new ReadableStream({ start(c) { c.enqueue(new Uint8Array(good.subarray(0, 4))); }, pull(c) { c.error(new Error("bağlantı koptu")); } });
+      await expect(serve(cut)).rejects.toThrow(/koptu/);
+      // Yazılamayan disk de yakalanan bir hatadır; uygulamayı düşürmez.
+      mkdirSync(target);
+      await expect(serve(good)).rejects.toThrow();
+      rmSync(target, { recursive: true });
+      expect(existsSync(target)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("paketlenir, yapılandırılmıştır ve CI özet dosyası üretip sürüm yayınlar", () => {
     const root = path.join(__dirname, "..");
     const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
@@ -85,7 +113,7 @@ describe("masaüstü güncelleme denetimi", () => {
     expect(wf).toContain("CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}");
     expect(wf).toMatch(/publish-release:[\s\S]*startsWith\(github\.ref, 'refs\/tags\/v'\)/);
     const main = readFileSync(path.join(root, "desktop/main.cjs"), "utf8");
-    expect(main).toContain("İndirilen dosyanın özeti eşleşmiyor");
+    expect(main).toContain("await updates.downloadVerified(");
     expect(main).toContain("aynı yayıncı tarafından imzalanmamış");
     // Kurulum başlatılamazsa (antivirüs) durdurulan hizmet yeniden açılır.
     expect(main).toMatch(/await once\(installer, "spawn"\)/);

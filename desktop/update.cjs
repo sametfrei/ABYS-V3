@@ -1,4 +1,10 @@
 "use strict";
+/* eslint-disable @typescript-eslint/no-require-imports */
+
+const { createHash } = require("node:crypto");
+const { createWriteStream, mkdirSync, rmSync } = require("node:fs");
+const path = require("node:path");
+const { pipeline } = require("node:stream/promises");
 
 /**
  * Masaüstü güncelleme denetimi — Electron'dan bağımsız, saf yardımcılar.
@@ -77,6 +83,41 @@ function shouldCheck(state, now, env = process.env) {
   return !Number.isFinite(last) || now - last >= CHECK_INTERVAL_MS;
 }
 
+/** Kurulumu indirir; SHA-256 özeti tutmazsa dosyayı siler ve hata verir. */
+async function downloadVerified(update, dir, fetchImpl) {
+  const sumRes = await fetchImpl(update.checksumUrl, { headers: { "user-agent": "ABYS-Desktop" } });
+  if (!sumRes.ok) throw new Error(`Özet dosyası indirilemedi (HTTP ${sumRes.status}).`);
+  const expected = parseChecksum(await sumRes.text(), update.installer.name);
+  if (!expected) throw new Error("Özet dosyası okunamadı.");
+  mkdirSync(dir, { recursive: true });
+  const target = path.join(dir, update.installer.name);
+  const res = await fetchImpl(update.installer.url, { headers: { "user-agent": "ABYS-Desktop" } });
+  if (!res.ok || !res.body) throw new Error(`Kurulum dosyası indirilemedi (HTTP ${res.status}).`);
+  // Doğrudan diske akıtılır (eski bilgisayarda yüz MB'lık dosya belleğe alınmaz).
+  const hash = createHash("sha256");
+  let total = 0;
+  try {
+    // pipeline: ağ kopması ve disk hatası (dolu disk) burada yakalanır, dosya kapatılmadan silinmez.
+    await pipeline(
+      res.body,
+      async function* (source) {
+        for await (const chunk of source) {
+          total += chunk.byteLength;
+          if (total > update.installer.size + 1024) throw new Error("Kurulum dosyası beklenenden büyük.");
+          hash.update(chunk);
+          yield chunk;
+        }
+      },
+      createWriteStream(target, { mode: 0o600 })
+    );
+    if (hash.digest("hex") !== expected) throw new Error("İndirilen dosyanın özeti eşleşmiyor; kurulum başlatılmadı.");
+  } catch (error) {
+    rmSync(target, { force: true });
+    throw error;
+  }
+  return target;
+}
+
 function releaseApiUrl(config) {
   const owner = config?.owner;
   const repo = config?.repo;
@@ -84,4 +125,4 @@ function releaseApiUrl(config) {
   return safe(owner) && safe(repo) ? `https://api.github.com/repos/${owner}/${repo}/releases/latest` : null;
 }
 
-module.exports = { CHECK_INTERVAL_MS, INSTALLER_ARGS, compareVersions, installerName, parseChecksum, pickUpdate, releaseApiUrl, shouldCheck };
+module.exports = { CHECK_INTERVAL_MS, INSTALLER_ARGS, compareVersions, downloadVerified, installerName, parseChecksum, pickUpdate, releaseApiUrl, shouldCheck };

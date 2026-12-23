@@ -15,6 +15,7 @@ on:
       - "src/lib/db/repos/connector-sync.ts"
       - "src/lib/db/repos/connectors.ts"
       - "src/lib/db/repos/sales-facts.ts"
+      - "desktop/erp-config.cjs"
       - "scripts/qa/mssql-lock-check.ts"
       - "scripts/qa/mssql-import-check.ts"
       - ".github/workflows/low-end-check.yml"

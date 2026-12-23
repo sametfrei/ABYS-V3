@@ -120,4 +120,13 @@ if (Test-Path "$db.restoring") { Show-Log; throw "Yarım geri yükleme temizlenm
 Invoke-Db verify $userData
 Write-Output "::notice title=ABYS dayaniklilik testi::coken hizmet yeniden acildi; yarida kalan geri yuklemede veri yerinde"
 
+Write-Output "6) Kaldırınca veri kalmalı"
+$uninstaller = Get-ChildItem (Get-AbysExe).DirectoryName -Filter "Uninstall*.exe" | Select-Object -First 1
+Start-Process -FilePath $uninstaller.FullName -ArgumentList "/S" -Wait
+Wait-Until "Uygulamanın kaldırılması" 120 { $null -eq (Get-AbysExe) }
+Start-Sleep -Seconds 5
+Invoke-Db verify $userData
+if (@(Get-ChildItem (Join-Path $userData "backups") -Filter "abys-db-*.manifest.json").Count -lt 1) { throw "Kaldırınca yedekler silindi." }
+Write-Output "::notice title=ABYS kaldirma testi::uygulama kaldirildi, veritabani ve yedekler yerinde"
+
 Write-Output "::notice title=ABYS yukseltme testi::$OldVersion -> $NewVersion tamam: veri yerinde, yerel yedek ve ikinci konum kopyasi var"
