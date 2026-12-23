@@ -95,6 +95,7 @@ async function downloadVerified(update, dir, fetchImpl) {
   if (!res.ok || !res.body) throw new Error(`Kurulum dosyası indirilemedi (HTTP ${res.status}).`);
   // Doğrudan diske akıtılır (eski bilgisayarda yüz MB'lık dosya belleğe alınmaz).
   const hash = createHash("sha256");
+  const out = createWriteStream(target, { mode: 0o600 });
   let total = 0;
   try {
     // pipeline: ağ kopması ve disk hatası (dolu disk) burada yakalanır, dosya kapatılmadan silinmez.
@@ -108,10 +109,12 @@ async function downloadVerified(update, dir, fetchImpl) {
           yield chunk;
         }
       },
-      createWriteStream(target, { mode: 0o600 })
+      out
     );
     if (hash.digest("hex") !== expected) throw new Error("İndirilen dosyanın özeti eşleşmiyor; kurulum başlatılmadı.");
   } catch (error) {
+    // Dosya hâlâ açılıyor/açık olabilir: kapanmadan silinirse Windows reddeder ya da dosya geri oluşur.
+    if (!out.closed) await new Promise((resolve) => out.once("close", resolve));
     rmSync(target, { force: true });
     throw error;
   }
