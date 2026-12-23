@@ -156,7 +156,7 @@ const EXACT_EN: Record<string, string> = {
   // --- Ask ABYS (src/app/api/ask/route.ts) ---
   "LLM sentezi kullanılamadı; kayıt tabanlı cevap gösteriliyor.": "LLM synthesis unavailable; showing a records-based answer.",
   "Kayıtlı KPI etiketleri": "Registered KPI labels",
-  "Geçmiş sırası kayıt zamanına göredir (created_at ASC).": "History is ordered by record time (created_at ASC).",
+  "Geçmiş, ölçüm tarihine göre sıralanır; bitmemiş gün katılmaz.": "History is ordered by measurement date; an unfinished day is left out.",
   "Aralıklar artık hataların P10–P90 yüzdeliklerinden türetilir; istatistiksel garanti değildir.":
     "Intervals are derived from the P10–P90 percentiles of residuals; they are not a statistical guarantee.",
   "e-posta/SKU güçlü kimlik; diğerleri kaynak-kapsamlı": "email/SKU are strong identities; others are source-scoped",

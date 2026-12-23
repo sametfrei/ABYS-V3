@@ -137,7 +137,7 @@ export async function GET(req: NextRequest) {
       engine: "forecasting.ts (naive / moving average / SES / linear trend / ridge / seasonal backtest)",
       assumptions: [
         `En az ${MIN_FORECAST_POINTS} sayısal gözlem gerekir; eksikse tahmin üretilmez.`,
-        "Geçmiş sırası kayıt zamanına göredir (created_at ASC).",
+        "Geçmiş, ölçüm tarihine göre sıralanır; bitmemiş gün katılmaz.",
         "Aralıklar artık hataların P10–P90 yüzdeliklerinden türetilir; istatistiksel garanti değildir.",
       ],
     },

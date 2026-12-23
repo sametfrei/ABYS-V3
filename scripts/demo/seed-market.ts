@@ -104,6 +104,10 @@ async function main() {
     await upsertCanonicalRecords(ORG, ids[key], records);
     await db.query("INSERT INTO connector_sync_runs (id, org_id, config_id, status, started_at, finished_at, read_count, written_count) VALUES ($1, $2, $3, 'success', now(), now(), $4, $4)", [`demo-${key}`, ORG, ids[key], records.length]);
   }
+  // Gerçek aktarımdaki adımın aynısı: günlük satış özeti KPI serisine yazılır, Tahmin ekranı dolar.
+  const daily = ERP12_TEMPLATES.find((t) => t.key === "summary")!;
+  const { promoteConnectorRecords } = await import("../../src/lib/db/repos/connector-promotion");
+  await promoteConnectorRecords({ orgId: ORG, configId: ids.summary, configName: daily.name, config: daily.config, records: summary as Parameters<typeof promoteConnectorRecords>[0]["records"], runId: "demo-summary" });
   await (await import("../../src/lib/db/repos/connector-sync")).refreshLookupStatistics(db);
   await db.close();
   console.log(`Hazır: ${products.length} ürün, ${sales.length} satış satırı, ${totals.size} gün. Giriş: ${email}`);
