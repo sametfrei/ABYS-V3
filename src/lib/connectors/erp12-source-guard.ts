@@ -100,15 +100,23 @@ const isErp12 = (c: ConnectorConfigRow) =>
   c.connectorId === "sqlserver" && c.config.kind === "sql" && (c.config as SqlConnectorConfig).connectionStringEnvVar === ERP12_CONNECTION_ENV;
 const entityOf = (c: ConnectorConfigRow) => (c.config as SqlConnectorConfig).entity;
 
-export const ERP12_IDENTITY_QUERY =
-  "SELECT CAST(SERVERPROPERTY('ServerName') AS nvarchar(256)) AS server_name, DB_NAME() AS database_name, " +
-  "CONVERT(char(23), d.create_date, 126) AS created_at, CAST(d.service_broker_guid AS char(36)) AS broker FROM sys.databases d WHERE d.database_id = DB_ID()";
 const RECEIPT_COLUMNS = "CAST(f.ID AS nvarchar(20)) AS id, CONCAT(CONVERT(char(19), f.FIS_TARIHI, 126), '|', f.FIS_TURU) AS mark FROM dbo.FIS f";
 export const erp12ReceiptEndsQuery = (order: "ASC" | "DESC") => `SELECT TOP (${RECEIPTS_PER_END}) ${RECEIPT_COLUMNS} ORDER BY f.ID ${order}`;
 const numericIds = (ids: string[]) => ids.filter((id) => /^\d{1,18}$/.test(id));
-export const erp12ReceiptsQuery = (ids: string[]) => `SELECT ${RECEIPT_COLUMNS} WHERE f.ID IN (${numericIds(ids).join(", ")})`;
-export const erp12ProductNamesQuery = (ids: string[]) =>
-  `SELECT CAST(s.ID AS nvarchar(20)) AS id, s.AD AS name FROM dbo.STOK s WHERE s.ID IN (${numericIds(ids).join(", ")})`;
+/**
+ * Kimlik + izlenen fişler + izlenen ürün adları TEK sorguda: kasaya tek kısa bağlantı düşer ve
+ * üçü aynı veritabanından okunmuş olur (arada veritabanı değişemez).
+ */
+export function erp12StateQuery(receiptIds: string[], productIds: string[]): string {
+  const text = (sql: string) => `CAST(${sql} AS nvarchar(400)) COLLATE DATABASE_DEFAULT`;
+  const [receipts, products] = [numericIds(receiptIds), numericIds(productIds)];
+  return [
+    `SELECT 'identity' AS kind, ${text("SERVERPROPERTY('ServerName')")} AS a, ${text("DB_NAME()")} AS b, ${text("CONVERT(char(23), d.create_date, 126)")} AS c, ` +
+      `${text("CAST(d.service_broker_guid AS char(36))")} AS d FROM sys.databases d WHERE d.database_id = DB_ID()`,
+    ...(receipts.length ? [`SELECT 'receipt' AS kind, ${text("f.ID")} AS a, ${text("CONCAT(CONVERT(char(19), f.FIS_TARIHI, 126), '|', f.FIS_TURU)")} AS b, NULL AS c, NULL AS d FROM dbo.FIS f WHERE f.ID IN (${receipts.join(", ")})`] : []),
+    ...(products.length ? [`SELECT 'product' AS kind, ${text("s.ID")} AS a, ${text("s.AD")} AS b, NULL AS c, NULL AS d FROM dbo.STOK s WHERE s.ID IN (${products.join(", ")})`] : []),
+  ].join(" UNION ALL ");
+}
 export const ERP12_OVERVIEW_QUERY =
   "SELECT (SELECT COUNT(*) FROM dbo.STOK) AS products, " +
   "(SELECT CONVERT(char(10), MAX(f.FIS_TARIHI), 23) FROM dbo.FIS f WHERE f.FIS_TARIHI < DATEADD(day, 1, CAST(GETDATE() AS date))) AS last_receipt";
@@ -117,11 +125,19 @@ export const ERP12_SAMPLE_PRODUCTS_QUERY = "SELECT TOP (3) s.AD AS name FROM dbo
 type Read = (query: string) => Promise<Record<string, unknown>[]>;
 const reader = (row: ConnectorConfigRow): Read => (query) => readSqlRows(row.config as SqlConnectorConfig, query, createConnectorSyncContext(row, null));
 
-async function readIdentity(read: Read): Promise<Erp12Identity> {
-  const [r] = await read(ERP12_IDENTITY_QUERY);
-  const identity = { server: text(r?.server_name), database: text(r?.database_name), createdAt: text(r?.created_at), broker: text(r?.broker) };
+interface SourceState {
+  identity: Erp12Identity;
+  receipts: Map<string, string>;
+  products: Map<string, string>;
+}
+
+async function readState(read: Read, receiptIds: string[] = [], productIds: string[] = []): Promise<SourceState> {
+  const rows = await read(erp12StateQuery(receiptIds, productIds));
+  const of = (kind: string) => rows.filter((r) => text(r.kind) === kind);
+  const [r] = of("identity");
+  const identity = { server: text(r?.a), database: text(r?.b), createdAt: text(r?.c), broker: text(r?.d) };
   if (Object.values(identity).some((v) => !v)) throw new Erp12SourceBlockedError("Bağlanılan veritabanının kimliği okunamadı.", null);
-  return identity;
+  return { identity, receipts: new Map(of("receipt").map((x) => [text(x.a), text(x.b)])), products: new Map(of("product").map((x) => [text(x.a), normalize(x.b)])) };
 }
 
 const receiptMap = (rows: Record<string, unknown>[]) => Object.fromEntries(rows.map((r) => [text(r.id), text(r.mark)]));
@@ -131,32 +147,29 @@ async function readReceiptEnds(read: Read): Promise<Record<string, string>> {
   return { ...receiptMap(await read(erp12ReceiptEndsQuery("ASC"))), ...receiptMap(await read(erp12ReceiptEndsQuery("DESC"))) };
 }
 
-async function matchReceipts(read: Read, trusted: TrustRecord | null): Promise<Match> {
+function matchReceipts(state: SourceState, trusted: TrustRecord | null): Match {
   const ids = numericIds(Object.keys(trusted?.receipts ?? {}));
-  if (!trusted || ids.length === 0) return { compared: 0, matched: 0 };
-  const now = receiptMap(await read(erp12ReceiptsQuery(ids)));
-  return { compared: ids.length, matched: ids.filter((id) => now[id] === trusted.receipts[id]).length };
+  return { compared: ids.length, matched: ids.filter((id) => state.receipts.get(id) === trusted!.receipts[id]).length };
 }
 
-async function storedProducts(orgId: string, configs: ConnectorConfigRow[], limit: number) {
+type StoredProduct = { id: string; name: string | null };
+
+async function storedProducts(orgId: string, configs: ConnectorConfigRow[]): Promise<StoredProduct[]> {
   const products = configs.find((c) => entityOf(c) === "product");
   if (!products) return [];
   // Dağınık ama kararlı örnek: yalnızca ilk ürünlere bakılmaz.
   return (
-    await getDb().query<{ id: string; name: string | null }>(
+    await getDb().query<StoredProduct>(
       `SELECT external_id AS id, data->'fields'->>'name' AS name FROM connector_records
         WHERE org_id = $1 AND config_id = $2 AND entity = 'product' ORDER BY md5(external_id) LIMIT $3`,
-      [orgId, products.id, limit]
+      [orgId, products.id, NAME_SAMPLE]
     )
   ).rows;
 }
 
-async function matchProducts(read: Read, stored: { id: string; name: string | null }[]): Promise<Erp12Evidence["products"]> {
-  const usable = stored.filter((p) => numericIds([p.id]).length > 0);
-  if (usable.length === 0) return { known: stored.length, compared: 0, matched: 0 };
-  const now = new Map((await read(erp12ProductNamesQuery(usable.map((p) => p.id)))).map((r) => [text(r.id), normalize(r.name)]));
-  const common = usable.filter((p) => now.has(p.id));
-  return { known: stored.length, compared: common.length, matched: common.filter((p) => now.get(p.id) === normalize(p.name)).length };
+function matchProducts(state: SourceState, stored: StoredProduct[]): Erp12Evidence["products"] {
+  const common = stored.filter((p) => state.products.has(p.id));
+  return { known: stored.length, compared: common.length, matched: common.filter((p) => state.products.get(p.id) === normalize(p.name)).length };
 }
 
 const namesMatch = (p: Erp12Evidence["products"]) => p.compared > 0 && p.compared / p.known >= MIN_NAME_COVERAGE && share(p) >= MIN_NAME_MATCH;
@@ -233,47 +246,49 @@ async function namesAwaitingRefresh(orgId: string, configs: ConnectorConfigRow[]
   return r.rows[0]?.done !== true;
 }
 
+/** Denetimin ABYS tarafı: güvenilen iz ve kayıtlı ürünler; kaynaktan yalnızca bunların karşılığı okunur. */
+async function inspect(row: ConnectorConfigRow, configs: ConnectorConfigRow[]) {
+  const [trusted, stored] = [await loadTrust(row.orgId), await storedProducts(row.orgId, configs)];
+  const state = await readState(reader(row), Object.keys(trusted?.record.receipts ?? {}), stored.map((p) => p.id));
+  return { trusted, stored, state, key: erp12IdentityKey(state.identity), receipts: matchReceipts(state, trusted?.record ?? null), products: matchProducts(state, stored) };
+}
+type Inspection = Awaited<ReturnType<typeof inspect>>;
+
 /** Kaynak güvenilirse null, değilse nedeni. Güvenli ilk kurulumda ve kanıtlı yükseltmede güveni kaydeder. */
-async function untrustedReason(row: ConnectorConfigRow, configs: ConnectorConfigRow[], identity: Erp12Identity, readFrom?: string): Promise<string | null> {
-  const read = reader(row);
-  const trusted = await loadTrust(row.orgId);
+async function untrustedReason(row: ConnectorConfigRow, configs: ConnectorConfigRow[], seen: Inspection, readFrom?: string): Promise<string | null> {
+  const { trusted, receipts, products, key, state: { identity } } = seen;
+  const ends = () => readReceiptEnds(reader(row));
+  // Okuma başladıysa (readFrom) ilk kurulum kısayolu kapalıdır: okunan veri başka veritabanının adına güvenilir sayılmasın.
+  if (readFrom && readFrom !== key) return "Okuma sırasında veritabanı değişti.";
+  const receiptsChanged = receipts.compared > 0 && share(receipts) < MIN_HISTORY_MATCH;
   // İlk kurulum: karışacak kayıt yok. İlk aktarım hiç yazamadan veritabanı değiştirilirse de ilk kurulumdur.
-  // Okuma başladıysa (readFrom) kısayol kapalıdır: okunan veri başka veritabanının adına güvenilir sayılmasın.
-  if (readFrom && readFrom !== erp12IdentityKey(identity)) return "Okuma sırasında veritabanı değişti.";
   if (!readFrom && !(await hasStoredRecords(row.orgId, configs))) {
-    const old = await matchReceipts(read, trusted?.record ?? null);
-    const stale = trusted?.record.key !== erp12IdentityKey(identity) || (old.compared > 0 && share(old) < MIN_HISTORY_MATCH);
-    if (stale) await trust(row.orgId, identity, await readReceiptEnds(read), "ERP12 kaynağı ilk kurulumda kaydedildi");
+    if (trusted?.record.key !== key || receiptsChanged) await trust(row.orgId, identity, await ends(), "ERP12 kaynağı ilk kurulumda kaydedildi");
     return null;
   }
   if (!trusted) {
     // Kimlik kaydı tutmayan sürümden (1.0.6 ve öncesi) yükseltme: yalnızca güçlü kanıtla kendiliğinden kabul edilir.
-    const products = await matchProducts(read, await storedProducts(row.orgId, configs, NAME_SAMPLE));
     if (products.known < MIN_PRODUCTS) return `Kayıtlı ürün sayısı (${products.known}) kaynağı doğrulamaya yetmiyor.`;
     if (!namesMatch(products)) return "Bağlanılan veritabanındaki ürünler kayıtlı ürünlerle uyuşmuyor.";
     const days = await matchDays(row, configs);
-    if (!canContinueOnSameRecords({ products, days, receipts: { compared: 0, matched: 0 } })) return "Kayıtlı satış geçmişi bağlanılan veritabanında doğrulanamadı.";
-    await trust(row.orgId, identity, await readReceiptEnds(read), "ERP12 kaynağı ürün ve satış geçmişiyle doğrulandı");
+    if (!canContinueOnSameRecords({ products, days, receipts })) return "Kayıtlı satış geçmişi bağlanılan veritabanında doğrulanamadı.";
+    await trust(row.orgId, identity, await ends(), "ERP12 kaynağı ürün ve satış geçmişiyle doğrulandı");
     return null;
   }
 
   const { record, approvedAt } = trusted;
-  if (record.key !== erp12IdentityKey(identity)) {
+  if (record.key !== key) {
     return record.server.toLowerCase() === identity.server.toLowerCase() && record.database.toLowerCase() === identity.database.toLowerCase()
       ? "Aynı addaki veritabanı yeniden oluşturulmuş veya geri yüklenmiş."
       : `Kayıtlı kaynak ${record.database} (${record.server}) iken bağlantı değişmiş.`;
   }
-  const receipts = await matchReceipts(read, record);
-  if (receipts.compared > 0 && share(receipts) < MIN_HISTORY_MATCH) return "Veritabanının adı aynı ama içindeki fişler değişmiş.";
-  if (!(await namesAwaitingRefresh(row.orgId, configs, approvedAt))) {
-    const products = await matchProducts(read, await storedProducts(row.orgId, configs, NAME_SAMPLE));
-    if (products.known > 0 && !namesMatch(products)) return "Veritabanının adı aynı ama ürünler kayıtlı ürünlerle uyuşmuyor.";
-  }
+  if (receiptsChanged) return "Veritabanının adı aynı ama içindeki fişler değişmiş.";
+  if (products.known > 0 && !namesMatch(products) && !(await namesAwaitingRefresh(row.orgId, configs, approvedAt))) return "Veritabanının adı aynı ama ürünler kayıtlı ürünlerle uyuşmuyor.";
   // Boş/az fişli veritabanı doldukça iz güçlendirilir.
   if (receipts.compared < RECEIPTS_PER_END * 2) {
-    const ends = await readReceiptEnds(read);
-    const size = Object.keys(ends).length;
-    if (size >= Math.max(1, receipts.compared * 2) || (size === RECEIPTS_PER_END * 2 && size > receipts.compared)) await trust(row.orgId, identity, ends, "ERP12 kaynak izi güncellendi");
+    const now = await ends();
+    const size = Object.keys(now).length;
+    if (size >= Math.max(1, receipts.compared * 2) || (size === RECEIPTS_PER_END * 2 && size > receipts.compared)) await trust(row.orgId, identity, now, "ERP12 kaynak izi güncellendi");
   }
   return null;
 }
@@ -286,9 +301,10 @@ const erp12Configs = async (orgId: string) => (await listConnectorConfigs(orgId)
  */
 export async function assertSameErp12Source(row: ConnectorConfigRow, readFrom?: string): Promise<string | undefined> {
   if (!isErp12(row)) return undefined;
-  const identity = await readIdentity(reader(row));
-  const reason = await untrustedReason(row, await erp12Configs(row.orgId), identity, readFrom);
-  const key = erp12IdentityKey(identity);
+  const configs = await erp12Configs(row.orgId);
+  const seen = await inspect(row, configs);
+  const { key, state: { identity } } = seen;
+  const reason = await untrustedReason(row, configs, seen, readFrom);
   if (!reason) return key;
   const last = await lastEvent(row.orgId, [ERP12_TRUSTED_EVENT, ERP12_APPROVED_EVENT, ERP12_BLOCKED_EVENT, ERP12_SEPARATED_EVENT]);
   // Yarım saatte bir aynı satır yazılmasın.
@@ -309,16 +325,16 @@ export async function reviewErp12Source(orgId: string): Promise<Erp12SourceRevie
   } catch (error) {
     if (!(error instanceof Erp12SourceBlockedError) || !error.identity) throw error;
     const read = reader(row);
-    const trusted = await loadTrust(orgId);
-    const stored = await storedProducts(orgId, configs, NAME_SAMPLE);
+    // Kanıt ile gösterilen kimlik aynı okumadan gelir.
+    const { trusted, stored, state, key, products, receipts } = await inspect(row, configs);
     const [overview] = await read(ERP12_OVERVIEW_QUERY);
-    const evidence = { products: await matchProducts(read, stored), receipts: await matchReceipts(read, trusted?.record ?? null), days: await matchDays(row, configs) };
+    const evidence = { products, receipts, days: await matchDays(row, configs) };
     return {
-      key: erp12IdentityKey(error.identity),
+      key,
       reason: error.message.replace(/^Aktarım durduruldu: /, "").replace(/ Bağlanılan: .*$/, ""),
       connected: {
-        server: error.identity.server,
-        database: error.identity.database,
+        server: state.identity.server,
+        database: state.identity.database,
         products: Number(overview?.products ?? 0),
         lastReceipt: text(overview?.last_receipt) || null,
         sampleProducts: (await read(ERP12_SAMPLE_PRODUCTS_QUERY)).map((r) => text(r.name)).filter(Boolean),
@@ -340,8 +356,8 @@ export async function approveErp12Source(orgId: string, input: { key: string; ac
   if (!review.canContinue) return "not_same_business";
   const row = (await erp12Configs(orgId))[0];
   const read = reader(row);
-  const identity = await readIdentity(read);
   const receipts = await readReceiptEnds(read);
+  const { identity } = await readState(read);
   if (erp12IdentityKey(identity) !== input.key) return "source_changed";
   await trust(orgId, identity, receipts, "Kullanıcı ERP12 kaynağını onayladı", { type: ERP12_APPROVED_EVENT, actor: input.actor, backup: input.backup });
   return "approved";

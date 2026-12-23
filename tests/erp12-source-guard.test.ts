@@ -20,21 +20,25 @@ interface FakeErp {
   server: string; database: string; createdAt: string; broker: string;
   products: Map<string, string>; receipts: Map<string, string>; days: Map<string, number>;
 }
-const state = vi.hoisted(() => ({ erp: null as unknown as FakeErp, reads: 0, onRead: null as null | (() => void), identityVisible: true }));
+const state = vi.hoisted(() => ({ erp: null as unknown as FakeErp, reads: 0, queries: 0, onRead: null as null | (() => void), identityVisible: true }));
 
 vi.mock("@/lib/connectors/sql-adapter", async (orig) => ({
   ...(await orig<object>()),
   readSqlRows: async (_source: unknown, query: string) => {
+    state.queries++;
     const e = state.erp;
-    const ids = /IN \(([\d, ]+)\)$/.exec(query)?.[1].split(", ") ?? [];
+    const ids = (column: string) => new RegExp(`${column} IN \\(([\\d, ]+)\\)`).exec(query)?.[1].split(", ") ?? [];
     const receipt = (id: string) => ({ id, mark: e.receipts.get(id)! });
-    if (query.includes("sys.databases")) return [{ server_name: e.server, database_name: e.database, created_at: e.createdAt, broker: state.identityVisible ? e.broker : null }];
+    if (query.includes("sys.databases"))
+      return [
+        { kind: "identity", a: e.server, b: e.database, c: e.createdAt, d: state.identityVisible ? e.broker : null },
+        ...ids("f.ID").filter((id) => e.receipts.has(id)).map((id) => ({ kind: "receipt", a: id, b: e.receipts.get(id) })),
+        ...ids("s.ID").filter((id) => e.products.has(id)).map((id) => ({ kind: "product", a: id, b: e.products.get(id) })),
+      ];
     if (query.includes("TOP (20)")) {
       const all = [...e.receipts.keys()].sort((a, b) => Number(a) - Number(b));
       return (query.endsWith("DESC") ? all.slice(-20) : all.slice(0, 20)).map(receipt);
     }
-    if (query.includes("WHERE f.ID IN")) return ids.filter((id) => e.receipts.has(id)).map(receipt);
-    if (query.includes("WHERE s.ID IN")) return ids.filter((id) => e.products.has(id)).map((id) => ({ id, name: e.products.get(id) }));
     if (query.includes("AS last_receipt")) return [{ products: e.products.size, last_receipt: "2026-12-01" }];
     if (query.includes("TOP (3)")) return [...e.products.values()].slice(0, 3).map((name) => ({ name }));
     if (query.includes("AS without_product")) return [...e.days].map(([day, net]) => ({ day: day.replaceAll("-", ""), net, gross: net, returns_total: 0, without_product: 0, receipts: 1, cancelled: 0 }));
@@ -237,6 +241,13 @@ describe("ERP12 kaynağı değişince hiçbir kayıt yazılmaz", () => {
     expect(await sync("products")).toBeNull();
   });
 
+  it("güvenilen kaynakta her aktarıma yalnızca iki kısa sorgu ekler (kasaya yük)", async () => {
+    await syncAll();
+    state.queries = 0;
+    expect(await syncAll()).toEqual([null, null, null, null]);
+    expect(state.queries).toBe(8);
+  });
+
   it("tekrarlanan engel tek denetim kaydı üretir; hata mesajı veritabanını gösterir", async () => {
     await syncAll();
     state.erp = shop({ seed: 2, prefix: "Mal", database: "BASKA" });
@@ -350,10 +361,10 @@ describe("Kimlik kaydı olmayan sürümden yükseltme", () => {
 });
 
 it("kimlik sorguları yalnızca SELECT'tir ve numara dışında metin almaz", () => {
-  for (const q of [guard.ERP12_IDENTITY_QUERY, guard.ERP12_OVERVIEW_QUERY, guard.ERP12_SAMPLE_PRODUCTS_QUERY, guard.erp12ReceiptEndsQuery("ASC"), guard.erp12ReceiptEndsQuery("DESC"), guard.erp12ReceiptsQuery(["1", "2"]), guard.erp12ProductNamesQuery(["1"])]) {
+  for (const q of [guard.ERP12_OVERVIEW_QUERY, guard.ERP12_SAMPLE_PRODUCTS_QUERY, guard.erp12ReceiptEndsQuery("ASC"), guard.erp12ReceiptEndsQuery("DESC"), guard.erp12StateQuery([], []), guard.erp12StateQuery(["1", "2"], ["1"])]) {
     expect(readOnlyQueryViolation("mssql", q)).toBeNull();
   }
-  expect(guard.erp12ReceiptsQuery(["1", "2); DROP TABLE x"])).toMatch(/IN \(1\)$/);
+  expect(guard.erp12StateQuery(["1", "2); DROP TABLE x"], ["3", "x"])).toMatch(/f\.ID IN \(1\) .*s\.ID IN \(3\)$/);
 });
 
 describe("İleri tarihli fiş", () => {

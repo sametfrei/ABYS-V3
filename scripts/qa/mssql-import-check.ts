@@ -20,6 +20,8 @@
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import os from "node:os";
 import path from "node:path";
 import * as mssql from "mssql";
@@ -215,8 +217,10 @@ async function main() {
   const text = JSON.stringify(map);
   if (map.tables.length !== 6 || !text.includes("CARI") || !map.candidates["cari / müşteri / tedarikçi"].includes("CARI") || text.includes("Gizli") || text.includes("Ürün 1")) throw new Error("tablo haritası beklenen gibi değil");
 
-  // Bellek: 25 boş tur sonrası yığın belirgin büyümemeli.
-  const heap = () => { (globalThis as { gc?: () => void }).gc?.(); return process.memoryUsage().heapUsed / 1048576; };
+  // Bellek: 25 boş tur sonrası yığın belirgin büyümemeli. Çöp toplanmadan ölçülen değer sızıntı göstermez.
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc") as () => void;
+  const heap = () => { gc(); return process.memoryUsage().heapUsed / 1048576; };
   for (let i = 0; i < 5; i++) await syncDue();
   const heapStart = heap();
   for (let i = 0; i < 25; i++) await syncDue();
