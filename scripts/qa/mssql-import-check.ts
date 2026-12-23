@@ -273,6 +273,19 @@ async function main() {
   await erp.request().query("INSERT dbo.FIS VALUES (GETDATE(), 1, 2, 1); INSERT dbo.FIS_DETAY VALUES (SCOPE_IDENTITY(), 3, 0, 1, 33, 12)");
   await syncDue();
   await compare("onaydan sonra");
+
+  // 1.0.6'dan yükseltme: kayıtlar var, kimlik kaydı yok. Doğru veritabanı kendiliğinden tanınır; aynı kataloğu kullanan ama satışları farklı olan tanınmaz.
+  const forget = () => getDb().query("DELETE FROM audit_events WHERE org_id = 'qa' AND type LIKE 'erp12_source%'");
+  await forget();
+  await syncDue();
+  const adopted = await getDb().query<{ n: number }>("SELECT count(*)::int n FROM audit_events WHERE org_id = 'qa' AND type = 'erp12_source_trusted'");
+  if (adopted.rows[0].n !== 1) throw new Error("yükseltmede doğru kaynak tanınmadı");
+  await compare("kimlik kaydı olmayan sürümden yükseltmeden sonra");
+  await forget();
+  await erp.request().query("UPDATE dbo.FIS_DETAY SET TOPLAM_KDV_MATRAHI = TOPLAM_KDV_MATRAHI * 2");
+  const twin = await blockedRound("aynı kataloglu başka işletme (yükseltme)");
+  if (twin.canContinue || twin.evidence.products.matched !== twin.evidence.products.known) throw new Error(`aynı kataloglu işletme: ${JSON.stringify(twin)}`);
+  console.log("::notice title=ERP12 yukseltme::kimlik kaydi olmayan surumden dogru veritabani tanindi; ayni katalogu kullanan baska satisli veritabani reddedildi");
   console.log("::notice title=ERP12 kaynak kimligi::yerinde degistirilen ve ayni adla yeniden kurulan veritabani onaysiz aktarilmadi; ayni isletme onayla surdu; baska isletme onayla da birlestirilemedi");
   console.log(`::notice title=ERP12 rapor ve koruma::20 gunluk brut/iade/net ERP12 ile ayni; 2062 tarihli fis satislari durdurmadi; baska isletmenin veritabani reddedildi; 25 turda yigin ${heapGrowth} MB degisti`);
   await erp.close();
