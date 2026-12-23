@@ -69,6 +69,7 @@ Write-Output "3) Otomatik ERP12 kurulumu"
 $qa = Start-Qa "erp12-auto" 600
 $qa | ConvertTo-Json -Depth 6
 if ($qa.status -ne "passed") { Get-Content (Join-Path $userData "logs/desktop.log") -Tail 60; throw "Otomatik kurulum: $($qa.error)" }
+if (-not $qa.wrongPassword.previousKept) { throw "Yanlış parola çalışan bağlantıyı bozdu." }
 if ($qa.erp.database -ne "ERP12_GUNCEL") { throw "Yanlış veritabanı seçildi: $($qa.erp.database)" }
 $config = Get-Content (Join-Path $userData "erp-config.json") -Raw
 if ($config -notmatch '"encryptedPassword"' -or $config -match '"password"') { throw "Parola saklama biçimi beklenen gibi değil." }
@@ -80,4 +81,4 @@ $roles = "$(Invoke-Sql ERP12_GUNCEL "SET NOCOUNT ON; SELECT r.name FROM sys.data
 if ($roles -ne "db_datareader") { throw "abys_okuma rolleri: $roles" }
 $other = "$(Invoke-Sql BASKA_PROGRAM "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.database_principals WHERE name = 'abys_okuma';`nGO")".Trim()
 if ($other -ne "0") { throw "Başka programın veritabanına kullanıcı eklendi." }
-Write-Output "::notice title=ABYS ERP12 otomatik kurulum testi::$instance bulundu, guncel veritabani secildi, dort kaynak aktarildi, yalnizca okuma yetkisi, ERP verisi degismedi"
+Write-Output "::notice title=ABYS ERP12 otomatik kurulum testi::$instance bulundu, guncel veritabani secildi, dort kaynak aktarildi, yalnizca okuma yetkisi, ERP verisi degismedi, yanlis parola calisan baglantiyi bozmadi"

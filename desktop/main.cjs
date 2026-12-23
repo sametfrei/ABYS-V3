@@ -16,6 +16,7 @@ const {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } = require("node:fs");
@@ -605,13 +606,50 @@ async function desktopApi(method) {
   return body;
 }
 
-/** Bağlantıyı kaydeder, hizmeti yeni ortamla yeniden başlatır ve ilk aktarımı başlatır. */
+/**
+ * Bağlantıyı kaydeder, hizmeti yeni ortamla yeniden başlatır ve ilk aktarımı başlatır.
+ * İlk okuma (ürünler) başarılı olmadan "bağlandı" denmez. Elle girilen bilgi çalışmazsa
+ * önceki kayıt geri konur; çalışan bağlantı yanlış bir parola yüzünden kaybolmaz.
+ */
 async function applyErpConnection(config, password) {
-  saveErpConfig(config, password);
-  refreshMenus();
-  erpProgress("info", "ABYS yeni bağlantıyla yeniden başlatılıyor…");
-  await restartServerWithNewAiConfig("/dashboard");
-  return { ok: true, progress: await desktopApi("POST") };
+  const file = erpConfigPath();
+  const previous = existsSync(file) ? readFileSync(file, "utf8") : null;
+  try {
+    saveErpConfig(config, password);
+    refreshMenus();
+    erpProgress("info", "ABYS yeni bağlantıyla yeniden başlatılıyor…");
+    await restartServerWithNewAiConfig("/dashboard");
+    let progress = await desktopApi("POST");
+    erpProgress("info", "Bağlantı deneniyor, ürünler okunuyor…");
+    for (let i = 0; i < 300 && progress.state === "running" && ["pending", "running"].includes(progress.steps.products.status); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      progress = await desktopApi("GET");
+    }
+    if (progress.steps.products.status === "failed") throw new Error(progress.error || "ERP12 verisi okunamadı.");
+    return { ok: true, progress };
+  } catch (error) {
+    if (config.method === "manual") {
+      log("ERP12 manual connection failed; previous connection settings restored");
+      try {
+        if (previous === null) rmSync(file, { force: true });
+        else {
+          writeFileSync(`${file}.tmp`, previous, { encoding: "utf8", mode: 0o600 });
+          renameSync(`${file}.tmp`, file);
+        }
+        refreshMenus();
+        await restartServerWithNewAiConfig("/dashboard");
+      } catch (restoreError) {
+        log(`ERP12 settings restore failed: ${restoreError?.message || restoreError}`);
+      }
+    }
+    throw error;
+  }
+}
+
+async function connectManualErp12(form) {
+  const validated = erpConfig.validateManualErp(form);
+  if (!validated.ok) return { ok: false, errors: validated.errors };
+  return applyErpConnection(validated.config, validated.password);
 }
 
 function runErpSetup() {
@@ -670,11 +708,7 @@ function runErpSetup() {
         return applyErpConnection(detected.config, detected.password);
       }),
     "abys-erp:manual": (_event, form) =>
-      guard(async () => {
-        const validated = erpConfig.validateManualErp(form);
-        if (!validated.ok) return { ok: false, errors: validated.errors };
-        return applyErpConnection(validated.config, validated.password);
-      }),
+      guard(() => connectManualErp12(form)),
     "abys-erp:status": () => guard(() => desktopApi("GET")),
     "abys-erp:close": () => {
       setImmediate(() => !window.isDestroyed() && window.close());
@@ -1513,7 +1547,13 @@ async function qaErp12Auto() {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       progress = await desktopApi("GET");
     }
-    return { status: progress.state === "done" ? "passed" : "failed", error: progress.error, erp: detected.config, progress };
+    if (progress.state !== "done") return { status: "failed", error: progress.error, progress };
+    // Yanlış parolayla elle bağlanma reddedilmeli ve çalışan kayıt olduğu gibi kalmalı.
+    const saved = readFileSync(erpConfigPath(), "utf8");
+    const { host, instance, port, database, user } = detected.config;
+    const wrong = await connectManualErp12({ host, instance, port, database, user, password: createBootstrapToken(randomBytes) }).then(() => "accepted", (error) => String(error?.message || error));
+    const kept = readFileSync(erpConfigPath(), "utf8") === saved;
+    return { status: wrong !== "accepted" && kept ? "passed" : "failed", error: null, erp: detected.config, progress, wrongPassword: { result: wrong, previousKept: kept } };
   } catch (error) {
     return { status: "failed", error: String(error?.message || error) };
   }
