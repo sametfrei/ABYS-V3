@@ -1660,7 +1660,12 @@ async function startServer() {
 
 /** Mevcut GET /api/auth/bootstrap: ilk kurum kurulumu açık mı (boş veritabanı)? */
 function isInitialSetupAvailable(port) {
-  return new Promise((resolve) => {
+  const started = Date.now();
+  return new Promise((done) => {
+    const resolve = (available, reason) => {
+      if (!available) log(`Initial setup not available ${reason} ms=${Date.now() - started}`);
+      done(available);
+    };
     const request = http.get(
       { hostname: "127.0.0.1", port, path: "/api/auth/bootstrap", timeout: 5000 },
       (response) => {
@@ -1671,15 +1676,15 @@ function isInitialSetupAvailable(port) {
         });
         response.on("end", () => {
           try {
-            resolve(response.statusCode === 200 && JSON.parse(body).available === true);
+            resolve(response.statusCode === 200 && JSON.parse(body).available === true, `status=${response.statusCode}`);
           } catch {
-            resolve(false);
+            resolve(false, `status=${response.statusCode} unreadable`);
           }
         });
       }
     );
     request.once("timeout", () => request.destroy());
-    request.once("error", () => resolve(false));
+    request.once("error", (error) => resolve(false, `error=${error?.code || error?.message}`));
   });
 }
 
