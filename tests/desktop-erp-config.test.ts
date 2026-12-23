@@ -108,6 +108,16 @@ describe("masaüstü ERP12 bağlantı yardımcıları", () => {
       { instance: "A", database: "EYMEK2026", latest: "2026-12-07" },
     ]).database).toBe("EYMEK2026");
     expect(erp.pickErp12Candidate([])).toBeNull();
+    // İki veritabanı da kullanılıyorsa tahmin edilmez; eski yıl veritabanı soru doğurmaz.
+    const live = { instance: null, database: "MERKEZ", latest: "2026-12-20", recent: 900 };
+    const copy = { instance: null, database: "DENEME", latest: "2026-12-18", recent: 3 };
+    const old = { instance: null, database: "ERP2024", latest: "2024-12-31", recent: 0 };
+    expect(erp.ambiguousErp12Candidates([copy, old, live]).map((c: { database: string }) => c.database)).toEqual(["MERKEZ", "DENEME"]);
+    expect(erp.ambiguousErp12Candidates([old, live])).toEqual([]);
+    expect(erp.ambiguousErp12Candidates([{ ...old, latest: "0000-00-00" }, { ...copy, latest: "0000-00-00" }])).toEqual([]);
+    expect(erp.parseErp12Activity(" 2026-12-20|154 ")).toEqual({ latest: "2026-12-20", recent: 154 });
+    expect(erp.parseErp12Activity(undefined)).toEqual({ latest: "0000-00-00", recent: 0 });
+    expect(erp.erp12ActivitySql("DUKKAN")).toContain("[DUKKAN].dbo.FIS WHERE FIS_TARIHI < DATEADD(day, 1");
   });
 
   it("ana süreç: parola şifreli saklanır, komut satırına/günlüğe yazılmaz; IPC yalnızca kurulum penceresinden", () => {

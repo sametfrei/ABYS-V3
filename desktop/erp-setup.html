@@ -28,10 +28,12 @@
 
 <div class="actions">
   <button id="auto" class="primary">Otomatik bul ve bağla</button>
+  <button id="schema" hidden title="Yalnızca tablo ve sütun adlarını kaydeder; müşteri bilgisi ve tutar içermez.">Tablo listesini kaydet</button>
   <button id="close">Kapat</button>
 </div>
 
 <div id="log" role="status" aria-live="polite"></div>
+<div id="choices" class="actions" role="group" aria-label="Bulunan ERP12 veritabanları" hidden></div>
 <table id="progress" hidden>
   <tr><td>Ürünler</td><td id="p-products">—</td></tr>
   <tr><td>Stok bakiyeleri</td><td id="p-inventory">—</td></tr>

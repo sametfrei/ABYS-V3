@@ -7,7 +7,11 @@
  *  - dün ve 10 gün önce kesilmiş fişlerin iptali;
  *  - hiçbir şey değişmediğinde geçmişe satır eklenmemesi;
  *  - aktarım masaüstünün açtığı salt okunur abys_okuma girişiyle yapılır, yazma denemeleri reddedilir;
- *  - bağlantı kesilince eldeki verinin bozulmaması ve dönünce eksiğin tamamlanması.
+ *  - bağlantı kesilince eldeki verinin bozulmaması ve dönünce eksiğin tamamlanması;
+ *  - 2062 tarihli yanlış fişin sonraki satışları durdurmaması;
+ *  - brüt satış/iade ayrımı, tarih aralıklı rapor ve ERP12 ile canlı karşılaştırma;
+ *  - başka işletmenin veritabanına bağlanınca hiçbir kaydın yazılmaması;
+ *  - tablo haritasının yalnızca yapı içermesi; art arda turlarda belleğin büyümemesi.
  *
  * Kullanım: mssql-lock-check.ts ile aynı değişkenler. Yalnızca `abys_import_qa` veritabanına yazar.
  */
@@ -174,6 +178,66 @@ async function main() {
   await compare("bağlantı kesintisinden sonra");
   console.log("::notice title=ERP12 baglanti kesintisi::kesintide veri korundu, donunce eksik satis geldi; abys_okuma yazma denemeleri reddedildi");
   console.log(`::notice title=ERP12 aktarim dogrulugu::${PRODUCTS} urun, ${DAYS} gun x 2000 cesit; ilk aktarim ${importSec} sn; toplamlar birebir, iptaller islendi, bos tur 0 satir yazdi`);
+
+  // İleri tarihli fiş: ERP'de durur, ABYS'ye alınmaz ve sonraki satışları engellemez.
+  await erp.request().query("INSERT dbo.FIS VALUES ('20620101', 1, 2, 1); INSERT dbo.FIS_DETAY VALUES (SCOPE_IDENTITY(), 1, 0, 1, 999, 12)");
+  await syncDue();
+  const beforeSale = await sum();
+  await erp.request().query("INSERT dbo.FIS VALUES (GETDATE(), 1, 2, 1); INSERT dbo.FIS_DETAY VALUES (SCOPE_IDENTITY(), 2, 0, 1, 55, 12)");
+  await syncDue();
+  if (Math.abs((await sum()) - beforeSale - 55) > 0.01) throw new Error("ileri tarihli fişten sonraki satış gelmedi");
+  await erp.request().query("DELETE d FROM dbo.FIS_DETAY d JOIN dbo.FIS f ON f.ID = d.FIS WHERE f.FIS_TARIHI > '20600101'; DELETE dbo.FIS WHERE FIS_TARIHI > '20600101'");
+  await compare("ileri tarihli fişten sonra");
+
+  // Tarih aralıklı rapor: ERP12'de bağımsız sorguyla toplanan brüt, iade ve net birebir aynı olmalı.
+  const { loadSalesReport } = await import("../../src/lib/db/repos/sales-report");
+  const { readErp12RangeTotals, readErp12SchemaMap } = await import("../../src/lib/connectors/erp12-direct");
+  const { compareLive } = await import("../../src/lib/reports/sales-report");
+  const { getConnectorConfig } = await import("../../src/lib/db/repos/connectors");
+  const { addDays, businessDay } = await import("../../src/lib/intelligence/business-pulse");
+  const [from, to] = [addDays(businessDay(new Date()), -20), addDays(businessDay(new Date()), -1)];
+  const loaded = (await loadSalesReport("qa", from, to, "week"))!;
+  const salesRow = (await getConnectorConfig("qa", ids.sales))!;
+  const direct = await readErp12RangeTotals(salesRow, from, to);
+  const live = compareLive(loaded.daily, direct, from, to);
+  const add = (k: "gross" | "returns" | "net" | "cancelledReceipts") => direct.reduce((s, d) => s + d[k], 0);
+  const t = loaded.report.total;
+  if (live.days !== 20 || live.mismatches.length || t.gross === null || t.returns === null || t.returns <= 0) throw new Error(`rapor: ${JSON.stringify({ live, t })}`);
+  if (Math.abs(t.gross - add("gross")) > 0.05 || Math.abs(t.returns - add("returns")) > 0.05 || Math.abs(t.net - add("net")) > 0.05 || Math.abs(t.gross - t.returns - t.net) > 0.05) throw new Error(`brüt/iade/net tutmuyor: ${JSON.stringify(t)}`);
+  if (add("cancelledReceipts") !== 4) throw new Error(`iptal edilmiş fiş sayısı ${add("cancelledReceipts")}`);
+  console.log(`rapor ${from} – ${to}: brüt ${t.gross}, iade ${t.returns}, net ${t.net} ERP12 ile aynı; 4 iptal fişi dışarıda`);
+
+  // Tablo haritası yalnızca yapı içerir.
+  await erp.request().batch("CREATE TABLE dbo.CARI (ID int PRIMARY KEY, UNVAN nvarchar(80)); INSERT dbo.CARI VALUES (1, N'Gizli Müşteri');");
+  const map = await readErp12SchemaMap(salesRow);
+  const text = JSON.stringify(map);
+  if (map.tables.length !== 6 || !text.includes("CARI") || !map.candidates["cari / müşteri / tedarikçi"].includes("CARI") || text.includes("Gizli") || text.includes("Ürün 1")) throw new Error("tablo haritası beklenen gibi değil");
+
+  // Bellek: 25 boş tur sonrası yığın belirgin büyümemeli.
+  const heap = () => { (globalThis as { gc?: () => void }).gc?.(); return process.memoryUsage().heapUsed / 1048576; };
+  for (let i = 0; i < 5; i++) await syncDue();
+  const heapStart = heap();
+  for (let i = 0; i < 25; i++) await syncDue();
+  const heapGrowth = Math.round(heap() - heapStart);
+  if (heapGrowth > 60) throw new Error(`25 turda yığın ${heapGrowth} MB büyüdü`);
+
+  // Başka işletmenin veritabanı: aynı numaralar, farklı ürünler. Hiçbir kayıt yazılmamalı.
+  const kept2 = await sum();
+  await erp.request().batch(`IF DB_ID('${DB}_2') IS NOT NULL DROP DATABASE ${DB}_2; CREATE DATABASE ${DB}_2;`);
+  const other = await connect(url.replace(`Database=${DB}`, `Database=${DB}_2`));
+  for (const table of ["STOK_GRUP", "STOK", "FIS_TURU", "FIS", "FIS_DETAY"]) await other.request().batch(`SELECT * INTO dbo.${table} FROM ${DB}.dbo.${table}`);
+  await other.request().batch("UPDATE dbo.STOK SET AD = CONCAT(N'Bambaşka ', ID); UPDATE dbo.FIS_DETAY SET TOPLAM_KDV_MATRAHI = 1; CREATE USER abys_okuma FOR LOGIN abys_okuma; ALTER ROLE db_datareader ADD MEMBER abys_okuma;");
+  const right = process.env.ABYS_CONN_ERP12!;
+  if (right.split(DB).length !== 2) throw new Error("bağlantı metni beklenen biçimde değil");
+  process.env.ABYS_CONN_ERP12 = right.replace(DB, `${DB}_2`);
+  await getDb().query("UPDATE connector_configs SET next_run_at = now() - interval '1 minute'");
+  const wrong = await runDueConnectorSyncs({ limit: 5, now: new Date() });
+  if (wrong.failed !== 4 || (await sum()) !== kept2) throw new Error(`başka işletme engellenmedi: ${JSON.stringify(wrong.outcomes.map((o) => [o.status, o.error]))}`);
+  process.env.ABYS_CONN_ERP12 = right;
+  await syncDue();
+  await compare("başka işletme denemesinden sonra");
+  await other.close();
+  console.log(`::notice title=ERP12 rapor ve koruma::20 gunluk brut/iade/net ERP12 ile ayni; 2062 tarihli fis satislari durdurmadi; baska isletmenin veritabani reddedildi; 25 turda yigin ${heapGrowth} MB degisti`);
   await erp.close();
   await getDb().close();
 }

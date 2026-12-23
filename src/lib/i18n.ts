@@ -93,6 +93,13 @@ export type ShellKey =
   | "profit.revenue"
   | "profit.gross"
   | "profit.kind.below_cost"
+  | "profit.confidence.medium"
+  | "profit.confidence.low"
+  | "profit.doubt.stock_record"
+  | "profit.doubt.few_sales"
+  | "profit.doubt.partial_cost"
+  | "profit.doubt.short_history"
+  | "profit.doubt.old_data"
   | "profit.kind.margin_squeeze"
   | "profit.kind.stockout"
   | "profit.kind.decline"
@@ -160,6 +167,60 @@ export type ShellKey =
   | "erpData.productName"
   | "api.sourceRecords.tooMany"
   | "audit.type.source_records_exported"
+  | "audit.type.sales_report_exported"
+  | "api.salesReport.invalidParams"
+  | "api.salesReport.liveUnavailable"
+  | "api.salesReport.liveTooSoon"
+  | "api.salesReport.liveFailed"
+  | "salesReport.title"
+  | "salesReport.range"
+  | "salesReport.from"
+  | "salesReport.to"
+  | "salesReport.group"
+  | "salesReport.group.day"
+  | "salesReport.group.week"
+  | "salesReport.group.month"
+  | "salesReport.preset.week"
+  | "salesReport.preset.month"
+  | "salesReport.preset.lastMonth"
+  | "salesReport.preset.quarter"
+  | "salesReport.period"
+  | "salesReport.gross"
+  | "salesReport.returns"
+  | "salesReport.net"
+  | "salesReport.cost"
+  | "salesReport.costCoverage"
+  | "salesReport.grossProfit"
+  | "salesReport.margin"
+  | "salesReport.netProfit"
+  | "salesReport.netProfitMissing"
+  | "salesReport.receipts"
+  | "salesReport.previous"
+  | "salesReport.change"
+  | "salesReport.vsPrevious"
+  | "salesReport.vsPreviousClosed"
+  | "salesReport.unknown"
+  | "salesReport.noSplit"
+  | "salesReport.coverage"
+  | "salesReport.emptyDays"
+  | "salesReport.daysWithoutSales"
+  | "salesReport.reconciliation"
+  | "salesReport.reconciled"
+  | "salesReport.loading"
+  | "salesReport.failed"
+  | "salesReport.showAll"
+  | "salesReport.excel"
+  | "salesReport.compare"
+  | "salesReport.comparing"
+  | "salesReport.live.same"
+  | "salesReport.live.different"
+  | "salesReport.live.detail"
+  | "salesReport.live.withoutProduct"
+  | "salesReport.sheet.summary"
+  | "salesReport.sheet.periods"
+  | "salesReport.sheet.categories"
+  | "salesReport.sheet.products"
+  | "audit.type.erp12_source_verified"
   | "erpData.subtitle"
   | "erpData.source"
   | "erpData.type"
@@ -200,6 +261,8 @@ export type ShellKey =
   | "erpData.field.line_amount"
   | "erpData.field.currency"
   | "erpData.field.net_sales"
+  | "erpData.field.gross_sales"
+  | "erpData.field.returns_total"
   | "erpData.field.cogs"
   | "erpData.field.units_sold"
   | "erpData.field.returned_units"
@@ -1173,6 +1236,12 @@ export type ShellKey =
   | "forecast.assumptionsHeading"
   | "forecast.noAssumptions"
   | "forecast.modelNaive"
+  | "forecast.modelMovingAverage"
+  | "forecast.modelRidge"
+  | "forecast.beatsBaseline"
+  | "forecast.usesBaseline"
+  | "forecast.experimental"
+  | "forecast.experimentalWhy"
   | "forecast.modelSes"
   | "forecast.modelLinearTrend"
   | "forecast.modelSeasonalNaive"
@@ -3105,6 +3174,13 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "profit.vs.period": { tr: "önceki döneme göre", en: "vs previous period" },
   "profit.revenue": { tr: "ciro", en: "revenue" },
   "profit.gross": { tr: "Brüt kâr {amount} · marj %{margin}", en: "Gross profit {amount} · margin {margin}%" },
+  "profit.confidence.medium": { tr: "Güven orta", en: "Medium confidence" },
+  "profit.confidence.low": { tr: "Güven düşük", en: "Low confidence" },
+  "profit.doubt.stock_record": { tr: "ERP stok kaydı eksi", en: "ERP stock is negative" },
+  "profit.doubt.few_sales": { tr: "10 adetten az satış", en: "fewer than 10 units sold" },
+  "profit.doubt.partial_cost": { tr: "satışın bir kısmında maliyet yok", en: "cost missing for part of sales" },
+  "profit.doubt.short_history": { tr: "28 günden az geçmiş", en: "less than 28 days of history" },
+  "profit.doubt.old_data": { tr: "veri güncel değil", en: "data is not current" },
   "profit.kind.below_cost": { tr: "Zararına satılan", en: "Sold below cost" },
   "profit.kind.margin_squeeze": { tr: "Zammı yansımayan", en: "Cost rise not passed on" },
   "profit.kind.stockout": { tr: "Bitmek üzere", en: "Running out" },
@@ -3172,6 +3248,60 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "erpData.exporting": { tr: "Dosya hazırlanıyor…", en: "Preparing the file…" },
   "erpData.productName": { tr: "Ürün adı", en: "Product name" },
   "api.sourceRecords.tooMany": { tr: "{count} kayıt tek dosya için çok fazla (en fazla {max}). Tarih aralığını daraltın.", en: "{count} records are too many for one file (at most {max}). Narrow the date range." },
+  "audit.type.erp12_source_verified": { tr: "ERP12 veritabanı doğrulandı", en: "ERP12 database verified" },
+  "audit.type.sales_report_exported": { tr: "Satış raporu dışa aktarıldı", en: "Sales report exported" },
+  "api.salesReport.invalidParams": { tr: "Geçersiz tarih aralığı (en fazla 400 gün).", en: "Invalid date range (at most 400 days)." },
+  "api.salesReport.liveUnavailable": { tr: "Karşılaştırma yalnızca ERP12 bağlantısı kuruluyken yapılabilir.", en: "Comparison needs a working ERP12 connection." },
+  "api.salesReport.liveTooSoon": { tr: "ERP12'yi yormamak için dakikada bir karşılaştırma yapılır. Biraz sonra yeniden deneyin.", en: "To spare ERP12, one comparison a minute is allowed. Try again shortly." },
+  "api.salesReport.liveFailed": { tr: "ERP12 şu anda okunamadı. Bağlantıyı kontrol edip yeniden deneyin.", en: "ERP12 could not be read. Check the connection and try again." },
+  "salesReport.title": { tr: "Satış raporu", en: "Sales report" },
+  "salesReport.range": { tr: "Tarih aralığı", en: "Date range" },
+  "salesReport.from": { tr: "Başlangıç", en: "From" },
+  "salesReport.to": { tr: "Bitiş", en: "To" },
+  "salesReport.group": { tr: "Dönem", en: "Group by" },
+  "salesReport.group.day": { tr: "Günlük", en: "Daily" },
+  "salesReport.group.week": { tr: "Haftalık", en: "Weekly" },
+  "salesReport.group.month": { tr: "Aylık", en: "Monthly" },
+  "salesReport.preset.week": { tr: "Son 7 gün", en: "Last 7 days" },
+  "salesReport.preset.month": { tr: "Bu ay", en: "This month" },
+  "salesReport.preset.lastMonth": { tr: "Geçen ay", en: "Last month" },
+  "salesReport.preset.quarter": { tr: "Son 90 gün", en: "Last 90 days" },
+  "salesReport.period": { tr: "Dönem", en: "Period" },
+  "salesReport.gross": { tr: "Brüt satış", en: "Gross sales" },
+  "salesReport.returns": { tr: "İade", en: "Returns" },
+  "salesReport.net": { tr: "Net satış", en: "Net sales" },
+  "salesReport.cost": { tr: "Satılan malın maliyeti", en: "Cost of goods sold" },
+  "salesReport.costCoverage": { tr: "Maliyeti bilinen satış (%)", en: "Sales with known cost (%)" },
+  "salesReport.grossProfit": { tr: "Brüt kâr", en: "Gross profit" },
+  "salesReport.margin": { tr: "Brüt marj", en: "Gross margin" },
+  "salesReport.netProfit": { tr: "Net kâr", en: "Net profit" },
+  "salesReport.netProfitMissing": { tr: "Hesaplanmadı: kira, maaş gibi giderler bağlı değil.", en: "Not calculated: expenses such as rent and wages are not connected." },
+  "salesReport.receipts": { tr: "Fiş sayısı", en: "Receipts" },
+  "salesReport.previous": { tr: "Önceki eşit dönem", en: "Previous equal period" },
+  "salesReport.change": { tr: "Değişim (%)", en: "Change (%)" },
+  "salesReport.vsPreviousClosed": { tr: "önceki eşit döneme göre (bugün hariç)", en: "vs previous equal period (excluding today)" },
+  "salesReport.vsPrevious": { tr: "önceki eşit döneme göre", en: "vs previous equal period" },
+  "salesReport.unknown": { tr: "bilinmiyor", en: "unknown" },
+  "salesReport.noSplit": { tr: "{days} günde brüt/iade ayrımı yok.", en: "No gross/returns split for {days} days." },
+  "salesReport.coverage": { tr: "Satışın %{pct} kadarında maliyet biliniyor.", en: "Cost is known for {pct}% of sales." },
+  "salesReport.emptyDays": { tr: "{days} günde satış kaydı yok.", en: "{days} days have no sales records." },
+  "salesReport.daysWithoutSales": { tr: "Satış kaydı olmayan gün", en: "Days without sales records" },
+  "salesReport.reconciliation": { tr: "ERP günlük toplamıyla aynı olan gün", en: "Days matching the ERP daily total" },
+  "salesReport.reconciled": { tr: "{days} günün toplamı ERP günlük toplamıyla aynı.", en: "{days} days match the ERP daily totals." },
+  "salesReport.loading": { tr: "Rapor hazırlanıyor…", en: "Preparing the report…" },
+  "salesReport.failed": { tr: "Rapor hazırlanamadı.", en: "The report could not be prepared." },
+  "salesReport.showAll": { tr: "Tüm satırları göster", en: "Show all rows" },
+  "salesReport.excel": { tr: "Excel olarak indir", en: "Download as Excel" },
+  "salesReport.compare": { tr: "ERP12 ile karşılaştır", en: "Compare with ERP12" },
+  "salesReport.comparing": { tr: "ERP12 okunuyor…", en: "Reading ERP12…" },
+  "salesReport.live.same": { tr: "ERP12 şimdi okundu: {days} günün tamamı aynı, toplam {amount}.", en: "ERP12 read just now: all {days} days match, total {amount}." },
+  "salesReport.live.different": { tr: "{days} günün {count} tanesi farklı. ERP12: {erp}, ABYS: {abys}. Bugünün yeni satışları bir sonraki eşitlemede gelir.", en: "{count} of {days} days differ. ERP12: {erp}, ABYS: {abys}. New sales from today arrive with the next sync." },
+  "salesReport.live.detail": { tr: "ERP12'de {receipts} geçerli, {cancelled} iptal edilmiş fiş var; iptaller toplama girmez.", en: "ERP12 has {receipts} valid and {cancelled} cancelled receipts; cancelled ones are not counted." },
+  "salesReport.live.withoutProduct": { tr: "Stok kartı olmayan satırlar ({amount}) ürün raporlarına girmez.", en: "Lines without a stock card ({amount}) are not in product reports." },
+  "salesReport.sheet.summary": { tr: "Özet", en: "Summary" },
+  "salesReport.sheet.periods": { tr: "Dönemler", en: "Periods" },
+  "salesReport.sheet.categories": { tr: "Kategoriler", en: "Categories" },
+  "salesReport.sheet.products": { tr: "Ürünler", en: "Products" },
   "audit.type.source_records_exported": { tr: "Kaynak kayıtları dışa aktarıldı", en: "Source records exported" },
   "erpData.subtitle": { tr: "ERP ve diğer bağlantılardan alınan kayıtlar, işlenmeden önceki halleriyle. Salt okunurdur; kayıtlar değiştirilmez.", en: "Records received from your ERP and other connections, before any processing. Read-only; records are never changed." },
   "erpData.source": { tr: "Kaynak", en: "Source" },
@@ -3212,6 +3342,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "erpData.field.unit_cost": { tr: "Birim maliyet", en: "Unit cost" },
   "erpData.field.line_amount": { tr: "Tutar", en: "Amount" },
   "erpData.field.currency": { tr: "Para birimi", en: "Currency" },
+  "erpData.field.gross_sales": { tr: "Brüt satış (iade öncesi)", en: "Gross sales (before returns)" },
+  "erpData.field.returns_total": { tr: "İade tutarı", en: "Returns" },
   "erpData.field.net_sales": { tr: "Net satış", en: "Net sales" },
   "erpData.field.cogs": { tr: "Satış maliyeti", en: "Cost of sales" },
   "erpData.field.units_sold": { tr: "Satılan adet", en: "Units sold" },
@@ -4959,11 +5091,17 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Bu yanıtta varsayım veya sınırlama metni yok.",
     en: "There are no assumption or limitation notes in this response.",
   },
+  "forecast.modelMovingAverage": { tr: "Hareketli ortalama", en: "Moving average" },
+  "forecast.modelRidge": { tr: "Ridge (gecikme + trend)", en: "Ridge (lag + trend)" },
+  "forecast.beatsBaseline": { tr: "Basit yönteme ({baseline}) göre geçmişteki hatası %{pct} daha düşük; {periods} dönemin {won} tanesinde daha iyi.", en: "Its past error is {pct}% lower than the simple method ({baseline}); better in {won} of {periods} periods." },
+  "forecast.usesBaseline": { tr: "Hiçbir gelişmiş model basit yöntemi ({baseline}) yeterince geçemedi; tahmin bu yöntemle yapıldı.", en: "No advanced model clearly beat the simple method ({baseline}), so the forecast uses it." },
+  "forecast.experimental": { tr: "Deneysel.", en: "Experimental." },
+  "forecast.experimentalWhy": { tr: "Bu tahminin isabeti gerçekleşen sonuçlarla henüz yeterince ölçülmedi ({done}/{need}).", en: "Its accuracy has not yet been measured enough against actual results ({done}/{need})." },
   "forecast.modelNaive": { tr: "Naif (son değer)", en: "Naive (last value)" },
   "forecast.modelSes": { tr: "Üstel düzeltme (SES)", en: "Exponential smoothing (SES)" },
   "forecast.modelLinearTrend": { tr: "Doğrusal trend", en: "Linear trend" },
-  "forecast.modelSeasonalNaive": { tr: "Mevsimsel (geçen yılın aynı dönemi)", en: "Seasonal (same period last year)" },
-  "forecast.modelSeasonalGrowth": { tr: "Mevsimsel + yıllık büyüme", en: "Seasonal + annual growth" },
+  "forecast.modelSeasonalNaive": { tr: "Mevsimsel (önceki döngünün aynı dönemi)", en: "Seasonal (same period of the previous cycle)" },
+  "forecast.modelSeasonalGrowth": { tr: "Mevsimsel + büyüme", en: "Seasonal + growth" },
   "forecast.chartAria": { tr: "Geçmiş ve tahmin grafiği", en: "History and forecast chart" },
   "forecast.ambiguousSources": { tr: "Bu KPI birden fazla veri kaynağından geliyor ve birleştirme sözleşmesi yok. Kaynaklar karıştırılmaz; tahmin için bir kaynak seçin.", en: "This KPI comes from more than one data source and has no merge contract. Sources are not mixed; choose a source to forecast." },
   "forecast.sourceScope": { tr: "Veri kaynağı", en: "Data source" },

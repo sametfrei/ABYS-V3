@@ -6,6 +6,7 @@ import {
   type MappingSuggestion,
 } from "@/lib/connectors/contracts";
 import { getAdapter } from "@/lib/connectors/registry";
+import { assertSameErp12Source } from "./erp12-source-guard";
 import type { ObservedSourceField } from "@/lib/connectors/types";
 import {
   finishSyncRun,
@@ -106,6 +107,7 @@ export async function executeConnectorSync(params: {
   try {
     const adapter = getAdapter(configRow.connectorId);
     if (!adapter) throw new Error("Adaptör bulunamadı.");
+    await assertSameErp12Source(configRow);
 
     const deepKey = `${configRow.orgId}:${configRow.id}`;
     const deep = trigger === "scheduled" && configRow.config.kind === "sql" && configRow.config.dayWindow ? deepReadCheckpoint(deepKey, checkpoint, Date.now()) : null;

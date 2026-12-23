@@ -9,9 +9,10 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("abysErpSetup", {
   load: () => ipcRenderer.invoke("abys-erp:load"),
-  auto: () => ipcRenderer.invoke("abys-erp:auto"),
+  auto: (selected) => ipcRenderer.invoke("abys-erp:auto", selected),
   manual: (form) => ipcRenderer.invoke("abys-erp:manual", form),
   status: () => ipcRenderer.invoke("abys-erp:status"),
+  schema: () => ipcRenderer.invoke("abys-erp:schema"),
   close: () => ipcRenderer.invoke("abys-erp:close"),
   onProgress: (callback) => {
     const listener = (_event, message) => callback(message);

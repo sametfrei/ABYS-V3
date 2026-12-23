@@ -105,6 +105,7 @@ function templateFingerprint(config: Partial<SqlConnectorConfig>): string {
     config.updatedAtField ?? null,
     config.checkpointField ?? null,
     config.kpiObservedAtField ?? null,
+    Object.entries(config.kpiFieldMap ?? {}).sort(([a], [b]) => a.localeCompare(b)),
     config.maxRows ?? null,
     config.skipUnchanged ?? false,
     config.dayWindow?.batchRows ?? null,
@@ -126,6 +127,15 @@ async function applyTemplate(orgId: string, found: ConnectorConfigRow, template:
     actor: ERP12_ACTOR,
     audit: { type: "connector_config_updated", summary, detail: found.id },
   });
+  // Özete yeni alan eklenince (ör. brüt satış, iade tutarı) eski günler de yeniden okunur:
+  // günde tek satırdır (yılda 365), değişmeyen gün yeniden yazılmaz.
+  if (template.key === "summary") {
+    await getDb().query(
+      `UPDATE connector_sync_runs SET checkpoint = NULL
+        WHERE id = (SELECT id FROM connector_sync_runs WHERE org_id = $1 AND config_id = $2 AND status = 'success' ORDER BY finished_at DESC NULLS LAST LIMIT 1)`,
+      [orgId, found.id]
+    );
+  }
 }
 
 /**

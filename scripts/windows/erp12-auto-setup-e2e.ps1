@@ -41,6 +41,8 @@ INSERT dbo.FIS_DETAY SELECT f.ID, s.ID, 0, 1, 20, 10 FROM dbo.FIS f JOIN dbo.STO
 GO
 "@
 }
+# Eski veritabanında yanlış girilmiş ileri tarihli fiş: "en güncel" sanılmamalı.
+Invoke-Sql ERP12_ESKI "SET NOCOUNT ON; INSERT dbo.FIS VALUES ('20620101', 1, 2, 1);`nGO"
 $checksum = "SET NOCOUNT ON; SELECT CONCAT((SELECT CHECKSUM_AGG(BINARY_CHECKSUM(*)) FROM dbo.FIS),'|',(SELECT CHECKSUM_AGG(BINARY_CHECKSUM(*)) FROM dbo.FIS_DETAY),'|',(SELECT CHECKSUM_AGG(BINARY_CHECKSUM(*)) FROM dbo.STOK),'|',(SELECT COUNT(*) FROM sys.objects WHERE is_ms_shipped = 0));`nGO"
 $before = "$(Invoke-Sql ERP12_GUNCEL $checksum)"
 
@@ -70,6 +72,8 @@ $qa = Start-Qa "erp12-auto" 600
 $qa | ConvertTo-Json -Depth 6
 if ($qa.status -ne "passed") { Get-Content (Join-Path $userData "logs/desktop.log") -Tail 60; throw "Otomatik kurulum: $($qa.error)" }
 if (-not $qa.wrongPassword.previousKept) { throw "Yanlış parola çalışan bağlantıyı bozdu." }
+if ($qa.schema.tables -lt 5 -or -not (Test-Path $qa.schema.file)) { throw "ERP12 tablo listesi kaydedilmedi." }
+if ((Get-Content $qa.schema.file -Raw) -match "Urun 1") { throw "Tablo listesinde kayıt içeriği var!" }
 if ($qa.erp.database -ne "ERP12_GUNCEL") { throw "Yanlış veritabanı seçildi: $($qa.erp.database)" }
 $config = Get-Content (Join-Path $userData "erp-config.json") -Raw
 if ($config -notmatch '"encryptedPassword"' -or $config -match '"password"') { throw "Parola saklama biçimi beklenen gibi değil." }

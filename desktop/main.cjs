@@ -486,7 +486,7 @@ function erpProgress(kind, text) {
  * Bu bilgisayardaki SQL Server'da ERP12 veritabanını bulur ve yalnızca okuma yetkili
  * abys_okuma girişini (yeni rastgele parolayla) hazırlar. ERP12 verisine dokunulmaz.
  */
-async function autoDetectErp12() {
+async function autoDetectErp12(selected) {
   if (process.platform !== "win32") {
     return { ok: false, error: "Otomatik bulma yalnızca Windows'ta çalışır.", suggestManual: true };
   }
@@ -512,8 +512,8 @@ async function autoDetectErp12() {
         try {
           const [count] = await sqlcmd(tool, server, erpConfig.erp12TableCheckSql(database));
           if (Number(count) !== erpConfig.ERP12_REQUIRED_TABLES.length) continue;
-          const [latest] = await sqlcmd(tool, server, erpConfig.erp12LatestDateSql(database));
-          candidates.push({ instance, database, latest });
+          const [activity] = await sqlcmd(tool, server, erpConfig.erp12ActivitySql(database));
+          candidates.push({ instance, database, ...erpConfig.parseErp12Activity(activity) });
         } catch {
           // Erişilemeyen veritabanı atlanır.
         }
@@ -522,7 +522,14 @@ async function autoDetectErp12() {
       failures.push(`${server}: ${error.message}`);
     }
   }
-  const chosen = erpConfig.pickErp12Candidate(candidates);
+  // Kullanıcının seçimi yalnızca bu taramada bulunan veritabanlarından biri olabilir.
+  const wanted = selected && candidates.find((c) => c.database === selected.database && c.instance === (selected.instance ?? null));
+  const ambiguous = wanted ? [] : erpConfig.ambiguousErp12Candidates(candidates);
+  if (ambiguous.length) {
+    log(`ERP12 auto-detect: ${ambiguous.length} active databases; asking the user`);
+    return { ok: false, choices: ambiguous, error: "Birden fazla ERP12 veritabanı kullanılıyor. İşletmenizin veritabanını seçin." };
+  }
+  const chosen = wanted || erpConfig.pickErp12Candidate(candidates);
   if (!chosen) {
     log(`ERP12 auto-detect: no database found (${failures.join(" | ").slice(0, 300)})`);
     return {
@@ -593,13 +600,15 @@ const ERP_INSTALL_ERRORS = {
   multiple_orgs: "Bu kurulumda birden fazla kurum var; otomatik ERP12 kurulumu tek kurumlu masaüstü içindir.",
   invalid_template: "ERP12 bağlantı şablonu bu sürümde doğrulanamadı. Ayrıntılar uygulama günlüklerindedir.",
   erp12_install_failed: "ERP12 kurulumu başlatılamadı. Ayrıntılar uygulama günlüklerindedir.",
+  not_connected: "Önce ERP12 bağlantısını kurun.",
+  erp12_schema_failed: "ERP12 tablo listesi okunamadı. Bağlantıyı ve uygulama günlüklerini kontrol edin.",
 };
 
-async function desktopApi(method) {
-  const response = await fetch(`http://127.0.0.1:${serverPort}/api/desktop/erp12`, {
+async function desktopApi(method, part = "", timeoutMs = 60000) {
+  const response = await fetch(`http://127.0.0.1:${serverPort}/api/desktop/erp12${part}`, {
     method,
     headers: { "x-abys-desktop-token": desktopToken },
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(ERP_INSTALL_ERRORS[body.error] || `ABYS yerel hizmeti yanıt vermedi (HTTP ${response.status}).`);
@@ -614,11 +623,21 @@ async function desktopApi(method) {
 async function applyErpConnection(config, password) {
   const file = erpConfigPath();
   const previous = existsSync(file) ? readFileSync(file, "utf8") : null;
+  const before = readStoredErpConfig();
+  const sameDatabase = Boolean(before) && before.database === config.database && (before.instance || null) === (config.instance || null) && before.host === (config.host || "127.0.0.1");
   try {
-    saveErpConfig(config, password);
-    refreshMenus();
     erpProgress("info", "ABYS yeni bağlantıyla yeniden başlatılıyor…");
-    await restartServerWithNewAiConfig("/dashboard");
+    await withServiceStopped(async () => {
+      // Başka bir veritabanına ilk bağlanmadan önce yedek: yanlış işletme seçildiyse dönülebilsin.
+      if (!sameDatabase) {
+        const saved = await backups.createBackup(dataDirectoryPath(), backupRootPath(), { kind: "manual" });
+        await backups.pruneBackups(backupRootPath());
+        if (saved.reason === "disk-full") throw new Error("Bağlantı öncesi yedek için diskte yeterli boş alan yok.");
+        log(`Pre-ERP12 backup ${saved.status}`);
+      }
+      saveErpConfig(config, password);
+    }, "/dashboard");
+    refreshMenus();
     let progress = await desktopApi("POST");
     erpProgress("info", "Bağlantı deneniyor, ürünler okunuyor…");
     for (let i = 0; i < 300 && progress.state === "running" && ["pending", "running"].includes(progress.steps.products.status); i++) {
@@ -628,11 +647,14 @@ async function applyErpConnection(config, password) {
     if (progress.steps.products.status === "failed") throw new Error(progress.error || "ERP12 verisi okunamadı.");
     return { ok: true, progress };
   } catch (error) {
-    if (config.method === "manual") {
-      log("ERP12 manual connection failed; previous connection settings restored");
+    if (config.method === "manual" || (before && !sameDatabase)) {
+      log("ERP12 connection failed; previous connection settings restored");
       try {
         if (previous === null) rmSync(file, { force: true });
-        else {
+        else if (config.method === "auto" && before.method === "auto" && (before.instance || null) === (config.instance || null)) {
+          // Otomatik kurulum abys_okuma parolasını yeniledi; eski veritabanı ayarı yeni parolayla geri konur.
+          saveErpConfig(before, password);
+        } else {
           writeFileSync(`${file}.tmp`, previous, { encoding: "utf8", mode: 0o600 });
           renameSync(`${file}.tmp`, file);
         }
@@ -644,6 +666,14 @@ async function applyErpConnection(config, password) {
     }
     throw error;
   }
+}
+
+/** ERP12 tablo haritasını masaüstüne yazar; içerik değil yalnızca yapı. Hiçbir yere gönderilmez. */
+async function saveErp12Schema(directory = app.getPath("desktop")) {
+  const map = await desktopApi("GET", "/schema", 300000);
+  const file = path.join(directory, `ABYS-ERP12-tablolar-${background.localDay(new Date())}.json`);
+  writeFileSync(file, `${JSON.stringify(map, null, 1)}\n`, "utf8");
+  return { ok: true, file, tables: map.tables.length };
 }
 
 async function connectManualErp12(form) {
@@ -701,15 +731,21 @@ function runErpSetup() {
         progress,
       };
     },
-    "abys-erp:auto": () =>
+    "abys-erp:auto": (_event, selected) =>
       guard(async () => {
-        const detected = await autoDetectErp12();
+        const detected = await autoDetectErp12(selected);
         if (!detected.ok) return detected;
         return applyErpConnection(detected.config, detected.password);
       }),
     "abys-erp:manual": (_event, form) =>
       guard(() => connectManualErp12(form)),
     "abys-erp:status": () => guard(() => desktopApi("GET")),
+    "abys-erp:schema": () =>
+      guard(async () => {
+        const saved = await saveErp12Schema();
+        shell.showItemInFolder(saved.file);
+        return { ok: true, file: path.basename(saved.file), tables: saved.tables };
+      }),
     "abys-erp:close": () => {
       setImmediate(() => !window.isDestroyed() && window.close());
       return true;
@@ -782,6 +818,7 @@ function buildApplicationMenu() {
           submenu: [
             { label: "Şimdi yedek al", click: () => void backupNow() },
             { label: "Yedekten geri yükle…", click: () => void restoreFromBackup() },
+            { label: "Yedekleri denetle", click: () => void verifyBackups() },
             { label: "Yedek klasörünü aç", click: () => void shell.openPath(backupRootPath()) },
             { type: "separator" },
             { label: "İkinci yedek konumu (USB / ağ)…", click: () => void configureExternalBackup() },
@@ -1257,6 +1294,35 @@ async function backupNow() {
   }
 }
 
+/** Bütün yedekleri (ikinci konum dahil) dosya dosya özetiyle denetler; hizmeti durdurmaz, hiçbir şeyi değiştirmez. */
+async function verifyBackups() {
+  try {
+    const external = readDesktopState().externalBackupDir;
+    const roots = [["Bu bilgisayar", backupRootPath()], ...(external ? [["İkinci konum", backups.externalRoot(external, os.hostname())]] : [])];
+    const lines = [];
+    let damaged = 0;
+    for (const [label, root] of roots) {
+      const list = backups.listBackups(root);
+      if (!list.length) lines.push(`${label}: yedek bulunamadı.`);
+      for (const b of list) {
+        const status = await backups.verifyBackup(b.dir);
+        if (status === "damaged") damaged += 1;
+        lines.push(`${label} — ${new Date(b.createdAt).toLocaleString("tr-TR")}: ${{ ok: "sağlam", "size-only": "boyutlar tutuyor (eski biçim)", damaged: "BOZUK" }[status]}`);
+      }
+    }
+    log(`Backup verification: ${lines.length} checked, ${damaged} damaged`);
+    await showBox({
+      type: damaged ? "warning" : "info",
+      title: "Yedek denetimi",
+      message: damaged ? `${damaged} yedek bozuk; geri yüklemede kullanılamaz.` : "Yedeklerde sorun bulunmadı.",
+      detail: `${lines.join("\n")}${damaged ? "\n\n'Şimdi yedek al' ile yeni bir yedek alın." : ""}`,
+    });
+  } catch (error) {
+    log(`Backup verification failed: ${error?.message || error}`);
+    dialog.showErrorBox("Yedekler denetlenemedi", error instanceof Error ? error.message : String(error));
+  }
+}
+
 async function restoreFromBackup() {
   const root = backupRootPath();
   const choice = await showOpenFolder({
@@ -1553,7 +1619,8 @@ async function qaErp12Auto() {
     const { host, instance, port, database, user } = detected.config;
     const wrong = await connectManualErp12({ host, instance, port, database, user, password: createBootstrapToken(randomBytes) }).then(() => "accepted", (error) => String(error?.message || error));
     const kept = readFileSync(erpConfigPath(), "utf8") === saved;
-    return { status: wrong !== "accepted" && kept ? "passed" : "failed", error: null, erp: detected.config, progress, wrongPassword: { result: wrong, previousKept: kept } };
+    const schema = await saveErp12Schema(path.dirname(process.env.ABYS_DESKTOP_QA_FILE));
+    return { status: wrong !== "accepted" && kept ? "passed" : "failed", error: null, erp: detected.config, progress, wrongPassword: { result: wrong, previousKept: kept }, schema };
   } catch (error) {
     return { status: "failed", error: String(error?.message || error) };
   }

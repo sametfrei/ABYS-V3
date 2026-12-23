@@ -4,7 +4,7 @@
 (function () {
   const api = window.abysErpSetup;
   const log = document.getElementById("log");
-  const buttons = ["auto", "close"].map((id) => document.getElementById(id));
+  const buttons = ["auto", "schema", "close"].map((id) => document.getElementById(id));
   const FIELD_ERRORS = {
     hostInvalid: "Geçerli bir sunucu adresi girin.",
     instanceInvalid: "Örnek adı yalnızca harf, rakam ve _ içerebilir.",
@@ -61,7 +61,21 @@
     if (timer) window.clearInterval(timer);
     timer = null;
   }
+  /** Birden fazla etkin veritabanı: seçim kullanıcınındır. */
+  function showChoices(choices) {
+    const box = document.getElementById("choices");
+    box.textContent = "";
+    box.hidden = !choices.length;
+    for (const c of choices) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `${c.database} — son fiş ${c.latest.split("-").reverse().join(".")}, son 30 günde ${c.recent.toLocaleString("tr-TR")} fiş`;
+      button.addEventListener("click", () => handle(api.auto({ instance: c.instance, database: c.database })));
+      box.appendChild(button);
+    }
+  }
   async function handle(promise) {
+    showChoices([]);
     busy(true);
     try {
       const result = await promise;
@@ -71,6 +85,12 @@
           const el = document.querySelector(`[data-err="${field}"]`);
           if (el) el.textContent = FIELD_ERRORS[code] || code;
         }
+        busy(false);
+        return;
+      }
+      if (result.choices) {
+        line("info", result.error);
+        showChoices(result.choices);
         busy(false);
         return;
       }
@@ -92,6 +112,13 @@
   api.onProgress((message) => line(message.kind || "info", message.text));
   document.getElementById("auto").addEventListener("click", () => handle(api.auto()));
   document.getElementById("close").addEventListener("click", () => api.close());
+  document.getElementById("schema").addEventListener("click", async () => {
+    busy(true);
+    line("info", "ERP12 tablo listesi okunuyor…");
+    const saved = await api.schema();
+    line(saved.ok ? "ok" : "err", saved.ok ? `Masaüstüne kaydedildi: ${saved.file} (${saved.tables} tablo). Cari, alış ve tahsilat bağlantısı için bu dosyayı ABYS geliştiricisine iletin.` : saved.error);
+    busy(false);
+  });
   document.getElementById("manual").addEventListener("submit", (event) => {
     event.preventDefault();
     const form = event.target;
@@ -104,6 +131,7 @@
     if (view.configured) {
       line("info", `Kayıtlı bağlantı: ${view.summary}.`);
       document.getElementById("auto").textContent = "Yeniden bul ve bağla";
+      document.getElementById("schema").hidden = false;
     }
     if (view.progress && view.progress.state === "running") {
       busy(true);

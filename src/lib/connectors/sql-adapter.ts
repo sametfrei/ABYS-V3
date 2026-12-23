@@ -391,6 +391,32 @@ async function queryRows(
   return queryMssql(config, ctx, connectionString, statement);
 }
 
+const FUTURE_TOLERANCE_MS = 36 * 60 * 60_000;
+
+/**
+ * Kontrol noktası gelecekte olamaz (saat dilimi payı hariç). Tarihi yanlış girilmiş bir
+ * kayıt noktayı ileri taşırsa kaynak bir daha hiç okunmaz; böyle bir nokta yok sayılır.
+ */
+export function usableCheckpoint(value: string | null, now: number = Date.now()): string | null {
+  return value !== null && Date.parse(value) > now + FUTURE_TOLERANCE_MS ? null : value;
+}
+
+/**
+ * Kayıt yazmayan, tek seferlik okuma (mutabakat, tablo haritası). Eşitlemeyle aynı
+ * hedef, salt okunurluk, kilit ve satır/boyut sınırı denetimlerinden geçer.
+ */
+export async function readSqlRows(
+  source: Pick<SqlConnectorConfig, "driver" | "connectionStringEnvVar">,
+  query: string,
+  ctx: SyncContext,
+  maxRows = HARD_MAX_ROWS
+): Promise<Record<string, unknown>[]> {
+  const config: SqlConnectorConfig = { kind: "sql", ...source, query, maxRows, entity: "measurement", idField: "id", fieldMap: { id: "id" } };
+  const errors = validateSqlConfig(config);
+  if (errors.length) throw new Error(errors.join(" "));
+  return (await queryRows(config, { ...ctx, checkpoint: null })).rows;
+}
+
 /** Satır tabanlı kaynaklar (SQL, dosya) için ortak eşleme ve sözleşme doğrulaması. */
 export type RowMappingConfig = Pick<SqlConnectorConfig, "entity" | "idField" | "updatedAtField" | "fieldMap"> &
   Partial<Pick<SqlConnectorConfig, "checkpointField">>;
@@ -465,7 +491,8 @@ export function mapRows(
       skipped++;
       continue;
     }
-    if (checkpointValue && (!checkpoint || checkpointValue > checkpoint)) checkpoint = checkpointValue;
+    const usable = usableCheckpoint(checkpointValue);
+    if (usable && (!checkpoint || usable > checkpoint)) checkpoint = usable;
 
     const validation = validateCanonicalRecord({
       entity: config.entity,
@@ -551,7 +578,8 @@ function createSqlAdapter(id: string, driver: SqlConnectorConfig["driver"]): Con
       }
     },
 
-    async sync(rawConfig, ctx): Promise<SyncOutcome> {
+    async sync(rawConfig, rawCtx): Promise<SyncOutcome> {
+      const ctx: SyncContext = { ...rawCtx, checkpoint: usableCheckpoint(rawCtx.checkpoint) };
       const errors = validate(rawConfig);
       if (errors.length) throw new Error(errors.join("; "));
       if (!rawConfig || typeof rawConfig !== "object" || (rawConfig as Partial<SqlConnectorConfig>).kind !== "sql") {

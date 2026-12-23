@@ -63,14 +63,41 @@ const LIST_DATABASES_SQL = "SET NOCOUNT ON; SELECT name FROM sys.databases WHERE
 const LISTENING_PORT_SQL = "SET NOCOUNT ON; EXEC xp_readerrorlog 0, 1, N'Server is listening on'";
 const INTEGRATED_ONLY_SQL = "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('IsIntegratedSecurityOnly') AS int)";
 
-/** Birden fazla ERP12 veritabanı varsa (ör. yıllara göre) en güncel fiş tarihli olan seçilir. */
-function erp12LatestDateSql(database) {
-  return `SET NOCOUNT ON; SELECT ISNULL(CONVERT(varchar(10), MAX(FIS_TARIHI), 120), '0000-00-00') FROM ${quoteIdent(database)}.dbo.FIS`;
+/**
+ * Birden fazla ERP12 veritabanı varsa (ör. yıllara göre) en güncel fiş tarihli olan seçilir.
+ * Bugünden ileri tarihli (yanlış girilmiş) fişler sayılmaz: eski bir veritabanındaki 2062
+ * tarihli tek fiş onu "en güncel" göstermesin. Çıktı: "2026-12-20|son 30 gündeki fiş sayısı".
+ */
+function erp12ActivitySql(database) {
+  return (
+    "SET NOCOUNT ON; SELECT ISNULL(CONVERT(varchar(10), MAX(FIS_TARIHI), 120), '0000-00-00') + '|' + " +
+    "CAST(ISNULL(SUM(CASE WHEN FIS_TARIHI >= DATEADD(day, -30, GETDATE()) THEN 1 ELSE 0 END), 0) AS varchar(12)) " +
+    `FROM ${quoteIdent(database)}.dbo.FIS WHERE FIS_TARIHI < DATEADD(day, 1, CAST(GETDATE() AS date))`
+  );
 }
 
-/** Adaylar arasından en güncel veritabanını seçer: [{ instance, database, latest }]. */
+/** "2026-12-20|154" → { latest, recent }. */
+function parseErp12Activity(line) {
+  const m = /^(\d{4}-\d{2}-\d{2})\|(\d+)$/.exec(String(line ?? "").trim());
+  return m ? { latest: m[1], recent: Number(m[2]) } : { latest: "0000-00-00", recent: 0 };
+}
+
+const AMBIGUOUS_DAYS = 7;
+
+/** En güncel veritabanı: [{ instance, database, latest, recent }]. */
 function pickErp12Candidate(candidates) {
-  return [...candidates].sort((a, b) => String(b.latest).localeCompare(String(a.latest)))[0] || null;
+  return [...candidates].sort((a, b) => String(b.latest).localeCompare(String(a.latest)) || (b.recent ?? 0) - (a.recent ?? 0))[0] || null;
+}
+
+/**
+ * Birden fazla veritabanı da son günlerde kullanılıyorsa (iki şirket, deneme kopyası)
+ * hangisinin doğru olduğu tahmin edilmez; kullanıcıya sorulacak liste döner, yoksa [].
+ */
+function ambiguousErp12Candidates(candidates) {
+  const best = pickErp12Candidate(candidates);
+  if (!best || best.latest === "0000-00-00") return [];
+  const near = candidates.filter((c) => Date.parse(best.latest) - Date.parse(c.latest) <= AMBIGUOUS_DAYS * 86400000);
+  return near.length > 1 ? near.sort((a, b) => (b.recent ?? 0) - (a.recent ?? 0)) : [];
 }
 
 const CAN_CREATE_LOGIN_SQL =
@@ -225,13 +252,15 @@ module.exports = {
   LIST_DATABASES_SQL,
   buildConnectionString,
   buildStoredErpConfig,
-  erp12LatestDateSql,
+  ambiguousErp12Candidates,
+  erp12ActivitySql,
   erp12TableCheckSql,
   erpConfigToEnv,
   extraPrivilegeCountSql,
   generatePassword,
   localServerSpec,
   outputLines,
+  parseErp12Activity,
   parseListeningPort,
   parseServiceNames,
   parseStoredErpConfig,
