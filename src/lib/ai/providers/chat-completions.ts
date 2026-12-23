@@ -166,6 +166,14 @@ export function describeTransportError(err: unknown): Record<string, unknown> {
   };
 }
 
+const CONNECT_RETRY_DELAY_MS = 1000;
+const CONNECT_FAILURES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "ENETDOWN", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+
+function neverReachedServer(err: unknown): boolean {
+  const cause = err && typeof err === "object" ? (err as { cause?: unknown }).cause : undefined;
+  return CONNECT_FAILURES.has(String(pickCode(cause) ?? pickCode(err)));
+}
+
 const DIAGNOSTIC_RESPONSE_HEADERS = [
   "server",
   "via",
@@ -261,9 +269,8 @@ async function complete(profile: ChatCompletionsProfile, {
 
   const startedAt = Date.now();
   const elapsed = () => Date.now() - startedAt;
-  let response: Response;
-  try {
-    response = await fetch(`${profile.baseUrl()}/chat/completions`, {
+  const send = () =>
+    fetch(`${profile.baseUrl()}/chat/completions`, {
       method: "POST",
       headers: {
         ...(key ? { Authorization: `Bearer ${key}` } : {}),
@@ -291,6 +298,15 @@ async function complete(profile: ChatCompletionsProfile, {
           : {}),
       }),
       signal: AbortSignal.timeout(timeoutMs ?? REQUEST_TIMEOUT_MS),
+    });
+  let response: Response;
+  try {
+    // Yalnızca bağlantı hiç kurulamadıysa bir kez yinelenir: istek sunucuya ulaşmadığı için
+    // iki kez ücretlenemez. Zaman aşımı ve yarıda kesilme yinelenmez.
+    response = await send().catch(async (err: unknown) => {
+      if (!neverReachedServer(err)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, CONNECT_RETRY_DELAY_MS));
+      return send();
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

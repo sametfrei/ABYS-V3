@@ -39,6 +39,40 @@ afterEach(() => {
   }
 });
 
+describe("bağlantı kopması", () => {
+  const failing = (code: string) => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(code), { code }) });
+  const ask = () => openAiCompatibleProvider.generateBriefing({ roleLabel: "CEO", roleFocus: "x", scenario: "y", locale: "tr" } as never);
+  beforeEach(() => {
+    process.env.AI_OPENAI_BASE_URL = "https://llm.example.com/v1";
+    process.env.AI_OPENAI_MODEL = "m";
+    process.env.AI_OPENAI_API_KEY = "sk-test-not-real";
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("sunucuya hiç ulaşılamadıysa bir kez yeniden dener", async () => {
+    const mock = vi.fn()
+      .mockRejectedValueOnce(failing("ECONNREFUSED"))
+      .mockResolvedValueOnce(sseResponse([{ choices: [{ delta: { content: '{"status":"tamam","problem":"p","action":"a"}' }, finish_reason: "stop" }] }, "[DONE]"]));
+    global.fetch = mock as never;
+    expect(JSON.stringify(await ask())).toContain("tamam");
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+
+  it("ikinci deneme de başarısızsa durur; istek gitmiş olabilecek kopmada hiç yinelemez (çift ücret yok)", async () => {
+    const down = vi.fn().mockRejectedValue(failing("ENOTFOUND"));
+    global.fetch = down as never;
+    await expect(ask()).rejects.toThrow(/ulaşılamadı/);
+    expect(down).toHaveBeenCalledTimes(2);
+    for (const code of ["ECONNRESET", "UND_ERR_SOCKET"]) {
+      const cut = vi.fn().mockRejectedValue(failing(code));
+      global.fetch = cut as never;
+      await expect(ask()).rejects.toThrow();
+      expect(cut).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
 describe("OpenAI uyumlu sağlayıcı", () => {
   it("yapılandırılmış uç nokta ve modelle yapılandırılmış çıktı ister; EVREN'e gitmez", async () => {
     process.env.AI_OPENAI_BASE_URL = "https://llm.example.com/v1/";
