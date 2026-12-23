@@ -46,7 +46,7 @@ vi.mock("mysql2/promise", () => ({
   createConnection: pgMocks.mysqlCreateConnection,
 }));
 
-const { mysqlAdapter, sqlAdapter, sqlServerAdapter, validateSqlConfig } = await import("../src/lib/connectors/sql-adapter");
+const { mysqlAdapter, readSqlRows, sqlAdapter, sqlServerAdapter, validateSqlConfig } = await import("../src/lib/connectors/sql-adapter");
 
 // Bu testlerdeki hedefler loopback; iç ağ hostları allowlist ile açılır (P0 bağlantı politikası).
 process.env.ABYS_SQL_CONNECTOR_ALLOWED_HOSTS = "127.0.0.1,erp-db";
@@ -257,5 +257,20 @@ describe("PostgreSQL salt-okunur konnektörü", () => {
       query: "SELECT id FROM accounts WHERE changed_at > ?",
       checkpointParam: false,
     })).toContain("Parametreli sorgular için checkpointParam açılmalı.");
+  });
+
+  it("doğrudan okuma, kurulu ERP12 bağlantısının kontrol noktası ayarını devralmaz", async () => {
+    const { ERP12_TEMPLATES } = await import("../src/lib/connectors/templates/erp12-sqlserver");
+    const { erp12RangeTotalsQuery } = await import("../src/lib/connectors/erp12-direct");
+    const configs = ERP12_TEMPLATES.map((t) => t.config);
+    expect(configs.some((c) => c.kind === "sql" && c.checkpointParam)).toBe(true);
+    pgMocks.mssqlRequest.query.mockResolvedValue({ recordset: [{ day: "20261201", net: 5 }] });
+    for (const config of configs) {
+      if (config.kind !== "sql") throw new Error("SQL bekleniyordu");
+      pgMocks.mssqlRequest.input.mockClear();
+      const ctx = { ...context("2026-12-01T00:00:00.000Z"), resolveSecret: () => "Server=erp-db;Database=ERP;User Id=abys_ro;Password=hidden;Encrypt=true" };
+      await expect(readSqlRows(config, erp12RangeTotalsQuery("2026-12-01", "2026-12-02"), ctx)).resolves.toEqual([{ day: "20261201", net: 5 }]);
+      expect(pgMocks.mssqlRequest.input).not.toHaveBeenCalled();
+    }
   });
 });

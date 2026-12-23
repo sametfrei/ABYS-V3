@@ -411,7 +411,9 @@ export async function readSqlRows(
   ctx: SyncContext,
   maxRows = HARD_MAX_ROWS
 ): Promise<Record<string, unknown>[]> {
-  const config: SqlConnectorConfig = { kind: "sql", ...source, query, maxRows, entity: "measurement", idField: "id", fieldMap: { id: "id" } };
+  // Yalnızca bağlantı alınır: çağıran bütün bağlantı ayarını verir, checkpointParam gibi alanlar bu sorguya ait değildir.
+  const { driver, connectionStringEnvVar } = source;
+  const config: SqlConnectorConfig = { kind: "sql", driver, connectionStringEnvVar, query, maxRows, entity: "measurement", idField: "id", fieldMap: { id: "id" } };
   const errors = validateSqlConfig(config);
   if (errors.length) throw new Error(errors.join(" "));
   return (await queryRows(config, { ...ctx, checkpoint: null })).rows;
