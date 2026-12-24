@@ -8,6 +8,7 @@ import { recordAuditEvent } from "@/lib/db/repos/audit";
 import { getConnectorConfig } from "@/lib/db/repos/connectors";
 import { loadSalesReport } from "@/lib/db/repos/sales-report";
 import { readErp12RangeTotals } from "@/lib/connectors/erp12-direct";
+import { assertSameErp12Source } from "@/lib/connectors/erp12-source-guard";
 import { ERP12_CONNECTION_ENV } from "@/lib/connectors/templates/erp12-sqlserver";
 import { compareLive, MAX_REPORT_DAYS, REPORT_GROUPS, type ReportGroup } from "@/lib/reports/sales-report";
 import { salesReportXlsx } from "@/lib/reports/sales-report-xlsx";
@@ -46,6 +47,7 @@ export async function GET(req: NextRequest) {
     if (Date.now() - (lastLive.get(session.orgId) ?? 0) < LIVE_EVERY_MS) return localizedError(req, "api.salesReport.liveTooSoon", 429);
     lastLive.set(session.orgId, Date.now());
     try {
+      await assertSameErp12Source(sales);
       const erp = await readErp12RangeTotals(sales, from, to);
       const sum = (pick: (d: (typeof erp)[number]) => number) => Math.round(erp.reduce((s, d) => s + pick(d), 0) * 100) / 100;
       return NextResponse.json({

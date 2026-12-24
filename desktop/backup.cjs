@@ -23,8 +23,9 @@ const { createHash } = require("node:crypto");
 
 const MANIFEST_FORMAT = "abys-desktop-backup/1";
 const DAILY_INTERVAL_MS = 20 * 60 * 60 * 1000;
-const KEEP = { auto: 7, manual: 5, "pre-restore": 3 };
-const NAME_PATTERN = /^abys-db-(auto|manual|pre-restore)-(\d{8}T\d{6}Z)$/;
+// ERP12 kaynağı değiştirilmeden önceki yedekler ("source-change") hiçbir zaman kendiliğinden silinmez.
+const KEEP = { auto: 7, manual: 5, "pre-restore": 3, "source-change": Infinity };
+const NAME_PATTERN = /^abys-db-(auto|manual|pre-restore|source-change)-(\d{8}T\d{6}Z)$/;
 
 function stamp(now) {
   return new Date(now).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
@@ -237,9 +238,9 @@ function externalRoot(chosenDir, hostname) {
   return path.join(chosenDir, "ABYS-Yedekler", host);
 }
 
-/** İkinci konuma kopyalanacak yedek: en yeni otomatik/elle alınmış yedek. */
+/** İkinci konuma kopyalanacak yedek: en yeni otomatik/elle/kaynak değişikliği yedeği. */
 function newestForExternal(list) {
-  return list.find((b) => b.kind === "auto" || b.kind === "manual") ?? null;
+  return list.find((b) => b.kind !== "pre-restore") ?? null;
 }
 
 /**
@@ -323,6 +324,33 @@ async function restoreBackup(backupDir, dataDir, root, { now = Date.now() } = {}
   return { restored: path.basename(backupDir), previous: aside ? path.basename(aside) : null };
 }
 
+/** Onay öncesi yedek: alınır ve içeriği SHA-256 ile yeniden okunup doğrulanır; doğrulanamazsa onay ilerlemez. */
+async function createVerifiedBackup(dataDir, root, { kind = "source-change", now = Date.now() } = {}) {
+  const saved = await createBackup(dataDir, root, { kind, now });
+  if (saved.status !== "created") throw new Error(saved.reason === "disk-full" ? "Yedek için diskte yeterli boş alan yok; kaynak değiştirilmedi." : "Yedek alınamadı; kaynak değiştirilmedi.");
+  if ((await verifyBackup(saved.dir)) !== "ok") throw new Error("Alınan yedek doğrulanamadı; kaynak değiştirilmedi.");
+  return saved;
+}
+
+/**
+ * Başka işletmeye geçiş: önceki işletmenin veritabanı silinmez, tek adımda (atomik) yanına
+ * taşınır; hizmet yeniden başlayınca boş veritabanı oluşturur. Hizmet durdurulmuş olmalıdır.
+ */
+async function setAsideDatabase(dataDir, now = Date.now()) {
+  const target = `${dataDir}-onceki-isletme-${stamp(now)}`;
+  if (fs.existsSync(target)) throw new Error("Önceki işletmenin klasörü zaten var.");
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await fsp.rename(dataDir, target);
+      return target;
+    } catch (error) {
+      // Windows'ta kapanan hizmetin veya virüs tarayıcının tuttuğu dosya kısa süre sonra bırakılır.
+      if (attempt >= 6 || !["EPERM", "EBUSY", "EACCES"].includes(error?.code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
+
 /**
  * Yarıda kesilen geri yükleme (elektrik kesintisi): veri klasörü yok ama
  * `.restoring` duruyorsa kenara alınan son veritabanı yerine konur. Yapılmazsa
@@ -349,6 +377,7 @@ module.exports = {
   KEEP,
   copyToExternal,
   createBackup,
+  createVerifiedBackup,
   externalBackupStale,
   externalRoot,
   listBackups,
@@ -358,5 +387,6 @@ module.exports = {
   recoverInterruptedRestore,
   restoreBackup,
   scanTree,
+  setAsideDatabase,
   verifyBackup,
 };

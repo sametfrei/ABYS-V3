@@ -27,6 +27,7 @@
   function busy(on) {
     for (const b of buttons) b.disabled = on && b.id !== "close";
     document.querySelector("#manual button").disabled = on;
+    for (const b of document.querySelectorAll("#review button")) b.disabled = on;
   }
   function renderProgress(p) {
     if (!p || p.state === "idle") return;
@@ -74,8 +75,51 @@
       box.appendChild(button);
     }
   }
+  const number = (n) => Number(n).toLocaleString("tr-TR");
+  const date = (iso) => (iso ? iso.split("-").reverse().join(".") : "—");
+  /** Kaynak değişmiş: hangi veritabanı olduğu ve kanıt gösterilir, karar kullanıcınındır. */
+  function showReview(review) {
+    const box = document.getElementById("review");
+    box.hidden = !review;
+    if (!review) return;
+    const { connected: c, previous: p, evidence: e } = review;
+    document.getElementById("reviewReason").textContent = `${review.reason} Hiçbir kayıt aktarılmadı.`;
+    const rows = document.getElementById("reviewRows");
+    rows.textContent = "";
+    for (const cells of [
+      ["Veritabanı", p.database || "—", c.database],
+      ["Sunucu", p.server || "—", c.server],
+      ["Örnek ürünler", p.sampleProducts.join(", ") || "—", c.sampleProducts.join(", ") || "—"],
+      ["Ürün sayısı", "—", number(c.products)],
+      ["Son fiş", "—", date(c.lastReceipt)],
+    ]) {
+      const tr = document.createElement("tr");
+      for (const text of cells) tr.appendChild(document.createElement("td")).textContent = text;
+      rows.appendChild(tr);
+    }
+    document.getElementById("reviewEvidence").textContent =
+      `Karşılaştırma: ${number(e.products.known)} üründen ${number(e.products.matched)} tanesinin adı aynı; ` +
+      `${number(e.days.compared)} günden ${number(e.days.matched)} gününün satışı aynı. ` +
+      (review.canContinue ? "Satış geçmişi uyuşuyor." : "Satış geçmişi uyuşmadığı için mevcut kayıtların üstüne aktarılamaz.");
+    document.getElementById("reviewContinue").hidden = !review.canContinue;
+  }
+  async function decide(decision) {
+    busy(true);
+    const result = await api.decide(decision).catch((error) => ({ ok: false, error: String(error && error.message ? error.message : error) }));
+    if (result.cancelled) return busy(false);
+    showReview(null);
+    if (!result.ok) line("err", result.error || "Onay tamamlanamadı.");
+    else if (result.separated) line("ok", `Önceki veritabanı saklandı (${result.kept}; yedek ${result.backup}). Açılan ekranda yeni işletmenin ilk kurulumunu yapın, sonra bu pencereden yeniden bağlanın.`);
+    else {
+      line("ok", "Kaynak onaylandı; veriler aktarılıyor.");
+      renderProgress(result.progress);
+      return startPolling();
+    }
+    busy(false);
+  }
   async function handle(promise) {
     showChoices([]);
+    showReview(null);
     busy(true);
     try {
       const result = await promise;
@@ -85,6 +129,12 @@
           const el = document.querySelector(`[data-err="${field}"]`);
           if (el) el.textContent = FIELD_ERRORS[code] || code;
         }
+        busy(false);
+        return;
+      }
+      if (result.review) {
+        line("info", "Önceki bağlantınız korundu.");
+        showReview(result.review);
         busy(false);
         return;
       }
@@ -127,11 +177,17 @@
     handle(api.manual(data));
   });
 
+  document.getElementById("reviewContinue").addEventListener("click", () => void decide("continue"));
+  document.getElementById("reviewSeparate").addEventListener("click", () => void decide("separate"));
+  document.getElementById("reviewCancel").addEventListener("click", () => showReview(null));
+
   api.load().then((view) => {
     if (view.configured) {
       line("info", `Kayıtlı bağlantı: ${view.summary}.`);
       document.getElementById("auto").textContent = "Yeniden bul ve bağla";
       document.getElementById("schema").hidden = false;
+      // Bağlantı kurulduktan sonra veritabanı değiştirilmişse aktarım durmuştur; nedeni ve seçenekler burada görünür.
+      void api.review().then((r) => r.ok && showReview(r.review));
     }
     if (view.progress && view.progress.state === "running") {
       busy(true);

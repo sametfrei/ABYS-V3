@@ -22,6 +22,10 @@ vi.mock("@/lib/connectors/sql-adapter", async (orig) => ({
   readSqlRows: async (_source: unknown, query: string) => { state.queries.push(query); return state.erp; },
 }));
 
+// Kaynak kimliği ayrı dosyada sınanır (erp12-source-guard.test.ts); burada geçirilir ya da reddedilir.
+const guard = vi.hoisted(() => ({ blocked: false }));
+vi.mock("@/lib/connectors/erp12-source-guard", () => ({ assertSameErp12Source: async () => { if (guard.blocked) throw new Error("engellendi"); } }));
+
 const { migrate, getDb } = await import("../src/lib/db/client");
 const { createConnectorConfig, upsertCanonicalRecords } = await import("../src/lib/db/repos/connectors");
 const { ERP12_TEMPLATES } = await import("../src/lib/connectors/templates/erp12-sqlserver");
@@ -127,6 +131,20 @@ describe("Satış raporu", () => {
     expect((await get(`from=${day(11)}&to=${day(20)}&live=1`)).status).toBe(429);
     expect(readOnlyQueryViolation("mssql", erp12RangeTotalsQuery(day(1), day(2)))).toBeNull();
     expect(() => erp12RangeTotalsQuery("2026-01-01'; DROP TABLE x", day(2))).toThrow();
+  });
+
+  it("kaynak güvenilir değilse canlı karşılaştırma ERP satışını hiç okumaz ve başka işletmenin rakamını göstermez", async () => {
+    vi.useFakeTimers({ now: Date.now() + 120_000, toFake: ["Date"] });
+    guard.blocked = true;
+    state.queries.length = 0;
+    try {
+      as("owner");
+      const live = await (await get(`from=${day(11)}&to=${day(20)}&live=1`)).json();
+      expect([live.comparison ?? null, live.erp ?? null, state.queries.length]).toEqual([null, null, 0]);
+    } finally {
+      guard.blocked = false;
+      vi.useRealTimers();
+    }
   });
 
   it("ERP'de hiç olmayan gün de fark sayılır", () => {

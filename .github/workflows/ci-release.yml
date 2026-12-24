@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_image:
+        description: "GHCR imajını (latest dahil) yayımla; yalnızca main dalında"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -202,7 +207,8 @@ jobs:
 
   publish-image:
     name: Publish versioned image to GHCR
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # main'e birleştirme imaj yayımlamaz: yayın ayrı ve elle verilen bir karardır.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_image && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 30

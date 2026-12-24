@@ -527,7 +527,7 @@ async function autoDetectErp12(selected) {
   const ambiguous = wanted ? [] : erpConfig.ambiguousErp12Candidates(candidates);
   if (ambiguous.length) {
     log(`ERP12 auto-detect: ${ambiguous.length} active databases; asking the user`);
-    return { ok: false, choices: ambiguous, error: "Birden fazla ERP12 veritabanı kullanılıyor. İşletmenizin veritabanını seçin." };
+    return { ok: false, choices: ambiguous, error: "Bu bilgisayarda birden fazla ERP12 veritabanı var. İşletmenizin veritabanını seçin." };
   }
   const chosen = wanted || erpConfig.pickErp12Candidate(candidates);
   if (!chosen) {
@@ -601,13 +601,18 @@ const ERP_INSTALL_ERRORS = {
   invalid_template: "ERP12 bağlantı şablonu bu sürümde doğrulanamadı. Ayrıntılar uygulama günlüklerindedir.",
   erp12_install_failed: "ERP12 kurulumu başlatılamadı. Ayrıntılar uygulama günlüklerindedir.",
   not_connected: "Önce ERP12 bağlantısını kurun.",
+  erp12_source_failed: "ERP12 kaynağının kimliği okunamadı. Bağlantıyı ve uygulama günlüklerini kontrol edin.",
+  source_changed: "Bağlanılan veritabanı bu arada değişti. Yeniden bağlanıp tekrar kontrol edin.",
+  not_same_business: "Kayıtlı satış geçmişi bu veritabanında yok; mevcut kayıtların üstüne aktarılamaz.",
+  invalid_decision: "Onay isteği eksik.",
   erp12_schema_failed: "ERP12 tablo listesi okunamadı. Bağlantıyı ve uygulama günlüklerini kontrol edin.",
 };
 
-async function desktopApi(method, part = "", timeoutMs = 60000) {
+async function desktopApi(method, part = "", timeoutMs = 60000, payload = undefined) {
   const response = await fetch(`http://127.0.0.1:${serverPort}/api/desktop/erp12${part}`, {
     method,
-    headers: { "x-abys-desktop-token": desktopToken },
+    headers: { "x-abys-desktop-token": desktopToken, ...(payload ? { "content-type": "application/json" } : {}) },
+    body: payload ? JSON.stringify(payload) : undefined,
     signal: AbortSignal.timeout(timeoutMs),
   });
   const body = await response.json().catch(() => ({}));
@@ -622,9 +627,10 @@ async function desktopApi(method, part = "", timeoutMs = 60000) {
  */
 async function applyErpConnection(config, password) {
   const file = erpConfigPath();
-  const previous = existsSync(file) ? readFileSync(file, "utf8") : null;
-  const before = readStoredErpConfig();
+  const previous = { text: existsSync(file) ? readFileSync(file, "utf8") : null, stored: readStoredErpConfig() };
+  const before = previous.stored;
   const sameDatabase = Boolean(before) && before.database === config.database && (before.instance || null) === (config.instance || null) && before.host === (config.host || "127.0.0.1");
+  pendingErpSource = null;
   try {
     erpProgress("info", "ABYS yeni bağlantıyla yeniden başlatılıyor…");
     await withServiceStopped(async () => {
@@ -638,32 +644,114 @@ async function applyErpConnection(config, password) {
       saveErpConfig(config, password);
     }, "/dashboard");
     refreshMenus();
-    let progress = await desktopApi("POST");
-    erpProgress("info", "Bağlantı deneniyor, ürünler okunuyor…");
-    for (let i = 0; i < 300 && progress.state === "running" && ["pending", "running"].includes(progress.steps.products.status); i++) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      progress = await desktopApi("GET");
+    erpProgress("info", "Bağlanılan işletme kontrol ediliyor…");
+    // Kimlik okunamazsa aşağıdaki aktarım da başlamaz (hizmet kendi denetler) ve asıl hatayı gösterir.
+    const { review } = await desktopApi("GET", "/source", 300000).catch(() => ({ review: null }));
+    if (review) {
+      log(`ERP12 source needs approval database=${review.connected.database} canContinue=${review.canContinue}`);
+      await restorePreviousErpConnection(config, password, previous);
+      pendingErpSource = { config, password, review };
+      return { ok: false, review };
     }
-    if (progress.steps.products.status === "failed") throw new Error(progress.error || "ERP12 verisi okunamadı.");
-    return { ok: true, progress };
+    return await startErpImport();
   } catch (error) {
-    if (config.method === "manual" || (before && !sameDatabase)) {
-      log("ERP12 connection failed; previous connection settings restored");
-      try {
-        if (previous === null) rmSync(file, { force: true });
-        else if (config.method === "auto" && before.method === "auto" && (before.instance || null) === (config.instance || null)) {
-          // Otomatik kurulum abys_okuma parolasını yeniledi; eski veritabanı ayarı yeni parolayla geri konur.
-          saveErpConfig(before, password);
-        } else {
-          writeFileSync(`${file}.tmp`, previous, { encoding: "utf8", mode: 0o600 });
-          renameSync(`${file}.tmp`, file);
-        }
-        refreshMenus();
-        await restartServerWithNewAiConfig("/dashboard");
-      } catch (restoreError) {
-        log(`ERP12 settings restore failed: ${restoreError?.message || restoreError}`);
-      }
+    if (config.method === "manual" || (before && !sameDatabase)) await restorePreviousErpConnection(config, password, previous);
+    throw error;
+  }
+}
+
+/** İlk aktarımı başlatır; ürünler okunmadan "bağlandı" denmez. */
+async function startErpImport() {
+  let progress = await desktopApi("POST");
+  erpProgress("info", "Bağlantı deneniyor, ürünler okunuyor…");
+  for (let i = 0; i < 300 && progress.state === "running" && ["pending", "running"].includes(progress.steps.products.status); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    progress = await desktopApi("GET");
+  }
+  if (progress.steps.products.status === "failed") throw new Error(progress.error || "ERP12 verisi okunamadı.");
+  return { ok: true, progress };
+}
+
+/** Yeni bağlantı kabul edilmediyse önceki bağlantı bilgisi geri konur ve hizmet onunla açılır. */
+async function restorePreviousErpConnection(config, password, previous) {
+  const file = erpConfigPath();
+  const before = previous.stored;
+  log("ERP12 connection not accepted; previous connection settings restored");
+  try {
+    if (previous.text === null) rmSync(file, { force: true });
+    else if (config.method === "auto" && before?.method === "auto" && (before.instance || null) === (config.instance || null)) {
+      // Otomatik kurulum abys_okuma parolasını yeniledi; eski veritabanı ayarı yeni parolayla geri konur.
+      saveErpConfig(before, password);
+    } else {
+      writeFileSync(`${file}.tmp`, previous.text, { encoding: "utf8", mode: 0o600 });
+      renameSync(`${file}.tmp`, file);
     }
+    refreshMenus();
+    await restartServerWithNewAiConfig("/dashboard");
+  } catch (restoreError) {
+    log(`ERP12 settings restore failed: ${restoreError?.message || restoreError}`);
+  }
+}
+
+/** Yalnızca QA modunda dolar: yerel onay kutusuna test betiğinin verdiği yanıtlar. */
+const qaAnswers = [];
+
+/** Onay bekleyen kaynak: { config, password, review }. Parola yalnızca bellekte durur. */
+let pendingErpSource = null;
+
+/** Kayıtlı bağlantının arkasındaki veritabanı değişmişse onay bekleyen durumu döner (aktarım zaten durmuştur). */
+async function reviewCurrentErpSource() {
+  const stored = readStoredErpConfig();
+  if (!stored) return null;
+  const { review } = await desktopApi("GET", "/source", 300000);
+  if (review) pendingErpSource = { config: stored, password: safeStorage.decryptString(Buffer.from(stored.encryptedPassword, "base64")), review };
+  return review;
+}
+
+/**
+ * Kullanıcının açık kararı. İkisinde de önce doğrulanmış (SHA-256) yedek alınır:
+ *  - "continue": aynı işletme; hizmet geçmiş satışları kendisi de doğrulamadan kabul etmez.
+ *  - "separate": başka işletme; önceki veritabanı olduğu gibi kenara alınır, yenisi boş başlar.
+ */
+async function decideErpSource(decision) {
+  const pending = pendingErpSource;
+  if (!pending) throw new Error("Onay bekleyen bir ERP12 kaynağı yok. Yeniden bağlanın.");
+  const { config, password, review } = pending;
+  if (decision === "continue" && !review.canContinue) throw new Error(ERP_INSTALL_ERRORS.not_same_business);
+  const file = erpConfigPath();
+  const previous = { text: existsSync(file) ? readFileSync(file, "utf8") : null, stored: readStoredErpConfig() };
+  erpProgress("info", "Mevcut veriler yedekleniyor ve yedek doğrulanıyor…");
+  const saved = await withServiceStopped(() => backups.createVerifiedBackup(dataDirectoryPath(), backupRootPath()), "/dashboard");
+  log(`ERP12 source decision=${decision} database=${config.database} backup=${saved.name} verified`);
+  const answer = { decision, key: review.key, backup: saved.name, actor: `Masaüstü kullanıcısı (${os.userInfo().username})`.slice(0, 120) };
+  if (decision === "separate") {
+    await desktopApi("POST", "/source", 60000, answer);
+    let aside = null;
+    await withServiceStopped(async () => {
+      saveErpConfig(config, password);
+      try {
+        aside = await backups.setAsideDatabase(dataDirectoryPath());
+      } catch (error) {
+        if (previous.text === null) rmSync(file, { force: true });
+        else writeFileSync(file, previous.text, { encoding: "utf8", mode: 0o600 });
+        throw error;
+      }
+    }, "/setup");
+    pendingErpSource = null;
+    refreshMenus();
+    log(`Previous business database kept at ${path.basename(aside)}`);
+    setImmediate(() => void showInitialSetupToken());
+    return { ok: true, separated: true, kept: path.basename(aside), backup: saved.name };
+  }
+  try {
+    await withServiceStopped(async () => saveErpConfig(config, password), "/dashboard");
+    refreshMenus();
+    await desktopApi("POST", "/source", 300000, answer);
+    const started = await startErpImport();
+    pendingErpSource = null;
+    return started;
+  } catch (error) {
+    await restorePreviousErpConnection(config, password, previous);
     throw error;
   }
 }
@@ -739,6 +827,27 @@ function runErpSetup() {
       }),
     "abys-erp:manual": (_event, form) =>
       guard(() => connectManualErp12(form)),
+    "abys-erp:review": () => guard(async () => ({ ok: true, review: await reviewCurrentErpSource() })),
+    "abys-erp:decide": (_event, decision) =>
+      guard(async () => {
+        if (decision !== "continue" && decision !== "separate") throw new Error("Geçersiz karar.");
+        const target = pendingErpSource ? `${pendingErpSource.config.database} (${pendingErpSource.review.connected.server})` : "";
+        const { response } = qaAnswers.length ? { response: qaAnswers.shift() } : await showBox({
+          type: "warning",
+          buttons: [decision === "continue" ? "Aynı işletme, onaylıyorum" : "Başka işletme, ayrı başlat", "Vazgeç"],
+          defaultId: 1,
+          cancelId: 1,
+          title: "ERP12 kaynağı onayı",
+          message: decision === "continue" ? `${target} mevcut kayıtlarınızın işletmesi mi?` : `${target} için boş bir ABYS açılsın mı?`,
+          detail:
+            decision === "continue"
+              ? "Önce doğrulanmış yedek alınır, sonra bu veritabanındaki satışlar mevcut kayıtlarınızın üstüne aktarılır."
+              : "Önce doğrulanmış yedek alınır. Şu anki veritabanınız silinmez, olduğu gibi saklanır; ABYS boş açılır ve yeni işletme için ilk kurulum istenir. " +
+                "Eski işletmeye 'Yedekten geri yükle' ile dönebilirsiniz.",
+        });
+        if (response !== 0) return { ok: false, cancelled: true };
+        return decideErpSource(decision);
+      }),
     "abys-erp:status": () => guard(() => desktopApi("GET")),
     "abys-erp:schema": () =>
       guard(async () => {
@@ -1554,9 +1663,16 @@ async function startServer() {
 
 /** Mevcut GET /api/auth/bootstrap: ilk kurum kurulumu açık mı (boş veritabanı)? */
 function isInitialSetupAvailable(port) {
-  return new Promise((resolve) => {
+  // İlk istek boş veritabanını kurar; yavaş bilgisayarda saniyeler sürer. Erken vazgeçilirse
+  // yeni kullanıcı kurulum yerine giriş ekranını görür. (agent: false: hazır bağlantının 4 sn sınırı uygulanmaz.)
+  const started = Date.now();
+  return new Promise((done) => {
+    const resolve = (available, reason) => {
+      if (!available) log(`Initial setup not available ${reason} ms=${Date.now() - started}`);
+      done(available);
+    };
     const request = http.get(
-      { hostname: "127.0.0.1", port, path: "/api/auth/bootstrap", timeout: 5000 },
+      { hostname: "127.0.0.1", port, path: "/api/auth/bootstrap", timeout: 60000, agent: false },
       (response) => {
         let body = "";
         response.setEncoding("utf8");
@@ -1565,15 +1681,15 @@ function isInitialSetupAvailable(port) {
         });
         response.on("end", () => {
           try {
-            resolve(response.statusCode === 200 && JSON.parse(body).available === true);
+            resolve(response.statusCode === 200 && JSON.parse(body).available === true, `status=${response.statusCode}`);
           } catch {
-            resolve(false);
+            resolve(false, `status=${response.statusCode} unreadable`);
           }
         });
       }
     );
     request.once("timeout", () => request.destroy());
-    request.once("error", () => resolve(false));
+    request.once("error", (error) => resolve(false, `error=${error?.code || error?.message}`));
   });
 }
 
@@ -1606,9 +1722,14 @@ async function showInitialSetupToken() {
 /** QA: "Otomatik kur" düğmesinin yaptığı işin aynısı; sonuç parolasız raporlanır. */
 async function qaErp12Auto() {
   try {
-    const detected = await autoDetectErp12();
+    // İki ERP12 veritabanı var: biri eski olsa da tahmin edilmez, kullanıcıya sorulur.
+    const asked = await autoDetectErp12();
+    if (asked.ok || asked.choices?.length !== 2) return { status: "failed", error: asked.error || "Birden fazla veritabanı varken sorulmadı.", choices: asked.choices };
+    const detected = await autoDetectErp12(asked.choices[0]);
     if (!detected.ok) return { status: "failed", error: detected.error };
-    let { progress } = await applyErpConnection(detected.config, detected.password);
+    const connected = await applyErpConnection(detected.config, detected.password);
+    if (!connected.ok) return { status: "failed", error: "İlk kurulum gereksiz yere engellendi.", review: connected.review };
+    let { progress } = connected;
     for (let i = 0; progress.state === "running" && i < 300; i++) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       progress = await desktopApi("GET");
@@ -1620,11 +1741,72 @@ async function qaErp12Auto() {
     const wrong = await connectManualErp12({ host, instance, port, database, user, password: createBootstrapToken(randomBytes) }).then(() => "accepted", (error) => String(error?.message || error));
     const kept = readFileSync(erpConfigPath(), "utf8") === saved;
     const schema = await saveErp12Schema(path.dirname(process.env.ABYS_DESKTOP_QA_FILE));
-    return { status: wrong !== "accepted" && kept ? "passed" : "failed", error: null, erp: detected.config, progress, wrongPassword: { result: wrong, previousKept: kept }, schema };
+    // Diğer veritabanı: ürün adları aynı, fişler farklı. Onaysız hiçbir şey yazılmamalı, bağlantı korunmalı.
+    const other = await autoDetectErp12(asked.choices[1]);
+    if (!other.ok) return { status: "failed", error: other.error };
+    const switched = await applyErpConnection(other.config, other.password);
+    const source = { blocked: switched.ok === false && Boolean(switched.review), canContinue: switched.review?.canContinue ?? null, previousDatabase: readStoredErpConfig()?.database ?? null };
+    source.forced = await decideErpSource("continue").then(() => "accepted", (error) => String(error?.message || error));
+    source.stillTrusted = (await reviewCurrentErpSource()) === null;
+    pendingErpSource = switched.review ? { config: other.config, password: other.password, review: switched.review } : null;
+    source.separated = await decideErpSource("separate");
+    source.setupOpen = await isInitialSetupAvailable(serverPort);
+    source.newDatabase = readStoredErpConfig()?.database ?? null;
+    const safe = source.blocked && source.canContinue === false && source.previousDatabase === detected.config.database && source.forced !== "accepted" && source.stillTrusted && source.separated.ok && source.setupOpen;
+    return { status: wrong !== "accepted" && kept && safe ? "passed" : "failed", error: safe ? null : "Kaynak koruması beklenen gibi değil.", erp: detected.config, progress, wrongPassword: { result: wrong, previousKept: kept }, schema, source };
   } catch (error) {
     return { status: "failed", error: String(error?.message || error) };
   }
 }
+
+/** ERP12 bağlanır ve ilk aktarım biter; betik sonra veritabanını aynı adla yeniden kurar. */
+async function qaErp12Connect() {
+  const asked = await autoDetectErp12();
+  const detected = asked.choices ? await autoDetectErp12(asked.choices[0]) : asked;
+  if (!detected.ok) return { status: "failed", error: detected.error };
+  let { progress } = await applyErpConnection(detected.config, detected.password);
+  for (let i = 0; progress?.state === "running" && i < 300; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    progress = await desktopApi("GET");
+  }
+  return { status: progress?.state === "done" ? "passed" : "failed", error: progress?.error ?? null };
+}
+
+/** Kullanıcının yaptığı gibi: gerçek pencere açılır, önce vazgeçilir, sonra "Aynı işletme, devam et" onaylanır. */
+async function qaErp12Approve() {
+  const steps = {};
+  runErpSetup();
+  const page = erpSetupWindow.webContents;
+  const until = async (expression, seconds) => {
+    for (let i = 0; i < seconds * 2; i++) {
+      if (!page.isLoading() && (await page.executeJavaScript(`Boolean(${expression})`))) return true;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    return false;
+  };
+  const visible = '!document.getElementById("review").hidden && !document.getElementById("reviewContinue").hidden && !document.getElementById("reviewContinue").disabled';
+  steps.asked = await until(visible, 120);
+  steps.window = await page.executeJavaScript('document.getElementById("review").innerText');
+  if (!steps.asked) return { status: "failed", error: "Onay penceresi çıkmadı.", steps };
+  const click = () => page.executeJavaScript('document.getElementById("reviewContinue").click()');
+  qaAnswers.push(1);
+  await click();
+  steps.cancelKeepsAsking = (await until(visible, 30)) && qaAnswers.length === 0 && (await desktopApi("GET", "/source", 300000)).review !== null;
+  qaAnswers.push(0);
+  await click();
+  steps.approved = await until('document.getElementById("log").innerText.includes("Kaynak onaylandı")', 300);
+  steps.log = await page.executeJavaScript('document.getElementById("log").innerText');
+  let progress = await desktopApi("GET");
+  for (let i = 0; progress.state === "running" && i < 300; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    progress = await desktopApi("GET");
+  }
+  steps.trusted = (await desktopApi("GET", "/source", 300000)).review === null;
+  const ok = steps.cancelKeepsAsking && steps.approved && steps.trusted && progress.state === "done";
+  return { status: ok ? "passed" : "failed", error: ok ? null : progress.error || "Onay akışı tamamlanmadı.", steps, progress };
+}
+
+const QA_ERP12 = { "erp12-auto": qaErp12Auto, "erp12-connect": qaErp12Connect, "erp12-approve": qaErp12Approve };
 
 async function runQaIfRequested() {
   const reportPath = process.env.ABYS_DESKTOP_QA_FILE;
@@ -1718,7 +1900,7 @@ async function runQaIfRequested() {
         ? `Promise.resolve({ status: "skipped", reason: "ABYS_DESKTOP_QA_EMAIL/ABYS_DESKTOP_QA_PASSWORD verilmedi", path: location.pathname })`
         : `Promise.resolve({ status: "passed", path: location.pathname, title: document.title })`;
 
-  const result = mode === "erp12-auto" ? await qaErp12Auto() : await mainWindow.webContents.executeJavaScript(script, true);
+  const result = QA_ERP12[mode] ? await QA_ERP12[mode]().catch((error) => ({ status: "failed", error: String(error?.message || error) })) : await mainWindow.webContents.executeJavaScript(script, true);
   writeFileSync(
     reportPath,
     JSON.stringify(
