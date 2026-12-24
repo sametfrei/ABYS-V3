@@ -11,3 +11,8 @@
 - Commit kapsamı yalnızca tamamlanmış ve doğrulanmış dosya sahipliğidir. Devam eden ajan dosyaları, doğrulanmamış değişiklikler ve ilgisiz kullanıcı çalışmaları commit'e girmez. Migration 18, yıkıcı veritabanı işlemleri, üretim dağıtımı ve canlı müşteri verisi değişiklikleri açık insan onayı ister.
 - Her agent raporunda değiştirdiği dosyaları, çalıştırdığı doğrulamaları ve sonuçlarını, doğrulanamayanları ve çözülemeyen konuları belirtir.
 - Güvenlik ve veri bütünlüğü önce: sırlar koda/loga girmez, `org_id` oturumdan gelir, kaynak veritabanlarına yalnızca okuma erişimi.
+
+# Ürün, tasarım, güvenlik ve doğrulama
+- Davranışı değiştiren işten önce ilgili ilkeyi oku: `docs/PRODUCT.md`, ekran için `docs/DESIGN.md`, kimlik/veri/bağlantı/AI için `docs/SECURITY.md`.
+- "Çalışıyor" demeden ve commit'ten önce `verify` skill'ini uygula (`npm run verify:app` uygulamayı gerçekten açıp dener).
+- Claude Code çalışma düzeni, bulut ortamı ve rutinler: `docs/CLAUDE_CODE.md`.
