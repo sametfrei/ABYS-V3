@@ -1507,7 +1507,7 @@ export default function ConnectorsPage() {
                                 <button
                                   onClick={() => void sync(c.id)}
                                   disabled={busy}
-                                  className="rounded-full bg-red-600 px-2.5 py-0.5 text-[10px] font-medium text-white hover:opacity-90 disabled:opacity-40"
+                                  className="rounded-full bg-red-600 dark:bg-abys-critical px-2.5 py-0.5 text-[10px] font-medium text-white hover:opacity-90 disabled:opacity-40"
                                 >
                                   {t(locale, "connectors.retry")}
                                 </button>

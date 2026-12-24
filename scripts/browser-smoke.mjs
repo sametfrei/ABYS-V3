@@ -225,6 +225,33 @@ try {
   await page.screenshot({ path: path.join(SHOTS, "actions-en.png"), fullPage: true });
 
   await context.addCookies([{ name: "abys_lang", value: "tr", url: BASE }]);
+
+  // Koyu tema: düğme anında uygular, yenileyince sunucudan aynı temayla gelir, baskı açık renkte kalır.
+  await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  const themeButton = page.getByRole("button", { name: "Koyu tema" });
+  await themeButton.waitFor({ timeout: 60_000 });
+  const bodyColour = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const lightColour = await bodyColour();
+  await themeButton.click();
+  await page.waitForSelector('html[data-theme="dark"]', { timeout: 10_000 });
+  const darkColour = await bodyColour();
+  const darkHtml = await (await context.request.get(`${BASE}/dashboard`)).text();
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.waitForSelector("h1", { timeout: 60_000 });
+  if (darkColour !== lightColour && (await bodyColour()) === darkColour && /<html[^>]*data-theme="dark"/.test(darkHtml)) {
+    ok("koyu tema", "yenilemede korunuyor");
+  } else {
+    bad("koyu tema", `${lightColour} -> ${darkColour}`);
+  }
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: path.join(SHOTS, "dashboard-dark.png"), fullPage: true });
+  await page.emulateMedia({ media: "print" });
+  const printInk = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--abys-ink").trim());
+  await page.emulateMedia({ media: null });
+  if (printInk === "#1c2536") ok("koyu temada baskı açık renk");
+  else bad("koyu temada baskı", printInk);
+  await context.clearCookies({ name: "abys_theme" });
+
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [route, label] of [
     ["/dashboard", "mobil komuta merkezi"],

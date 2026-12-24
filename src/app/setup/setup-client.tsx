@@ -266,7 +266,7 @@ export default function SetupClient({ locale }: SetupClientProps) {
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-full bg-abys-navy px-5 py-3 text-sm font-medium text-white transition hover:bg-abys-ink disabled:cursor-wait disabled:opacity-60"
+                className="w-full rounded-full bg-abys-navy px-5 py-3 text-sm font-medium text-white transition hover:bg-abys-ink dark:hover:bg-abys-accent disabled:cursor-wait disabled:opacity-60"
               >
                 {busy
                   ? (isTr ? "Kurulum yapılıyor..." : "Setting up...")

@@ -93,7 +93,7 @@ export function LoginForm({
 
   return (
     <main className="min-h-screen lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-      <section className="relative hidden overflow-hidden bg-abys-navy px-14 py-12 text-abys-cream lg:flex lg:flex-col lg:justify-between">
+      <section className="relative hidden overflow-hidden bg-abys-navy dark:bg-abys-cream px-14 py-12 text-abys-cream lg:flex lg:flex-col lg:justify-between">
         <div
           aria-hidden
           className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-abys-accent/30 blur-3xl"
@@ -104,7 +104,7 @@ export function LoginForm({
         />
 
         <div className="relative">
-          <div className="inline-flex items-center gap-3 rounded-2xl bg-abys-cream px-4 py-3 shadow-lg shadow-black/10">
+          <div className="inline-flex items-center gap-3 rounded-2xl bg-abys-cream dark:bg-white px-4 py-3 shadow-lg shadow-black/10">
             <LogoMark className="h-10 w-10" />
             <span className="font-serif text-2xl tracking-tight text-abys-navy">ABYS</span>
           </div>
@@ -128,7 +128,7 @@ export function LoginForm({
           )}
         </ul>
 
-        <p className="relative text-[11px] text-abys-cream/45">
+        <p className="relative text-[11px] text-abys-cream/45 dark:text-abys-cream/70">
           © 2026 ABYS
         </p>
       </section>
@@ -279,7 +279,7 @@ export function LoginForm({
             <button
               type="submit"
               disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-abys-navy px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-abys-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-abys-accent/40 disabled:cursor-wait disabled:opacity-70"
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-abys-navy px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-abys-ink dark:hover:bg-abys-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-abys-accent/40 disabled:cursor-wait disabled:opacity-70"
             >
               {busy && (
                 <span

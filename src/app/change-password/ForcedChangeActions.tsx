@@ -29,7 +29,7 @@ export function ForcedChangeActions({
       <a
         href="/dashboard"
         onClick={() => clearSessionCache()}
-        className="rounded-full bg-abys-navy px-5 py-2.5 text-sm font-medium text-white hover:bg-abys-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-abys-accent/40"
+        className="rounded-full bg-abys-navy px-5 py-2.5 text-sm font-medium text-white hover:bg-abys-ink dark:hover:bg-abys-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-abys-accent/40"
       >
         {continueLabel}
       </a>

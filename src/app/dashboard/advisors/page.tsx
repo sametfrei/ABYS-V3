@@ -274,7 +274,7 @@ function TimelineModal({
     // Arka plan yalnız fareyle kapatma kolaylığıdır; klavyede Escape ve kapat düğmesi aynı işi görür.
     <div
       role="presentation"
-      className="fixed inset-0 bg-abys-ink/40 flex items-center justify-center z-50 p-6"
+      className="fixed inset-0 bg-abys-ink/40 dark:bg-black/60 flex items-center justify-center z-50 p-6"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
