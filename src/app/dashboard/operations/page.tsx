@@ -370,7 +370,7 @@ export default function OperationsPage() {
               key={item}
               className="rounded-xl bg-abys-navy px-3 py-4 text-center text-xs font-semibold text-white"
             >
-              <span className="block text-[9px] text-white/50">0{i + 1}</span>
+              <span className="block text-[9px] text-white/50 dark:text-white/80">0{i + 1}</span>
               {item}
             </div>
           ))}

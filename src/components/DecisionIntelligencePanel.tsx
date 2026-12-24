@@ -295,7 +295,7 @@ export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
           )}
           <span
             className="text-[11px] font-semibold rounded-full px-2 py-0.5"
-            style={{ color: confidenceColor, background: "rgba(255,255,255,0.7)" }}
+            style={{ color: confidenceColor, background: "color-mix(in srgb, var(--abys-surface) 70%, transparent)" }}
           >
             {fill(L.confidence, { n: brief.confidence })}
           </span>

@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogoMark } from "@/components/Logo";
+import { ThemeToggle } from "@/components/ThemeSwitch";
 import { SessionExpiryGuard } from "@/components/SessionExpiryGuard";
 import { clearSessionCache } from "@/lib/use-session";
 import { getRole } from "@/lib/roles";
@@ -221,6 +222,8 @@ export function DashboardShell({
           >
             {t(locale, "shell.logout")}
           </button>
+          <div className="flex items-center gap-1">
+          <ThemeToggle locale={locale} />
           <div className="flex items-center gap-1" role="group" aria-label={t(locale, "shell.language")}>
             {LOCALES.map((value) => (
               <button
@@ -236,6 +239,7 @@ export function DashboardShell({
                 {value.toUpperCase()}
               </button>
             ))}
+          </div>
           </div>
           </div>
         </div>

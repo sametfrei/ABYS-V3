@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { UserManagement } from "@/components/UserManagement";
+import { ThemeChoice } from "@/components/ThemeSwitch";
 import { ChangePassword } from "@/components/ChangePassword";
 import { MfaSettings } from "@/components/MfaSettings";
 import { SessionManagement } from "@/components/SessionManagement";
@@ -54,6 +55,7 @@ export default function SettingsPage() {
         <p><span className="text-abys-muted">{t(locale, "settings.organization")} </span>{session.orgName}</p>
         <p><span className="text-abys-muted">{t(locale, "settings.user")} </span>{session.displayName}</p>
         <p><span className="text-abys-muted">{t(locale, "settings.role")} </span>{session.role}</p>
+        <ThemeChoice locale={locale} />
         {runtime === null && (
           <p role="status" className="text-abys-muted">{t(locale, "settings.runtimeLoading")}</p>
         )}

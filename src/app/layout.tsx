@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { LOCALE_COOKIE, parseLocale } from "@/lib/i18n";
 import { buildAppMetadata } from "@/lib/app-metadata";
+import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import "./globals.css";
 
 // Yazı tipleri sistem yığınlarından gelir (globals.css'te tanımlı).
@@ -25,9 +26,11 @@ export default async function RootLayout({
   await connection();
   // lang, CSS text-transform: uppercase için de belirleyicidir: "tr" altında
   // İngilizce "i" harfi "İ" olur. Bu yüzden kullanıcının dil çerezinden gelir.
-  const locale = parseLocale((await cookies()).get(LOCALE_COOKIE)?.value);
+  const jar = await cookies();
+  const locale = parseLocale(jar.get(LOCALE_COOKIE)?.value);
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
   return (
-    <html lang={locale} className="h-full antialiased">
+    <html lang={locale} data-theme={theme} className="h-full antialiased">
       <body className="min-h-full flex flex-col font-sans">{children}</body>
     </html>
   );

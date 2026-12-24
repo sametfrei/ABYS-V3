@@ -330,6 +330,7 @@ export type ShellKey =
   | "shell.session"
   | "shell.logout"
   | "shell.language"
+  | "shell.darkTheme"
   | "shell.navigation"
   | "shell.user"
   | "login.title"
@@ -1508,6 +1509,9 @@ export type ShellKey =
   | "settings.organization"
   | "settings.user"
   | "settings.role"
+  | "settings.theme"
+  | "settings.themeLight"
+  | "settings.themeDark"
   | "settings.roleLabel"
   | "settings.dataMode"
   | "settings.demoData"
@@ -3424,6 +3428,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "shell.session": { tr: "Kurumsal oturum", en: "Enterprise session" },
   "shell.logout": { tr: "Çıkış yap", en: "Sign out" },
   "shell.language": { tr: "Dil", en: "Language" },
+  "shell.darkTheme": { tr: "Koyu tema", en: "Dark theme" },
   "shell.navigation": { tr: "Gezinme", en: "Navigation" },
   "shell.user": { tr: "Kullanıcı", en: "User" },
   "login.title": { tr: "Kurumsal", en: "Enterprise" },
@@ -5541,6 +5546,9 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "settings.organization": { tr: "Kurum:", en: "Organization:" },
   "settings.user": { tr: "Kullanıcı:", en: "User:" },
   "settings.role": { tr: "Rol:", en: "Role:" },
+  "settings.theme": { tr: "Görünüm:", en: "Appearance:" },
+  "settings.themeLight": { tr: "Açık", en: "Light" },
+  "settings.themeDark": { tr: "Koyu", en: "Dark" },
   "settings.roleLabel": { tr: "Rol", en: "Role" },
   "settings.dataMode": { tr: "Veri modu:", en: "Data mode:" },
   "settings.demoData": {

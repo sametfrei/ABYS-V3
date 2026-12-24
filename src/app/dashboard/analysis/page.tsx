@@ -188,7 +188,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
       <button
         onClick={submit}
         disabled={loading || !scenario.trim()}
-        className="rounded-full bg-abys-navy text-white text-sm font-medium px-5 py-2.5 hover:bg-abys-ink transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        className="rounded-full bg-abys-navy text-white text-sm font-medium px-5 py-2.5 hover:bg-abys-ink dark:hover:bg-abys-accent transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
       >
         {loading ? t(locale, "analysis.analyzing") : t(locale, "analysis.analyze")}
       </button>

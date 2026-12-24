@@ -10,7 +10,7 @@ export function LogoMark({ className = "w-12 h-12" }: { className?: string }) {
       alt="ABYS"
       width={360}
       height={335}
-      className={`object-contain ${className}`}
+      className={`object-contain dark:invert ${className}`}
       priority
     />
   );
