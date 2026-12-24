@@ -159,6 +159,13 @@ try {
     ["/dashboard/advisors", "danışman analitiği"],
     ["/dashboard/audit", "denetim günlüğü"],
     ["/dashboard/settings", "ayarlar"],
+    ["/dashboard/profit", "kârlılık"],
+    ["/dashboard/priorities", "öncelikler"],
+    ["/dashboard/sector-intel", "sektörel istihbarat"],
+    ["/dashboard/operations", "operasyon durumu"],
+    ["/dashboard/data", "ERP verisi"],
+    ["/dashboard/risk", "risk"],
+    ["/dashboard/external-sources", "dış kaynaklar"],
   ]) {
     await visit(route, label);
   }
@@ -213,7 +220,7 @@ try {
   await page.goto(`${BASE}/dashboard/actions`, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForSelector("h1", { timeout: 60_000 });
   const englishHeading = (await page.locator("h1").first().innerText()).trim();
-  if (/Execution/i.test(englishHeading)) ok("TR/EN geçişi", englishHeading.slice(0, 50));
+  if (/^Actions$/i.test(englishHeading)) ok("TR/EN geçişi", englishHeading.slice(0, 50));
   else bad("TR/EN geçişi", englishHeading.slice(0, 60));
   await page.screenshot({ path: path.join(SHOTS, "actions-en.png"), fullPage: true });
 

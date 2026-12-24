@@ -30,6 +30,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "verify": "bash scripts/agent-verify.sh",
+    "verify:app": "bash scripts/verify-app.sh",
     "eval": "tsx evals/run-evals.mjs",
     "demo:tais:bootstrap": "tsx scripts/demo-tais-bootstrap.ts",
     "demo:tais:reset": "tsx scripts/demo-tais-reset.ts",
