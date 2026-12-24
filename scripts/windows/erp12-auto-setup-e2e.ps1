@@ -67,7 +67,22 @@ Stop-Abys
 node scripts/qa/desktop-upgrade-db.mjs seed $userData $usb
 if ($LASTEXITCODE -ne 0) { throw "Kurum oluşturulamadı" }
 
-Write-Output "3) Otomatik ERP12 kurulumu"
+function Assert-Qa([string]$mode, [int]$seconds) {
+  $r = Start-Qa $mode $seconds
+  $r | ConvertTo-Json -Depth 6 | Out-Host
+  if ($r.status -ne "passed") { Get-Content (Join-Path $userData "logs/desktop.log") -Tail 60 | Out-Host; throw "${mode}: $($r.error)" }
+  Stop-Abys
+}
+Write-Output "3a) Aynı işletme: veritabanı yedekten aynı adla yeniden kurulur, pencereden onaylanır"
+Assert-Qa "erp12-connect" 600
+Invoke-Sql master "BACKUP DATABASE ERP12_GUNCEL TO DISK = 'abys_qa.bak' WITH INIT; ALTER DATABASE ERP12_GUNCEL SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE ERP12_GUNCEL; RESTORE DATABASE ERP12_GUNCEL FROM DISK = 'abys_qa.bak';`nGO" | Out-Host
+Invoke-Sql ERP12_GUNCEL "SET NOCOUNT ON; INSERT dbo.FIS VALUES (GETDATE(), 1, 2, 1); INSERT dbo.FIS_DETAY VALUES (SCOPE_IDENTITY(), 1, 0, 1, 777, 10);`nGO"
+$before = "$(Invoke-Sql ERP12_GUNCEL $checksum)"
+Assert-Qa "erp12-approve" 900
+node scripts/qa/desktop-source-switch-check.mjs $userData approved
+if ($LASTEXITCODE -ne 0) { throw "Onaydan sonra veri denetimi başarısız." }
+
+Write-Output "3b) Otomatik ERP12 kurulumu ve başka işletme"
 $qa = Start-Qa "erp12-auto" 600
 $qa | ConvertTo-Json -Depth 6
 if ($qa.status -ne "passed") { Get-Content (Join-Path $userData "logs/desktop.log") -Tail 60; throw "Otomatik kurulum: $($qa.error)" }
@@ -88,4 +103,4 @@ $roles = "$(Invoke-Sql ERP12_GUNCEL "SET NOCOUNT ON; SELECT r.name FROM sys.data
 if ($roles -ne "db_datareader") { throw "abys_okuma rolleri: $roles" }
 $other = "$(Invoke-Sql BASKA_PROGRAM "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.database_principals WHERE name = 'abys_okuma';`nGO")".Trim()
 if ($other -ne "0") { throw "Başka programın veritabanına kullanıcı eklendi." }
-Write-Output "::notice title=ABYS ERP12 otomatik kurulum testi::$instance bulundu, iki veritabani soruldu, dort kaynak aktarildi, yalnizca okuma yetkisi, ERP verisi degismedi, yanlis parola calisan baglantiyi bozmadi; ikinci veritabani onaysiz aktarilmadi, onayla ayri ve bos basladi, onceki veri ve yedek yerinde"
+Write-Output "::notice title=ABYS ERP12 otomatik kurulum testi::$instance bulundu, iki veritabani soruldu, dort kaynak aktarildi, yalnizca okuma yetkisi, ERP verisi degismedi, yanlis parola calisan baglantiyi bozmadi; ikinci veritabani onaysiz aktarilmadi, onayla ayri ve bos basladi, onceki veri ve yedek yerinde; ayni isletme pencereden onaylandi, vazgecince hicbir sey degismedi"

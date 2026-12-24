@@ -693,6 +693,9 @@ async function restorePreviousErpConnection(config, password, previous) {
   }
 }
 
+/** Yalnızca QA modunda dolar: yerel onay kutusuna test betiğinin verdiği yanıtlar. */
+const qaAnswers = [];
+
 /** Onay bekleyen kaynak: { config, password, review }. Parola yalnızca bellekte durur. */
 let pendingErpSource = null;
 
@@ -829,7 +832,7 @@ function runErpSetup() {
       guard(async () => {
         if (decision !== "continue" && decision !== "separate") throw new Error("Geçersiz karar.");
         const target = pendingErpSource ? `${pendingErpSource.config.database} (${pendingErpSource.review.connected.server})` : "";
-        const { response } = await showBox({
+        const { response } = qaAnswers.length ? { response: qaAnswers.shift() } : await showBox({
           type: "warning",
           buttons: [decision === "continue" ? "Aynı işletme, onaylıyorum" : "Başka işletme, ayrı başlat", "Vazgeç"],
           defaultId: 1,
@@ -1756,6 +1759,55 @@ async function qaErp12Auto() {
   }
 }
 
+/** ERP12 bağlanır ve ilk aktarım biter; betik sonra veritabanını aynı adla yeniden kurar. */
+async function qaErp12Connect() {
+  const asked = await autoDetectErp12();
+  const detected = asked.choices ? await autoDetectErp12(asked.choices[0]) : asked;
+  if (!detected.ok) return { status: "failed", error: detected.error };
+  let { progress } = await applyErpConnection(detected.config, detected.password);
+  for (let i = 0; progress?.state === "running" && i < 300; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    progress = await desktopApi("GET");
+  }
+  return { status: progress?.state === "done" ? "passed" : "failed", error: progress?.error ?? null };
+}
+
+/** Kullanıcının yaptığı gibi: gerçek pencere açılır, önce vazgeçilir, sonra "Aynı işletme, devam et" onaylanır. */
+async function qaErp12Approve() {
+  const steps = {};
+  runErpSetup();
+  const page = erpSetupWindow.webContents;
+  const until = async (expression, seconds) => {
+    for (let i = 0; i < seconds * 2; i++) {
+      if (!page.isLoading() && (await page.executeJavaScript(`Boolean(${expression})`))) return true;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    return false;
+  };
+  const visible = '!document.getElementById("review").hidden && !document.getElementById("reviewContinue").hidden && !document.getElementById("reviewContinue").disabled';
+  steps.asked = await until(visible, 120);
+  steps.window = await page.executeJavaScript('document.getElementById("review").innerText');
+  if (!steps.asked) return { status: "failed", error: "Onay penceresi çıkmadı.", steps };
+  const click = () => page.executeJavaScript('document.getElementById("reviewContinue").click()');
+  qaAnswers.push(1);
+  await click();
+  steps.cancelKeepsAsking = (await until(visible, 30)) && qaAnswers.length === 0 && (await desktopApi("GET", "/source", 300000)).review !== null;
+  qaAnswers.push(0);
+  await click();
+  steps.approved = await until('document.getElementById("log").innerText.includes("Kaynak onaylandı")', 300);
+  steps.log = await page.executeJavaScript('document.getElementById("log").innerText');
+  let progress = await desktopApi("GET");
+  for (let i = 0; progress.state === "running" && i < 300; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    progress = await desktopApi("GET");
+  }
+  steps.trusted = (await desktopApi("GET", "/source", 300000)).review === null;
+  const ok = steps.cancelKeepsAsking && steps.approved && steps.trusted && progress.state === "done";
+  return { status: ok ? "passed" : "failed", error: ok ? null : progress.error || "Onay akışı tamamlanmadı.", steps, progress };
+}
+
+const QA_ERP12 = { "erp12-auto": qaErp12Auto, "erp12-connect": qaErp12Connect, "erp12-approve": qaErp12Approve };
+
 async function runQaIfRequested() {
   const reportPath = process.env.ABYS_DESKTOP_QA_FILE;
   if (!reportPath || !mainWindow) return;
@@ -1848,7 +1900,7 @@ async function runQaIfRequested() {
         ? `Promise.resolve({ status: "skipped", reason: "ABYS_DESKTOP_QA_EMAIL/ABYS_DESKTOP_QA_PASSWORD verilmedi", path: location.pathname })`
         : `Promise.resolve({ status: "passed", path: location.pathname, title: document.title })`;
 
-  const result = mode === "erp12-auto" ? await qaErp12Auto() : await mainWindow.webContents.executeJavaScript(script, true);
+  const result = QA_ERP12[mode] ? await QA_ERP12[mode]().catch((error) => ({ status: "failed", error: String(error?.message || error) })) : await mainWindow.webContents.executeJavaScript(script, true);
   writeFileSync(
     reportPath,
     JSON.stringify(
