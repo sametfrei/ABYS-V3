@@ -25,7 +25,6 @@ async function read(dir) {
       orgs: await n("SELECT count(*)::int n FROM organizations"),
       separated: await n("SELECT count(*)::int n FROM audit_events WHERE type = 'erp12_source_separated'"),
       approved: await n("SELECT count(*)::int n FROM audit_events WHERE type = 'erp12_source_approved' AND detail LIKE '%abys-db-source-change-%'"),
-      newSale: await n("SELECT count(*)::int n FROM connector_records WHERE entity = 'order_line' AND (data->'fields'->>'line_amount')::numeric = 777"),
       total: await n("SELECT coalesce(sum((data->'fields'->>'line_amount')::numeric), 0)::float8 n FROM connector_records WHERE entity = 'order_line'"),
     };
   } finally {
@@ -47,9 +46,10 @@ async function restored(check) {
 
 if (process.argv[3] === "approved") {
   const now = await read(path.join(data, "abys-db"));
-  if (now.approved !== 1 || now.newSale !== 1 || now.orgs !== 1) throw new Error(`Onay sonrası veri: ${JSON.stringify(now)}`);
+  if (now.approved !== 1 || now.orgs !== 1) throw new Error(`Onay sonrası veri: ${JSON.stringify(now)}`);
   await restored((before) => {
-    if (before.newSale !== 0 || before.approved !== 0 || Math.abs(now.total - before.total - 777) > 0.01) throw new Error(`Yedek onaydan önceki veri değil: ${JSON.stringify({ before, now })}`);
+    // Aynı ürünün o günkü satışları tek satırda toplanır: yeni satış, yedeğe göre toplam farkıyla aranır.
+    if (before.approved !== 0 || Math.abs(now.total - before.total - 777) > 0.01) throw new Error(`Yedek onaydan önceki veri değil: ${JSON.stringify({ before, now })}`);
   });
   console.log("ayni isletme onaylandi: yeni satis geldi, gecmis korundu, yedek onaydan onceki veriyi tasiyor");
   process.exit(0);
