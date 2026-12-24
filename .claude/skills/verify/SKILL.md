@@ -11,6 +11,7 @@ Tip denetimi ve birim testler ekranın çalıştığını kanıtlamaz. Değişik
 2. **Uygulamanın tamamı:** `npm run verify:app`
    Geçici veritabanı ve demo verisi kurar, üretim derlemesini başlatır, HTTP ve gerçek tarayıcı testlerini
    koşar. Gerçek veriye, `.env.local`'e ve ücretli AI'a dokunmaz. Yaklaşık 1–2 dakika sürer.
+   Bu klasörden canlı bir sunucu çalışıyorsa (ör. 3100) derlemeyi geçici kopyada yapar; repo içinde ayrıca `next build` çalıştırma.
 3. **Değişen davranışı kendin dene.** `VERIFY_KEEP=1 npm run verify:app` sunucuyu açık bırakır; adres ve giriş
    dosyası çıktının sonundadır. Playwright ile değişen ekranı aç, sonra bozmaya çalış:
    - boş veri, çok uzun metin, bozuk veya negatif sayı, aynı düğmeye iki kez basma

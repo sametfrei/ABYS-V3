@@ -55,6 +55,24 @@ SMOKE_PASSWORD="$(node -e 'process.stdout.write(require("crypto").randomBytes(24
 export SMOKE_EMAIL SMOKE_PASSWORD
 (umask 077; printf '%s\n%s\n' "$SMOKE_EMAIL" "$SMOKE_PASSWORD" > "$WORK/login.txt")
 
+# Bu klasörden çalışan bir ABYS sunucusu varsa (ör. 3100) burada derlemek onun .next dosyalarını değiştirir ve
+# canlı ekranları bozar. O durumda derleme ve deneme geçici bir kopyada yapılır; .env.local ve .data kopyalanmaz.
+served_from_here() {
+  command -v lsof > /dev/null || return 1
+  local pid
+  for pid in $(lsof -a -c node -c next -iTCP -sTCP:LISTEN -t 2>/dev/null || true); do
+    if [ "$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" = "$(pwd -P)" ]; then return 0; fi
+  done
+  return 1
+}
+if [ "${VERIFY_SKIP_BUILD:-0}" != "1" ] && served_from_here; then
+  echo "== bu klasörde çalışan sunucu var; geçici kopyada deneniyor =="
+  mkdir "$WORK/app"
+  tar -cf - --exclude ./node_modules --exclude ./.next --exclude ./.git --exclude ./.data --exclude './.env*' --exclude ./dist-desktop . | tar -xf - -C "$WORK/app"
+  cp -Rc node_modules "$WORK/app/" 2>/dev/null || { rm -rf "$WORK/app/node_modules"; cp -R node_modules "$WORK/app/"; }
+  cd "$WORK/app"
+fi
+
 if [ "${VERIFY_SKIP_BUILD:-0}" != "1" ]; then
   echo "== 1/4 üretim derlemesi =="
   npm run build
