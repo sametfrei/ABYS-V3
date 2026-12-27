@@ -1,4 +1,5 @@
 import type { SafetyHazard } from "../safety-hazards";
+import type { TextCalculation } from "../text-calculations";
 
 export interface Briefing {
   status: string;
@@ -94,6 +95,8 @@ export interface AiDecisionCase {
   numbersToCheck?: string[];
   /** Sunucu yazar (model değil): kullanıcının girdisinde kuralla tanınan can güvenliği tehlikeleri. */
   safetyHazards?: SafetyHazard[];
+  /** Sunucu yazar (model değil): kullanıcının metnindeki sayılardan kodun yaptığı hesaplar. */
+  calculations?: TextCalculation[];
 }
 
 export interface AnalyzeCasesParams {

@@ -2432,6 +2432,27 @@ export type ShellKey =
   | "aiSafety.note"
   | "aiSafety.checkNumbers"
   | "aiSafety.missingNumbers"
+  | "calc.title"
+  | "calc.note"
+  | "calc.stockCover"
+  | "calc.stockGap"
+  | "calc.stockSlack"
+  | "calc.minOrderCost"
+  | "calc.minOrderDays"
+  | "calc.priceUp"
+  | "calc.priceDown"
+  | "calc.offerSaves"
+  | "calc.offerAboveNew"
+  | "calc.offerAboveOld"
+  | "calc.scrapUp"
+  | "calc.scrapDown"
+  | "calc.scrapCostUp"
+  | "calc.scrapCostDown"
+  | "calc.discount"
+  | "calc.cashGap"
+  | "calc.cashLeft"
+  | "calc.cashAfterGap"
+  | "calc.cashAfterLeft"
   | "analysis.noProfile"
   | "analysis.subtitle"
   | "analysis.calc.fieldRequired"
@@ -6830,6 +6851,90 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "aiSafety.missingNumbers": {
     tr: "Kaynak metinde bulunmayan sayılar: {numbers}",
     en: "Numbers not found in the source text: {numbers}",
+  },
+  "calc.title": {
+    tr: "ABYS hesabı",
+    en: "ABYS calculation",
+  },
+  "calc.note": {
+    tr: "Yalnızca metninizdeki sayılarla hesaplandı. Metinde geçmeyen gelir, gider ve stok hareketleri dahil değildir.",
+    en: "Calculated only from the numbers in your text. Income, costs and stock movements not mentioned there are not included.",
+  },
+  "calc.stockCover": {
+    tr: "Stok yaklaşık {days} gün yeter ({stock} ÷ {daily}).",
+    en: "Stock lasts about {days} days ({stock} ÷ {daily}).",
+  },
+  "calc.stockGap": {
+    tr: "Tedarik {lead} gün sürüyor. Sipariş bugün verilse bile stok yaklaşık {gap} gün önce biter; {units} birimlik ihtiyaç karşılanamaz ({lead} × {daily} − {stock}).",
+    en: "Supply takes {lead} days. Even if you order today, stock runs out about {gap} days earlier; {units} units of demand cannot be met ({lead} × {daily} − {stock}).",
+  },
+  "calc.stockSlack": {
+    tr: "Tedarik {lead} gün sürüyor. Stok bitmeden yetişmesi için sipariş en geç {slack} gün içinde verilmeli.",
+    en: "Supply takes {lead} days. To arrive before stock runs out, order within {slack} days at the latest.",
+  },
+  "calc.minOrderCost": {
+    tr: "En az siparişin tutarı {total} TL ({qty} × {cost} TL).",
+    en: "The minimum order costs TRY {total} ({qty} × TRY {cost}).",
+  },
+  "calc.minOrderDays": {
+    tr: "En az sipariş yaklaşık {days} günlük satışa denk ({qty} ÷ {daily}).",
+    en: "The minimum order equals about {days} days of sales ({qty} ÷ {daily}).",
+  },
+  "calc.priceUp": {
+    tr: "Fiyat artışının aylık tutarı {total} TL (({to} − {from}) × {volume}).",
+    en: "The price increase amounts to TRY {total} per month (({to} − {from}) × {volume}).",
+  },
+  "calc.priceDown": {
+    tr: "Fiyat düşüşünün aylık tutarı {total} TL (({from} − {to}) × {volume}).",
+    en: "The price decrease amounts to TRY {total} per month (({from} − {to}) × {volume}).",
+  },
+  "calc.offerSaves": {
+    tr: "{offer} TL'lik teklif, {to} TL'ye göre ayda {total} TL daha ucuz.",
+    en: "The TRY {offer} offer is TRY {total} cheaper per month than TRY {to}.",
+  },
+  "calc.offerAboveNew": {
+    tr: "{offer} TL'lik teklif, {to} TL'ye göre ayda {total} TL daha pahalı.",
+    en: "The TRY {offer} offer is TRY {total} more expensive per month than TRY {to}.",
+  },
+  "calc.offerAboveOld": {
+    tr: "{offer} TL'lik teklif, eski fiyat {from} TL'ye göre hâlâ ayda {total} TL daha pahalı.",
+    en: "The TRY {offer} offer is still TRY {total} more expensive per month than the old price of TRY {from}.",
+  },
+  "calc.scrapUp": {
+    tr: "Fire artışı ayda {units} birim ek kayıp ({production} × (%{to} − %{from})).",
+    en: "The scrap increase means {units} more units lost per month ({production} × ({to}% − {from}%)).",
+  },
+  "calc.scrapDown": {
+    tr: "Fire düşüşü ayda {units} birim daha az kayıp ({production} × (%{from} − %{to})).",
+    en: "The scrap decrease means {units} fewer units lost per month ({production} × ({from}% − {to}%)).",
+  },
+  "calc.scrapCostUp": {
+    tr: "Bu ek kaybın maliyeti ayda {total} TL ({units} × {cost} TL).",
+    en: "This extra loss costs TRY {total} per month ({units} × TRY {cost}).",
+  },
+  "calc.scrapCostDown": {
+    tr: "Bu azalmanın karşılığı ayda {total} TL ({units} × {cost} TL).",
+    en: "This reduction is worth TRY {total} per month ({units} × TRY {cost}).",
+  },
+  "calc.discount": {
+    tr: "%{pct} indirimle {amount} TL yerine {net} TL olur; indirimin tutarı {cut} TL.",
+    en: "With a {pct}% discount, TRY {amount} becomes TRY {net}; the discount is TRY {cut}.",
+  },
+  "calc.cashGap": {
+    tr: "Mevcut {cash} TL, {due} TL ödeme için {left} TL eksik.",
+    en: "The available TRY {cash} is TRY {left} short of the TRY {due} payment.",
+  },
+  "calc.cashLeft": {
+    tr: "Mevcut {cash} TL ile {due} TL ödenince {left} TL kalır.",
+    en: "After paying TRY {due} from the available TRY {cash}, TRY {left} remains.",
+  },
+  "calc.cashAfterGap": {
+    tr: "İndirimli tahsilatla para {total} TL olur ({cash} + {net}); {due} TL ödeme için hâlâ {left} TL eksik.",
+    en: "With the discounted collection, cash becomes TRY {total} ({cash} + {net}); still TRY {left} short of the TRY {due} payment.",
+  },
+  "calc.cashAfterLeft": {
+    tr: "İndirimli tahsilatla para {total} TL olur ({cash} + {net}); {due} TL ödenince {left} TL kalır.",
+    en: "With the discounted collection, cash becomes TRY {total} ({cash} + {net}); TRY {left} remains after paying TRY {due}.",
   },
   "analysis.noProfile": { tr: "Bu oturum için kurum profili bulunamadı.", en: "No organization profile was found for this session." },
   "analysis.calc.fieldRequired": {

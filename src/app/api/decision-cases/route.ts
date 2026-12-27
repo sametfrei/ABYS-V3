@@ -9,6 +9,7 @@ import { NO_CONSTRAINTS_TEXT, verifyDecisionCases } from "@/lib/ai/verify-cases"
 import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 import { kpiLabelsForDefinitions } from "@/lib/ai/definition-labels";
 import type { KpiLabel } from "@/lib/ai/number-claims";
+import { calculateFromText, calculationsForPrompt } from "@/lib/text-calculations";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { enforceAiRate } from "@/lib/ai/rate";
@@ -132,7 +133,10 @@ export async function POST(req: NextRequest) {
     body.constraints?.trim() ||
     NO_CONSTRAINTS_TEXT;
 
-  const domainKnowledge = buildKnowledgeBlock(sector.id);
+  // Kullanıcının sayılarından yapılan hesaplar sektör paketinin önüne konur: model
+  // hesabı kendisi yapmaz, hazır değeri alıntılar; sayı doğrulaması da bunları kaynak sayar.
+  const calculations = calculateFromText(data);
+  const domainKnowledge = [calculationsForPrompt(calculations), buildKnowledgeBlock(sector.id)].filter(Boolean).join("\n\n");
   if (!session) {
     // Oturumsuz erişim varsayılan olarak kapalıdır — yalnızca ABYS_PUBLIC_DEMO=1
     // ile açık deneme akışı için geri açılır (bkz. src/lib/public-demo.ts).
@@ -210,18 +214,19 @@ export async function POST(req: NextRequest) {
     }
     const rawCases = outcome.value;
     // Deterministik doğrulama: desteksiz sayıları işaretle, yapısal tutarlılığı onar.
-    const { cases: verifiedCases } = verifyDecisionCases(rawCases, {
+    const verified = verifyDecisionCases(rawCases, {
       data,
       constraints,
       domainKnowledge,
       decisionMemory,
     }, { labels: await kpiLabels(session?.orgId) });
+    const verifiedCases = verified.cases.map((c) => ({ ...c, calculations }));
     // Kapalı döngü: kurumun kendi ölçülmüş sonuçlarıyla güven kalibrasyonu.
     // Ham güven ve Türkçe açıklama payload'da saklanır. Oturumsuz akışta
     // kurum yoktur; güven değiştirilmez.
     const calibration = session ? await getConfidenceCalibration(session.orgId) : null;
     const cases = calibration
-      ? verifiedCases.map((verified) => withCalibratedConfidence(verified, calibration))
+      ? verifiedCases.map((c) => withCalibratedConfidence(c, calibration))
       : verifiedCases;
     // Oturum varsa: vakalar + model çalışma kaydı kurum adına kalıcılaşır.
     if (session) {

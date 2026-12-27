@@ -1,6 +1,7 @@
 import type { Severity } from "./signals";
 import type { Entity } from "./entities";
 import type { SafetyHazard } from "./safety-hazards";
+import type { TextCalculation } from "./text-calculations";
 
 /**
  * ABYS karar motoru veri modeli.
@@ -59,6 +60,7 @@ export interface DecisionCase extends Entity {
   /** Yalnızca yapay zekâ önerisinde vardır (boş olabilir): kaynakta geçmeyen sayılar. */
   numbersToCheck?: string[];
   safetyHazards?: SafetyHazard[];
+  calculations?: TextCalculation[];
   status: "open" | "decided";
   /** Sunucu: karar sahibi özeti (yalnız ad, son tarih, oturum sahibine atanmış mı). */
   owner?: CaseOwnerSummary | null;

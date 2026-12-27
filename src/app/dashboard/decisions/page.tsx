@@ -7,7 +7,9 @@ import { useDialogFocus } from "@/lib/use-dialog-focus";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { SafetyAlert, SafetyNote } from "@/components/AiSafety";
+import { TextCalculations } from "@/components/TextCalculations";
 import { detectSafetyHazards } from "@/lib/safety-hazards";
+import { calculateFromText } from "@/lib/text-calculations";
 import { DecisionIntelligencePanel } from "@/components/DecisionIntelligencePanel";
 import { useSession } from "@/lib/use-session";
 import { getSector, type Sector } from "@/lib/sectors";
@@ -409,8 +411,9 @@ function Analyzer({ sector, onDone }: { sector: Sector; onDone: () => void }) {
           placeholder={t(locale, "decisions.analyzer.dataPlaceholder")}
           className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-abys-accent font-mono"
         />
-        <div className="mt-2">
+        <div className="mt-2 space-y-2">
           <SafetyAlert hazards={detectSafetyHazards(data)} locale={locale} />
+          <TextCalculations calculations={calculateFromText(data)} locale={locale} />
         </div>
       </div>
 
@@ -519,6 +522,7 @@ function toDecisionCase(sectorId: string, ai: AiDecisionCase): DecisionCase {
     recommendedOptionId: recommended?.id ?? "",
     numbersToCheck: ai.numbersToCheck,
     safetyHazards: ai.safetyHazards,
+    calculations: ai.calculations,
     status: "open",
   };
 }
@@ -604,7 +608,8 @@ function CaseCard({
 
       {/* Alan yalnızca yapay zekâ önerisinde vardır; kurallarla üretilen KPI vakasında not çıkmaz. */}
       {c.numbersToCheck && (
-        <div className="px-5 pb-4">
+        <div className="px-5 pb-4 space-y-2">
+          <TextCalculations calculations={c.calculations} locale={locale} />
           <SafetyNote numbers={c.numbersToCheck} locale={locale} />
         </div>
       )}
