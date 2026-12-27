@@ -264,6 +264,8 @@ const RULES: Rule[] = [
       .replace(/ ve /g, " and ")}; this information is not in the input data.`],
   [/\[Otomatik doğrulama: karşı senaryo kaynakta bulunmayan varsayım içeriyor; güven skoru (\d+) ile sınırlandı\.\]/g, (_m, cap) =>
     `[Automatic check: the counterfactual contains an assumption not found in the source; confidence capped at ${cap}.]`],
+  [/^Yapay zekâ bu seçeneği uygun bulmadı ama somut bir gerekçe göstermedi\.$/g, () =>
+    "The AI did not consider this option suitable but gave no concrete reason."],
   [/\[Otomatik doğrulama: kaynak veride bulunmayan sayı içeren (\d+) cümle çıkarıldı\.\]/g, (_m, n) =>
     `[Automatic check: ${n} sentence(s) containing numbers not found in the source data were removed.]`],
   [/^Soruda adı geçen “(.+)” belgesi, erişiminiz olan kurum belgelerinde bulunamadı\.$/g, (_m, name) =>

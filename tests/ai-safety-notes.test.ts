@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { numbersMissingFromSource } from "@/lib/ai/number-claims";
-import { verifyDecisionCases } from "@/lib/ai/verify-cases";
+import { NO_CONSTRAINTS_TEXT, verifyDecisionCases } from "@/lib/ai/verify-cases";
+import { localizeServerText } from "@/lib/server-text-i18n";
 import type { AiDecisionCase } from "@/lib/ai/provider";
 import { shellKeys, t } from "@/lib/i18n";
 import { SAFETY_HAZARDS } from "@/lib/safety-hazards";
@@ -49,6 +50,24 @@ describe("karar vakası uyarıları", () => {
     const result = verify("Depoda 10.000 TL değerinde fazla stok var.");
     expect(result.safetyHazards).toEqual([]);
     expect(result.numbersToCheck).toEqual([]);
+  });
+});
+
+describe("modele verilen yönerge ekrana sızmaz", () => {
+  const withNote = (feasible: boolean, feasibilityNote: string) =>
+    verifyDecisionCases(
+      [{ ...AI_CASE, options: [{ ...AI_CASE.options[0], feasible, feasibilityNote }] }],
+      { data: "Stok 10 adet.", constraints: NO_CONSTRAINTS_TEXT, domainKnowledge: "", decisionMemory: "" }
+    ).cases[0].options[0].feasibilityNote;
+
+  it("uygulanamaz seçenekte dürüst bir not, uygulanabilirde boş kalır", () => {
+    const note = withNote(false, `Bu kısıt engelliyor: ${NO_CONSTRAINTS_TEXT}`);
+    expect(note).not.toMatch(/makullük/);
+    expect(localizeServerText(note, "en")).toMatch(/gave no concrete reason/);
+    expect(withNote(true, NO_CONSTRAINTS_TEXT)).toBe("");
+  });
+  it("gerçek gerekçeye dokunmaz", () => {
+    expect(withNote(false, "Hafta sonu ekip yok.")).toBe("Hafta sonu ekip yok.");
   });
 });
 

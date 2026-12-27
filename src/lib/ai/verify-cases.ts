@@ -2,6 +2,10 @@ import type { AiDecisionCase } from "./provider";
 import { detectSafetyHazards } from "../safety-hazards";
 import { buildNumberContext, numbersMissingFromSource, unsupportedClaims, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
 
+/** Kısıt girilmediğinde modele verilen yönerge; model bunu bazen gerekçe diye geri yazar. */
+export const NO_CONSTRAINTS_TEXT = "Kısıt bildirilmedi — seçenekleri genel operasyonel makullük içinde değerlendir.";
+const PROMPT_LEAK = /kısıt bildirilmedi|genel operasyonel makullük/iu;
+
 /**
  * Deterministik çıktı doğrulayıcı: "uydurma sayı yasak" kuralını koda taşır.
  *
@@ -11,6 +15,7 @@ import { buildNumberContext, numbersMissingFromSource, unsupportedClaims, type K
  *  - o kanıt "verified" ise "estimated"a düşürülür,
  *  - vaka güven skoru sınırlandırılır ve gerekçeye not eklenir.
  * Doğrulayıcı içerik SİLMEZ, yalnızca güvenilirlik işaretlerini düzeltir.
+ * Tek istisna: modele verilen yönerge gerekçe diye geri yazılmışsa ekrana taşınmaz.
  * Ayrıca yapısal tutarlılığı onarır (güven skoru aralığı, önerilen seçenek
  * rank'inin uygulanabilir bir seçeneğe işaret etmesi).
  */
@@ -175,7 +180,11 @@ export function verifyDecisionCases(
     }
 
     // Önerilen seçenek uygulanabilir bir seçeneğe işaret etmeli
-    const options = c.options ?? [];
+    const options = (c.options ?? []).map((o) =>
+      PROMPT_LEAK.test(o.feasibilityNote ?? "")
+        ? { ...o, feasibilityNote: o.feasible ? "" : "Yapay zekâ bu seçeneği uygun bulmadı ama somut bir gerekçe göstermedi." }
+        : o
+    );
     const feasible = options.filter((o) => o.feasible);
     let recommendedOptionRank = c.recommendedOptionRank;
     if (feasible.length > 0 && !feasible.some((o) => o.rank === recommendedOptionRank)) {
@@ -199,7 +208,7 @@ export function verifyDecisionCases(
 
     unsupportedCounts.push(unsupported);
     return {
-      ...c, evidence, assumptions, counterfactual, confidence, confidenceRationale, recommendedOptionRank,
+      ...c, options, evidence, assumptions, counterfactual, confidence, confidenceRationale, recommendedOptionRank,
       numbersToCheck, safetyHazards,
     };
   });
