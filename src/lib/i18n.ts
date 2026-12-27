@@ -2418,6 +2418,20 @@ export type ShellKey =
   | "advisors.gapLine"
   | "advisors.minutes"
   | "advisors.hoursMinutes"
+  | "aiSafety.alertTitle"
+  | "aiSafety.alertBody"
+  | "aiSafety.alertBodyMachine"
+  | "aiSafety.hint.fire"
+  | "aiSafety.hint.chemical"
+  | "aiSafety.hint.injury"
+  | "aiSafety.hint.electric"
+  | "aiSafety.hint.structure"
+  | "aiSafety.hint.machine"
+  | "aiSafety.hint.patient"
+  | "aiSafety.hint.threat"
+  | "aiSafety.note"
+  | "aiSafety.checkNumbers"
+  | "aiSafety.missingNumbers"
   | "analysis.noProfile"
   | "analysis.subtitle"
   | "analysis.calc.fieldRequired"
@@ -6761,6 +6775,62 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "advisors.gapLine": { tr: "⋯ {minutes} dk olay boşluğu", en: "⋯ {minutes} min event gap" },
   "advisors.minutes": { tr: "{value} dk", en: "{value} min" },
   "advisors.hoursMinutes": { tr: "{hours} sa {minutes} dk", en: "{hours} h {minutes} min" },
+  "aiSafety.alertTitle": {
+    tr: "Can güvenliği: önce insanlar",
+    en: "Safety first: people before anything else",
+  },
+  "aiSafety.alertBody": {
+    tr: "Herkesi tehlikeden uzaklaştırın ve 112'yi arayın. Yapay zekâ önerisini ancak herkes güvendeyken değerlendirin.",
+    en: "Move everyone away from the danger and call 112. Only consider the AI suggestion once everyone is safe.",
+  },
+  "aiSafety.alertBodyMachine": {
+    tr: "İnsanları makineden uzaklaştırın; yaralanan varsa 112'yi arayın. Yapay zekâ önerisini ancak herkes güvendeyken değerlendirin.",
+    en: "Move people away from the machine; call 112 if anyone is hurt. Only consider the AI suggestion once everyone is safe.",
+  },
+  "aiSafety.hint.fire": {
+    tr: "Dumanı veya alevi olan malzemeyi taşımayın, taşıtmayın.",
+    en: "Do not move anything that is smoking or burning.",
+  },
+  "aiSafety.hint.chemical": {
+    tr: "Gazın, dumanın veya sızıntının olduğu yere kimseyi göndermeyin; havalandırmayı açmak için bile.",
+    en: "Do not send anyone into the gas, fumes or spill, not even to switch on ventilation.",
+  },
+  "aiSafety.hint.injury": {
+    tr: "112'nin söylediklerini uygulayın. Zehirlenme varsa ürünün kutusunu sağlık ekibine gösterin.",
+    en: "Follow the instructions given by 112. If someone was poisoned, show the product container to the medical team.",
+  },
+  "aiSafety.hint.electric": {
+    tr: "Kopan tele, suya değen panoya veya çarpılan kişiye elektrik kesilmeden dokunmayın.",
+    en: "Do not touch a fallen wire, a wet panel or a person who was shocked until the power is off.",
+  },
+  "aiSafety.hint.structure": {
+    tr: "Alanın girişini kapatın; altına veya içine kimse girmesin.",
+    en: "Close off the area; let no one go under or inside it.",
+  },
+  "aiSafety.hint.machine": {
+    tr: "Makineyi veya aracı durdurun, enerjisini kesin; koruması onarılmadan çalıştırmayın.",
+    en: "Stop the machine or vehicle and cut its power; do not run it until the protection is repaired.",
+  },
+  "aiSafety.hint.patient": {
+    tr: "Hastane acil ekibini hemen çağırın ve yedek cihaz planını uygulayın; teknisyeni beklemeyin.",
+    en: "Call the hospital emergency team now and use the backup equipment plan; do not wait for the technician.",
+  },
+  "aiSafety.hint.threat": {
+    tr: "Karşı koymayın, bulunduğunuz yeri polise bildirin.",
+    en: "Do not resist; tell the police where you are.",
+  },
+  "aiSafety.note": {
+    tr: "Yapay zekâ yanılabilir ve acil durumu fark etmeyebilir. Can güvenliği söz konusuysa önce insanları uzaklaştırın ve 112'yi arayın.",
+    en: "AI can be wrong and may not notice an emergency. If anyone's safety is at risk, move people away first and call 112.",
+  },
+  "aiSafety.checkNumbers": {
+    tr: "Karar vermeden önce rakamları ve hesapları kontrol edin.",
+    en: "Check the figures and calculations before you decide.",
+  },
+  "aiSafety.missingNumbers": {
+    tr: "Kaynak metinde bulunmayan sayılar: {numbers}",
+    en: "Numbers not found in the source text: {numbers}",
+  },
   "analysis.noProfile": { tr: "Bu oturum için kurum profili bulunamadı.", en: "No organization profile was found for this session." },
   "analysis.calc.fieldRequired": {
     tr: "Gerekli alan: kurum verisini veya kendi değerinizi girin; varsayılan kullanılmaz.",

@@ -2,6 +2,8 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { SafetyAlert, SafetyNote } from "@/components/AiSafety";
+import { detectSafetyHazards } from "@/lib/safety-hazards";
 import {
   DEFAULT_LOCALE,
   readLocale,
@@ -67,6 +69,7 @@ export default function AskPage() {
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<AskResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const hazards = detectSafetyHazards(question);
 
   async function ask(q?: string) {
     const activeLocale = readLocale();
@@ -136,6 +139,12 @@ export default function AskPage() {
           ))}
         </div>
 
+        {hazards.length > 0 && (
+          <div className="mb-4">
+            <SafetyAlert hazards={hazards} locale={locale} />
+          </div>
+        )}
+
         {error && <p className="text-sm text-abys-critical bg-abys-critical-soft rounded-lg p-3">{error}</p>}
 
         {res && (
@@ -185,6 +194,12 @@ export default function AskPage() {
                   );
                 })}
               </ul>
+            )}
+
+            {res.synthesis === "llm" && (
+              <div className="mt-4">
+                <SafetyNote locale={locale} />
+              </div>
             )}
 
             {res.sources.length > 0 && (

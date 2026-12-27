@@ -3,6 +3,8 @@
 import { clientErrorMessage } from "@/lib/client-error-message";
 import { useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { SafetyAlert, SafetyNote } from "@/components/AiSafety";
+import { detectSafetyHazards, type SafetyHazard } from "@/lib/safety-hazards";
 import type { AbysProfile } from "@/lib/profile";
 import type { RoleId } from "@/lib/roles";
 import type { SectorId } from "@/lib/sectors";
@@ -112,11 +114,19 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
   const [scenario, setScenario] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ status: string; problem: string; action: string } | null>(null);
+  const [result, setResult] = useState<{
+    status: string;
+    problem: string;
+    action: string;
+    numbersToCheck?: string[];
+    safetyHazards?: SafetyHazard[];
+  } | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const role = profile ? getRole(profile.roleId) : null;
+  // Kullanıcı yazarken görünür; cevap gelince o cevabın girdisindeki tehlike de korunur.
+  const hazards = [...new Set([...detectSafetyHazards(scenario), ...(result?.safetyHazards ?? [])])];
 
   async function submit() {
     if (!profile || !scenario.trim()) return;
@@ -155,6 +165,12 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
           `${t(locale, "analysis.result.status")}: ${result.status}`,
           `${t(locale, "analysis.result.problem")}: ${result.problem}`,
           `${t(locale, "analysis.result.action")}: ${result.action}`,
+          ...(result.safetyHazards?.length ? [`${t(locale, "aiSafety.alertTitle")}. ${t(locale, "aiSafety.alertBody")}`] : []),
+          t(locale, "aiSafety.note"),
+          t(locale, "aiSafety.checkNumbers"),
+          ...(result.numbersToCheck?.length
+            ? [t(locale, "aiSafety.missingNumbers", { numbers: result.numbersToCheck.join(" · ") })]
+            : []),
         ].join("\n"),
       }),
     }).catch(() => null);
@@ -185,6 +201,12 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
         className="w-full rounded-xl border border-abys-cream-border bg-abys-cream px-4 py-3.5 text-sm text-abys-ink placeholder:text-abys-muted focus:outline-none focus:ring-2 focus:ring-abys-accent mb-4"
       />
 
+      {hazards.length > 0 && (
+        <div className="mb-4">
+          <SafetyAlert hazards={hazards} locale={locale} />
+        </div>
+      )}
+
       <button
         onClick={submit}
         disabled={loading || !scenario.trim()}
@@ -202,6 +224,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
           <ResultRow label={t(locale, "analysis.result.status")} value={result.status} />
           <ResultRow label={t(locale, "analysis.result.problem")} value={result.problem} />
           <ResultRow label={t(locale, "analysis.result.action")} value={result.action} accent />
+          <SafetyNote numbers={result.numbersToCheck} locale={locale} />
 
           <button
             onClick={() => void saveAsReport()}
