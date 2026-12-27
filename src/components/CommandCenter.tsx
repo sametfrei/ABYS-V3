@@ -1,5 +1,6 @@
 "use client";
 
+import { SafetyAlert } from "@/components/AiSafety";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ForecastPreview } from "@/components/ForecastPreview";
@@ -273,6 +274,13 @@ export function CommandCenter({ hideWhenEmpty = false }: { hideWhenEmpty?: boole
         </span>
       </div>
 
+      {/* Hangi sekme açık olursa olsun can güvenliği uyarısı en üsttedir. */}
+      {(data.brief?.safetyHazards?.length ?? 0) > 0 && (
+        <div className="mt-3">
+          <p className="mb-1 text-xs text-abys-ink break-words">{data.brief?.currentCondition}</p>
+          <SafetyAlert hazards={data.brief?.safetyHazards} locale={locale} />
+        </div>
+      )}
       {notices.length > 0 && <DataNotices locale={locale} notices={notices} role={session?.role ?? null} />}
 
       <div

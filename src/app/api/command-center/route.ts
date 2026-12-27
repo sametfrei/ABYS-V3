@@ -1,3 +1,4 @@
+import type { SafetyHazard } from "@/lib/safety-hazards";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb, migrate } from "@/lib/db/client";
@@ -63,6 +64,7 @@ export async function GET() {
       evidence?: { fact: string; reliability: string }[];
       options?: { title: string; rank: number; feasible: boolean }[];
       recommendedOptionRank?: number;
+      safetyHazards?: SafetyHazard[];
     };
     created_at: string;
   }>(
@@ -79,6 +81,7 @@ export async function GET() {
   const top = decisions.rows[0];
   const recommended = top?.payload?.options?.find((o) => o.rank === top.payload.recommendedOptionRank && o.feasible)
     ?? top?.payload?.options?.find((o) => o.feasible);
+  const hazards = top?.payload?.safetyHazards ?? [];
   const brief = top
     ? {
         caseId: top.id,
@@ -87,7 +90,9 @@ export async function GET() {
         nextDevelopment: top.payload?.counterfactual
           ? `${top.payload.counterfactual.projectedImpact ?? ""}${top.payload.counterfactual.timeHorizon ? ` (${top.payload.counterfactual.timeHorizon})` : ""}`.trim()
           : "",
-        recommendedAction: recommended?.title ?? "",
+        // Can güvenliği tehlikesinde model önerisi ana ekrana taşınmaz; yerine sabit uyarı çıkar.
+        recommendedAction: hazards.length > 0 ? "" : recommended?.title ?? "",
+        safetyHazards: hazards,
         confidence: top.confidence,
         confidenceRationale: top.payload?.confidenceRationale ?? "",
         topEvidence: (top.payload?.evidence ?? []).slice(0, 3),

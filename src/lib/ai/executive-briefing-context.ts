@@ -38,6 +38,7 @@ type CasePayload = {
   counterfactual?: { projectedImpact?: string; timeHorizon?: string };
   options?: { title: string; rank: number; feasible: boolean }[];
   recommendedOptionRank?: number;
+  safetyHazards?: string[];
 };
 
 const MAX_RECORD_TEXT = 220;
@@ -127,7 +128,7 @@ async function loadOrganizationEvidence(orgId: string): Promise<{
                   `${payload.counterfactual.projectedImpact}${payload.counterfactual.timeHorizon ? ` (${payload.counterfactual.timeHorizon})` : ""}`
                 )
               : null,
-            recommendedAction: recommended?.title ? short(recommended.title, 160) : null,
+            recommendedAction: recommended?.title && !payload.safetyHazards?.length ? short(recommended.title, 160) : null,
           }
         : null,
       signals:

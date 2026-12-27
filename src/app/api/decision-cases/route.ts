@@ -219,7 +219,7 @@ export async function POST(req: NextRequest) {
       constraints,
       domainKnowledge,
       decisionMemory,
-    }, { labels: await kpiLabels(session?.orgId) });
+    }, { labels: await kpiLabels(session?.orgId), calculations });
     const verifiedCases = verified.cases.map((c) => ({ ...c, calculations }));
     // Kapalı döngü: kurumun kendi ölçülmüş sonuçlarıyla güven kalibrasyonu.
     // Ham güven ve Türkçe açıklama payload'da saklanır. Oturumsuz akışta

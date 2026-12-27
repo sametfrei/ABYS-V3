@@ -2431,6 +2431,7 @@ export type ShellKey =
   | "aiSafety.hint.threat"
   | "aiSafety.note"
   | "aiSafety.checkNumbers"
+  | "aiSafety.recommendedLater"
   | "aiSafety.missingNumbers"
   | "calc.title"
   | "calc.note"
@@ -6844,6 +6845,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Yapay zekâ yanılabilir ve acil durumu fark etmeyebilir. Can güvenliği söz konusuysa önce insanları uzaklaştırın ve 112'yi arayın.",
     en: "AI can be wrong and may not notice an emergency. If anyone's safety is at risk, move people away first and call 112.",
   },
+  "aiSafety.recommendedLater": {
+    tr: "Yapay zekâ önerisi (ancak herkes güvendeyken):",
+    en: "AI suggestion (only once everyone is safe):",
+  },
   "aiSafety.checkNumbers": {
     tr: "Karar vermeden önce rakamları ve hesapları kontrol edin.",
     en: "Check the figures and calculations before you decide.",
@@ -6865,8 +6870,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "Stock lasts about {days} days ({stock} ÷ {daily}).",
   },
   "calc.stockGap": {
-    tr: "Tedarik {lead} gün sürüyor. Sipariş bugün verilse bile stok yaklaşık {gap} gün önce biter; {units} birimlik ihtiyaç karşılanamaz ({lead} × {daily} − {stock}).",
-    en: "Supply takes {lead} days. Even if you order today, stock runs out about {gap} days earlier; {units} units of demand cannot be met ({lead} × {daily} − {stock}).",
+    tr: "Stok {days} gün yeter, bugün verilen sipariş ise {lead} gün sonra gelir: arada yaklaşık {gap} gün stoksuz kalınır ve {units} birimlik ihtiyaç karşılanamaz ({lead} × {daily} − {stock}).",
+    en: "Stock lasts {days} days, but an order placed today arrives in {lead} days: about {gap} days without stock, and {units} units of demand cannot be met ({lead} × {daily} − {stock}).",
   },
   "calc.stockSlack": {
     tr: "Tedarik {lead} gün sürüyor. Stok bitmeden yetişmesi için sipariş en geç {slack} gün içinde verilmeli.",

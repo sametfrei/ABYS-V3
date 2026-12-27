@@ -15,6 +15,7 @@ describe("doğru hesaplar", () => {
     expect(kinds(text)).toEqual(["stockCover", "stockGap", "minOrderDays", "minOrderCost"]);
     expect(value(text, "stockCover", "days")).toBe(14.1);
     expect(value(text, "stockGap", "units")).toBe(330);
+    expect(calculationLine(calculateFromText(text)[1], "tr")).toMatch(/^Stok 14,1 gün yeter, bugün verilen sipariş ise 18 gün sonra gelir: arada yaklaşık 3,9 gün stoksuz/);
     expect(value(text, "minOrderCost", "total")).toBe(84_000);
   });
   it("tedarik yetişiyorsa son sipariş günü; hafta güne çevrilir", () => {

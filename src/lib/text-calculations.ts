@@ -111,7 +111,7 @@ function stockCalculations(text: string, out: TextCalculation[]) {
   if (lead && near(stock, daily, lead)) {
     if (lead.value > cover) {
       out.push({ kind: "stockGap", values: {
-        lead: lead.value, gap: clean(lead.value - cover, 1),
+        lead: lead.value, days: clean(cover, 1), gap: clean(lead.value - cover, 1),
         units: clean(lead.value * daily.value - stock.value, 0), daily: daily.value, stock: stock.value,
       } });
     } else {

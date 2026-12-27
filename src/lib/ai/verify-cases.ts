@@ -1,5 +1,6 @@
 import type { AiDecisionCase } from "./provider";
 import { detectSafetyHazards } from "../safety-hazards";
+import type { TextCalculation } from "../text-calculations";
 import { buildNumberContext, numbersMissingFromSource, unsupportedClaims, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
 
 /** Kısıt girilmediğinde modele verilen yönerge; model bunu bazen gerekçe diye geri yazar. */
@@ -33,9 +34,12 @@ export interface VerificationSources {
  * sayılar ile model hesabı kat/yüzde değişim/fark desteksizdir. Kaynaktaki iki
  * sayının toplamı gibi modelin kendi hesapladığı değerler kabul edilmez.
  */
-function textNumbersUnsupported(text: string | undefined, context: NumberContext, locale: NumberLocale): number {
+function textNumbersUnsupported(
+  text: string | undefined, context: NumberContext, locale: NumberLocale, calculated: ReadonlySet<number>
+): number {
   if (!text) return 0;
-  return new Set(unsupportedClaims(text, context, locale).map((claim) => `${claim.value ?? claim.raw}|${claim.unit ?? ""}`)).size;
+  const bad = unsupportedClaims(text, context, locale).filter((claim) => claim.value === null || !calculated.has(claim.value));
+  return new Set(bad.map((claim) => `${claim.value ?? claim.raw}|${claim.unit ?? ""}`)).size;
 }
 
 /** Kaynakta geçmesi gereken dönem ve olay adları (model bunları varsayımla ekleyebilir). */
@@ -94,7 +98,7 @@ export interface VerificationResult {
 export function verifyDecisionCases(
   cases: AiDecisionCase[],
   sources: VerificationSources,
-  options: { labels?: readonly KpiLabel[]; locale?: NumberLocale } = {}
+  options: { labels?: readonly KpiLabel[]; locale?: NumberLocale; calculations?: readonly TextCalculation[] } = {}
 ): VerificationResult {
   const sourceText = [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory].join("\n");
   const locale = options.locale ?? "tr";
@@ -103,6 +107,11 @@ export function verifyDecisionCases(
     sources: [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory].map((text) => ({ text, locale: "tr" as const })),
   });
 
+  // ABYS'in kendi hesabı ve girdileri "kaynakta yok" sayılmaz ("180 bin" = 180.000 dahil).
+  // Küçük tam sayılar çok yaygındır; onlar normal kaynak denetiminde kalır.
+  const calculated = new Set(
+    (options.calculations ?? []).flatMap((c) => Object.values(c.values)).filter((v) => v >= 10 || !Number.isInteger(v))
+  );
   const unsupportedCounts: number[] = [];
   // Tehlike kullanıcının kendi metninden okunur: model onu özetten düşürse de uyarı kalır.
   const safetyHazards = detectSafetyHazards(sources.data);
@@ -114,7 +123,8 @@ export function verifyDecisionCases(
     const validSeverities = ["critical", "warning", "info", "healthy"] as const;
     const c: AiDecisionCase = {
       ...raw,
-      severity: validSeverities.includes(raw.severity) ? raw.severity : "warning",
+      // Can güvenliği tehlikesinde önemi model değil kural belirler: vaka listelerin başına gelir.
+      severity: safetyHazards.length > 0 ? "critical" : validSeverities.includes(raw.severity) ? raw.severity : "warning",
       title:
         raw.title?.trim() ||
         raw.businessImpact?.split(/(?<=[.!?])\s/)[0]?.slice(0, 140) ||
@@ -130,7 +140,7 @@ export function verifyDecisionCases(
 
     // Kanıt zinciri: kaynağı doğrulanamayan sayı içeren "verified" kanıtları düşür.
     const evidence = (c.evidence ?? []).map((e) => {
-      const bad = textNumbersUnsupported(e.fact, context, locale);
+      const bad = textNumbersUnsupported(e.fact, context, locale, calculated);
       unsupported += bad;
       if (bad > 0 && e.reliability === "verified") {
         return { ...e, reliability: "estimated" as const };
@@ -139,15 +149,15 @@ export function verifyDecisionCases(
     });
 
     // Başlık ve anlatı alanlarındaki desteksiz sayılar
-    unsupported += textNumbersUnsupported(c.title, context, locale);
-    unsupported += textNumbersUnsupported(c.businessImpact, context, locale);
-    unsupported += textNumbersUnsupported(c.historicalComparison, context, locale);
-    unsupported += textNumbersUnsupported(c.counterfactual?.narrative, context, locale);
-    unsupported += textNumbersUnsupported(c.counterfactual?.projectedImpact, context, locale);
+    unsupported += textNumbersUnsupported(c.title, context, locale, calculated);
+    unsupported += textNumbersUnsupported(c.businessImpact, context, locale, calculated);
+    unsupported += textNumbersUnsupported(c.historicalComparison, context, locale, calculated);
+    unsupported += textNumbersUnsupported(c.counterfactual?.narrative, context, locale, calculated);
+    unsupported += textNumbersUnsupported(c.counterfactual?.projectedImpact, context, locale, calculated);
     for (const o of c.options ?? []) {
-      unsupported += textNumbersUnsupported(o.detail, context, locale);
-      unsupported += textNumbersUnsupported(o.tradeoffs, context, locale);
-      unsupported += textNumbersUnsupported(o.expectedOutcome, context, locale);
+      unsupported += textNumbersUnsupported(o.detail, context, locale, calculated);
+      unsupported += textNumbersUnsupported(o.tradeoffs, context, locale, calculated);
+      unsupported += textNumbersUnsupported(o.expectedOutcome, context, locale, calculated);
     }
 
     // Güven skoru: aralık + desteksiz sayı cezası

@@ -592,7 +592,7 @@ function CaseCard({
             )}
             {recommended && (
               <p className="text-xs mt-2">
-                <span className="text-abys-muted">{t(locale, "decisions.recommended")}{" "}</span>
+                <span className="text-abys-muted">{t(locale, c.safetyHazards?.length ? "aiSafety.recommendedLater" : "decisions.recommended")}{" "}</span>
                 <span className="text-abys-navy font-medium">{localizeServerText(recommendedTitle, locale)}</span>
               </p>
             )}
@@ -625,7 +625,7 @@ function CaseCard({
           <ConfidencePanel c={c} calibration={calibration} />
           <EvidencePanel c={c} defaultOpen={detailByDefault} />
           <CounterfactualPanel c={c} />
-          {serverMode && <DecisionIntelligencePanel caseId={c.id} />}
+          {serverMode && <DecisionIntelligencePanel caseId={c.id} hideRecommendation={!!c.safetyHazards?.length} />}
           <CausalPanel c={c} serverMode={serverMode} />
           <OptionsPanel c={c} onDecided={onDecided} />
         </div>
@@ -1473,7 +1473,9 @@ function OptionsPanel({
 
   const feasible = c.options.filter((o) => o.feasible);
   const infeasible = c.options.filter((o) => !o.feasible);
-  const recommended = c.options.find((o) => o.id === c.recommendedOptionId);
+  // Can güvenliği tehlikesinde modelin sıralaması "ABYS önerisi" diye öne çıkarılmaz ve tek tuşla kabul edilmez.
+  const recommendedId = c.safetyHazards?.length ? null : c.recommendedOptionId;
+  const recommended = c.options.find((o) => o.id === recommendedId);
 
   /** Opsiyonel beklenen ekonomik etki — doldurulmuşsa doğrular, yoksa null. */
   function buildExpectedImpact() {
@@ -1560,7 +1562,7 @@ function OptionsPanel({
           <OptionRow
             key={o.id}
             o={o}
-            recommended={o.id === c.recommendedOptionId}
+            recommended={o.id === recommendedId}
             selectable
             onSelect={() =>
               setChoosing({ mode: o.id === c.recommendedOptionId ? "accepted" : "modified", option: o })
