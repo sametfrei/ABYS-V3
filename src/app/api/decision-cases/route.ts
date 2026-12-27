@@ -5,7 +5,7 @@ import { activePolicy } from "@/lib/ai/provider";
 import { getSector } from "@/lib/sectors";
 import { streamedJsonResponse } from "@/lib/ai/stream-route";
 import { buildKnowledgeBlock } from "@/lib/domain-knowledge";
-import { verifyDecisionCases } from "@/lib/ai/verify-cases";
+import { NO_CONSTRAINTS_TEXT, verifyDecisionCases } from "@/lib/ai/verify-cases";
 import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 import { kpiLabelsForDefinitions } from "@/lib/ai/definition-labels";
 import type { KpiLabel } from "@/lib/ai/number-claims";
@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
 
   const constraints =
     body.constraints?.trim() ||
-    "Kısıt bildirilmedi — seçenekleri genel operasyonel makullük içinde değerlendir.";
+    NO_CONSTRAINTS_TEXT;
 
   const domainKnowledge = buildKnowledgeBlock(sector.id);
   if (!session) {

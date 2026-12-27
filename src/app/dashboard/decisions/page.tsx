@@ -1765,7 +1765,7 @@ function OptionRow({
           )}
           {open && (
             <div className="mt-2 space-y-1 text-xs text-abys-ink">
-              {o.feasible && (
+              {o.feasible && o.feasibilityNote && (
                 <p>
                   <span className="font-semibold text-abys-muted">
                     {t(locale, "decisions.options.feasibility")}{" "}
