@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { markAiDraft } from "@/lib/ai/provenance";
+import { numbersMissingFromSource } from "@/lib/ai/number-claims";
+import { detectSafetyHazards } from "@/lib/safety-hazards";
 import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumented";
 import { getRole } from "@/lib/roles";
 import { cookies } from "next/headers";
@@ -84,7 +86,16 @@ export async function POST(req: NextRequest) {
       locale: parsed.data.locale ?? "tr",
     });
     // WP8: senaryo brifingi kayıtlı veriye dayanmaz; AI taslağı olarak işaretlenir.
-    return NextResponse.json(markAiDraft(briefing, provider.id));
+    // Sayı ve can güvenliği uyarıları modelden değil, sunucunun kendi kontrolünden gelir.
+    const checked = {
+      ...briefing,
+      numbersToCheck: numbersMissingFromSource([briefing.status, briefing.problem, briefing.action], [scenario], {
+        locale: parsed.data.locale ?? "tr",
+        sourceLocale: parsed.data.locale ?? "tr",
+      }),
+      safetyHazards: detectSafetyHazards(scenario),
+    };
+    return NextResponse.json(markAiDraft(checked, provider.id));
   } catch (err) {
     return NextResponse.json({ error: await publicErrorText(err, "api.err.aiProviderFailed") }, { status: 502 });
   }

@@ -623,3 +623,47 @@ export function dropUnsupportedSentences(
   const kept = nonEmpty.filter((s) => !bad.some((claim) => claim.index >= s.start && claim.index < s.end));
   return { text: kept.map((s) => s.text.trim()).join(" ").trim(), removed: nonEmpty.length - kept.length };
 }
+
+/** "620 bin" = 620.000, "4,2 milyon" = 4.200.000: aynı değerin iki yazımı eşleşsin. */
+function scaleAfter(text: string, end: number): number {
+  const word = text.slice(end, end + 12).toLocaleLowerCase("tr-TR").match(/^\s*(bin|milyon|milyar|thousand|million|billion)/u)?.[1];
+  if (word === "bin" || word === "thousand") return 1e3;
+  if (word === "milyon" || word === "million") return 1e6;
+  return word ? 1e9 : 1;
+}
+
+function plainValues(text: string, locale: NumberLocale): { shown: string; value: number; scaled: number; skip: boolean }[] {
+  return extractOccurrences(text, { locale, patterns: [] }).flatMap((o) => {
+    if (o.value === null) return [];
+    const scale = scaleAfter(text, o.end);
+    const word = scale === 1 ? "" : ` ${text.slice(o.end).match(/\p{L}+/u)?.[0] ?? ""}`;
+    const unit = o.unit === "%" ? "%" : "";
+    // Küçük adetler ("2 seçenek") ve ayın günleri iddia sayılmaz; ölçekli ya da birimli olanlar sayılır.
+    return [{ shown: `${unit}${o.raw}${word}`, value: o.value, scaled: o.value * scale, skip: o.exempt && scale === 1 }];
+  });
+}
+
+/**
+ * Kullanıcıya "bunları kontrol edin" diye gösterilecek sayılar: çıktıda olup
+ * kaynakların HİÇBİR yerinde geçmeyen değerler. `unsupportedClaims`ten bilerek
+ * daha gevşektir (KPI bağı ve birim aranmaz): burada söylenen tek şey "bu sayı
+ * verdiğiniz metinde yok"tur ve her zaman doğru olmalıdır.
+ */
+export function numbersMissingFromSource(
+  texts: readonly (string | null | undefined)[],
+  sources: readonly string[],
+  options: { locale?: NumberLocale; sourceLocale?: NumberLocale; limit?: number } = {}
+): string[] {
+  const known = new Set<number>();
+  for (const source of sources) {
+    for (const item of plainValues(source, options.sourceLocale ?? "tr")) known.add(item.value).add(item.scaled);
+  }
+  const missing = new Map<number, string>();
+  for (const text of texts) {
+    if (!text) continue;
+    for (const item of plainValues(text, options.locale ?? "tr")) {
+      if (!item.skip && !known.has(item.scaled) && !missing.has(item.scaled)) missing.set(item.scaled, item.shown);
+    }
+  }
+  return [...missing.values()].slice(0, options.limit ?? 8);
+}

@@ -1,3 +1,5 @@
+import type { SafetyHazard } from "../safety-hazards";
+
 export interface Briefing {
   status: string;
   problem: string;
@@ -88,6 +90,10 @@ export interface AiDecisionCase {
   counterfactual: AiCounterfactual;
   options: AiActionOption[];
   recommendedOptionRank: number;
+  /** Sunucu yazar (model değil): kaynakta geçmeyen sayılar. Varlığı vakanın yapay zekâ önerisi olduğunu gösterir. */
+  numbersToCheck?: string[];
+  /** Sunucu yazar (model değil): kullanıcının girdisinde kuralla tanınan can güvenliği tehlikeleri. */
+  safetyHazards?: SafetyHazard[];
 }
 
 export interface AnalyzeCasesParams {

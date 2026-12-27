@@ -1,5 +1,6 @@
 import type { AiDecisionCase } from "./provider";
-import { buildNumberContext, unsupportedClaims, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
+import { detectSafetyHazards } from "../safety-hazards";
+import { buildNumberContext, numbersMissingFromSource, unsupportedClaims, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
 
 /**
  * Deterministik çıktı doğrulayıcı: "uydurma sayı yasak" kuralını koda taşır.
@@ -98,6 +99,9 @@ export function verifyDecisionCases(
   });
 
   const unsupportedCounts: number[] = [];
+  // Tehlike kullanıcının kendi metninden okunur: model onu özetten düşürse de uyarı kalır.
+  const safetyHazards = detectSafetyHazards(sources.data);
+  const sourceTexts = [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory];
 
   const verified = cases.map((raw) => {
     // Yapısal tamamlama: token limitinde kesilip onarılan JSON'da alfabetik
@@ -178,8 +182,26 @@ export function verifyDecisionCases(
       recommendedOptionRank = Math.min(...feasible.map((o) => o.rank));
     }
 
+    const numbersToCheck = numbersMissingFromSource(
+      [
+        c.title,
+        c.businessImpact,
+        ...evidence.map((e) => e.fact),
+        ...assumptions,
+        c.historicalComparison,
+        c.counterfactual?.narrative,
+        c.counterfactual?.projectedImpact,
+        ...options.flatMap((o) => [o.title, o.detail, o.feasibilityNote, o.tradeoffs, o.expectedOutcome]),
+      ],
+      sourceTexts,
+      { locale }
+    );
+
     unsupportedCounts.push(unsupported);
-    return { ...c, evidence, assumptions, counterfactual, confidence, confidenceRationale, recommendedOptionRank };
+    return {
+      ...c, evidence, assumptions, counterfactual, confidence, confidenceRationale, recommendedOptionRank,
+      numbersToCheck, safetyHazards,
+    };
   });
 
   return { cases: verified, unsupportedCounts };

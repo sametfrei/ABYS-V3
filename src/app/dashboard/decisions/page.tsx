@@ -6,6 +6,8 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
+import { SafetyAlert, SafetyNote } from "@/components/AiSafety";
+import { detectSafetyHazards } from "@/lib/safety-hazards";
 import { DecisionIntelligencePanel } from "@/components/DecisionIntelligencePanel";
 import { useSession } from "@/lib/use-session";
 import { getSector, type Sector } from "@/lib/sectors";
@@ -407,6 +409,9 @@ function Analyzer({ sector, onDone }: { sector: Sector; onDone: () => void }) {
           placeholder={t(locale, "decisions.analyzer.dataPlaceholder")}
           className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-abys-accent font-mono"
         />
+        <div className="mt-2">
+          <SafetyAlert hazards={detectSafetyHazards(data)} locale={locale} />
+        </div>
       </div>
 
       <div>
@@ -512,6 +517,8 @@ function toDecisionCase(sectorId: string, ai: AiDecisionCase): DecisionCase {
     counterfactual: ai.counterfactual ?? { narrative: "", projectedImpact: "", timeHorizon: "" },
     options,
     recommendedOptionId: recommended?.id ?? "",
+    numbersToCheck: ai.numbersToCheck,
+    safetyHazards: ai.safetyHazards,
     status: "open",
   };
 }
@@ -546,6 +553,11 @@ function CaseCard({
 
   return (
     <div className="rounded-xl border border-abys-cream-border bg-abys-cream overflow-hidden">
+      {(c.safetyHazards?.length ?? 0) > 0 && (
+        <div className="px-5 pt-4">
+          <SafetyAlert hazards={c.safetyHazards} locale={locale} />
+        </div>
+      )}
       {/* 3 saniye ekranı */}
       <button onClick={onToggle} className="w-full text-left px-5 py-4">
         {/* Mobilde metin rozet/güven arasına sıkışmasın: kendi satırına iner. */}
@@ -589,6 +601,13 @@ function CaseCard({
           </div>
         </div>
       </button>
+
+      {/* Alan yalnızca yapay zekâ önerisinde vardır; kurallarla üretilen KPI vakasında not çıkmaz. */}
+      {c.numbersToCheck && (
+        <div className="px-5 pb-4">
+          <SafetyNote numbers={c.numbersToCheck} locale={locale} />
+        </div>
+      )}
 
       {expanded && (
         <div className="border-t border-abys-ink/10 px-5 py-5 space-y-6">
