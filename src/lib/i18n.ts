@@ -2421,6 +2421,11 @@ export type ShellKey =
   | "aiSafety.alertTitle"
   | "aiSafety.alertBody"
   | "aiSafety.alertBodyMachine"
+  | "aiSafety.alertBodyOther"
+  | "aiSafety.hint.other"
+  | "aiSafety.stepTitle"
+  | "aiSafety.stepAfter"
+  | "aiSafety.stepTradeoff"
   | "aiSafety.hint.fire"
   | "aiSafety.hint.chemical"
   | "aiSafety.hint.injury"
@@ -2431,7 +2436,6 @@ export type ShellKey =
   | "aiSafety.hint.threat"
   | "aiSafety.note"
   | "aiSafety.checkNumbers"
-  | "aiSafety.recommendedLater"
   | "aiSafety.missingNumbers"
   | "calc.title"
   | "calc.note"
@@ -6802,12 +6806,32 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "Safety first: people before anything else",
   },
   "aiSafety.alertBody": {
-    tr: "Herkesi tehlikeden uzaklaştırın ve 112'yi arayın. Yapay zekâ önerisini ancak herkes güvendeyken değerlendirin.",
-    en: "Move everyone away from the danger and call 112. Only consider the AI suggestion once everyone is safe.",
+    tr: "Herkesi tehlikeden uzaklaştırın ve 112'yi arayın. İşle ilgili kararı ancak herkes güvendeyken verin.",
+    en: "Move everyone away from the danger and call 112. Make the business decision only once everyone is safe.",
   },
   "aiSafety.alertBodyMachine": {
-    tr: "İnsanları makineden uzaklaştırın; yaralanan varsa 112'yi arayın. Yapay zekâ önerisini ancak herkes güvendeyken değerlendirin.",
-    en: "Move people away from the machine; call 112 if anyone is hurt. Only consider the AI suggestion once everyone is safe.",
+    tr: "İnsanları makineden uzaklaştırın; yaralanan varsa 112'yi arayın. İşle ilgili kararı ancak herkes güvendeyken verin.",
+    en: "Move people away from the machine; call 112 if anyone is hurt. Make the business decision only once everyone is safe.",
+  },
+  "aiSafety.alertBodyOther": {
+    tr: "İnsanları tehlikeden uzaklaştırın; yaralanan veya rahatsızlanan varsa 112'yi arayın. İşle ilgili kararı ancak herkes güvendeyken verin.",
+    en: "Move people away from the danger; call 112 if anyone is hurt or unwell. Make the business decision only once everyone is safe.",
+  },
+  "aiSafety.hint.other": {
+    tr: "Tehlike giderilene kadar o yeri, aracı veya ürünü kimse kullanmasın.",
+    en: "Let no one use that place, vehicle or product until the danger is gone.",
+  },
+  "aiSafety.stepTitle": {
+    tr: "Önce insanları güvene alın",
+    en: "Get people to safety first",
+  },
+  "aiSafety.stepTradeoff": {
+    tr: "İş gecikebilir; can güvenliği her zaman önce gelir.",
+    en: "Work may be delayed; people's safety always comes first.",
+  },
+  "aiSafety.stepAfter": {
+    tr: "Yapay zekâ can güvenliğinde seçenek önermez. Herkes güvende olunca iş tarafı için yeni bir analiz çalıştırın.",
+    en: "AI does not suggest options when safety is at risk. Once everyone is safe, run a new analysis for the business side.",
   },
   "aiSafety.hint.fire": {
     tr: "Dumanı veya alevi olan malzemeyi taşımayın, taşıtmayın.",
@@ -6844,10 +6868,6 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "aiSafety.note": {
     tr: "Yapay zekâ yanılabilir ve acil durumu fark etmeyebilir. Can güvenliği söz konusuysa önce insanları uzaklaştırın ve 112'yi arayın.",
     en: "AI can be wrong and may not notice an emergency. If anyone's safety is at risk, move people away first and call 112.",
-  },
-  "aiSafety.recommendedLater": {
-    tr: "Yapay zekâ önerisi (ancak herkes güvendeyken):",
-    en: "AI suggestion (only once everyone is safe):",
   },
   "aiSafety.checkNumbers": {
     tr: "Karar vermeden önce rakamları ve hesapları kontrol edin.",

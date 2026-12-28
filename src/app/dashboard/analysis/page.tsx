@@ -172,7 +172,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
           ...(result.calculations?.length
             ? [`${t(locale, "calc.title")}: ${result.calculations.map((c) => calculationLine(c, locale)).join(" ")}`]
             : []),
-          ...(result.safetyHazards?.length ? [`${t(locale, "aiSafety.alertTitle")}. ${t(locale, "aiSafety.alertBody")}`] : []),
+          ...(result.safetyHazards?.length ? [t(locale, "aiSafety.alertTitle")] : []),
           t(locale, "aiSafety.note"),
           t(locale, "aiSafety.checkNumbers"),
           ...(result.numbersToCheck?.length

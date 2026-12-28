@@ -1,4 +1,12 @@
-import { MONEY_DIRECTION_RULE, safetyInstructions } from "../safety-prompt";
+import {
+  buildSafetyCheckPrompt,
+  MONEY_DIRECTION_RULE,
+  parseSafetyCheck,
+  safetyCheckSchema,
+  safetyInstructions,
+  safetyVerdictSchema,
+} from "../safety-prompt";
+import type { SafetyHazard } from "@/lib/safety-hazards";
 import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
 import type {
   AiProvider,
@@ -415,6 +423,9 @@ async function analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecis
     }
   }
 
+  // Can güvenliği tehlikesinde seçenekleri model yazmaz (sabit adım: safety-steps.ts).
+  if (params.safetyHazards?.length) return [{ ...diagnosis, options: [], recommendedOptionRank: 0 }];
+
   const optionsPrompt = buildOptionsPrompt(params, diagnosis);
   let optionsResult: AiOptionsResult;
   try {
@@ -435,6 +446,19 @@ async function analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecis
     recommendedOptionRank: optionsResult.recommendedOptionRank ?? 0,
   };
   return [merged];
+}
+
+async function classifySafety(text: string): Promise<SafetyHazard[]> {
+  const prompt = buildSafetyCheckPrompt(text);
+  for (const schema of [safetyCheckSchema, safetyVerdictSchema]) {
+    try {
+      const hazards = parseSafetyCheck(parseJson<unknown>(await chat({ prompt, schema, maxTokens: 200 })));
+      if (hazards) return hazards;
+    } catch (err) {
+      if (schema === safetyVerdictSchema) throw err;
+    }
+  }
+  throw new Error("Yerel AI güvenlik sorusuna geçerli cevap vermedi.");
 }
 
 async function answerGroundedQuestion(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer> {
@@ -468,6 +492,7 @@ export const ollamaProvider: AiProvider = {
   extractData,
   assessRisk,
   analyzeDecisionCases,
+  classifySafety,
   answerGroundedQuestion,
   generateExecutiveBriefing,
 };

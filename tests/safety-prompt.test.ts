@@ -48,11 +48,11 @@ describe("modele giden can güvenliği talimatı", () => {
 });
 
 describe("112 sayı uyarısı üretmez", () => {
-  it.each(["Herkesi çıkarın ve 112'yi arayın.", "112'yi hemen arayın", "112'ye haber verin.", "112 acil hattını arayın", "Çıkın, 112'yi ara."])(
+  it.each(["Herkesi çıkarın ve 112'yi arayın.", "112'yi hemen arayın", "112'ye haber verin.", "112 acil hattını arayın", "Çıkın, 112'yi ara.", "Alan kapat, 112'yi ara ve çalışanları uzaklaştır", "112'ye yangın ve sağlık aciliyeti bildir.", "112 numaralı hattı arayın"])(
     "%s",
     (text) => expect(numbersMissingFromSource([text], [DANGER])).toEqual([])
   );
-  it.each(["Stokta 112 adet kaldı.", "Maliyet 112 TL artar.", "Satış 100 ile 112 arasında.", "Toplam 1.112 TL"])(
+  it.each(["Stokta 112 adet kaldı.", "Maliyet 112 TL artar.", "Satış 100 ile 112 arasında.", "112'si satıldı, kalanı depoda.", "Toplam 1.112 TL"])(
     "gerçek sayı kalır: %s",
     (text) => expect(withoutEmergencyNumber(text)).toBe(text)
   );

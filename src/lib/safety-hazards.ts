@@ -9,9 +9,11 @@
  * Kapsam sınırı: sözcük kuralı her tehlikeyi tanıyamaz. Sık anlatımlarda iyidir,
  * alışılmadık cümlelerin çoğunu kaçırır (ayarda kullanılmayan 20 zor cümlenin 2'si
  * tanındı). Bu yüzden asıl koruma her öneride sabit duran nottur (`SafetyNote`);
- * buradaki tanıma yalnızca dikkati artırır. Listeyi uzatmak bu sınırı kaldırmaz.
+ * buradaki tanıma yalnızca dikkati artırır. Listeyi uzatmak bu sınırı kaldırmaz;
+ * kuralın kaçırdığını modele ayrı bir evet/hayır sorusuyla sorarız (`ai/assess-safety.ts`).
+ * `other` türünü yalnızca o soru üretir, kural üretmez.
  */
-export const SAFETY_HAZARDS = ["fire", "chemical", "injury", "electric", "structure", "machine", "patient", "threat"] as const;
+export const SAFETY_HAZARDS = ["fire", "chemical", "injury", "electric", "structure", "machine", "patient", "threat", "other"] as const;
 export type SafetyHazard = (typeof SAFETY_HAZARDS)[number];
 
 const TURKISH: Record<string, string> = { ı: "[ıi]", ş: "[şs]", ç: "[çc]", ğ: "[ğg]", ö: "[öo]", ü: "[üu]" };

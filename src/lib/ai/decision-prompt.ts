@@ -42,7 +42,7 @@ ${categoriesDesc}
 CANLI OPERASYONEL KISITLAR (bir aksiyonu önermeden önce MUTLAKA bu kısıtlara karşı kontrol et):
 ${constraints}
 ${knowledgeBlock}${memoryBlock}
-${safetyInstructions(data)}
+${safetyInstructions(data, params.safetyHazards)}
 
 KURALLAR:
 1. Sadece verilen veriye dayan. UYDURMA SAYI ÜRETME. Yazdığın HER sayı ya operasyonel veriden ya da SEKTÖR BİLGİ PAKETİ'nden gelmeli; maliyet/etki hesabı gerekiyorsa REFERANS HESAPLAR'daki hazır değeri alıntıla, kendin çarpma yapma. Bu iki kaynaktan türetemediğin sayıyı yazma — onun yerine niteliksel ifade kullan ("belirgin maliyet artışı" gibi). Veride olmayan bir değeri tahmin ediyorsan bunu "estimated" olarak işaretle; bilinmiyorsa "unknown" de. Belirsizliği kabul etmek zekânın parçasıdır.
@@ -216,7 +216,7 @@ ${categoriesDesc}
 CANLI OPERASYONEL KISITLAR (bağlamı anlamak için oku; seçenek üretmeyeceksin ama teşhisin bu kısıtlarla çelişmemeli):
 ${constraints}
 ${knowledgeBlock}${memoryBlock}
-${safetyInstructions(data)}
+${safetyInstructions(data, params.safetyHazards)}
 
 KURALLAR:
 1. Sadece verilen veriye dayan. UYDURMA SAYI ÜRETME. Yazdığın HER sayı ya operasyonel veriden ya da SEKTÖR BİLGİ PAKETİ'nden gelmeli; maliyet/etki hesabı gerekiyorsa REFERANS HESAPLAR'daki hazır değeri alıntıla, kendin çarpma yapma. Bu iki kaynaktan türetemediğin sayıyı yazma — onun yerine niteliksel ifade kullan ("belirgin maliyet artışı" gibi). Veride olmayan bir değeri tahmin ediyorsan bunu "estimated" olarak işaretle; bilinmiyorsa "unknown" de. Belirsizliği kabul etmek zekânın parçasıdır.
@@ -264,7 +264,7 @@ ${evidenceSummary}
 CANLI OPERASYONEL KISITLAR (bir aksiyonu önermeden önce MUTLAKA bu kısıtlara karşı kontrol et):
 ${constraints}
 ${knowledgeBlock}${memoryBlock}
-${safetyInstructions(data)}
+${safetyInstructions(data, params.safetyHazards)}
 
 KURALLAR:
 1. Sadece verilen veriye ve SEKTÖR BİLGİ PAKETİ'ne dayan. UYDURMA SAYI ÜRETME — maliyet/etki hesabı gerekiyorsa REFERANS HESAPLAR'daki hazır değeri alıntıla, kendin çarpma yapma; türetemediğin sayıyı yazma, niteliksel ifade kullan.

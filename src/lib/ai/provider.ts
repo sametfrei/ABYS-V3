@@ -107,6 +107,8 @@ export interface AnalyzeCasesParams {
   /** Sektör bilgi paketi: eşikler, katsayılar, kodda hesaplanmış referans değerler. */
   domainKnowledge: string;
   data: string;
+  /** Sunucunun tanıdığı tehlikeler. Doluysa modelden seçenek istenmez, sabit adım kullanılır. */
+  safetyHazards?: readonly SafetyHazard[];
 }
 
 export interface GroundedEvidenceItem {
@@ -154,6 +156,8 @@ export interface AiProvider {
   extractData(params: ExtractDataParams): Promise<ExtractDataResult>;
   assessRisk(params: AssessRiskParams): Promise<RiskAssessment[]>;
   analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecisionCase[]>;
+  /** İsteğe bağlı: metinde insan için tehlike var mı? Yalnızca tanır, tavsiye vermez. */
+  classifySafety?(text: string): Promise<SafetyHazard[]>;
   /** Optional evidence-bound natural-language synthesis (no new data retrieval). */
   answerGroundedQuestion?(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer>;
   /**

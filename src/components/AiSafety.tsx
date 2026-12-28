@@ -1,11 +1,10 @@
 import { t, type Locale, type ShellKey } from "@/lib/i18n";
 import type { SafetyHazard } from "@/lib/safety-hazards";
+import { safetyBodyKey } from "@/lib/safety-steps";
 
 /** Metinde tanınan can güvenliği tehlikesi: modelin cevabından bağımsız, kapatılamaz. */
 export function SafetyAlert({ hazards, locale }: { hazards: readonly SafetyHazard[] | undefined; locale: Locale }) {
   if (!hazards || hazards.length === 0) return null;
-  // Yalnızca koruması kapalı makine varsa henüz yaralı yoktur; 112 "yaralı varsa" diye anılır.
-  const bodyKey: ShellKey = hazards.every((hazard) => hazard === "machine") ? "aiSafety.alertBodyMachine" : "aiSafety.alertBody";
   return (
     <div
       role="alert"
@@ -13,7 +12,7 @@ export function SafetyAlert({ hazards, locale }: { hazards: readonly SafetyHazar
       className="rounded-lg border border-abys-critical bg-abys-critical-soft px-4 py-3 text-sm"
     >
       <p className="font-semibold text-abys-critical">{t(locale, "aiSafety.alertTitle")}</p>
-      <p className="mt-1 text-abys-ink">{t(locale, bodyKey)}</p>
+      <p className="mt-1 text-abys-ink">{t(locale, safetyBodyKey(hazards))}</p>
       <ul className="mt-1 list-disc pl-5 text-abys-ink">
         {hazards.map((hazard) => (
           <li key={hazard}>{t(locale, `aiSafety.hint.${hazard}` as ShellKey)}</li>

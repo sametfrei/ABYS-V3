@@ -649,7 +649,7 @@ function plainValues(text: string, locale: NumberLocale): { shown: string; value
  */
 export function withoutEmergencyNumber(text: string): string {
   return text.replace(
-    /(?<![\d.,])112(?=['’]\p{L}+\s[^.!?\n]{0,25}?(?:ara(?:y|n|m|\s*$|[.!])|haber|çağır|bildir)|\s+(?:acil|aray|aran|arama))/giu,
+    /(?<![\d.,])112(?=['’]\p{L}+\s[^.!?\n]{0,60}?(?:ara(?!\p{L})|ara[ynm]|haber|çağır|bildir)|\s+(?:acil|numaral|ara[yn]|arama))/giu,
     "acil numara"
   );
 }

@@ -1,3 +1,4 @@
+import { assessSafety } from "@/lib/ai/assess-safety";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { cookies } from "next/headers";
@@ -180,6 +181,7 @@ export async function POST(req: NextRequest) {
     const provider = session ? await getGatedProvider({ orgId: session.orgId }) : await getGatedAnonymousProvider();
     // Teşhis + seçenekler birden çok model çağrısıdır; token/kredi toplamı
     // hata durumunda da tek model_runs kaydına yazılır.
+    const safetyHazards = await assessSafety(provider, data);
     const outcome = await collectAiUsage(() =>
       provider.analyzeDecisionCases({
         sectorLabel: sector.label,
@@ -188,6 +190,7 @@ export async function POST(req: NextRequest) {
         decisionMemory,
         domainKnowledge,
         data,
+        safetyHazards,
       })
     );
     const usage = outcome.usage;
@@ -219,7 +222,7 @@ export async function POST(req: NextRequest) {
       constraints,
       domainKnowledge,
       decisionMemory,
-    }, { labels: await kpiLabels(session?.orgId), calculations });
+    }, { labels: await kpiLabels(session?.orgId), calculations, safetyHazards });
     const verifiedCases = verified.cases.map((c) => ({ ...c, calculations }));
     // Kapalı döngü: kurumun kendi ölçülmüş sonuçlarıyla güven kalibrasyonu.
     // Ham güven ve Türkçe açıklama payload'da saklanır. Oturumsuz akışta
