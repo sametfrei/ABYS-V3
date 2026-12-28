@@ -107,8 +107,6 @@ export interface AnalyzeCasesParams {
   /** Sektör bilgi paketi: eşikler, katsayılar, kodda hesaplanmış referans değerler. */
   domainKnowledge: string;
   data: string;
-  /** Sunucunun tanıdığı tehlikeler. Doluysa modelden seçenek istenmez, sabit adım kullanılır. */
-  safetyHazards?: readonly SafetyHazard[];
 }
 
 export interface GroundedEvidenceItem {

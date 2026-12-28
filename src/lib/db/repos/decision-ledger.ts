@@ -451,7 +451,9 @@ export async function getConfidenceCalibration(orgId: string): Promise<DecisionC
           WHERE outcomes.org_id = r.org_id AND outcomes.decision_id = r.id
           ORDER BY created_at DESC LIMIT 1
        ) o ON true
-      WHERE r.org_id = $1`,
+      WHERE r.org_id = $1
+        -- Can güvenliği kartının güveni tahmin değil sabit değerdir; kalibrasyonu bozmasın.
+        AND COALESCE(c.payload->'safetyHazards', '[]'::jsonb) = '[]'::jsonb`,
     [orgId]
   );
   const learning = summarizeDecisionLearning(

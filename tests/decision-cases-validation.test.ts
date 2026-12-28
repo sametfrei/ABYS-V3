@@ -326,3 +326,27 @@ describe("POST /api/decision-cases — girdi doğrulaması", () => {
     expect(await errorOf(res)).toContain("model kapalı");
   });
 });
+
+describe("can güvenliği tehlikesinde model çağrılmaz", () => {
+  const note = "Mutfakta gaz kokusu var, 40 bin TL'lik sipariş bekliyor.";
+
+  it("karar vakası sabit kartla döner ve kaydedilir; model koşusu yazılmaz", async () => {
+    const res = await decisionCasesPOST(post("/api/decision-cases", { sectorId: "retail", data: note }));
+    const body = await res.json();
+    expect(body.cases).toHaveLength(1);
+    expect(body.cases[0]).toMatchObject({ severity: "critical", safetyHazards: ["chemical"], title: `Can güvenliği: ${note}` });
+    expect(body.cases[0].options.map((o: { title: string }) => o.title)).toEqual(["Önce insanları güvene alın"]);
+    expect(mocks.analyzeDecisionCases).not.toHaveBeenCalled();
+    expect(mocks.logModelRun).not.toHaveBeenCalled();
+  });
+
+  it("analiz sabit metinle döner ve AI taslağı diye işaretlenmez", async () => {
+    const res = await analyzePOST(post("/api/analyze", { roleId: "ceo", scenario: note, locale: "en" }));
+    const body = await res.json();
+    expect(mocks.generateBriefing).not.toHaveBeenCalled();
+    expect(body.problem).toBe(note);
+    expect(body.action).toContain("112");
+    expect(body.safetyHazards).toEqual(["chemical"]);
+    expect(body.provenance).toBeUndefined();
+  });
+});

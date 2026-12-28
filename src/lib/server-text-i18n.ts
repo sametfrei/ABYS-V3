@@ -201,6 +201,8 @@ type Rule = [RegExp, (...m: string[]) => string];
 
 /** Sırası önemlidir: uzun/özel kalıplar önce. Her kalıp bir üretici şablonunun karşılığıdır. */
 const RULES: Rule[] = [
+  // Sabit can güvenliği kartının başlığı: önek çevrilir, kullanıcının cümlesi olduğu gibi kalır.
+  [/^Can güvenliği: /g, () => `${t("en", "aiSafety.caseCategory")}: `],
   // --- Ask ABYS KPI cevapları (ask/route.ts, ask-kpi-evidence.ts) ---
   [/^Sorunuzla eşleşen kayıtlı KPI verisi bulunamadı; bu konuda sayısal sonuç üretilmedi\. Kayıtlı KPI'lar: (.+)\.$/g, (_m, list) =>
     `No recorded KPI data matched your question; no numeric result was produced. Registered KPIs: ${list}.`],
@@ -484,6 +486,7 @@ function localizeTr(text: string): string {
 /** Kayıtta Türkçe duran sabit can güvenliği adımı (`safety-steps.ts`). */
 const SAFETY_STEP_KEYS = [
   "aiSafety.stepTitle", "aiSafety.stepAfter", "aiSafety.stepTradeoff",
+  "aiSafety.caseCategory", "aiSafety.caseImpact", "aiSafety.caseConfidence", "aiSafety.caseSource",
   "aiSafety.alertBody", "aiSafety.alertBodyMachine", "aiSafety.alertBodyOther",
 ] as const;
 for (const key of SAFETY_STEP_KEYS) EXACT_EN[t("tr", key)] = t("en", key);

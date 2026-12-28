@@ -598,7 +598,7 @@ function CaseCard({
             )}
           </div>
           <div className="ml-auto sm:ml-0 shrink-0 text-right">
-            <ConfidenceBadge value={c.confidence} />
+            {!c.safetyHazards?.length && <ConfidenceBadge value={c.confidence} />}
             <p className="text-xs text-abys-muted mt-1">
               {expanded ? t(locale, "decisions.collapse") : t(locale, "decisions.expand")}
             </p>
@@ -622,10 +622,10 @@ function CaseCard({
               <TraceButton caseId={c.id} />
             </div>
           )}
-          <ConfidencePanel c={c} calibration={calibration} />
+          {!c.safetyHazards?.length && <ConfidencePanel c={c} calibration={calibration} />}
           <EvidencePanel c={c} defaultOpen={detailByDefault} />
-          <CounterfactualPanel c={c} />
-          {serverMode && <DecisionIntelligencePanel caseId={c.id} hideRecommendation={!!c.safetyHazards?.length} />}
+          {!c.safetyHazards?.length && <CounterfactualPanel c={c} />}
+          {serverMode && !c.safetyHazards?.length && <DecisionIntelligencePanel caseId={c.id} />}
           <CausalPanel c={c} serverMode={serverMode} />
           <OptionsPanel c={c} onDecided={onDecided} />
         </div>

@@ -1,4 +1,5 @@
 import { assessSafety } from "@/lib/ai/assess-safety";
+import { fixedSafetyCase } from "@/lib/safety-steps";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { cookies } from "next/headers";
@@ -182,6 +183,12 @@ export async function POST(req: NextRequest) {
     // Teşhis + seçenekler birden çok model çağrısıdır; token/kredi toplamı
     // hata durumunda da tek model_runs kaydına yazılır.
     const safetyHazards = await assessSafety(provider, data);
+    if (safetyHazards.length > 0) {
+      // Can güvenliğinde kartı model yazmaz (safety-steps.ts); model koşusu ve kalibrasyon da yoktur.
+      const cases = [fixedSafetyCase(data, safetyHazards)];
+      if (session) await insertCases(session.orgId, sector.id, cases);
+      return { cases, providerId: provider.id, persisted: !!session };
+    }
     const outcome = await collectAiUsage(() =>
       provider.analyzeDecisionCases({
         sectorLabel: sector.label,
@@ -190,7 +197,6 @@ export async function POST(req: NextRequest) {
         decisionMemory,
         domainKnowledge,
         data,
-        safetyHazards,
       })
     );
     const usage = outcome.usage;
@@ -222,7 +228,7 @@ export async function POST(req: NextRequest) {
       constraints,
       domainKnowledge,
       decisionMemory,
-    }, { labels: await kpiLabels(session?.orgId), calculations, safetyHazards });
+    }, { labels: await kpiLabels(session?.orgId), calculations });
     const verifiedCases = verified.cases.map((c) => ({ ...c, calculations }));
     // Kapalı döngü: kurumun kendi ölçülmüş sonuçlarıyla güven kalibrasyonu.
     // Ham güven ve Türkçe açıklama payload'da saklanır. Oturumsuz akışta
