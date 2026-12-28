@@ -1,6 +1,6 @@
 import type { SafetyHazard } from "../safety-hazards";
 import type { DecisionReading } from "./decision-reading";
-import type { CalculationReview, ModelCalculations, ProposedCalculation } from "../model-calculations";
+import type { ModelCalculations, ProposedCalculation } from "../model-calculations";
 import type { TextCalculation } from "../text-calculations";
 
 export interface Briefing {
@@ -164,8 +164,8 @@ export interface AiProvider {
   classifySafety?(text: string): Promise<SafetyHazard[]>;
   /** İsteğe bağlı: hangi işlemler gerekiyor? Sonucu model değil kod bulur. */
   proposeCalculations?(text: string): Promise<ProposedCalculation[]>;
-  /** İsteğe bağlı ikinci bakış: yanlış kurulan ve eksik kalan hesaplar. */
-  reviewCalculations?(text: string, proposed: readonly ProposedCalculation[]): Promise<CalculationReview>;
+  /** İsteğe bağlı ikinci soru: karar için eksik kalan hesaplar. Var olanı silemez. */
+  completeCalculations?(text: string, done: string): Promise<ProposedCalculation[]>;
   /** İsteğe bağlı: durumun kısa okuması ve kararın yönü. */
   readDecision?(text: string, results: string): Promise<DecisionReading>;
   /** Optional evidence-bound natural-language synthesis (no new data retrieval). */

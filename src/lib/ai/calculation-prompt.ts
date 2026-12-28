@@ -1,4 +1,4 @@
-import { MAX_MISSING_CALCULATIONS, MAX_MODEL_CALCULATIONS, type CalculationReview, type ProposedCalculation } from "@/lib/model-calculations";
+import { MAX_MISSING_CALCULATIONS, MAX_MODEL_CALCULATIONS, type ProposedCalculation } from "@/lib/model-calculations";
 import { fenceUntrusted } from "./untrusted";
 
 /**
@@ -45,61 +45,46 @@ export const calculationSchema = {
   required: ["hesaplar"],
 };
 
-/** İkinci soru: kurulan hesaplar karara cevap veriyor mu? */
-export function buildCalculationReviewPrompt(text: string, proposed: readonly ProposedCalculation[]): string {
-  const done = proposed.map((entry) => `${entry.name} | ${entry.label} | ${entry.expression} | ${entry.unit}`).join("\n") || "(hesap yazılmadı)";
-  return `Bir işletme sahibinin yazdığı durum için aşağıdaki hesaplar kuruldu. Bu hesapları denetle. Sonucu sen bulma; yalnızca işlemi yaz, sonucu program hesaplayacak.
+/** İkinci soru: karar için eksik kalan son sayı var mı? Var olan hesabı silemez, değiştiremez. */
+export function buildMissingCalculationPrompt(text: string, done: string): string {
+  return `Bir işletme sahibinin yazdığı durum için aşağıdaki hesaplar yapıldı. Kararı belirleyen son sayı bunların arasında yoksa onu bulan işlemi yaz. Varsa boş liste ver. Sonucu sen bulma; yalnızca işlemi yaz, sonucu program hesaplayacak.
 
-yanlis: Adı işlemiyle uyuşmayan hesapların adları (h1 gibi). Emin değilsen yazma. Yanlış sayılanlar:
-- Fiyatı, malın kullanılacağı süre yerine başka bir süreye bölmek.
-- Ay ile günü ya da iki farklı dönemi karıştırmak.
-- Bizde emanet duran parayı alacağımız gibi toplamak.
-- Bir kısmın tutarına toplam demek.
+Yalnızca duruma uyan soruya bak:
+- Gereken ile eldeki: ne kadarı artıyor ya da eksik kalıyor? (gereken - karşılanan)
+- Kazanç: malzeme, ek ücret ve komisyon çıkınca elde ne kalıyor?
+- Bozulacak ya da mevsimi geçecek mal: süre bitene kadar satılan düşülünce ne kadarı elde kalıyor?
+- Pahalı alım: aylık kazanç onu kaç ayda karşılıyor?
+- Farklı uzunlukta dönemler: her birinin aylık ya da günlük ortalaması ne?
+- Saat: başlama saati ve süre toplanınca saat kaçta bitiyor, kapanışı geçiyor mu?
 
-eksik: Karar için gereken son sayı hesaplarda yoksa onu bulan işlemler, en çok ${MAX_MISSING_CALCULATIONS} tane. Hepsi varsa boş bırak. Sırayla bak:
-- Gereken ile eldeki karşılaştırıldı mı, ne kadar kaldığı ya da eksik olduğu bulundu mu?
-- Kazançtan malzeme dahil bütün masraf çıkarıldı mı, elde ne kaldığı bulundu mu?
-- Alınacak mal bozulmadan önce ne kadar satılır, ne kadarı elde kalır?
-- Pahalı alım aylık kazancı kaç ayda karşılıyor?
-- Farklı uzunlukta dönemler aylık ya da günlük ortalamaya çevrildi mi?
-- Kaybedilebilecek tutar bulundu mu?
-
-eksik için kurallar:
-- ad: kullanılmamış yeni ad (e1, e2, ...). ifade içinde önceki adları kullanabilirsin.
+Kurallar:
+- En çok ${MAX_MISSING_CALCULATIONS} işlem. Var olan sonucu başka adla yeniden yazma.
+- ad: kullanılmamış yeni ad (e1, e2, ...). ifade içinde yapılmış hesapların adlarını kullanabilirsin.
 - aciklama: sonucun ne olduğunu söyleyen kısa Türkçe ad.
 - ifade: yalnızca metinde yazan sayılar, önceki adlar, + - * / ve parantez. Binlik ayırıcı kullanma, ondalık için nokta kullan. Yüzde için 100'e böl.
 - birim: TL, adet, gün, ay, saat, kişi, % gibi.
+- Karardan önce gelecek parayı atlama. Taksitin tamamını bugün ödenmiş sayma. Yıllık tutarı yeniden yıla çevirme.
 
 Durum:
 """
 ${fenceUntrusted(text)}
 """
 
-Kurulan hesaplar (ad | açıklama | ifade | birim):
+Yapılan hesaplar (ad | açıklama | işlem = sonuç):
 """
-${fenceUntrusted(done)}
+${fenceUntrusted(done) || "(yok)"}
 """`;
 }
 
-export const calculationReviewSchema = {
+export const missingCalculationSchema = {
   type: "object",
-  properties: { yanlis: { type: "array", maxItems: MAX_MODEL_CALCULATIONS, items: TEXT }, eksik: list(MAX_MISSING_CALCULATIONS) },
-  required: ["yanlis", "eksik"],
+  properties: { hesaplar: list(MAX_MISSING_CALCULATIONS) },
+  required: ["hesaplar"],
 };
 
 /** Liste değilse `null`; alanı eksik satır atlanır. */
 export function parseProposedCalculations(value: unknown): ProposedCalculation[] | null {
-  return parseList((value as { hesaplar?: unknown } | null)?.hesaplar);
-}
-
-export function parseCalculationReview(value: unknown): CalculationReview | null {
-  const { yanlis, eksik } = (value ?? {}) as { yanlis?: unknown; eksik?: unknown };
-  const missing = parseList(eksik);
-  if (!Array.isArray(yanlis) || !missing) return null;
-  return { wrong: yanlis.filter((name): name is string => typeof name === "string"), missing };
-}
-
-function parseList(rows: unknown): ProposedCalculation[] | null {
+  const rows = (value as { hesaplar?: unknown } | null)?.hesaplar;
   if (!Array.isArray(rows)) return null;
   return rows.flatMap((item) => {
     const { ad, aciklama, ifade, birim } = (item ?? {}) as Record<string, unknown>;

@@ -1,7 +1,7 @@
 /**
- * Yerel modelin kurduğu hesapları okunabilir biçimde yazar: ilk hesap, denetim, karta giden son hâl
+ * Yerel modelin kurduğu hesapları okunabilir biçimde yazar: ilk hesap, eksik tamamlama, karta giden son hâl
  * ve öneriden önceki karar okuması.
- * Uygulamanın kendi istemini, denetimini ve hesaplayıcısını kullanır; hiçbir şey kaydetmez, puan vermez.
+ * Uygulamanın kendi istemlerini ve hesaplayıcısını kullanır; hiçbir şey kaydetmez, puan vermez.
  *
  *   OLLAMA_MODEL=gemma4:26b npx tsx scripts/qa/calculation-eval.ts sorular.json
  *
@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { decisionReadingForPrompt, readDecision } from "../../src/lib/ai/decision-reading";
 import { ollamaProvider } from "../../src/lib/ai/providers/ollama";
 import {
-  applyReview, hasNumbersToCalculate, modelCalculationLine, modelCalculationsForPrompt, NO_MODEL_CALCULATIONS, runModelCalculations,
+  hasNumbersToCalculate, modelCalculationLine, modelCalculationsForPrompt, namedResults, NO_MODEL_CALCULATIONS, runModelCalculations, withMissing,
   type ModelCalculations, type ProposedCalculation,
 } from "../../src/lib/model-calculations";
 import { calculateFromText, calculationLine, calculationsForPrompt } from "../../src/lib/text-calculations";
@@ -21,7 +21,7 @@ const shown = (run: ModelCalculations) => run.items.map((item) => modelCalculati
 
 async function main() {
   const rows = JSON.parse(readFileSync(process.argv[2], "utf8")) as { id: number; data: string }[];
-  if (!ollamaProvider.proposeCalculations || !ollamaProvider.reviewCalculations) throw new Error("Bu modelde hesap adımı kapalı.");
+  if (!ollamaProvider.proposeCalculations || !ollamaProvider.completeCalculations) throw new Error("Bu modelde hesap adımı kapalı.");
   const times: number[] = [];
   let failed = 0;
   for (const { id, data } of rows) {
@@ -32,10 +32,10 @@ async function main() {
     try {
       if (!hasNumbersToCalculate(data)) throw new Error("sayı yok, hesap sorulmadı");
       const proposed = await ollamaProvider.proposeCalculations(data);
-      const review = await ollamaProvider.reviewCalculations(data, proposed);
-      last = runModelCalculations(applyReview(proposed, review), data, known);
+      const missing = await ollamaProvider.completeCalculations(data, namedResults(proposed, data));
+      last = runModelCalculations(withMissing(proposed, missing), data, known);
       console.log(`  model   : ${raw(proposed)}\n  ilk kart: ${shown(runModelCalculations(proposed, data, known))}`);
-      console.log(`  yanlış  : ${review.wrong.join(", ") || "-"}\n  eksik   : ${raw(review.missing)}\n  son kart: ${shown(last)}`);
+      console.log(`  eksik   : ${raw(missing)}\n  son kart: ${shown(last)}`);
       if (last.unusedAmounts.length > 0) console.log(`  dışarıda: ${last.unusedAmounts.join(", ")} TL`);
     } catch (err) {
       if (hasNumbersToCalculate(data)) failed += 1;

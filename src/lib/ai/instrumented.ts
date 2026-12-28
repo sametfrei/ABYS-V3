@@ -151,20 +151,20 @@ export function withModelRunLogging(
     };
   }
 
-  if (provider.reviewCalculations) {
-    const original = provider.reviewCalculations.bind(provider);
-    wrapped.reviewCalculations = async (text, proposed) => {
+  if (provider.completeCalculations) {
+    const original = provider.completeCalculations.bind(provider);
+    wrapped.completeCalculations = async (text, done) => {
       const started = now();
-      const outcome = await collectAiUsage(() => original(text, proposed));
+      const outcome = await collectAiUsage(() => original(text, done));
       await logger({
         orgId: context.orgId,
-        taskType: "calculation_review",
+        taskType: "calculation_completion",
         provider: provider.id,
         model: modelForProvider(provider.id),
         policy: activePolicy(),
         latencyMs: Math.max(0, now() - started),
         outputValid: outcome.ok,
-        resultCount: outcome.ok ? outcome.value.missing.length : undefined,
+        resultCount: outcome.ok ? outcome.value.length : undefined,
         actor: context.actor,
         usage: outcome.usage,
       }).catch(() => {});
@@ -251,7 +251,7 @@ export function withModelRunLogging(
  */
 export function withAiGate(provider: AiProvider, context: { orgId: string }, deps: AiGateDeps): AiProvider {
   const gated = { ...provider } as AiProvider;
-  const methods = [...Object.keys(TASK_TYPES), "classifySafety", "proposeCalculations", "reviewCalculations", "readDecision", "answerGroundedQuestion", "generateExecutiveBriefing"] as const;
+  const methods = [...Object.keys(TASK_TYPES), "classifySafety", "proposeCalculations", "completeCalculations", "readDecision", "answerGroundedQuestion", "generateExecutiveBriefing"] as const;
   for (const method of methods) {
     const original = (provider as unknown as Record<string, unknown>)[method];
     if (typeof original !== "function") continue;

@@ -8,14 +8,13 @@ import {
 } from "../safety-prompt";
 import {
   buildCalculationPrompt,
-  buildCalculationReviewPrompt,
-  calculationReviewSchema,
+  buildMissingCalculationPrompt,
   calculationSchema,
-  parseCalculationReview,
+  missingCalculationSchema,
   parseProposedCalculations,
 } from "../calculation-prompt";
 import { buildDecisionReadingPrompt, decisionReadingSchema, parseDecisionReading, type DecisionReading } from "../decision-reading";
-import type { CalculationReview, ProposedCalculation } from "../../model-calculations";
+import type { ProposedCalculation } from "../../model-calculations";
 import type { SafetyHazard } from "@/lib/safety-hazards";
 import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
 import type {
@@ -485,11 +484,11 @@ async function proposeCalculations(text: string): Promise<ProposedCalculation[]>
   return proposed;
 }
 
-async function reviewCalculations(text: string, proposed: readonly ProposedCalculation[]): Promise<CalculationReview> {
-  const prompt = buildCalculationReviewPrompt(text, proposed);
-  const review = parseCalculationReview(parseJson<unknown>(await chat({ prompt, schema: calculationReviewSchema, maxTokens: 700, temperature: 0 })));
-  if (!review) throw new Error("Yerel AI hesap denetimine geçerli cevap vermedi.");
-  return review;
+async function completeCalculations(text: string, done: string): Promise<ProposedCalculation[]> {
+  const prompt = buildMissingCalculationPrompt(text, done);
+  const missing = parseProposedCalculations(parseJson<unknown>(await chat({ prompt, schema: missingCalculationSchema, maxTokens: 500, temperature: 0 })));
+  if (!missing) throw new Error("Yerel AI eksik hesap sorusuna geçerli cevap vermedi.");
+  return missing;
 }
 
 async function readDecision(text: string, results: string): Promise<DecisionReading> {
@@ -534,8 +533,8 @@ export const ollamaProvider: AiProvider = {
   get proposeCalculations() {
     return CALCULATION_MODELS.includes(MODEL()) ? proposeCalculations : undefined;
   },
-  get reviewCalculations() {
-    return CALCULATION_MODELS.includes(MODEL()) ? reviewCalculations : undefined;
+  get completeCalculations() {
+    return CALCULATION_MODELS.includes(MODEL()) ? completeCalculations : undefined;
   },
   get readDecision() {
     return CALCULATION_MODELS.includes(MODEL()) ? readDecision : undefined;

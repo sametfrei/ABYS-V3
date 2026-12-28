@@ -31,12 +31,6 @@ export interface ModelCalculations {
   unusedAmounts: number[];
 }
 
-/** İkinci bakış: hangi hesabın adı işlemiyle uyuşmuyor, karar için hangi sayı eksik? */
-export interface CalculationReview {
-  wrong: string[];
-  missing: ProposedCalculation[];
-}
-
 export const NO_MODEL_CALCULATIONS: ModelCalculations = { items: [], unusedAmounts: [] };
 export const MAX_MODEL_CALCULATIONS = 6;
 /** Denetimin ekleyebileceği eksik hesap. */
@@ -57,7 +51,7 @@ const CONSTANTS: [RegExp, number[]][] = [
 ];
 /** "üçü", "ikişer", "beşinin" sayıdır; "altında", "ondan" değildir. */
 const DIGIT_WORDS = ["iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"].map(
-  (word, index) => [new RegExp(`(?<!\\p{L})${word.replace(/t$/, "[td]")}(?:ş?[ae]r|s[iı]|[iıuü](?:n[iıuü]n?)?)?(?!\\p{L})`, "u"), index + 2] as const
+  (word, index) => [new RegExp(`(?<!\\p{L})${word.replace(/t$/, "[td]")}(?:ş?[ae]r|[td][ae]|s[iı]|[iıuü](?:n[iıuü]n?)?)?(?!\\p{L})`, "u"), index + 2] as const
 );
 
 const clean = (value: number) => Number(value.toFixed(2));
@@ -246,7 +240,7 @@ export function runModelCalculations(
       const label = cleanLabel(entry.label, allowed);
       const result = clean(run.value);
       if (run.operations === 0 || !unit || !label || already.has(Math.abs(result))) continue;
-      if (items.some((item) => item.expression === run.expression)) continue;
+      if (items.some((item) => item.expression === run.expression || (Math.abs(item.result) === Math.abs(result) && lower(item.unit) === lower(unit)))) continue;
       items.push({ label, expression: run.expression, result, unit });
       run.used.forEach((value) => used.add(value));
     } catch {
@@ -279,13 +273,31 @@ export function modelCalculationsForPrompt(calculations: ModelCalculations): str
   );
 }
 
-/** Denetimin yanlış bulduğu hesap ve ona dayananlar düşer; eksik hesaplar sona eklenir. */
-export function applyReview(proposed: readonly ProposedCalculation[], review: CalculationReview): ProposedCalculation[] {
-  const wrong = new Set(review.wrong.map((name) => name.trim()));
-  const names = new Set(proposed.map((entry) => entry.name.trim()));
-  return [
-    ...proposed.slice(0, MAX_MODEL_CALCULATIONS).filter((entry) => !wrong.has(entry.name.trim())),
-    // Aynı adla gelen ek hesap ilkini geçersiz kılmasın.
-    ...review.missing.slice(0, MAX_MISSING_CALCULATIONS).filter((entry) => !names.has(entry.name.trim())),
-  ];
+/**
+ * İkinci soruda gelen eksik hesaplar sona eklenir. Modele silme yetkisi verilmez: denemede
+ * kararın dayandığı doğru hesapları da sildi (Aralık 2026). Elemeyi yalnızca kod yapar.
+ */
+export function withMissing(proposed: readonly ProposedCalculation[], missing: readonly ProposedCalculation[]): ProposedCalculation[] {
+  const first = proposed.slice(0, MAX_MODEL_CALCULATIONS);
+  const names = new Set(first.map((entry) => entry.name.trim()));
+  // Aynı adla gelen ek hesap ilkini geçersiz kılmasın.
+  return [...first, ...missing.slice(0, MAX_MISSING_CALCULATIONS).filter((entry) => !names.has(entry.name.trim()))];
+}
+
+/** İkinci soruya giden liste: yalnızca koddan geçen hesaplar, adı ve sonucuyla. */
+export function namedResults(proposed: readonly ProposedCalculation[], source: string): string {
+  const facts = readSource(source);
+  const names = new Map<string, Named>();
+  return proposed.slice(0, MAX_MODEL_CALCULATIONS).flatMap((entry) => {
+    const name = entry.name.trim();
+    try {
+      const run = evaluate(entry.expression, facts, names);
+      const label = cleanLabel(entry.label, facts.allowed);
+      if (names.has(name) || !label) return [];
+      names.set(name, { value: run.value, unit: lower(entry.unit.trim()) || null, used: run.used });
+      return [`${name} | ${label} | ${entry.expression} = ${clean(run.value)} ${entry.unit}`];
+    } catch {
+      return [];
+    }
+  }).join("\n");
 }
