@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 process.env.ABYS_DB_DIR = "/tmp/abys-decision-cases-validation-unused";
 
 const mocks = vi.hoisted(() => ({
+  proposeCalculations: vi.fn(),
   generateBriefing: vi.fn(),
   analyzeDecisionCases: vi.fn(),
   insertCases: vi.fn(),
@@ -51,6 +52,7 @@ vi.mock("@/lib/ai/provider", () => ({
     id: "test-provider",
     generateBriefing: mocks.generateBriefing,
     analyzeDecisionCases: mocks.analyzeDecisionCases,
+    proposeCalculations: mocks.proposeCalculations,
   }),
 }));
 
@@ -122,6 +124,7 @@ const oneCase = {
 beforeEach(() => {
   mocks.generateBriefing.mockReset().mockResolvedValue(briefings);
   mocks.analyzeDecisionCases.mockReset().mockResolvedValue([oneCase]);
+  mocks.proposeCalculations.mockReset().mockResolvedValue([]);
   mocks.insertCases.mockReset().mockResolvedValue([]);
   mocks.logModelRun.mockReset().mockResolvedValue(undefined);
 });
@@ -307,6 +310,26 @@ describe("POST /api/decision-cases — girdi doğrulaması", () => {
     expect(params.domainKnowledge).toMatch(/^REFERANS HESAPLAR[^\n]*\n- Stok yaklaşık 14,1 gün yeter/);
     const saved = mocks.insertCases.mock.lastCall?.[2];
     expect(saved[0].calculations).toEqual([{ kind: "stockCover", values: { stock: 1200, daily: 85, days: 14.1 } }]);
+  });
+
+  it("modelin kurduğu işlem kodda hesaplanır, modele hazır gider, karta ve analize yazılır", async () => {
+    const data = "Vitrin dolabını 90.000 TL'ye sattık, 35.000 TL aldık.";
+    mocks.proposeCalculations.mockResolvedValue([
+      { name: "h1", label: "Kalan alacak", expression: "90000 - 35000", unit: "TL" },
+      { name: "h2", label: "Uydurma", expression: "90000 - 1234", unit: "TL" },
+    ]);
+    const expected = { items: [{ label: "Kalan alacak", expression: "90000 - 35000", result: 55000, unit: "TL" }], unusedAmounts: [] };
+    expect((await decisionCasesPOST(post("/api/decision-cases", { data }))).status).toBe(200);
+    expect(mocks.analyzeDecisionCases.mock.lastCall?.[0].domainKnowledge).toContain("- Kalan alacak: 90.000 - 35.000 = 55.000 TL");
+    expect(mocks.insertCases.mock.lastCall?.[2][0].modelCalculations).toEqual(expected);
+    const analysis = await analyzePOST(post("/api/analyze", { roleId: "ceo", scenario: data }));
+    expect((await analysis.json()).modelCalculations).toEqual(expected);
+    expect(mocks.generateBriefing.mock.lastCall?.[0].scenario).toContain("= 55.000 TL");
+  });
+
+  it("can güvenliğinde hesap sorulmaz", async () => {
+    await decisionCasesPOST(post("/api/decision-cases", { data: "Mutfakta gaz kokusu var, 90.000 TL'lik sipariş ve 35.000 TL'lik ödeme bekliyor." }));
+    expect(mocks.proposeCalculations).not.toHaveBeenCalled();
   });
 
   it("oturum varsa istemci decisionMemory'si yok sayılır", async () => {

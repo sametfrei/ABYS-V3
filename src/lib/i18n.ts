@@ -2444,6 +2444,9 @@ export type ShellKey =
   | "aiSafety.missingNumbers"
   | "calc.title"
   | "calc.note"
+  | "calc.modelTitle"
+  | "calc.modelNote"
+  | "calc.unused"
   | "calc.stockCover"
   | "calc.stockGap"
   | "calc.stockSlack"
@@ -6903,6 +6906,12 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "Yalnızca metninizdeki sayılarla hesaplandı. Metinde geçmeyen gelir, gider ve stok hareketleri dahil değildir.",
     en: "Calculated only from the numbers in your text. Income, costs and stock movements not mentioned there are not included.",
   },
+  "calc.modelTitle": { tr: "Kararla ilgili hesaplar", en: "Calculations for this decision" },
+  "calc.modelNote": {
+    tr: "İşlemi yapay zekâ kurdu, sonucu ABYS hesapladı. Karar vermeden önce işlemin durumunuza uyduğuna bakın.",
+    en: "The AI set up the calculation and ABYS worked out the result. Check that it fits your situation before you decide.",
+  },
+  "calc.unused": { tr: "Bu hesaplara girmeyen tutar: {amounts}", en: "Amount not used in these calculations: {amounts}" },
   "calc.stockCover": {
     tr: "Stok yaklaşık {days} gün yeter ({stock} ÷ {daily}).",
     en: "Stock lasts about {days} days ({stock} ÷ {daily}).",

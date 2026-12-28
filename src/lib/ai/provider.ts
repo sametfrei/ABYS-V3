@@ -1,4 +1,5 @@
 import type { SafetyHazard } from "../safety-hazards";
+import type { ModelCalculations, ProposedCalculation } from "../model-calculations";
 import type { TextCalculation } from "../text-calculations";
 
 export interface Briefing {
@@ -97,6 +98,8 @@ export interface AiDecisionCase {
   safetyHazards?: SafetyHazard[];
   /** Sunucu yazar (model değil): kullanıcının metnindeki sayılardan kodun yaptığı hesaplar. */
   calculations?: TextCalculation[];
+  /** Sunucu yazar: işlemi model kurdu, sonucu kod hesapladı. */
+  modelCalculations?: ModelCalculations;
 }
 
 export interface AnalyzeCasesParams {
@@ -156,6 +159,8 @@ export interface AiProvider {
   analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecisionCase[]>;
   /** İsteğe bağlı: metinde insan için tehlike var mı? Yalnızca tanır, tavsiye vermez. */
   classifySafety?(text: string): Promise<SafetyHazard[]>;
+  /** İsteğe bağlı: hangi işlemler gerekiyor? Sonucu model değil kod bulur. */
+  proposeCalculations?(text: string): Promise<ProposedCalculation[]>;
   /** Optional evidence-bound natural-language synthesis (no new data retrieval). */
   answerGroundedQuestion?(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer>;
   /**

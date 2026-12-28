@@ -4,6 +4,8 @@ import { markAiDraft } from "@/lib/ai/provenance";
 import { numbersMissingFromSource } from "@/lib/ai/number-claims";
 import { assessSafety } from "@/lib/ai/assess-safety";
 import { fixedSafetyBriefing } from "@/lib/safety-steps";
+import { assessCalculations } from "@/lib/ai/assess-calculations";
+import { modelCalculationsForPrompt } from "@/lib/model-calculations";
 import { calculateFromText, calculationsForPrompt } from "@/lib/text-calculations";
 import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumented";
 import { getRole } from "@/lib/roles";
@@ -83,13 +85,15 @@ export async function POST(req: NextRequest) {
       : await getGatedAnonymousProvider();
     // Hesabı kod yapar; model hazır değeri görür ve yalnızca açıklar.
     const calculations = calculateFromText(scenario);
-    const source = [scenario, calculationsForPrompt(calculations)].filter(Boolean).join("\n\n");
     const safetyHazards = await assessSafety(provider, scenario);
     if (safetyHazards.length > 0) {
       // Can güvenliğinde metni model yazmaz; AI taslağı işareti de konmaz.
       const fixed = fixedSafetyBriefing(scenario, safetyHazards, parsed.data.locale ?? "tr");
       return NextResponse.json({ ...fixed, numbersToCheck: [], safetyHazards, calculations: [] });
     }
+    const modelCalculations = await assessCalculations(provider, scenario, calculations);
+    const source = [scenario, calculationsForPrompt(calculations), modelCalculationsForPrompt(modelCalculations)]
+      .filter(Boolean).join("\n\n");
     const briefing = await provider.generateBriefing({
       roleLabel: role.label,
       roleFocus: role.focus,
@@ -106,6 +110,7 @@ export async function POST(req: NextRequest) {
       }),
       safetyHazards,
       calculations,
+      modelCalculations,
     };
     return NextResponse.json(markAiDraft(checked, provider.id));
   } catch (err) {

@@ -1,0 +1,232 @@
+import { parseLocaleNumber } from "@/lib/ai/number-claims";
+import type { Locale } from "@/lib/i18n";
+import type { TextCalculation } from "@/lib/text-calculations";
+
+/**
+ * Modelin yazdığı işlemi kodun hesaplaması.
+ *
+ * Neden: 40 soruluk kör denemede yerel modele işlemi yazdırıp sonucu koda buldurmak
+ * sayı doğruluğunu 47'den 60'a (80 üzerinden) çıkardı ve para yönü hatasını sıfırladı
+ * (Aralık 2026). Model hâlâ yanlış işlem kurabiliyor; bu yüzden sonuç ekranda her
+ * zaman işlemiyle birlikte durur ve burada şüpheli işlem gösterilmek yerine elenir.
+ */
+export interface ProposedCalculation {
+  name: string;
+  label: string;
+  expression: string;
+  unit: string;
+}
+
+export interface ModelCalculation {
+  label: string;
+  /** Adları yerine değerleri yazılmış işlem: "90000 - 35000". */
+  expression: string;
+  result: number;
+  unit: string;
+}
+
+export interface ModelCalculations {
+  items: ModelCalculation[];
+  /** Metinde TL olarak yazan ama hiçbir işleme girmeyen tutarlar. */
+  unusedAmounts: number[];
+}
+
+export const NO_MODEL_CALCULATIONS: ModelCalculations = { items: [], unusedAmounts: [] };
+export const MAX_MODEL_CALCULATIONS = 6;
+
+const SCALE: Record<string, number> = { bin: 1e3, milyon: 1e6, milyar: 1e9 };
+const NUMBER = /(?<![\d.,])(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar)(?!\p{L}))?(\s*['’]?\s*(?:er |ar )?(?:tl|₺|lira))?/gu;
+/** Metinde yazmasa da anlamı sabit olan sayılar; yalnızca konusu geçiyorsa. */
+const CONSTANTS: [RegExp, number[]][] = [
+  [/(?<!\p{L})(?:gün|hafta)/u, [7]],
+  [/(?<!\p{L})(?:gün|ay(?:da|lık|lar|ı|ın)?(?!\p{L}))/u, [28, 29, 30, 31]],
+  [/(?<!\p{L})(?:yıl|sene|ay(?:da|lık|lar|ı|ın)?(?!\p{L}))/u, [12]],
+  [/(?<!\p{L})(?:yıl|sene)/u, [365]],
+  [/(?<!\p{L})(?:gram|gr|ml|mililitre)(?!\p{L})/u, [1000]],
+  // "yarın" bir tarihtir, "yarısı" ikiye bölmektir.
+  [/(?<!\p{L})yarı(?:sı\p{L}*|ya|yı)?(?!\p{L})/u, [2, 0.5]],
+  [/(?<!\p{L})çeyre[kğ]/u, [4, 0.25]],
+];
+/** "üçü", "ikişer", "beşinin" sayıdır; "altında", "ondan" değildir. */
+const DIGIT_WORDS = ["iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"].map(
+  (word, index) => [new RegExp(`(?<!\\p{L})${word.replace(/t$/, "[td]")}(?:ş?[ae]r|s[iı]|[iıuü](?:n[iıuü]n?)?)?(?!\\p{L})`, "u"), index + 2] as const
+);
+
+const clean = (value: number) => Number(value.toFixed(2));
+const clean4 = (value: number) => Number(value.toFixed(4));
+const lower = (text: string) => text.toLocaleLowerCase("tr-TR");
+
+function readSource(source: string): { allowed: Set<number>; amounts: number[]; count: number } {
+  const text = lower(source);
+  const allowed = new Set([1, 100]);
+  const amounts: number[] = [];
+  let count = 0;
+  for (const match of text.matchAll(NUMBER)) {
+    const plain = parseLocaleNumber(match[1], "tr");
+    if (plain === null) continue;
+    count += 1;
+    const value = plain * (SCALE[match[2]] ?? 1);
+    allowed.add(value);
+    if (match[3] && !amounts.includes(value)) amounts.push(value);
+    if (/(?:%|yüzde)\s*$/u.test(text.slice(0, match.index)) || text[(match.index ?? 0) + match[0].length] === "%") {
+      for (const share of [plain / 100, 1 - plain / 100, 1 + plain / 100]) allowed.add(clean4(share));
+    }
+  }
+  for (const [pattern, values] of CONSTANTS) if (pattern.test(text)) values.forEach((value) => allowed.add(value));
+  for (const [pattern, value] of DIGIT_WORDS) if (pattern.test(text)) allowed.add(value);
+  if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
+  return { allowed, amounts, count };
+}
+
+/** Hesap sorusu sormaya değer mi: en az iki sayı olmalı. */
+export const hasNumbersToCalculate = (source: string) => readSource(source).count >= 2;
+
+interface Value { value: number; unit: string | null }
+interface Named extends Value { used: Set<number> }
+
+/** Yalnızca sayı, önceki ad, + - * / ve parantez. Tanınmayan her şey hatadır; `eval` yoktur. */
+function evaluate(expression: string, allowed: ReadonlySet<number>, names: ReadonlyMap<string, Named>) {
+  const tokens = expression.match(/\d+(?:\.\d+)?|[\p{L}_][\p{L}\d_]*|[+\-*/()]|\S/gu) ?? [];
+  if (tokens.length === 0 || tokens.length > 40) throw new Error("uzunluk");
+  const used = new Set<number>();
+  const shown: string[] = [];
+  let at = 0;
+  let operations = 0;
+
+  function atom(): Value {
+    const token = tokens[at++];
+    if (token === "(") {
+      shown.push("(");
+      const inner = sum();
+      if (tokens[at++] !== ")") throw new Error("parantez");
+      shown.push(")");
+      return inner;
+    }
+    if (token === undefined) throw new Error("eksik");
+    if (token === "-") {
+      shown.push("-");
+      const inner = atom();
+      return { value: -inner.value, unit: inner.unit };
+    }
+    if (/^\d/.test(token)) {
+      // "30.000" otuz mu otuz bin mi belli değil; kural binlik ayırıcıyı yasaklar.
+      if (/\.\d{3}$/.test(token)) throw new Error("ayırıcı");
+      const value = Number(token);
+      if (!allowed.has(value)) throw new Error("metinde yok");
+      used.add(value);
+      shown.push(token);
+      return { value, unit: null };
+    }
+    const named = names.get(token);
+    if (!named) throw new Error("tanımsız ad");
+    named.used.forEach((value) => used.add(value));
+    const value = clean(named.value);
+    shown.push(value < 0 ? `(${value})` : String(value));
+    return { value: named.value, unit: named.unit };
+  }
+
+  function product(): Value {
+    let left = atom();
+    while (tokens[at] === "*" || tokens[at] === "/") {
+      const operator = tokens[at++];
+      shown.push(operator);
+      operations += 1;
+      const right = atom();
+      if (operator === "/" && right.value <= 0) throw new Error("payda");
+      if (right.value === 1) throw new Error("etkisiz işlem");
+      left = { value: operator === "*" ? left.value * right.value : left.value / right.value, unit: null };
+    }
+    return left;
+  }
+
+  function sum(): Value {
+    let left = product();
+    while (tokens[at] === "+" || tokens[at] === "-") {
+      const operator = tokens[at++];
+      shown.push(operator);
+      operations += 1;
+      const right = product();
+      // TL ile adet, aylık ile tek seferlik toplanmaz.
+      if (left.unit && right.unit && left.unit !== right.unit) throw new Error("birim");
+      left = { value: operator === "+" ? left.value + right.value : left.value - right.value, unit: left.unit ?? right.unit };
+    }
+    return left;
+  }
+
+  const { value } = sum();
+  if (at !== tokens.length || !Number.isFinite(value) || Math.abs(value) > 1e12) throw new Error("geçersiz");
+  return { value, used, operations, expression: shown.join(" ").replace(/\( /g, "(").replace(/ \)/g, ")") };
+}
+
+function cleanLabel(label: string, allowed: ReadonlySet<number>): string | null {
+  // "(eksiyse zarar)" açıklamasını model ters yazabiliyor; işaret zaten sonuçta görünür.
+  const text = label.replace(/\([^)]*eksi[^)]*\)?/giu, "").replace(/[\p{C}"`<>#*|]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!text) return null;
+  // Adın içine metinde olmayan sayı (ör. modelin kendi tahmini) yazılamaz.
+  for (const match of lower(text).matchAll(NUMBER)) {
+    const value = parseLocaleNumber(match[1], "tr");
+    if (value === null || !allowed.has(value * (SCALE[match[2]] ?? 1))) return null;
+  }
+  return text;
+}
+
+/** Güvenilir olmayan işlem ve ona dayanan bütün işlemler elenir; hiçbiri kalmazsa boş döner. */
+export function runModelCalculations(
+  proposed: readonly ProposedCalculation[],
+  source: string,
+  known: readonly TextCalculation[] = []
+): ModelCalculations {
+  const { allowed, amounts } = readSource(source);
+  const already = new Set(known.flatMap((calculation) => Object.values(calculation.values)));
+  const names = new Map<string, Named>();
+  const taken = new Set<string>();
+  const items: ModelCalculation[] = [];
+  const used = new Set<number>();
+  for (const entry of proposed.slice(0, MAX_MODEL_CALCULATIONS)) {
+    const name = entry.name.trim();
+    // Aynı ad iki kez verilirse hangisinin kastedildiği belli değildir.
+    if (taken.has(name)) {
+      names.delete(name);
+      continue;
+    }
+    taken.add(name);
+    try {
+      const run = evaluate(entry.expression, allowed, names);
+      const unit = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
+      if (unit === "%" && !/(?<!\d)100(?!\d)/.test(entry.expression)) continue;
+      names.set(name, { value: run.value, unit: lower(unit) || null, used: run.used });
+      const label = cleanLabel(entry.label, allowed);
+      const result = clean(run.value);
+      if (run.operations === 0 || !unit || !label || already.has(Math.abs(result))) continue;
+      if (items.some((item) => item.expression === run.expression)) continue;
+      items.push({ label, expression: run.expression, result, unit });
+      run.used.forEach((value) => used.add(value));
+    } catch {
+      // Ad tanımsız kalır; ona dayanan işlemler de elenir.
+    }
+  }
+  if (items.length === 0) return NO_MODEL_CALCULATIONS;
+  known.forEach((calculation) => Object.values(calculation.values).forEach((value) => used.add(value)));
+  return { items, unusedAmounts: amounts.filter((amount) => !used.has(amount)) };
+}
+
+export function formatAmount(value: number, locale: Locale): string {
+  return new Intl.NumberFormat(locale === "en" ? "en-US" : "tr-TR", { maximumFractionDigits: 2 }).format(value).replace("-", "−");
+}
+
+/** "Kalan alacak: 90.000 − 35.000 = 55.000 TL" */
+export function modelCalculationLine(calculation: ModelCalculation, locale: Locale): string {
+  const expression = calculation.expression
+    .replace(/\d+(?:\.\d+)?/g, (digits) => new Intl.NumberFormat(locale === "en" ? "en-US" : "tr-TR", { maximumFractionDigits: 4 }).format(Number(digits)))
+    .replace(/-/g, "−").replace(/\*/g, "×").replace(/\//g, "÷");
+  const result = formatAmount(calculation.result, locale);
+  return `${calculation.label}: ${expression} = ${calculation.unit === "%" ? (locale === "en" ? `${result}%` : `%${result}`) : `${result} ${calculation.unit}`.trim()}`;
+}
+
+export function modelCalculationsForPrompt(calculations: ModelCalculations): string {
+  if (calculations.items.length === 0) return "";
+  return (
+    "REFERANS HESAPLAR (operasyonel veriden kod tarafından hesaplandı, doğrudan alıntılanabilir):\n" +
+    calculations.items.map((item) => `- ${modelCalculationLine(item, "tr").replace(/−/g, "-")}`).join("\n")
+  );
+}

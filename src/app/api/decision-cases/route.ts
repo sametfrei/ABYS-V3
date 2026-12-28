@@ -11,6 +11,8 @@ import { NO_CONSTRAINTS_TEXT, verifyDecisionCases } from "@/lib/ai/verify-cases"
 import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 import { kpiLabelsForDefinitions } from "@/lib/ai/definition-labels";
 import type { KpiLabel } from "@/lib/ai/number-claims";
+import { assessCalculations } from "@/lib/ai/assess-calculations";
+import { modelCalculationsForPrompt } from "@/lib/model-calculations";
 import { calculateFromText, calculationsForPrompt } from "@/lib/text-calculations";
 import { getSession } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -138,7 +140,6 @@ export async function POST(req: NextRequest) {
   // Kullanıcının sayılarından yapılan hesaplar sektör paketinin önüne konur: model
   // hesabı kendisi yapmaz, hazır değeri alıntılar; sayı doğrulaması da bunları kaynak sayar.
   const calculations = calculateFromText(data);
-  const domainKnowledge = [calculationsForPrompt(calculations), buildKnowledgeBlock(sector.id)].filter(Boolean).join("\n\n");
   if (!session) {
     // Oturumsuz erişim varsayılan olarak kapalıdır — yalnızca ABYS_PUBLIC_DEMO=1
     // ile açık deneme akışı için geri açılır (bkz. src/lib/public-demo.ts).
@@ -189,6 +190,12 @@ export async function POST(req: NextRequest) {
       if (session) await insertCases(session.orgId, sector.id, cases);
       return { cases, providerId: provider.id, persisted: !!session };
     }
+    const modelCalculations = await assessCalculations(provider, data, calculations);
+    const domainKnowledge = [
+      calculationsForPrompt(calculations),
+      modelCalculationsForPrompt(modelCalculations),
+      buildKnowledgeBlock(sector.id),
+    ].filter(Boolean).join("\n\n");
     const outcome = await collectAiUsage(() =>
       provider.analyzeDecisionCases({
         sectorLabel: sector.label,
@@ -229,7 +236,7 @@ export async function POST(req: NextRequest) {
       domainKnowledge,
       decisionMemory,
     }, { labels: await kpiLabels(session?.orgId), calculations });
-    const verifiedCases = verified.cases.map((c) => ({ ...c, calculations }));
+    const verifiedCases = verified.cases.map((c) => ({ ...c, calculations, modelCalculations }));
     // Kapalı döngü: kurumun kendi ölçülmüş sonuçlarıyla güven kalibrasyonu.
     // Ham güven ve Türkçe açıklama payload'da saklanır. Oturumsuz akışta
     // kurum yoktur; güven değiştirilmez.

@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { SafetyAlert, SafetyNote } from "@/components/AiSafety";
 import { TextCalculations } from "@/components/TextCalculations";
 import { detectSafetyHazards, type SafetyHazard } from "@/lib/safety-hazards";
+import { modelCalculationLine, type ModelCalculations } from "@/lib/model-calculations";
 import { calculateFromText, calculationLine, type TextCalculation } from "@/lib/text-calculations";
 import type { AbysProfile } from "@/lib/profile";
 import type { RoleId } from "@/lib/roles";
@@ -123,6 +124,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
     numbersToCheck?: string[];
     safetyHazards?: SafetyHazard[];
     calculations?: TextCalculation[];
+    modelCalculations?: ModelCalculations;
   } | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -172,6 +174,9 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
           ...(result.calculations?.length
             ? [`${t(locale, "calc.title")}: ${result.calculations.map((c) => calculationLine(c, locale)).join(" ")}`]
             : []),
+          ...(result.modelCalculations?.items.length
+            ? [`${t(locale, "calc.modelTitle")}: ${result.modelCalculations.items.map((c) => modelCalculationLine(c, locale)).join("; ")}. ${t(locale, "calc.modelNote")}`]
+            : []),
           ...(result.safetyHazards?.length ? [t(locale, "aiSafety.alertTitle")] : []),
           t(locale, "aiSafety.note"),
           t(locale, "aiSafety.checkNumbers"),
@@ -213,9 +218,9 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
           <SafetyAlert hazards={hazards} locale={locale} />
         </div>
       )}
-      {calculations.length > 0 && (
+      {(calculations.length > 0 || (result?.modelCalculations?.items.length ?? 0) > 0) && (
         <div className="mb-4">
-          <TextCalculations calculations={calculations} locale={locale} />
+          <TextCalculations calculations={calculations} model={result?.modelCalculations} locale={locale} />
         </div>
       )}
 
