@@ -2468,6 +2468,7 @@ export type ShellKey =
   | "calc.cashAfterLeft"
   | "calc.cashExpectedGap"
   | "calc.cashExpectedLeft"
+  | "calc.cashExpectedLate"
   | "analysis.noProfile"
   | "analysis.subtitle"
   | "analysis.calc.fieldRequired"
@@ -6991,6 +6992,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "calc.cashExpectedLeft": {
     tr: "Beklenen {expected} TL zamanında gelirse para {total} TL olur ({cash} + {expected}); {due} TL ödenince {left} TL kalır.",
     en: "If the expected TRY {expected} arrives in time, cash becomes TRY {total} ({cash} + {expected}); TRY {left} remains after paying TRY {due}.",
+  },
+  "calc.cashExpectedLate": {
+    tr: "Beklenen {expected} TL ödemeden sonra gelirse {due} TL ödeme günü {left} TL eksik kalır (elde {cash} TL).",
+    en: "If the expected TRY {expected} arrives after the payment, you are TRY {left} short on the day TRY {due} is due (TRY {cash} in hand).",
   },
   "calc.cashAfterLeft": {
     tr: "İndirimli tahsilatla para {total} TL olur ({cash} + {net}); {due} TL ödenince {left} TL kalır.",

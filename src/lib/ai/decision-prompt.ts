@@ -256,7 +256,7 @@ TEŞHİS:
 - Başlık: ${diagnosis.title ?? "bilinmiyor"}
 - Önem derecesi: ${diagnosis.severity ?? "bilinmiyor"}
 - İş etkisi: ${diagnosis.businessImpact ?? "bilinmiyor"}
-- Güven: %${diagnosis.confidence ?? 0} — ${diagnosis.confidenceRationale ?? "bilinmiyor"}
+- Dayanak: ${diagnosis.confidenceRationale ?? "bilinmiyor"}
 - Kanıtlar:
 ${evidenceSummary}
 - Karşı senaryo (aksiyon alınmazsa): ${counterfactualNarrative} (${counterfactualTimeHorizon} ufkunda, beklenen etki: ${counterfactualProjectedImpact})

@@ -43,10 +43,16 @@ describe("doğru hesaplar", () => {
   });
   it("ödemeden önce beklenen para sayılmadan eksik denmez", () => {
     const text = "Pazartesi 48.000 TL kira ödeyeceğiz. Kasada 30.000 TL var, cumartesi 11.000 TL havale gelecek.";
-    expect(kinds(text)).toEqual(["cashExpectedGap"]);
+    expect(kinds(text)).toEqual(["cashExpectedGap", "cashExpectedLate"]);
     expect(value(text, "cashExpectedGap", "left")).toBe(7_000);
     expect(calculationLine(calculateFromText(text)[0], "tr")).toContain("zamanında gelirse para 41.000 TL olur");
     expect(value("Bankada 30.000 TL var, 20.000 TL kart tahsilatı girecek, 48.000 TL ödememiz var.", "cashExpectedLeft", "left")).toBe(2_000);
+  });
+  it("para ödemeden sonra gelecekse ödeme günündeki açık da yazılır", () => {
+    const text = "Kasada 17.500 TL var. Çarşamba 29.000 TL kira ödeyeceğiz, perşembe 22.000 TL tahsilat gelecek.";
+    expect(value(text, "cashExpectedLate", "left")).toBe(11_500);
+    expect(calculationsForPrompt(calculateFromText(text))).toContain("ödeme günü 11.500 TL eksik kalır (elde 17.500 TL)");
+    expect(kinds("Kasada 30.000 TL var, 9.000 TL tahsilat gelecek, 20.000 TL kira ödeyeceğiz.")).toEqual(["cashExpectedLeft"]);
   });
 });
 

@@ -84,6 +84,24 @@ describe("şüpheli işlem elenir", () => {
     const [item] = runModelCalculations([step("a", "4000 - 35000", "TL", "Stok açığı (eksiyse yeterli)")], SALE).items;
     expect(modelCalculationLine(item, "tr")).toBe("Stok açığı: 4.000 − 35.000 = −31.000 TL");
   });
+  it("ay ile gün karışınca hesap gösterilmez", () => {
+    const text = "Aylık 450 TL tasarruf için 8.100 TL'lik cihaz alacağız.";
+    expect(results(text, step("a", "8100 / 450 / 30", "gün"))).toEqual([]);
+    expect(results(text, step("a", "8100 / 450", "ay"), step("b", "450 / 30"))).toEqual([18, 15]);
+    expect(results("30 kutu, 12 raf, 7.200 TL", step("a", "7200 / 30 / 12"))).toEqual([20]);
+  });
+  it("elimizdeki depozito alacak gibi toplanmaz", () => {
+    const text = "Elimizde 14.500 TL depozitosu var, 9.200 TL borcunu ödemedi, 1.300 TL hasar bıraktı.";
+    expect(results(text, step("a", "14500 + 9200"), step("b", "a - 1300"))).toEqual([]);
+    expect(results(text, step("a", "14500 - 9200 - 1300"), step("b", "9200 + 1300"))).toEqual([4000, 10_500]);
+    expect(results("Ev sahibinde 14.500 TL depozitomuz var, 9.200 TL de alacağımız var.", step("a", "14500 + 9200"))).toEqual([23_700]);
+  });
+  it("hesap adı değişken gibi ya da yarım kalmış parantezle yazılmaz", () => {
+    const label = (text: string) => runModelCalculations([step("a", "90000 - 35000", "TL", text)], SALE).items[0].label;
+    expect(label("indirimli_fiyat")).toBe("İndirimli fiyat");
+    expect(label("Aradaki fark (ilk seçenek daha kârlıysa pozitif")).toBe("Aradaki fark");
+    expect(label(`Teslimden önce müşteriden istenecek kalan ödeme tutarı ve bunun ${"x".repeat(5)} (kargo ve montaj bedeli dahil)`)).not.toContain("(");
+  });
   it("ABYS'in kendi hesabını tekrarlamaz", () => {
     const text = "Kasada 30.000 TL var, 48.000 TL ödeyeceğiz.";
     expect(runModelCalculations([step("a", "30000 - 48000")], text, calculateFromText(text))).toEqual(NO_MODEL_CALCULATIONS);

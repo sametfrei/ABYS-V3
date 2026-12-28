@@ -56,8 +56,27 @@ const clean = (value: number) => Number(value.toFixed(2));
 const clean4 = (value: number) => Number(value.toFixed(4));
 const lower = (text: string) => text.toLocaleLowerCase("tr-TR");
 
-function readSource(source: string): { allowed: Set<number>; amounts: number[]; count: number } {
+/** Elimizde duran emanet para: "elimizde 24.000 TL depozitosu var". Bizim alacağımız gibi toplanmaz. */
+const HELD = /(?<!\p{L})(?:elimizde|bizde)(?!\p{L})[^.!?\n\d]{0,30}(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar))?\s*(?:tl|₺|lira)\p{L}*\s+(?:depozito|kapora|avans|emanet)(?:su|sı|ları|u|ı)?(?!\p{L})/gu;
+const TIME_CONSTANTS = [7, 12, 28, 29, 30, 31, 365];
+
+interface Source {
+  allowed: Set<number>;
+  /** Metinde rakamla yazan sayılar; sabitler dahil değildir. */
+  stated: Set<number>;
+  held: Set<number>;
+  amounts: number[];
+  count: number;
+}
+
+function readSource(source: string): Source {
   const text = lower(source);
+  const stated = new Set<number>();
+  const held = new Set<number>();
+  for (const match of text.matchAll(HELD)) {
+    const plain = parseLocaleNumber(match[1], "tr");
+    if (plain !== null) held.add(plain * (SCALE[match[2]] ?? 1));
+  }
   const allowed = new Set([1, 100]);
   const amounts: number[] = [];
   let count = 0;
@@ -67,6 +86,7 @@ function readSource(source: string): { allowed: Set<number>; amounts: number[]; 
     count += 1;
     const value = plain * (SCALE[match[2]] ?? 1);
     allowed.add(value);
+    stated.add(value);
     if (match[3] && !amounts.includes(value)) amounts.push(value);
     if (/(?:%|yüzde)\s*$/u.test(text.slice(0, match.index)) || text[(match.index ?? 0) + match[0].length] === "%") {
       for (const share of [plain / 100, 1 - plain / 100, 1 + plain / 100]) allowed.add(clean4(share));
@@ -75,17 +95,17 @@ function readSource(source: string): { allowed: Set<number>; amounts: number[]; 
   for (const [pattern, values] of CONSTANTS) if (pattern.test(text)) values.forEach((value) => allowed.add(value));
   for (const [pattern, value] of DIGIT_WORDS) if (pattern.test(text)) allowed.add(value);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
-  return { allowed, amounts, count };
+  return { allowed, stated, held, amounts, count };
 }
 
 /** Hesap sorusu sormaya değer mi: en az iki sayı olmalı. */
 export const hasNumbersToCalculate = (source: string) => readSource(source).count >= 2;
 
-interface Value { value: number; unit: string | null }
+interface Value { value: number; unit: string | null; held?: boolean; timeConstant?: boolean }
 interface Named extends Value { used: Set<number> }
 
 /** Yalnızca sayı, önceki ad, + - * / ve parantez. Tanınmayan her şey hatadır; `eval` yoktur. */
-function evaluate(expression: string, allowed: ReadonlySet<number>, names: ReadonlyMap<string, Named>) {
+function evaluate(expression: string, { allowed, stated, held }: Source, names: ReadonlyMap<string, Named>) {
   const tokens = expression.match(/\d+(?:\.\d+)?|[\p{L}_][\p{L}\d_]*|[+\-*/()]|\S/gu) ?? [];
   if (tokens.length === 0 || tokens.length > 40) throw new Error("uzunluk");
   const used = new Set<number>();
@@ -115,7 +135,7 @@ function evaluate(expression: string, allowed: ReadonlySet<number>, names: Reado
       if (!allowed.has(value)) throw new Error("metinde yok");
       used.add(value);
       shown.push(token);
-      return { value, unit: null };
+      return { value, unit: null, held: held.has(value), timeConstant: TIME_CONSTANTS.includes(value) && !stated.has(value) };
     }
     const named = names.get(token);
     if (!named) throw new Error("tanımsız ad");
@@ -127,6 +147,8 @@ function evaluate(expression: string, allowed: ReadonlySet<number>, names: Reado
 
   function product(): Value {
     let left = atom();
+    let divisions = 0;
+    let timeDivision = false;
     while (tokens[at] === "*" || tokens[at] === "/") {
       const operator = tokens[at++];
       shown.push(operator);
@@ -134,6 +156,12 @@ function evaluate(expression: string, allowed: ReadonlySet<number>, names: Reado
       const right = atom();
       if (operator === "/" && right.value <= 0) throw new Error("payda");
       if (right.value === 1) throw new Error("etkisiz işlem");
+      // "21.600 ÷ 600 ÷ 30 = 1,2 gün": ay sonucu güne çevrilirken bölünmüş; hangisi istendiği belli değil.
+      if (operator === "/") {
+        divisions += 1;
+        timeDivision ||= right.timeConstant === true;
+      }
+      if (divisions > 1 && timeDivision) throw new Error("çift bölme");
       left = { value: operator === "*" ? left.value * right.value : left.value / right.value, unit: null };
     }
     return left;
@@ -148,6 +176,7 @@ function evaluate(expression: string, allowed: ReadonlySet<number>, names: Reado
       const right = product();
       // TL ile adet, aylık ile tek seferlik toplanmaz.
       if (left.unit && right.unit && left.unit !== right.unit) throw new Error("birim");
+      if (operator === "+" && (left.held || right.held) && left.value > 0 && right.value > 0) throw new Error("emanet para");
       left = { value: operator === "+" ? left.value + right.value : left.value - right.value, unit: left.unit ?? right.unit };
     }
     return left;
@@ -160,7 +189,10 @@ function evaluate(expression: string, allowed: ReadonlySet<number>, names: Reado
 
 function cleanLabel(label: string, allowed: ReadonlySet<number>): string | null {
   // "(eksiyse zarar)" açıklamasını model ters yazabiliyor; işaret zaten sonuçta görünür.
-  const text = label.replace(/\([^)]*eksi[^)]*\)?/giu, "").replace(/[\p{C}"`<>#*|]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  const words = label.replace(/\([^)]*(?:eksi|pozitif|negatif|değilse)[^)]*\)?/giu, "").replace(/[\p{C}"`<>#*|_]/gu, " ").replace(/\s+/g, " ").trim();
+  // Uzun ad kesilince kapanmayan parantez kalmasın; model bazen adı değişken gibi yazar.
+  const cut = words.slice(0, 80).replace(/\s*\([^)]*$/u, "").trim();
+  const text = cut.charAt(0).toLocaleUpperCase("tr-TR") + cut.slice(1);
   if (!text) return null;
   // Adın içine metinde olmayan sayı (ör. modelin kendi tahmini) yazılamaz.
   for (const match of lower(text).matchAll(NUMBER)) {
@@ -176,7 +208,8 @@ export function runModelCalculations(
   source: string,
   known: readonly TextCalculation[] = []
 ): ModelCalculations {
-  const { allowed, amounts } = readSource(source);
+  const facts = readSource(source);
+  const { allowed, amounts } = facts;
   const already = new Set(known.flatMap((calculation) => Object.values(calculation.values)));
   const names = new Map<string, Named>();
   const taken = new Set<string>();
@@ -191,7 +224,7 @@ export function runModelCalculations(
     }
     taken.add(name);
     try {
-      const run = evaluate(entry.expression, allowed, names);
+      const run = evaluate(entry.expression, facts, names);
       const unit = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
       if (unit === "%" && !/(?<!\d)100(?!\d)/.test(entry.expression)) continue;
       names.set(name, { value: run.value, unit: lower(unit) || null, used: run.used });
