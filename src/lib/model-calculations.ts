@@ -33,8 +33,8 @@ export interface ModelCalculations {
 
 export const NO_MODEL_CALCULATIONS: ModelCalculations = { items: [], unusedAmounts: [] };
 export const MAX_MODEL_CALCULATIONS = 6;
-/** Denetimin ekleyebileceği eksik hesap. */
-export const MAX_MISSING_CALCULATIONS = 3;
+/** İkinci soruda eklenebilecek eksik hesap. */
+export const MAX_MISSING_CALCULATIONS = 2;
 
 const SCALE: Record<string, number> = { bin: 1e3, milyon: 1e6, milyar: 1e9 };
 const NUMBER = /(?<![\d.,])(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar)(?!\p{L}))?(\s*['’]?\s*(?:er |ar )?(?:tl|₺|lira))?/gu;
@@ -61,6 +61,10 @@ const lower = (text: string) => text.toLocaleLowerCase("tr-TR");
 /** Elimizde duran emanet para: "elimizde 24.000 TL depozitosu var". Bizim alacağımız gibi toplanmaz. */
 const HELD = /(?<!\p{L})(?:elimizde|bizde)(?!\p{L})[^.!?\n\d]{0,30}(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar))?\s*(?:tl|₺|lira)\p{L}*\s+(?:depozito|kapora|avans|emanet)(?:su|sı|ları|u|ı)?(?!\p{L})/gu;
 const AFTERNOON = /(?<!\p{L})(?:öğlen|öğleden sonra|akşam|akşamüstü)\s+(?:saat\s+)?(\d{1,2})(?![\d.,]*\d)(?=\s*['’]|\s*(?:ile|ve|-|–)\s*\d|[.:]\d{2})/gu;
+/** "6 alana 1 bedava": bir takım 7 adettir. */
+const FREE_WITH = /(?<![\d.,])(\d{1,4})\s*(?:\p{L}+\s+)?alana\s+(\d{1,3})\s*(?:\p{L}+\s+)?(?:bedava|hediye|ücretsiz)/gu;
+/** "yılda 45 gün kullanıyoruz": yıllık masraf 365'e değil, kullanılan güne bölünür. */
+const DAYS_USED = /(?<!\p{L})(?:yılda|senede)\s+(?:yaklaşık\s+|toplam\s+)?\d{1,3}\s+gün/u;
 const TIME_CONSTANTS = [7, 12, 28, 29, 30, 31, 365];
 
 interface Source {
@@ -103,6 +107,8 @@ function readSource(source: string): Source {
   }
   // "öğlen 1'de çıkıyor" 13'tür; "akşam 5" 17'dir.
   for (const match of text.matchAll(AFTERNOON)) if (Number(match[1]) < 12) allowed.add(Number(match[1]) + 12);
+  for (const match of text.matchAll(FREE_WITH)) allowed.add(Number(match[1]) + Number(match[2]));
+  if (DAYS_USED.test(text) && !stated.has(365)) allowed.delete(365);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
   return { allowed, stated, held, amounts, count };
 }

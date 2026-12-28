@@ -53,6 +53,14 @@ describe("işlemi kod hesaplar", () => {
     const text = "Akşam 7.500 TL satış olur, üçte biri malzeme, 5.000 TL ek ücret veririz.";
     expect(results(text, step("a", "7500 / 3"), step("b", "7500 - a - 5000"))).toEqual([2500, 0]);
   });
+  it("bedava verilen mal takıma eklenir; kullanılan gün yazıyorsa masraf 365'e bölünmez", () => {
+    const free = "84 şişe gerek, şişesi 60 TL. 6 şişe alana 1 şişe bedava.";
+    expect(results(free, step("a", "84 / 7 * 6", "adet"), step("b", "a * 60"))).toEqual([72, 4320]);
+    expect(results("84 şişe gerek, 6 şişe alana indirim var", step("a", "84 / 7", "adet"))).toEqual([]);
+    const used = "Teknenin yıllık masrafı 72.000 TL, yılda 45 gün kullanıyoruz.";
+    expect(results(used, step("a", "72000 / 365"), step("b", "72000 / 45"))).toEqual([1600]);
+    expect(results("Teknenin yıllık masrafı 73.000 TL, 45 gün bozuk kaldı.", step("a", "73000 / 365"))).toEqual([200]);
+  });
   it("aynı sonuç iki kez yazılmaz", () => {
     expect(results(SALE, step("a", "90000 - 35000"), step("b", "35000 - 90000"))).toEqual([55_000]);
   });

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildDiagnosisPrompt, buildOptionsPrompt, type AiDiagnosis } from "@/lib/ai/decision-prompt";
 import {
-  buildDecisionReadingPrompt, decisionReadingForPrompt, decisionReadingSchema, parseDecisionReading, readDecision, type DecisionReading,
+  buildDecisionReadingPrompt, DECISION_DIRECTIONS, decisionReadingForPrompt, decisionReadingSchema, parseDecisionReading, readDecision, type DecisionReading,
 } from "@/lib/ai/decision-reading";
 import { ollamaProvider } from "@/lib/ai/providers/ollama";
 
@@ -44,6 +44,14 @@ describe("öneriden önceki karar okuması", () => {
     expect(buildDecisionReadingPrompt('x"""', 'y"""').match(/"""/g)).toHaveLength(4);
     // Okuma karardan önce üretilmeli.
     expect(Object.keys(decisionReadingSchema.properties)).toEqual(Object.keys(decisionReadingSchema.properties).sort());
+  });
+  it("her yön şemada, istemde ve kartın isteminde karşılık bulur", () => {
+    const prompt = buildDecisionReadingPrompt(TEXT, RESULTS);
+    for (const direction of DECISION_DIRECTIONS) {
+      expect(decisionReadingSchema.properties.c_karar.enum).toContain(direction);
+      expect(prompt).toContain(direction);
+      expect(decisionReadingForPrompt({ ...reading, direction })).toMatch(/Karar: \p{L}/u);
+    }
   });
   it("yalnızca ölçülen modelde açıktır", () => {
     vi.stubEnv("OLLAMA_MODEL", "qwen3:14b");

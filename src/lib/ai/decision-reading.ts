@@ -9,7 +9,9 @@ import { fenceUntrusted } from "./untrusted";
  * Neden: kör okumalarda hata çoğu kez teşhiste başlıyordu. Model elde kalan malı "bitecek" sanıyor,
  * yeten makineye yenisini aldırıyordu; seçenek istemine eklenen uzun kurallar bunu düzeltmedi.
  */
-export const DECISION_DIRECTIONS = ["yap", "yapma", "sartla_yap", "ertele", "once_bilgi_al", "karsi_tarafla_gorus"] as const;
+export const DECISION_DIRECTIONS = [
+  "yap", "yapma", "sartla_yap", "kucuk_yap", "hemen_duzelt", "ertele", "once_bilgi_al", "karsi_tarafla_gorus",
+] as const;
 
 export interface DecisionReading {
   situation: string;
@@ -22,6 +24,8 @@ const DIRECTION_TEXT: Record<DecisionReading["direction"], string> = {
   yap: "yap",
   yapma: "yapma",
   sartla_yap: "şu şartla yap",
+  kucuk_yap: "daha küçük ya da sınırlı yap",
+  hemen_duzelt: "sorunu hemen düzelt",
   ertele: "ertele",
   once_bilgi_al: "önce eksik bilgiyi öğren",
   karsi_tarafla_gorus: "önce karşı tarafla görüş",
@@ -36,11 +40,15 @@ export function buildDecisionReadingPrompt(text: string, results: string): strin
 - d_ilk_adim: Bugün atılacak ilk adım, tek cümle. Kararı belirleyen sayıyı içinde yaz.
 
 Kararın yönü:
-- Hesap zarar, sıfır kazanç ya da cezadan küçük tasarruf gösteriyorsa: yapma ya da ertele.
+- Hesap zarar, sıfır kazanç ya da cezadan küçük tasarruf gösteriyorsa: yapma.
+- Bozulan, kaçan ya da her gün zarar yazan bir şey varsa: hemen_duzelt. Miktar fazlaysa: kucuk_yap.
+- ertele yalnızca beklenen belli bir gün ya da para varsa seçilir; neyin beklendiğini d_ilk_adim içinde yaz.
 - Eldeki yetiyorsa yenisini aldırma. Elde fazla kalacak malı yeniden sipariş ettirme.
-- Hesap iyi sonuç gösteriyorsa sorun uydurma: yap.
+- Sahibi bir şeyi yapıp yapmamayı soruyor ve hesap iyi sonuç veriyorsa sorun uydurma: yap.
+- "İyi mi?" diye soruyor ama karşılaştıracak önceki dönem yoksa: once_bilgi_al. Müşterinin gelmemesi ya da azalması iyi sonuç değildir.
 - Yetişmeyecekse saati son andan geriye say; daha erken başlat.
 - Kesinti, suçlama ve işten çıkarma öncesinde nedenini öğrenmek gerekir: once_bilgi_al.
+- Hesabın sonucu doğrudur ama adı yanlış konmuş olabilir. Ad metinle çelişiyorsa metne uy: "duruyor, kaldı, ödenmedi" gibi sözler esastır.
 - Metinde ve hesaplarda olmayan sayı yazma.
 
 Durum:

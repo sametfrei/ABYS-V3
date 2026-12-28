@@ -55,12 +55,15 @@ Yalnızca duruma uyan soruya bak:
 - Bozulacak ya da mevsimi geçecek mal: süre bitene kadar satılan düşülünce ne kadarı elde kalıyor?
 - Pahalı alım: aylık kazanç onu kaç ayda karşılıyor?
 - Farklı uzunlukta dönemler: her birinin aylık ya da günlük ortalaması ne?
-- Saat: başlama saati ve süre toplanınca saat kaçta bitiyor, kapanışı geçiyor mu?
+- Saat: söz verilen ya da kapanış saatinden bütün süreleri çıkar; en geç kaçta başlanmalı?
+- Elimizdeki depozito ya da kapora: karşı tarafın bütün borçlarını topla, depozitodan çıkar; ne iade edilir?
+- Bugünkü ödeme: kasadaki para ile bugün gelecek para toplamından bugünkü ve yarınki ödemeleri çıkar.
+- Yılın bir bölümünde kullanılan şey: yıllık masrafı kullanılan güne böl, kiralama günlüğüyle karşılaştır.
 
 Kurallar:
-- En çok ${MAX_MISSING_CALCULATIONS} işlem. Var olan sonucu başka adla yeniden yazma.
+- En çok ${MAX_MISSING_CALCULATIONS} işlem. Emin değilsen yazma. Var olan sonucu başka adla yeniden yazma.
 - ad: kullanılmamış yeni ad (e1, e2, ...). ifade içinde yapılmış hesapların adlarını kullanabilirsin.
-- aciklama: sonucun ne olduğunu söyleyen kısa Türkçe ad.
+- aciklama: sonucun ne olduğunu söyleyen kısa Türkçe ad. Alınandan duranı çıkarmak satılanı verir, kalanı değil.
 - ifade: yalnızca metinde yazan sayılar, önceki adlar, + - * / ve parantez. Binlik ayırıcı kullanma, ondalık için nokta kullan. Yüzde için 100'e böl.
 - birim: TL, adet, gün, ay, saat, kişi, % gibi.
 - Karardan önce gelecek parayı atlama. Taksitin tamamını bugün ödenmiş sayma. Yıllık tutarı yeniden yıla çevirme.

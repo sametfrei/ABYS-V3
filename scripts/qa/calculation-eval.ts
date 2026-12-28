@@ -8,7 +8,7 @@
  * Dosya: [{"id": 1, "data": "metin"}]. Sınav soruları bu herkese açık depoya konmaz.
  */
 import { readFileSync } from "node:fs";
-import { decisionReadingForPrompt, readDecision } from "../../src/lib/ai/decision-reading";
+import { decisionReadingForPrompt, readDecision, type DecisionReading } from "../../src/lib/ai/decision-reading";
 import { ollamaProvider } from "../../src/lib/ai/providers/ollama";
 import {
   hasNumbersToCalculate, modelCalculationLine, modelCalculationsForPrompt, namedResults, NO_MODEL_CALCULATIONS, runModelCalculations, withMissing,
@@ -42,8 +42,10 @@ async function main() {
       console.log(`  hesap   : ${err instanceof Error ? err.message : String(err)}`);
     }
     const results = [calculationsForPrompt(known), modelCalculationsForPrompt(last)].filter(Boolean).join("\n\n");
-    const block = decisionReadingForPrompt(await readDecision(ollamaProvider, data, results));
-    console.log(`  okuma   : ${block.split("\n").slice(2, -1).join(" / ") || "yok (cevap geçersiz ya da uydurma sayı var)"}`);
+    let answer: DecisionReading | null = null;
+    const capture = async (text: string, known: string) => (answer = await ollamaProvider.readDecision!(text, known));
+    const block = decisionReadingForPrompt(await readDecision({ readDecision: capture }, data, results));
+    console.log(`  okuma   : ${block.split("\n").slice(2, -1).join(" / ") || `kullanılmadı: ${answer ? JSON.stringify(answer) : "geçersiz cevap"}`}`);
     times.push(Date.now() - started);
   }
   times.sort((a, b) => a - b);
