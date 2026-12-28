@@ -12,6 +12,7 @@ import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 import { kpiLabelsForDefinitions } from "@/lib/ai/definition-labels";
 import type { KpiLabel } from "@/lib/ai/number-claims";
 import { assessCalculations } from "@/lib/ai/assess-calculations";
+import { customerRoleForPrompt } from "@/lib/customer-role";
 import { decisionReadingForPrompt, readDecision } from "@/lib/ai/decision-reading";
 import { modelCalculationsForPrompt } from "@/lib/model-calculations";
 import { calculateFromText, calculationsForPrompt } from "@/lib/text-calculations";
@@ -192,7 +193,7 @@ export async function POST(req: NextRequest) {
       return { cases, providerId: provider.id, persisted: !!session };
     }
     const modelCalculations = await assessCalculations(provider, data, calculations);
-    const results = [calculationsForPrompt(calculations), modelCalculationsForPrompt(modelCalculations)].filter(Boolean).join("\n\n");
+    const results = [customerRoleForPrompt(data), calculationsForPrompt(calculations), modelCalculationsForPrompt(modelCalculations)].filter(Boolean).join("\n\n");
     // Okuma model metnidir; sayı denetiminin kaynakları (domainKnowledge) arasına konmaz.
     const decisionReading = decisionReadingForPrompt(await readDecision(provider, data, results));
     const domainKnowledge = [

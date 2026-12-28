@@ -493,7 +493,7 @@ async function completeCalculations(text: string, done: string): Promise<Propose
 
 async function readDecision(text: string, results: string): Promise<DecisionReading> {
   const prompt = buildDecisionReadingPrompt(text, results);
-  const reading = parseDecisionReading(parseJson<unknown>(await chat({ prompt, schema: decisionReadingSchema, maxTokens: 500, temperature: 0 })));
+  const reading = parseDecisionReading(parseJson<unknown>(await chat({ prompt, schema: decisionReadingSchema, maxTokens: 400, temperature: 0 })));
   if (!reading) throw new Error("Yerel AI karar okumasına geçerli cevap vermedi.");
   return reading;
 }
