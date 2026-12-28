@@ -14,6 +14,7 @@ import {
   parseCalculationReview,
   parseProposedCalculations,
 } from "../calculation-prompt";
+import { buildDecisionReadingPrompt, decisionReadingSchema, parseDecisionReading, type DecisionReading } from "../decision-reading";
 import type { CalculationReview, ProposedCalculation } from "../../model-calculations";
 import type { SafetyHazard } from "@/lib/safety-hazards";
 import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
@@ -491,6 +492,13 @@ async function reviewCalculations(text: string, proposed: readonly ProposedCalcu
   return review;
 }
 
+async function readDecision(text: string, results: string): Promise<DecisionReading> {
+  const prompt = buildDecisionReadingPrompt(text, results);
+  const reading = parseDecisionReading(parseJson<unknown>(await chat({ prompt, schema: decisionReadingSchema, maxTokens: 400, temperature: 0 })));
+  if (!reading) throw new Error("Yerel AI karar okumasına geçerli cevap vermedi.");
+  return reading;
+}
+
 async function answerGroundedQuestion(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer> {
   if (params.evidence.length === 0) {
     throw new Error("Ask ABYS LLM sentezi için doğrulanmış kanıt bulunamadı.");
@@ -528,6 +536,9 @@ export const ollamaProvider: AiProvider = {
   },
   get reviewCalculations() {
     return CALCULATION_MODELS.includes(MODEL()) ? reviewCalculations : undefined;
+  },
+  get readDecision() {
+    return CALCULATION_MODELS.includes(MODEL()) ? readDecision : undefined;
   },
   answerGroundedQuestion,
   generateExecutiveBriefing,

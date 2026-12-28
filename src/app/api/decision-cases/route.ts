@@ -12,6 +12,7 @@ import { listDefinitions } from "@/lib/db/repos/kpi-registry";
 import { kpiLabelsForDefinitions } from "@/lib/ai/definition-labels";
 import type { KpiLabel } from "@/lib/ai/number-claims";
 import { assessCalculations } from "@/lib/ai/assess-calculations";
+import { decisionReadingForPrompt, readDecision } from "@/lib/ai/decision-reading";
 import { modelCalculationsForPrompt } from "@/lib/model-calculations";
 import { calculateFromText, calculationsForPrompt } from "@/lib/text-calculations";
 import { getSession } from "@/lib/auth/core";
@@ -191,9 +192,11 @@ export async function POST(req: NextRequest) {
       return { cases, providerId: provider.id, persisted: !!session };
     }
     const modelCalculations = await assessCalculations(provider, data, calculations);
+    const results = [calculationsForPrompt(calculations), modelCalculationsForPrompt(modelCalculations)].filter(Boolean).join("\n\n");
+    // Okuma model metnidir; sayı denetiminin kaynakları (domainKnowledge) arasına konmaz.
+    const decisionReading = decisionReadingForPrompt(await readDecision(provider, data, results));
     const domainKnowledge = [
-      calculationsForPrompt(calculations),
-      modelCalculationsForPrompt(modelCalculations),
+      results,
       buildKnowledgeBlock(sector.id),
     ].filter(Boolean).join("\n\n");
     const outcome = await collectAiUsage(() =>
@@ -203,6 +206,7 @@ export async function POST(req: NextRequest) {
         constraints,
         decisionMemory,
         domainKnowledge,
+        decisionReading,
         data,
       })
     );

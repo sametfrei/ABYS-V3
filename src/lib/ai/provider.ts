@@ -1,4 +1,5 @@
 import type { SafetyHazard } from "../safety-hazards";
+import type { DecisionReading } from "./decision-reading";
 import type { CalculationReview, ModelCalculations, ProposedCalculation } from "../model-calculations";
 import type { TextCalculation } from "../text-calculations";
 
@@ -110,6 +111,8 @@ export interface AnalyzeCasesParams {
   /** Sektör bilgi paketi: eşikler, katsayılar, kodda hesaplanmış referans değerler. */
   domainKnowledge: string;
   data: string;
+  /** Öneriden önce sorulan kısa okuma (decision-reading.ts); hazır istem bloğu. */
+  decisionReading?: string;
 }
 
 export interface GroundedEvidenceItem {
@@ -163,6 +166,8 @@ export interface AiProvider {
   proposeCalculations?(text: string): Promise<ProposedCalculation[]>;
   /** İsteğe bağlı ikinci bakış: yanlış kurulan ve eksik kalan hesaplar. */
   reviewCalculations?(text: string, proposed: readonly ProposedCalculation[]): Promise<CalculationReview>;
+  /** İsteğe bağlı: durumun kısa okuması ve kararın yönü. */
+  readDecision?(text: string, results: string): Promise<DecisionReading>;
   /** Optional evidence-bound natural-language synthesis (no new data retrieval). */
   answerGroundedQuestion?(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer>;
   /**

@@ -165,7 +165,7 @@ export const decisionCasesJsonSchema = {
  * küçültüp kesilme riskini yapısal olarak azaltır.
  */
 function buildContextBlocks(params: AnalyzeCasesParams) {
-  const { riskCategories, constraints, decisionMemory, domainKnowledge } = params;
+  const { riskCategories, constraints, decisionMemory, domainKnowledge, decisionReading } = params;
 
   const categoriesDesc = riskCategories
     .map((rc) => `- ${rc.id} (${rc.label}) — izlenen sinyaller: ${rc.sources.join(", ")}`)
@@ -179,7 +179,9 @@ function buildContextBlocks(params: AnalyzeCasesParams) {
     ? `\nSEKTÖR BİLGİ PAKETİ (eşikler, katsayılar ve kod tarafından hesaplanmış referans değerler — sayısal etki/maliyet ifadelerinde SADECE buradaki değerleri ve operasyonel verideki sayıları kullan):\n${domainKnowledge}\n`
     : "";
 
-  return { categoriesDesc, memoryBlock, knowledgeBlock, constraints };
+  const readingBlock = decisionReading ? `\n${decisionReading}\n` : "";
+
+  return { categoriesDesc, memoryBlock, knowledgeBlock, readingBlock, constraints };
 }
 
 /**
@@ -216,7 +218,7 @@ export interface AiOptionsResult {
 
 export function buildDiagnosisPrompt(params: AnalyzeCasesParams): string {
   const { sectorLabel, data } = params;
-  const { categoriesDesc, memoryBlock, knowledgeBlock, constraints } = buildContextBlocks(params);
+  const { categoriesDesc, memoryBlock, knowledgeBlock, readingBlock, constraints } = buildContextBlocks(params);
 
   return `Sen ABYS Intelligence'ın karar motorusun. Sektör: ${sectorLabel}.
 Görevin: aşağıdaki gerçek operasyonel veriyi analiz edip TEK bir karar vakasının TEŞHİSİNİ üretmek. Bu ilk aşama — aksiyon seçenekleri AYRI bir aşamada üretilecek, ŞİMDİ SEÇENEK YAZMA.
@@ -241,7 +243,7 @@ KURALLAR:
 9. severity: critical (hemen müdahale) / warning (yakın takip) / info (bilgi) / healthy (sağlıklı).
 10. ${MONEY_DIRECTION_RULE}
 11. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 4 kanıt, en fazla 2 varsayım. SEÇENEK/AKSİYON ÜRETME — bu aşamanın kapsamı dışında, ayrı bir çağrıda üretilecek.
-
+${readingBlock}
 OPERASYONEL VERİ:
 """
 ${fenceUntrusted(data)}
@@ -250,7 +252,7 @@ ${fenceUntrusted(data)}
 
 export function buildOptionsPrompt(params: AnalyzeCasesParams, diagnosis: AiDiagnosis): string {
   const { sectorLabel, data } = params;
-  const { knowledgeBlock, memoryBlock, constraints } = buildContextBlocks(params);
+  const { knowledgeBlock, memoryBlock, readingBlock, constraints } = buildContextBlocks(params);
 
   const evidenceSummary =
     (diagnosis.evidence ?? []).map((e) => `- [${e.reliability}] ${e.source}: ${e.fact}`).join("\n") ||
@@ -290,8 +292,8 @@ KURALLAR:
 6. Tüm metinler Türkçe olacak.
 7. ${MONEY_DIRECTION_RULE}
 8. ${DECISION_RULE}
-9. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 3 seçenek (biri kısıta takılan uygulanamaz örnek olsun). Toplam çıktıyı kompakt tut.
-
+9. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 3 seçenek; uygulanamaz bir seçeneği yalnızca kullanıcının aklına gelebilecek gerçek bir yolsa yaz. Toplam çıktıyı kompakt tut.
+${readingBlock}
 OPERASYONEL VERİ (referans için):
 """
 ${fenceUntrusted(data)}

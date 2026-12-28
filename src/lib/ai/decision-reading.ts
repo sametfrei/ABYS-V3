@@ -1,0 +1,106 @@
+import type { AiProvider } from "@/lib/ai/provider";
+import { numbersMissingFromSource } from "@/lib/ai/number-claims";
+import { logSafeServerError } from "@/lib/server-diagnostics";
+import { fenceUntrusted } from "./untrusted";
+
+/**
+ * Öneriden önce tek kısa soru: durum ne, karar hangi yönde?
+ *
+ * Neden: kör okumalarda hata çoğu kez teşhiste başlıyordu. Model elde kalan malı "bitecek" sanıyor,
+ * yeten makineye yenisini aldırıyordu; seçenek istemine eklenen uzun kurallar bunu düzeltmedi.
+ */
+export const DECISION_DIRECTIONS = ["yap", "yapma", "sartla_yap", "ertele", "once_bilgi_al", "karsi_tarafla_gorus"] as const;
+
+export interface DecisionReading {
+  situation: string;
+  otherParty: string;
+  direction: (typeof DECISION_DIRECTIONS)[number];
+  firstStep: string;
+}
+
+const DIRECTION_TEXT: Record<DecisionReading["direction"], string> = {
+  yap: "yap",
+  yapma: "yapma",
+  sartla_yap: "şu şartla yap",
+  ertele: "ertele",
+  once_bilgi_al: "önce eksik bilgiyi öğren",
+  karsi_tarafla_gorus: "önce karşı tarafla görüş",
+};
+
+export function buildDecisionReadingPrompt(text: string, results: string): string {
+  return `Bir işletme sahibi aşağıdaki durumu yazdı. Öneri yazma; yalnızca durumu doğru oku ve kararın yönünü söyle.
+
+- a_durum: Ne oluyor, sahibinin önündeki karar ne? Tek kısa cümle. Neyin elde kalacağını ya da biteceğini, neyin yettiğini ya da yetmediğini, kimin kime borçlu olduğunu hesap sonuçlarına bakarak yaz.
+- b_karsi_taraf: Kiminle ne konuşulmalı? Para, mal veya imza el değiştirmeden önce alınacak şart ya da izin; söz tutulamayacaksa verilecek haber; geri istenecek mal ya da para. Karşı taraf yoksa "yok" yaz.
+- c_karar: ${DECISION_DIRECTIONS.join(" | ")}
+- d_ilk_adim: Bugün atılacak ilk adım, tek cümle. Kararı belirleyen sayıyı içinde yaz.
+
+Kararın yönü:
+- Hesap zarar, sıfır kazanç ya da cezadan küçük tasarruf gösteriyorsa: yapma ya da ertele.
+- Eldeki yetiyorsa yenisini aldırma. Elde fazla kalacak malı yeniden sipariş ettirme.
+- Hesap iyi sonuç gösteriyorsa sorun uydurma: yap.
+- Yetişmeyecekse saati son andan geriye say; daha erken başlat.
+- Kesinti, suçlama ve işten çıkarma öncesinde nedenini öğrenmek gerekir: once_bilgi_al.
+- Metinde ve hesaplarda olmayan sayı yazma.
+
+Durum:
+"""
+${fenceUntrusted(text)}
+"""
+
+Programın hesapladığı sonuçlar:
+"""
+${fenceUntrusted(results) || "(hesap yok)"}
+"""`;
+}
+
+// Alan adları alfabetik: bazı sürümler alanları bu sırayla üretiyor, okuma karardan önce gelmeli.
+export const decisionReadingSchema = {
+  type: "object",
+  properties: {
+    a_durum: { type: "string", maxLength: 240 },
+    b_karsi_taraf: { type: "string", maxLength: 200 },
+    c_karar: { type: "string", enum: [...DECISION_DIRECTIONS] },
+    d_ilk_adim: { type: "string", maxLength: 240 },
+  },
+  required: ["a_durum", "b_karsi_taraf", "c_karar", "d_ilk_adim"],
+};
+
+const cleanText = (value: string) => value.replace(/[\p{C}"`<>#*|]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 240);
+
+export function parseDecisionReading(value: unknown): DecisionReading | null {
+  const { a_durum, b_karsi_taraf, c_karar, d_ilk_adim } = (value ?? {}) as Record<string, unknown>;
+  if (typeof a_durum !== "string" || typeof b_karsi_taraf !== "string" || typeof d_ilk_adim !== "string") return null;
+  const direction = DECISION_DIRECTIONS.find((item) => item === c_karar);
+  const reading = { situation: cleanText(a_durum), otherParty: cleanText(b_karsi_taraf), firstStep: cleanText(d_ilk_adim) };
+  if (!direction || !reading.situation || !reading.firstStep) return null;
+  return { ...reading, direction };
+}
+
+/** Okuma model metnidir: uydurma sayı içeriyorsa kullanılmaz, istemde veri olarak durur. */
+export async function readDecision(
+  provider: Pick<AiProvider, "readDecision">,
+  text: string,
+  results: string
+): Promise<DecisionReading | null> {
+  if (!provider.readDecision) return null;
+  try {
+    const reading = await provider.readDecision(text, results);
+    const claimed = [reading.situation, reading.otherParty, reading.firstStep];
+    return numbersMissingFromSource(claimed, [text, results]).length > 0 ? null : reading;
+  } catch (err) {
+    logSafeServerError("ai-decision-reading", err);
+    return null;
+  }
+}
+
+export function decisionReadingForPrompt(reading: DecisionReading | null): string {
+  if (!reading) return "";
+  const other = /^yok\.?$/iu.test(reading.otherParty) ? "" : reading.otherParty;
+  return `ÖN OKUMA (durum ve kararın yönü; teşhis bununla çelişmesin, 1. seçenek bu yönde olsun. Operasyonel veri ya da REFERANS HESAPLAR ile çelişirse onlar geçerlidir):
+"""
+Durum: ${reading.situation}
+Karar: ${DIRECTION_TEXT[reading.direction]}
+İlk adım: ${reading.firstStep}${other ? `\nKarşı taraf: ${other}` : ""}
+"""`;
+}
