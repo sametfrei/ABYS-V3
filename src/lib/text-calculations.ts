@@ -17,7 +17,7 @@ export const CALCULATION_KINDS = [
   "priceUp", "priceDown", "offerSaves", "offerAboveNew", "offerAboveOld",
   "scrapUp", "scrapDown", "scrapCostUp", "scrapCostDown",
   "discount", "cashGap", "cashLeft", "cashAfterGap", "cashAfterLeft",
-  "cashExpectedGap", "cashExpectedLeft",
+  "cashExpectedGap", "cashExpectedLeft", "cashExpectedLate",
 ] as const;
 export type CalculationKind = (typeof CALCULATION_KINDS)[number];
 
@@ -210,6 +210,10 @@ function cashCalculations(text: string, out: TextCalculation[]) {
     const total = clean(cash.value + expected.value);
     const after = clean(total - due.value);
     out.push({ kind: after < 0 ? "cashExpectedGap" : "cashExpectedLeft", values: { cash: cash.value, expected: expected.value, total, due: due.value, left: Math.abs(after) } });
+    // Para ödemeden sonra da gelebilir: maaş cuma, tahsilat pazartesiyse cuma günkü açık yazılmalı.
+    if (cash.value < due.value) {
+      out.push({ kind: "cashExpectedLate", values: { cash: cash.value, expected: expected.value, due: due.value, left: clean(due.value - cash.value) } });
+    }
     return;
   }
   const left = clean(cash.value - due.value);

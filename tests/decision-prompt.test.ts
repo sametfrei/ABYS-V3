@@ -33,6 +33,8 @@ describe("buildOptionsPrompt", () => {
     expect(() => buildOptionsPrompt(baseParams(), diagnosis)).not.toThrow();
     const prompt = buildOptionsPrompt(baseParams(), diagnosis);
     expect(prompt).toContain("kanıt bildirilmedi");
+    // Modelin kendi güven yüzdesi ölçülmemiştir; seçenek metnine "%0 güven" diye sızmasın.
+    expect(prompt).not.toMatch(/Güven: %/);
   });
 
   it("counterfactual tamamen eksik geldiğinde çökmeden 'bilinmiyor' ile devam eder", () => {
