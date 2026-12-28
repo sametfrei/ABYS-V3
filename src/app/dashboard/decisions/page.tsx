@@ -590,9 +590,9 @@ function CaseCard({
                 )}
               </p>
             )}
-            {recommended && (
+            {recommended && !c.safetyHazards?.length && (
               <p className="text-xs mt-2">
-                <span className="text-abys-muted">{t(locale, c.safetyHazards?.length ? "aiSafety.recommendedLater" : "decisions.recommended")}{" "}</span>
+                <span className="text-abys-muted">{t(locale, "decisions.recommended")}{" "}</span>
                 <span className="text-abys-navy font-medium">{localizeServerText(recommendedTitle, locale)}</span>
               </p>
             )}

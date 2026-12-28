@@ -1,11 +1,12 @@
 import type { AiDecisionCase } from "./provider";
-import { detectSafetyHazards } from "../safety-hazards";
+import { detectSafetyHazards, SAFETY_HAZARDS, type SafetyHazard } from "../safety-hazards";
+import { fixedSafetyOption } from "../safety-steps";
 import type { TextCalculation } from "../text-calculations";
-import { buildNumberContext, numbersMissingFromSource, unsupportedClaims, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
+import { buildNumberContext, numbersMissingFromSource, unsupportedClaims, withoutEmergencyNumber, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
 
 /** Kısıt girilmediğinde modele verilen yönerge; model bunu bazen gerekçe diye geri yazar. */
 export const NO_CONSTRAINTS_TEXT = "Kısıt bildirilmedi — seçenekleri genel operasyonel makullük içinde değerlendir.";
-const PROMPT_LEAK = /kısıt bildirilmedi|genel operasyonel makullük/iu;
+const PROMPT_LEAK = /kısıt bildirilmedi|genel operasyonel makullük|varmış gibi varsay/iu;
 
 /**
  * Deterministik çıktı doğrulayıcı: "uydurma sayı yasak" kuralını koda taşır.
@@ -38,7 +39,7 @@ function textNumbersUnsupported(
   text: string | undefined, context: NumberContext, locale: NumberLocale, calculated: ReadonlySet<number>
 ): number {
   if (!text) return 0;
-  const bad = unsupportedClaims(text, context, locale).filter((claim) => claim.value === null || !calculated.has(claim.value));
+  const bad = unsupportedClaims(withoutEmergencyNumber(text), context, locale).filter((claim) => claim.value === null || !calculated.has(claim.value));
   return new Set(bad.map((claim) => `${claim.value ?? claim.raw}|${claim.unit ?? ""}`)).size;
 }
 
@@ -98,7 +99,7 @@ export interface VerificationResult {
 export function verifyDecisionCases(
   cases: AiDecisionCase[],
   sources: VerificationSources,
-  options: { labels?: readonly KpiLabel[]; locale?: NumberLocale; calculations?: readonly TextCalculation[] } = {}
+  options: { labels?: readonly KpiLabel[]; locale?: NumberLocale; calculations?: readonly TextCalculation[]; safetyHazards?: readonly SafetyHazard[] } = {}
 ): VerificationResult {
   const sourceText = [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory].join("\n");
   const locale = options.locale ?? "tr";
@@ -114,7 +115,8 @@ export function verifyDecisionCases(
   );
   const unsupportedCounts: number[] = [];
   // Tehlike kullanıcının kendi metninden okunur: model onu özetten düşürse de uyarı kalır.
-  const safetyHazards = detectSafetyHazards(sources.data);
+  const seen = new Set([...detectSafetyHazards(sources.data), ...(options.safetyHazards ?? [])]);
+  const safetyHazards = SAFETY_HAZARDS.filter((h) => seen.has(h));
   const sourceTexts = [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory];
 
   const verified = cases.map((raw) => {
@@ -131,7 +133,8 @@ export function verifyDecisionCases(
         `${raw.categoryLabel ?? "Operasyonel"} vakası`,
       evidence: raw.evidence ?? [],
       assumptions: raw.assumptions ?? [],
-      options: raw.options ?? [],
+      // Tehlikede modelin seçenekleri atılır; yerine insan eliyle yazılmış tek adım konur.
+      options: safetyHazards.length > 0 ? [fixedSafetyOption(safetyHazards)] : raw.options ?? [],
       historicalComparison: raw.historicalComparison ?? "Geçmiş veri sağlanmadı.",
       counterfactual: raw.counterfactual ?? { narrative: "", projectedImpact: "", timeHorizon: "" },
     };

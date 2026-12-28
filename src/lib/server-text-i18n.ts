@@ -1,4 +1,4 @@
-import type { Locale } from "./i18n";
+import { t, type Locale } from "./i18n";
 
 /**
  * Sunucu tarafında üretilip veritabanında saklanan Türkçe metinlerin
@@ -480,6 +480,13 @@ function localizeTr(text: string): string {
     // model adları (qwen3.8) harf/nokta komşuluğu nedeniyle eşleşmez.
     .replace(/(?<![\w.,])(-?\d+)\.(\d{1,2}|\d{4,})(?![\w,]|\.\d)/g, "$1,$2");
 }
+
+/** Kayıtta Türkçe duran sabit can güvenliği adımı (`safety-steps.ts`). */
+const SAFETY_STEP_KEYS = [
+  "aiSafety.stepTitle", "aiSafety.stepAfter", "aiSafety.stepTradeoff",
+  "aiSafety.alertBody", "aiSafety.alertBodyMachine", "aiSafety.alertBodyOther",
+] as const;
+for (const key of SAFETY_STEP_KEYS) EXACT_EN[t("tr", key)] = t("en", key);
 
 export function localizeServerText(text: string | null | undefined, locale: Locale): string {
   if (text === null || text === undefined) return "";

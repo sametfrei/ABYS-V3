@@ -27,7 +27,7 @@ Ayrıntı: `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`. Kod ile çelişirse kod
 | Bağlantı üzerinden sunucu sırrını çalma | Yapılandırma sırrın değerini değil adını taşır; adlar kuruma bağlıdır | `src/lib/connectors/secret-policy.ts` |
 | Kaynak sistemi bozma | Yalnızca okuma | `src/lib/connectors` |
 | Belge veya ERP kaydına gizlenmiş AI talimatı | İçe alınan metin veri sayılır ve çitlenir | `src/lib/ai/untrusted.ts` |
-| Modelin can güvenliğini atlaması | Modelden bağımsız sabit not her AI önerisinde durur; metinde tehlike kuralla tanınırsa 112 uyarısı cevaptan önce çıkar, vaka kritik sayılır ve modelin önerisi hiçbir ekranda "önerilen" diye öne çıkarılmaz. Kural her tehlikeyi tanımaz: uyarının çıkmaması "güvenli" demek değildir | `src/lib/safety-hazards.ts`, `src/components/AiSafety.tsx` |
+| Modelin can güvenliğini atlaması | Modelden bağımsız sabit not her AI önerisinde durur; metinde tehlike kuralla tanınırsa 112 uyarısı cevaptan önce çıkar, vaka kritik sayılır ve modelin seçenekleri kaydedilmez; yerine insan eliyle yazılmış tek sabit adım konur. Kuralın tanımadığı metinde yerel modele yalnızca "insan tehlikede mi?" diye sorulur; model tanır, ne yapılacağını söylemez. Kural her tehlikeyi tanımaz: uyarının çıkmaması "güvenli" demek değildir | `src/lib/safety-hazards.ts`, `src/components/AiSafety.tsx` |
 | Başka siteden istek ve betik ekleme | Origin denetimi, nonce'lu CSP | `src/proxy.ts`, `src/lib/security` |
 | Kaydı sonradan değiştirme | Denetim kaydı hash zinciridir; tek yazma yolu vardır | `src/lib/db/repos/audit.ts` |
 

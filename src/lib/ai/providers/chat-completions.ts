@@ -1,3 +1,4 @@
+import { MONEY_DIRECTION_RULE, safetyInstructions } from "../safety-prompt";
 import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
 import { parseCredit, reportAiUsage } from "../usage";
 import type {
@@ -620,7 +621,11 @@ Tam olarak şu alanları üret:
 - problem: en kritik sorunu veya nedenini tek cümleyle açıkla.
 - action: şimdi yapılması gereken uygulanabilir adımı tek cümleyle belirt.
 
-Genel geçer sözler kullanma. Verilmeyen sayı veya gerçek üretme. ${locale === "en" ? "Write all three fields in English." : "Türkçe yaz."}`;
+Genel geçer sözler kullanma. Verilmeyen sayı veya gerçek üretme. ${MONEY_DIRECTION_RULE}
+
+${safetyInstructions(params.scenario)}
+
+${locale === "en" ? "Write all three fields in English." : "Türkçe yaz."}`;
   return parseJson<Briefing>(
     await complete(profile, { prompt, schema: briefingSchema, schemaName: "abys_briefing", maxTokens: 4096 }), profile.label
   );
@@ -718,7 +723,9 @@ Gerçek operasyonel veri:
 ${fenceUntrusted(params.data)}
 """
 
-Yukarıdaki HER risk kategorisi için bir değerlendirme üret. severity yalnızca critical, warning, info veya healthy olabilir. Açıklamada yalnızca verilen veriye referans ver. İlgili veri yoksa severity=info seç ve veri eksikliğini açıkça belirt. Uydurma sayı üretme. Her kategori için tek somut öneri yaz.`;
+Yukarıdaki HER risk kategorisi için bir değerlendirme üret. severity yalnızca critical, warning, info veya healthy olabilir. Açıklamada yalnızca verilen veriye referans ver. İlgili veri yoksa severity=info seç ve veri eksikliğini açıkça belirt. Uydurma sayı üretme. Her kategori için tek somut öneri yaz.
+
+${safetyInstructions(params.data)}`;
 
   const parsed = parseJson<{ assessments: RiskAssessment[] }>(
     await complete(profile, { prompt, schema: assessRiskSchema, schemaName: "abys_risk_assessments", maxTokens: 4096 }), profile.label
@@ -752,8 +759,11 @@ OPERASYONEL VERİ:
 ${fenceUntrusted(data)}
 """
 
+${safetyInstructions(params.data, params.safetyHazards)}
+
 SADECE options ve recommendedOptionRank içeren JSON üret.
 Kurallar:
+- ${MONEY_DIRECTION_RULE}
 - En fazla 3 kısa seçenek üret; tercihen 2 uygulanabilir ve açık bir kısıta takılan 1 uygulanamaz seçenek.
 - En az 1 uygulanabilir seçenek bulunmalı. Önerilen rank mutlaka feasible=true olan seçeneğin rank'ı olmalı.
 - Her seçeneğin başlığı, detayı, fizibilite gerekçesi, ödünleşimi ve beklenen sonucu tek kısa cümle olsun.

@@ -107,6 +107,28 @@ export function withModelRunLogging(
     analyzeDecisionCases: wrap("analyzeDecisionCases"),
   };
 
+  if (provider.classifySafety) {
+    const original = provider.classifySafety.bind(provider);
+    wrapped.classifySafety = async (text) => {
+      const started = now();
+      const outcome = await collectAiUsage(() => original(text));
+      await logger({
+        orgId: context.orgId,
+        taskType: "safety_check",
+        provider: provider.id,
+        model: modelForProvider(provider.id),
+        policy: activePolicy(),
+        latencyMs: Math.max(0, now() - started),
+        outputValid: outcome.ok,
+        resultCount: outcome.ok ? outcome.value.length : undefined,
+        actor: context.actor,
+        usage: outcome.usage,
+      }).catch(() => {});
+      if (!outcome.ok) throw outcome.error;
+      return outcome.value;
+    };
+  }
+
   if (provider.answerGroundedQuestion) {
     const original = provider.answerGroundedQuestion.bind(provider);
     wrapped.answerGroundedQuestion = async (params) => {
@@ -163,7 +185,7 @@ export function withModelRunLogging(
  */
 export function withAiGate(provider: AiProvider, context: { orgId: string }, deps: AiGateDeps): AiProvider {
   const gated = { ...provider } as AiProvider;
-  const methods = [...Object.keys(TASK_TYPES), "answerGroundedQuestion", "generateExecutiveBriefing"] as const;
+  const methods = [...Object.keys(TASK_TYPES), "classifySafety", "answerGroundedQuestion", "generateExecutiveBriefing"] as const;
   for (const method of methods) {
     const original = (provider as unknown as Record<string, unknown>)[method];
     if (typeof original !== "function") continue;

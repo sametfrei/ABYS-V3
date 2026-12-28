@@ -1,3 +1,12 @@
+import {
+  buildSafetyCheckPrompt,
+  MONEY_DIRECTION_RULE,
+  parseSafetyCheck,
+  safetyCheckSchema,
+  safetyInstructions,
+  safetyVerdictSchema,
+} from "../safety-prompt";
+import type { SafetyHazard } from "@/lib/safety-hazards";
 import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
 import type {
   AiProvider,
@@ -254,6 +263,9 @@ Aşağıda bu rolün girdiği ham durum/senaryo açıklaması var. Buna dayanara
 - action: şimdi ne yapılmalı (tek cümle, uygulanabilir, spesifik)
 
 Genel geçer laf kalabalığı yapma, girdide verilen bilgiye sadık kal. ${locale === "en" ? "Write the status, problem and action in English." : "Türkçe yaz."}
+${MONEY_DIRECTION_RULE}
+
+${safetyInstructions(scenario)}
 
 Senaryo:
 """
@@ -359,6 +371,8 @@ ${categoriesDesc}
 
 Aşağıda gerçek, güncel operasyonel veri var. Bu veriye dayanarak YUKARIDAKİ HER KATEGORİ İÇİN bir değerlendirme üret: severity (critical/warning/info/healthy), açıklama (verideki somut sayılara referansla) ve önerilen aksiyon. Veride bir kategoriyle ilgili yeterli bilgi yoksa severity "info" ver ve bunu açıklamada belirt. Uydurma sayı kullanma. Türkçe yaz.
 
+${safetyInstructions(data)}
+
 Veri:
 """
 ${fenceUntrusted(data)}
@@ -409,6 +423,9 @@ async function analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecis
     }
   }
 
+  // Can güvenliği tehlikesinde seçenekleri model yazmaz (sabit adım: safety-steps.ts).
+  if (params.safetyHazards?.length) return [{ ...diagnosis, options: [], recommendedOptionRank: 0 }];
+
   const optionsPrompt = buildOptionsPrompt(params, diagnosis);
   let optionsResult: AiOptionsResult;
   try {
@@ -429,6 +446,19 @@ async function analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecis
     recommendedOptionRank: optionsResult.recommendedOptionRank ?? 0,
   };
   return [merged];
+}
+
+async function classifySafety(text: string): Promise<SafetyHazard[]> {
+  const prompt = buildSafetyCheckPrompt(text);
+  for (const schema of [safetyCheckSchema, safetyVerdictSchema]) {
+    try {
+      const hazards = parseSafetyCheck(parseJson<unknown>(await chat({ prompt, schema, maxTokens: 200 })));
+      if (hazards) return hazards;
+    } catch (err) {
+      if (schema === safetyVerdictSchema) throw err;
+    }
+  }
+  throw new Error("Yerel AI güvenlik sorusuna geçerli cevap vermedi.");
 }
 
 async function answerGroundedQuestion(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer> {
@@ -462,6 +492,7 @@ export const ollamaProvider: AiProvider = {
   extractData,
   assessRisk,
   analyzeDecisionCases,
+  classifySafety,
   answerGroundedQuestion,
   generateExecutiveBriefing,
 };
