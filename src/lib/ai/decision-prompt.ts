@@ -182,6 +182,17 @@ function buildContextBlocks(params: AnalyzeCasesParams) {
   return { categoriesDesc, memoryBlock, knowledgeBlock, constraints };
 }
 
+/**
+ * Kör okumada (Aralık 2026) model sayıyı doğru bulup karara çeviremiyordu: zararı yazıyor,
+ * "yapma" demiyordu; karşı tarafla konuşulacak şartı da atlıyordu.
+ */
+export const DECISION_RULE = `1. seçenek sayının söylediği KARAR olmalı:
+   - Hesap zarar, açık veya gecikme gösteriyorsa 1. seçenek bunu doğrudan önlesin. Yapmamak, almamak, ertelemek ya da küçültmek daha iyiyse bunu açıkça öner. Durum iyiyse sorun uydurma, "böyle devam et" de.
+   - Kararı belirleyen sayıyı aksiyonun içinde yaz.
+   - İşin içinde müşteri, tedarikçi, çalışan veya kiraya veren varsa aksiyon kiminle neyin konuşulacağını söylesin: teslimden önce ödeme şartı, gereken izin, gecikme haberi, geri verilecek mal ya da para. Önemli anlaşmayı yazılı al.
+   - Çözümü sorunun olduğu saat, gün ve miktarla sınırla.
+   - Kesinti, suçlama veya sözleşme feshi gibi geri dönüşü zor adımdan önce nedenini ve belgesini kontrol ettir.`;
+
 /** İki aşamalı üretimin 1. adımı: teşhis (seçenekler İSTENMEZ). */
 export interface AiDiagnosis {
   categoryId: string;
@@ -272,13 +283,14 @@ KURALLAR:
    - Uygulanabilir seçenekleri rank ile sırala (1 = en iyi uygulanabilir seçenek).
    - Kısıtlara takılan seçenekleri de listele ama feasible=false yap ve feasibilityNote'ta HANGİ kısıta takıldığını yaz.
    - Her seçeneğin trade-off'unu ve beklenen sonucunu yaz.
-   - Amaç teorik olarak mükemmel aksiyon değil, önümüzdeki dakikalarda GERÇEKTEN uygulanabilecek en iyi aksiyondur.
+   - Amaç teorik olarak mükemmel aksiyon değil, bugün GERÇEKTEN başlanabilecek en iyi aksiyondur.
 3. recommendedOptionRank: önerdiğin seçeneğin rank değeri (genelde 1, en iyi uygulanabilir seçenek).
 4. Veride açıkça bulunmayan şube, kanal, ayrı depo, ekip, alternatif tedarikçi, personel veya yetki varmış gibi varsayma. Bu yapıların varlığı doğrulanmıyorsa stok dağıtma, başka şubeye yönlendirme, alternatif kaynaktan alım veya ilgili yetkiyi gerektiren aksiyon önerme.
 5. Her aksiyonun gerçekten uygulanabilmesi için gereken veri, kaynak ve yetkiyi kontrol et. Eksikse aksiyonu uygulanabilir gibi sunma; uygulanabilirlik notunda eksik ön koşulu belirt.
 6. Tüm metinler Türkçe olacak.
 7. ${MONEY_DIRECTION_RULE}
-8. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 3 seçenek (biri kısıta takılan uygulanamaz örnek olsun). Toplam çıktıyı kompakt tut.
+8. ${DECISION_RULE}
+9. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 3 seçenek (biri kısıta takılan uygulanamaz örnek olsun). Toplam çıktıyı kompakt tut.
 
 OPERASYONEL VERİ (referans için):
 """
