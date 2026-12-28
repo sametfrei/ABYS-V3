@@ -1,5 +1,6 @@
 import { runAsSystem } from "../org-scope";
 import { getDb, migrate } from "../client";
+import { shownConfidenceSql } from "./decisions";
 
 /**
  * Organizasyon hiyerarşisi — holding (group) → şirket (company) → şube (branch).
@@ -156,7 +157,7 @@ export interface PriorityDecision {
   orgName: string;
   title: string;
   severity: string;
-  confidence: number;
+  confidence: number | null;
   createdAt: string;
 }
 
@@ -166,7 +167,7 @@ interface PriorityDbRow {
   org_name: string;
   title: string;
   severity: string;
-  confidence: number;
+  shown_confidence: number | null;
   created_at: string | Date;
 }
 
@@ -188,7 +189,7 @@ export async function getTopOpenDecisions(
          FROM organizations o JOIN tree ON o.parent_id = tree.id
         WHERE tree.depth < 50
      )
-     SELECT c.id, c.org_id, o.name AS org_name, c.title, c.severity, c.confidence, c.created_at
+     SELECT c.id, c.org_id, o.name AS org_name, c.title, c.severity, ${shownConfidenceSql("c")} AS shown_confidence, c.created_at
        FROM decision_cases c
        JOIN tree t ON t.id = c.org_id
        JOIN organizations o ON o.id = c.org_id
@@ -196,7 +197,7 @@ export async function getTopOpenDecisions(
       ORDER BY CASE c.severity
                  WHEN 'critical' THEN 0 WHEN 'high' THEN 1
                  WHEN 'medium' THEN 2 ELSE 3 END ASC,
-               c.confidence DESC,
+               shown_confidence DESC NULLS FIRST,
                c.created_at ASC
       LIMIT $2`,
     [rootId, limit]
@@ -207,7 +208,7 @@ export async function getTopOpenDecisions(
     orgName: row.org_name,
     title: row.title,
     severity: row.severity,
-    confidence: Number(row.confidence),
+    confidence: row.shown_confidence === null ? null : Number(row.shown_confidence),
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
   }));
 }

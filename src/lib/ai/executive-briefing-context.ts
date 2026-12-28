@@ -19,6 +19,7 @@ import type {
   OrganizationBriefingFacts,
   SectorBriefingRefs,
 } from "./executive-briefing";
+import { shownConfidenceSql } from "@/lib/db/repos/decisions";
 
 /**
  * Günlük yönetici brifingi bağlamı. Tüm sorgular oturumdan gelen tek bir
@@ -67,11 +68,11 @@ async function loadOrganizationEvidence(orgId: string): Promise<{
   await migrate();
   const db = getDb();
   const [caseRow, signalCounts, topSignal, overdue, observations] = await Promise.all([
-    db.query<{ id: string; title: string; severity: string; confidence: number; payload: CasePayload | null }>(
-      `SELECT id, title, severity, confidence, payload FROM decision_cases
+    db.query<{ id: string; title: string; severity: string; shown_confidence: number | null; payload: CasePayload | null }>(
+      `SELECT id, title, severity, ${shownConfidenceSql("decision_cases")} AS shown_confidence, payload FROM decision_cases
         WHERE org_id = $1 AND status = 'open'
         ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 WHEN 'info' THEN 2 ELSE 3 END,
-                 confidence DESC, created_at DESC
+                 shown_confidence DESC NULLS FIRST, created_at DESC
         LIMIT 1`,
       [orgId]
     ),
@@ -121,7 +122,7 @@ async function loadOrganizationEvidence(orgId: string): Promise<{
             rawBusinessImpact: payload.businessImpact ?? null,
             title: short(top.title, 160),
             severity: top.severity,
-            confidence: Math.round(Number(top.confidence)),
+            confidence: top.shown_confidence === null ? null : Math.round(Number(top.shown_confidence)),
             businessImpact: payload.businessImpact ? short(payload.businessImpact) : null,
             projectedImpact: payload.counterfactual?.projectedImpact
               ? short(
@@ -255,7 +256,7 @@ export async function buildExecutiveBriefingContext(params: {
       kind: "organization",
       source: `Karar vakası (kayıt) · ${c.id.slice(0, 8)}`,
       text: [
-        `Açık karar vakası: «${c.title}»; kritiklik: ${c.severity}; güven: %${c.confidence}.`,
+        `Açık karar vakası: «${c.title}»; kritiklik: ${c.severity}${c.confidence === null ? "" : `; güven: %${c.confidence}`}.`,
         c.businessImpact ? `Kayıtlı iş etkisi analizi: ${c.businessImpact}` : "",
         c.projectedImpact ? `Kayıtlı karşı senaryo: ${c.projectedImpact}` : "",
         c.recommendedAction ? `Kayıtlı önerilen seçenek: ${c.recommendedAction}` : "",

@@ -28,7 +28,7 @@ interface LedgerEntry {
   decisionId: string;
   title: string;
   severity: string;
-  confidence: number;
+  confidence: number | null;
   businessImpact: string | null;
   choice: string;
   decidedBy: string;
@@ -653,7 +653,7 @@ export default function DecisionLedgerPage() {
                           choice: localizedLabel(locale, CHOICE_LABEL, entry.choice),
                           decidedBy: entry.decidedBy,
                           date: formatDate(entry.decidedAt, locale),
-                          confidence: formatMessage(locale, "ledger.confidenceValue", {
+                          confidence: entry.confidence === null ? "—" : formatMessage(locale, "ledger.confidenceValue", {
                             value: formatNumber(entry.confidence, locale),
                           }),
                         })}

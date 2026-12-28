@@ -41,6 +41,13 @@ describe("doğru hesaplar", () => {
     expect(value(text, "cashAfterLeft", "total")).toBe(267_300);
     expect(value(text, "cashAfterLeft", "left")).toBe(27_300);
   });
+  it("ödemeden önce beklenen para sayılmadan eksik denmez", () => {
+    const text = "Pazartesi 48.000 TL kira ödeyeceğiz. Kasada 30.000 TL var, cumartesi 11.000 TL havale gelecek.";
+    expect(kinds(text)).toEqual(["cashExpectedGap"]);
+    expect(value(text, "cashExpectedGap", "left")).toBe(7_000);
+    expect(calculationLine(calculateFromText(text)[0], "tr")).toContain("zamanında gelirse para 41.000 TL olur");
+    expect(value("Bankada 30.000 TL var, 20.000 TL kart tahsilatı girecek, 48.000 TL ödememiz var.", "cashExpectedLeft", "left")).toBe(2_000);
+  });
 });
 
 describe("emin değilse susar", () => {
@@ -79,6 +86,11 @@ describe("emin değilse susar", () => {
   it("kendi borcumuzdaki indirimi kasaya gelen para saymaz", () => {
     const text = "Tedarikçiye 90.000 TL borcumuz var, erken ödersek %3 indirim yapıyor. Kasada 180 bin TL var, 240 bin TL maaş ödenecek.";
     expect(kinds(text)).toEqual(["discount", "cashGap"]);
+  });
+  it("birden çok beklenen para varsa hesap yapmaz; tarih olan 'gelecek hafta' giriş sayılmaz", () => {
+    expect(kinds("Kasada 30.000 TL var, 5.000 TL havale gelecek, 9.000 TL çek yatacak. 48.000 TL ödeyeceğiz.")).toEqual([]);
+    expect(kinds("Kasada 30.000 TL var, gelecek hafta 48.000 TL ödeyeceğiz.")).toEqual(["cashGap"]);
+    expect(kinds("Kasada 30.000 TL var. 48.000 TL gelecek hafta ödenecek.")).not.toContain("cashExpectedGap");
   });
   it("birbirinden uzak sayıları aynı konu saymaz", () => {
     expect(kinds(`Stok 1.200 adet. ${"Başka bir konu anlatılıyor. ".repeat(20)} Günlük satış 85 adet.`)).toEqual([]);

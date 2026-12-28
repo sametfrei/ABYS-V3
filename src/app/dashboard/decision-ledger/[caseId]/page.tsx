@@ -219,7 +219,7 @@ export default function DecisionTracePage({ params }: { params: Promise<{ caseId
                     <Field label={t(locale, "trace.f.rawConfidence")}>
                       {s.case.data.rawConfidence ?? t(locale, "trace.f.rawUnknown")}
                     </Field>
-                    <Field label={t(locale, "trace.f.confidence")}>{s.case.data.confidence}</Field>
+                    <Field label={t(locale, "trace.f.confidence")}>{s.case.data.confidence ?? "—"}</Field>
                     <Field label={t(locale, "trace.f.at")}>{fmtDate(s.case.data.createdAt, locale)}</Field>
                   </dl>
                 )}

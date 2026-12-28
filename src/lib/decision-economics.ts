@@ -77,7 +77,8 @@ export interface DecisionLearningSummary {
 }
 
 export interface DecisionLearningEntry {
-  confidence: number;
+  /** null: güven puanı yok (can güvenliği kartı); karar sayılır, güven kovasına girmez. */
+  confidence: number | null;
   choice: string;
   result: "improved" | "unchanged" | "worsened" | null;
   expectedImpact: ExpectedEconomicImpact | null;
@@ -204,14 +205,14 @@ export function summarizeDecisionLearning(
     else if (entry.choice === "modified") choices.modified += 1;
     else choices.other += 1;
 
-    const confidence = Number.isFinite(entry.confidence)
+    const confidence = entry.confidence !== null && Number.isFinite(entry.confidence)
       ? Math.max(0, Math.min(100, entry.confidence))
       : 0;
-    const bucket =
-      buckets.find((candidate) => confidence >= candidate.min && confidence <= candidate.max) ??
-      buckets[3];
-    bucket.total += 1;
-    if (entry.result) {
+    const bucket = entry.confidence === null
+      ? null
+      : buckets.find((candidate) => confidence >= candidate.min && confidence <= candidate.max) ?? buckets[3];
+    if (bucket) bucket.total += 1;
+    if (bucket && entry.result) {
       bucket.withOutcome += 1;
       if (entry.result === "improved") bucket.improved += 1;
     }
@@ -219,10 +220,10 @@ export function summarizeDecisionLearning(
     const outcome = evaluateRange(entry.expectedImpact, entry.actualImpact);
     if (outcome === "hit" || outcome === "miss") {
       range.evaluableCount += 1;
-      bucket.rangeEvaluable += 1;
+      if (bucket) bucket.rangeEvaluable += 1;
       if (outcome === "hit") {
         range.hitCount += 1;
-        bucket.rangeHits += 1;
+        if (bucket) bucket.rangeHits += 1;
       } else {
         range.missCount += 1;
       }

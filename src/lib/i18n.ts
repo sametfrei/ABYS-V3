@@ -455,6 +455,7 @@ export type ShellKey =
   | "priorities.kind.review_due_soon"
   | "priorities.kind.execution_approval"
   | "priorities.kind.kpi_approval"
+  | "priorities.factor.life_safety"
   | "priorities.factor.case_critical"
   | "priorities.factor.case_warning"
   | "priorities.factor.case_info"
@@ -2462,6 +2463,8 @@ export type ShellKey =
   | "calc.cashLeft"
   | "calc.cashAfterGap"
   | "calc.cashAfterLeft"
+  | "calc.cashExpectedGap"
+  | "calc.cashExpectedLeft"
   | "analysis.noProfile"
   | "analysis.subtitle"
   | "analysis.calc.fieldRequired"
@@ -3663,6 +3666,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "priorities.kind.review_due_soon": { tr: "Yaklaşan gözden geçirme", en: "Review due soon" },
   "priorities.kind.execution_approval": { tr: "Yürütme onayı bekliyor", en: "Execution awaiting approval" },
   "priorities.kind.kpi_approval": { tr: "KPI tanımı onay bekliyor", en: "KPI definition awaiting approval" },
+  "priorities.factor.life_safety": { tr: "Can güvenliği", en: "Life safety" },
   "priorities.factor.case_critical": { tr: "Kritik vaka", en: "Critical case" },
   "priorities.factor.case_warning": { tr: "Uyarı düzeyinde vaka", en: "Warning-level case" },
   "priorities.factor.case_info": { tr: "Bilgi düzeyinde vaka", en: "Info-level case" },
@@ -3680,7 +3684,7 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "priorities.factor.age_days": { tr: "{value} gündür açık", en: "Open {value} days" },
   "priorities.factor.confidence": { tr: "Güven %{value}", en: "Confidence {value}%" },
   "priorities.rule.actions": { tr: "Aksiyon: vadesi geçmişse 60 + gecikme günü × 3 (en fazla 30); 3 gün içinde vadesi gelecekse 35–50.", en: "Action: if past due, 60 + days late \u00d7 3 (max 30); if due within 3 days, 35\u201350." },
-  "priorities.rule.cases": { tr: "Karar bekleyen vaka: önem (kritik 55, uyarı 35, bilgi 15) + açık kalınan gün (en fazla 15) + güven/10 (en fazla 10).", en: "Case awaiting decision: severity (critical 55, warning 35, info 15) + days open (max 15) + confidence/10 (max 10)." },
+  "priorities.rule.cases": { tr: "Karar bekleyen vaka: önem (kritik 55, uyarı 35, bilgi 15) + açık kalınan gün (en fazla 15) + güven/10 (en fazla 10). Can güvenliği vakası her zaman en üstte durur.", en: "Case awaiting decision: severity (critical 55, warning 35, info 15) + days open (max 15) + confidence/10 (max 10). A life-safety case always stays at the top." },
   "priorities.rule.signals": { tr: "Vakaya bağlanmamış sinyal: kritik 45, uyarı 25 + açık kalınan gün (en fazla 10). Bilgi düzeyindekiler listelenmez.", en: "Signal not linked to a case: critical 45, warning 25 + days open (max 10). Info-level signals are not listed." },
   "priorities.rule.reviews": { tr: "Gözden geçirme: gecikmişse 40 + gecikme günü × 2 (en fazla 25); 3 gün içindeyse 25–34.", en: "Review: if overdue, 40 + days late \u00d7 2 (max 25); if within 3 days, 25\u201334." },
   "priorities.rule.approvals": { tr: "Onaylar yalnızca yetkili rollere: yürütme 50 + bekleme günü × 2 (en fazla 20); KPI tanımı 30 + bekleme günü (en fazla 10). Dört göz kuralı açıkken kendi hazırladığınız/yazdığınız kalemler gösterilmez.", en: "Approvals only for authorized roles: execution 50 + days waiting \u00d7 2 (max 20); KPI definition 30 + days waiting (max 10). With the four-eyes rule on, items you prepared or authored are not shown." },
@@ -6970,6 +6974,14 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "calc.cashAfterGap": {
     tr: "İndirimli tahsilatla para {total} TL olur ({cash} + {net}); {due} TL ödeme için hâlâ {left} TL eksik.",
     en: "With the discounted collection, cash becomes TRY {total} ({cash} + {net}); still TRY {left} short of the TRY {due} payment.",
+  },
+  "calc.cashExpectedGap": {
+    tr: "Beklenen {expected} TL zamanında gelirse para {total} TL olur ({cash} + {expected}); {due} TL ödeme için {left} TL eksik.",
+    en: "If the expected TRY {expected} arrives in time, cash becomes TRY {total} ({cash} + {expected}); TRY {left} short of the TRY {due} payment.",
+  },
+  "calc.cashExpectedLeft": {
+    tr: "Beklenen {expected} TL zamanında gelirse para {total} TL olur ({cash} + {expected}); {due} TL ödenince {left} TL kalır.",
+    en: "If the expected TRY {expected} arrives in time, cash becomes TRY {total} ({cash} + {expected}); TRY {left} remains after paying TRY {due}.",
   },
   "calc.cashAfterLeft": {
     tr: "İndirimli tahsilatla para {total} TL olur ({cash} + {net}); {due} TL ödenince {left} TL kalır.",

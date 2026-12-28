@@ -10,6 +10,7 @@ import {
   type RealizedEconomicImpact,
 } from "@/lib/decision-economics";
 import { buildDecisionCalibration, type DecisionCalibration } from "@/lib/decision-calibration";
+import { shownConfidenceSql } from "./decisions";
 
 /**
  * Decision Value Ledger — alınan kararlar, kaydedilmiş sonuçları ve
@@ -47,7 +48,7 @@ export interface LedgerEntry {
   caseId: string;
   title: string;
   severity: string;
-  confidence: number;
+  confidence: number | null;
   businessImpact: string | null;
   choice: string;
   decidedBy: string;
@@ -110,7 +111,7 @@ interface EntryDbRow {
   case_id: string;
   title: string;
   severity: string;
-  confidence: number;
+  confidence: number | null;
   business_impact: string | null;
   choice: string;
   decided_by: string;
@@ -314,7 +315,7 @@ export async function getLedgerEntries(
 ): Promise<LedgerEntry[]> {
   await migrate();
   const r = await getDb().query<EntryDbRow>(
-    `SELECT r.id AS decision_id, r.case_id, c.title, c.severity, c.confidence,
+    `SELECT r.id AS decision_id, r.case_id, c.title, c.severity, ${shownConfidenceSql("c")} AS confidence,
             (c.payload->>'businessImpact') AS business_impact,
             r.choice, r.decided_by, r.created_at AS decided_at, r.state AS decision_state,
             r.decided_by_id, r.decided_role, r.approval_permission,
@@ -372,7 +373,7 @@ export async function getLedgerEntries(
       caseId: row.case_id,
       title: row.title,
       severity: row.severity,
-      confidence: Number(row.confidence),
+      confidence: row.confidence === null ? null : Number(row.confidence),
       businessImpact: row.business_impact,
       choice: row.choice,
       decidedBy: row.decided_by,
@@ -458,7 +459,7 @@ export async function getConfidenceCalibration(orgId: string): Promise<DecisionC
   );
   const learning = summarizeDecisionLearning(
     r.rows.map((row) => ({
-      confidence: Number(row.confidence),
+      confidence: row.confidence === null ? null : Number(row.confidence),
       choice: "",
       result:
         row.result === "improved" || row.result === "worsened" || row.result === "unchanged"
@@ -476,14 +477,14 @@ export async function getLedgerSummary(orgId: string): Promise<LedgerSummary> {
   const r = await getDb().query<
     EconomicsDbRow & {
       result: string | null;
-      confidence: number;
+      confidence: number | null;
       choice: string;
       measurement_id: string | null;
     }
   >(
     `SELECT r.expected_value, r.expected_value_low, r.expected_value_high,
             r.value_currency, r.value_basis, r.value_assumptions,
-            r.choice, c.confidence,
+            r.choice, ${shownConfidenceSql("c")} AS confidence,
             o.result, o.actual_value, o.value_currency AS actual_currency,
             o.measurement_start, o.measurement_end, o.evidence,
             m.id AS measurement_id
@@ -516,7 +517,7 @@ export async function getLedgerSummary(orgId: string): Promise<LedgerSummary> {
   );
   const learning = summarizeDecisionLearning(
     rows.map((row) => ({
-      confidence: Number(row.confidence),
+      confidence: row.confidence === null ? null : Number(row.confidence),
       choice: row.choice,
       result:
         row.result === "improved" || row.result === "worsened" || row.result === "unchanged"

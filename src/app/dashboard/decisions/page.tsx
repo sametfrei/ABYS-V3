@@ -1372,7 +1372,7 @@ function TraceModal({ caseId, onClose }: { caseId: string; onClose: () => void }
 
               <TraceSection title={t(locale, "decisions.confidenceHeading")}>
                 <div className="text-sm text-abys-ink space-y-1.5">
-                  <ConfidenceBadge value={data.case.confidence} />
+                  {data.case.confidence !== null && <ConfidenceBadge value={data.case.confidence} />}
                   <p>{data.case.confidenceRationale || "—"}</p>
                 </div>
               </TraceSection>

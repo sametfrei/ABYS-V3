@@ -10,6 +10,13 @@ import type { ExpectedEconomicImpact } from "@/lib/decision-economics";
  * deposunun sunucu karşılığı; UI kademeli olarak buna geçecek.
  */
 
+/**
+ * Vakanın gösterilecek güven puanı. Can güvenliği kartındaki değer hesaplanmış bir puan değil,
+ * sabittir; orada NULL döner. Hiçbir ekran, sıralama veya isabet hesabı onu puan sanmaz.
+ */
+export const shownConfidenceSql = (table: string) =>
+  `CASE WHEN COALESCE(${table}.payload->'safetyHazards', '[]'::jsonb) = '[]'::jsonb THEN ${table}.confidence END`;
+
 export const DECISION_STATES = [
   "draft",
   "under_review",

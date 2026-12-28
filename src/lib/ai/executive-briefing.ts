@@ -85,7 +85,8 @@ export interface OrganizationBriefingFacts {
     ref: string;
     title: string;
     severity: string;
-    confidence: number;
+    /** Can güvenliği vakasında null: oradaki değer hesaplanmış bir puan değildir. */
+    confidence: number | null;
     businessImpact: string | null;
     projectedImpact: string | null;
     recommendedAction: string | null;
@@ -396,13 +397,14 @@ export function composeExecutiveBriefingDraft(params: ExecutiveBriefingParams): 
 
   if (org.hasOperationalData) {
     if (org.topCase) {
+      const confidence = org.topCase.confidence === null ? "" : en ? `, confidence ${org.topCase.confidence}%` : `, güven %${org.topCase.confidence}`;
       statements.push({
         slot: "status",
         label: "fact",
         sourceRefs: [org.topCase.ref],
         text: en
-          ? `The most critical open decision case is ${quote(locale, clip(localizeServerText(org.topCase.title, "en")))} (${sev(locale, org.topCase.severity)}, confidence ${org.topCase.confidence}%).`
-          : `En kritik açık karar vakası ${quote(locale, clip(org.topCase.title))} (${sev(locale, org.topCase.severity)}, güven %${org.topCase.confidence}).`,
+          ? `The most critical open decision case is ${quote(locale, clip(localizeServerText(org.topCase.title, "en")))} (${sev(locale, org.topCase.severity)}${confidence}).`
+          : `En kritik açık karar vakası ${quote(locale, clip(org.topCase.title))} (${sev(locale, org.topCase.severity)}${confidence}).`,
       });
     } else if (org.signals && (org.signals.critical > 0 || org.signals.warning > 0)) {
       statements.push({
@@ -448,8 +450,8 @@ export function composeExecutiveBriefingDraft(params: ExecutiveBriefingParams): 
         label: "inference",
         sourceRefs: [org.topCase.ref],
         text: en
-          ? `Possible impact (recorded case analysis): ${impact}; uncertainty remains, confidence ${org.topCase.confidence}%.`
-          : `Olası etki (kayıtlı vaka analizi): ${impact}; belirsizlik sürüyor, güven %${org.topCase.confidence}.`,
+          ? `Possible impact (recorded case analysis): ${impact}${org.topCase.confidence === null ? "" : `; uncertainty remains, confidence ${org.topCase.confidence}%`}.`
+          : `Olası etki (kayıtlı vaka analizi): ${impact}${org.topCase.confidence === null ? "" : `; belirsizlik sürüyor, güven %${org.topCase.confidence}`}.`,
       });
     }
   }

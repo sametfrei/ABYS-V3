@@ -13,6 +13,7 @@ import type { DataStatus, SignalItem } from "@/lib/command-center/model";
 import { kpiTitleParts } from "@/lib/signal-title";
 import { loadRiskScoreInputs } from "@/lib/db/repos/forecast-signals";
 import { buildRiskResponse } from "@/lib/risk/response";
+import { shownConfidenceSql } from "@/lib/db/repos/decisions";
 
 type SignalRow = {
   id: string;
@@ -56,7 +57,7 @@ export async function GET() {
     id: string;
     title: string;
     severity: string;
-    confidence: number;
+    shown_confidence: number | null;
     payload: {
       businessImpact?: string;
       confidenceRationale?: string;
@@ -68,10 +69,10 @@ export async function GET() {
     };
     created_at: string;
   }>(
-    `SELECT id, title, severity, confidence, payload, created_at FROM decision_cases
+    `SELECT id, title, severity, ${shownConfidenceSql("decision_cases")} AS shown_confidence, payload, created_at FROM decision_cases
      WHERE org_id = $1 AND status = 'open'
      ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 WHEN 'info' THEN 2 ELSE 3 END,
-              confidence DESC
+              shown_confidence DESC NULLS FIRST
      LIMIT 5`,
     [org]
   );
@@ -93,8 +94,8 @@ export async function GET() {
         // Can güvenliği tehlikesinde model önerisi ana ekrana taşınmaz; yerine sabit uyarı çıkar.
         recommendedAction: hazards.length > 0 ? "" : recommended?.title ?? "",
         safetyHazards: hazards,
-        confidence: top.confidence,
-        confidenceRationale: top.payload?.confidenceRationale ?? "",
+        confidence: top.shown_confidence,
+        confidenceRationale: hazards.length > 0 ? "" : top.payload?.confidenceRationale ?? "",
         topEvidence: (top.payload?.evidence ?? []).slice(0, 3),
       }
     : null;
@@ -269,7 +270,7 @@ export async function GET() {
     org: { id: org, viewer: session.displayName, role: session.role },
     brief,
     calibration,
-    decisions: decisions.rows.map(({ payload, ...rest }) => { void payload; return rest; }),
+    decisions: decisions.rows.map(({ id, title, severity, shown_confidence }) => ({ id, title, severity, confidence: shown_confidence })),
     decisionsTotal: decisionTotal.rows[0]?.n ?? 0,
     signals: {
       bySeverity: countMap(signalCounts.rows, "severity"),

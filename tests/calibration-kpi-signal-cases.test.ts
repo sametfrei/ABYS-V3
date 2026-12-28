@@ -171,6 +171,7 @@ describe("kalibrasyon KPI sinyal vakalarının güvenini gerçekten değiştirir
     await seedHistory(org, 5, "worsened");
     const samples = async () => (await getConfidenceCalibration(org)).buckets.reduce((sum, b) => sum + b.withOutcome, 0);
     expect(await samples()).toBe(5);
+    const { getLedgerSummary, getLedgerEntries } = await import("../src/lib/db/repos/decision-ledger");
     await getDb().query(
       `UPDATE decision_cases SET payload = '{"safetyHazards":["fire"]}'::jsonb WHERE org_id = $1 AND id = $2`,
       [org, `hist-${org}-0`]
@@ -180,5 +181,11 @@ describe("kalibrasyon KPI sinyal vakalarının güvenini gerçekten değiştirir
       [org, `hist-${org}-1`]
     );
     expect(await samples()).toBe(4);
+    const summary = await getLedgerSummary(org);
+    expect(summary.totalDecisions).toBe(5);
+    expect(summary.learning.choices.total).toBe(5);
+    expect(summary.calibration.buckets.reduce((sum, b) => sum + b.withOutcome, 0)).toBe(4);
+    const entries = await getLedgerEntries(org);
+    expect(entries.filter((e) => e.confidence === null).map((e) => e.caseId)).toEqual([`hist-${org}-0`]);
   });
 });

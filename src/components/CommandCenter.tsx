@@ -496,7 +496,7 @@ function DecisionRows({ items, locale }: { items: CommandData["decisions"]; loca
         <li key={decision.id} className="flex items-start gap-2 text-sm">
           <Dot color={SEV_COLOR[decision.severity] ?? SEV_COLOR.info} />
           <span className="flex-1 text-abys-ink">{localizeServerText(decision.title, locale)}</span>
-          <span className="shrink-0 text-xs text-abys-muted">{locale === "tr" ? `%${decision.confidence}` : `${decision.confidence}%`}</span>
+          {decision.confidence !== null && <span className="shrink-0 text-xs text-abys-muted">{locale === "tr" ? `%${decision.confidence}` : `${decision.confidence}%`}</span>}
         </li>
       ))}
     </>
@@ -581,11 +581,11 @@ const CALIBRATION_NOTE: Record<string, ShellKey> = {
 };
 
 function calibrationText(
-  confidence: number,
+  confidence: number | null,
   calibration: CalibrationSummary | null | undefined,
   locale: Locale
 ): string | null {
-  if (!calibration) return null;
+  if (!calibration || confidence === null) return null;
   const bucket = calibration.buckets.find((item) => confidence >= item.min && confidence <= item.max);
   if (!bucket) return null;
   if (bucket.status === "measured" && bucket.direction && bucket.improvedRate !== null) {
@@ -616,7 +616,7 @@ function ExecutiveBrief({
     <div className="rounded-xl border border-abys-accent/25 bg-white/70 p-5">
       <div className="mb-3 flex items-center justify-between">
         <p className="text-[11px] font-semibold text-abys-accent">{t(locale, "commandCenter.briefHeading")}</p>
-        <span className="text-xs text-abys-muted">{formatMessage(locale, "commandCenter.briefConfidence", { confidence: brief.confidence })}</span>
+        {brief.confidence !== null && <span className="text-xs text-abys-muted">{formatMessage(locale, "commandCenter.briefConfidence", { confidence: brief.confidence })}</span>}
       </div>
       <div className="space-y-2.5 text-sm">
         <BriefLine label={t(locale, "commandCenter.briefCurrent")} value={brief.currentCondition} />
