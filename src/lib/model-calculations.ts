@@ -31,8 +31,16 @@ export interface ModelCalculations {
   unusedAmounts: number[];
 }
 
+/** İkinci bakış: hangi hesabın adı işlemiyle uyuşmuyor, karar için hangi sayı eksik? */
+export interface CalculationReview {
+  wrong: string[];
+  missing: ProposedCalculation[];
+}
+
 export const NO_MODEL_CALCULATIONS: ModelCalculations = { items: [], unusedAmounts: [] };
 export const MAX_MODEL_CALCULATIONS = 6;
+/** Denetimin ekleyebileceği eksik hesap. */
+export const MAX_MISSING_CALCULATIONS = 3;
 
 const SCALE: Record<string, number> = { bin: 1e3, milyon: 1e6, milyar: 1e9 };
 const NUMBER = /(?<![\d.,])(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar)(?!\p{L}))?(\s*['’]?\s*(?:er |ar )?(?:tl|₺|lira))?/gu;
@@ -58,6 +66,7 @@ const lower = (text: string) => text.toLocaleLowerCase("tr-TR");
 
 /** Elimizde duran emanet para: "elimizde 24.000 TL depozitosu var". Bizim alacağımız gibi toplanmaz. */
 const HELD = /(?<!\p{L})(?:elimizde|bizde)(?!\p{L})[^.!?\n\d]{0,30}(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar))?\s*(?:tl|₺|lira)\p{L}*\s+(?:depozito|kapora|avans|emanet)(?:su|sı|ları|u|ı)?(?!\p{L})/gu;
+const AFTERNOON = /(?<!\p{L})(?:öğlen|öğleden sonra|akşam|akşamüstü)\s+(?:saat\s+)?(\d{1,2})(?![\d.,]*\d)(?=\s*['’]|\s*(?:ile|ve|-|–)\s*\d|[.:]\d{2})/gu;
 const TIME_CONSTANTS = [7, 12, 28, 29, 30, 31, 365];
 
 interface Source {
@@ -93,7 +102,13 @@ function readSource(source: string): Source {
     }
   }
   for (const [pattern, values] of CONSTANTS) if (pattern.test(text)) values.forEach((value) => allowed.add(value));
-  for (const [pattern, value] of DIGIT_WORDS) if (pattern.test(text)) allowed.add(value);
+  for (const [pattern, value] of DIGIT_WORDS) {
+    if (!pattern.test(text)) continue;
+    allowed.add(value);
+    count += 1;
+  }
+  // "öğlen 1'de çıkıyor" 13'tür; "akşam 5" 17'dir.
+  for (const match of text.matchAll(AFTERNOON)) if (Number(match[1]) < 12) allowed.add(Number(match[1]) + 12);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
   return { allowed, stated, held, amounts, count };
 }
@@ -215,7 +230,7 @@ export function runModelCalculations(
   const taken = new Set<string>();
   const items: ModelCalculation[] = [];
   const used = new Set<number>();
-  for (const entry of proposed.slice(0, MAX_MODEL_CALCULATIONS)) {
+  for (const entry of proposed.slice(0, MAX_MODEL_CALCULATIONS + MAX_MISSING_CALCULATIONS)) {
     const name = entry.name.trim();
     // Aynı ad iki kez verilirse hangisinin kastedildiği belli değildir.
     if (taken.has(name)) {
@@ -262,4 +277,15 @@ export function modelCalculationsForPrompt(calculations: ModelCalculations): str
     "REFERANS HESAPLAR (operasyonel veriden kod tarafından hesaplandı, doğrudan alıntılanabilir):\n" +
     calculations.items.map((item) => `- ${modelCalculationLine(item, "tr").replace(/−/g, "-")}`).join("\n")
   );
+}
+
+/** Denetimin yanlış bulduğu hesap ve ona dayananlar düşer; eksik hesaplar sona eklenir. */
+export function applyReview(proposed: readonly ProposedCalculation[], review: CalculationReview): ProposedCalculation[] {
+  const wrong = new Set(review.wrong.map((name) => name.trim()));
+  const names = new Set(proposed.map((entry) => entry.name.trim()));
+  return [
+    ...proposed.slice(0, MAX_MODEL_CALCULATIONS).filter((entry) => !wrong.has(entry.name.trim())),
+    // Aynı adla gelen ek hesap ilkini geçersiz kılmasın.
+    ...review.missing.slice(0, MAX_MISSING_CALCULATIONS).filter((entry) => !names.has(entry.name.trim())),
+  ];
 }

@@ -1,4 +1,4 @@
-import { MAX_MODEL_CALCULATIONS, type ProposedCalculation } from "@/lib/model-calculations";
+import { MAX_MISSING_CALCULATIONS, MAX_MODEL_CALCULATIONS, type CalculationReview, type ProposedCalculation } from "@/lib/model-calculations";
 import { fenceUntrusted } from "./untrusted";
 
 /**
@@ -30,27 +30,78 @@ ${fenceUntrusted(text)}
 }
 
 const TEXT = { type: "string" };
+const list = (maxItems: number) => ({
+  type: "array",
+  maxItems,
+  items: {
+    type: "object",
+    properties: { ad: TEXT, aciklama: TEXT, ifade: TEXT, birim: TEXT },
+    required: ["ad", "aciklama", "ifade", "birim"],
+  },
+});
 export const calculationSchema = {
   type: "object",
-  properties: {
-    hesaplar: {
-      type: "array",
-      maxItems: MAX_MODEL_CALCULATIONS,
-      items: {
-        type: "object",
-        properties: { ad: TEXT, aciklama: TEXT, ifade: TEXT, birim: TEXT },
-        required: ["ad", "aciklama", "ifade", "birim"],
-      },
-    },
-  },
+  properties: { hesaplar: list(MAX_MODEL_CALCULATIONS) },
   required: ["hesaplar"],
+};
+
+/** İkinci soru: kurulan hesaplar karara cevap veriyor mu? */
+export function buildCalculationReviewPrompt(text: string, proposed: readonly ProposedCalculation[]): string {
+  const done = proposed.map((entry) => `${entry.name} | ${entry.label} | ${entry.expression} | ${entry.unit}`).join("\n") || "(hesap yazılmadı)";
+  return `Bir işletme sahibinin yazdığı durum için aşağıdaki hesaplar kuruldu. Bu hesapları denetle. Sonucu sen bulma; yalnızca işlemi yaz, sonucu program hesaplayacak.
+
+yanlis: Adı işlemiyle uyuşmayan hesapların adları (h1 gibi). Emin değilsen yazma. Yanlış sayılanlar:
+- Fiyatı, malın kullanılacağı süre yerine başka bir süreye bölmek.
+- Ay ile günü ya da iki farklı dönemi karıştırmak.
+- Bizde emanet duran parayı alacağımız gibi toplamak.
+- Bir kısmın tutarına toplam demek.
+
+eksik: Karar için gereken son sayı hesaplarda yoksa onu bulan işlemler, en çok ${MAX_MISSING_CALCULATIONS} tane. Hepsi varsa boş bırak. Sırayla bak:
+- Gereken ile eldeki karşılaştırıldı mı, ne kadar kaldığı ya da eksik olduğu bulundu mu?
+- Kazançtan malzeme dahil bütün masraf çıkarıldı mı, elde ne kaldığı bulundu mu?
+- Alınacak mal bozulmadan önce ne kadar satılır, ne kadarı elde kalır?
+- Pahalı alım aylık kazancı kaç ayda karşılıyor?
+- Farklı uzunlukta dönemler aylık ya da günlük ortalamaya çevrildi mi?
+- Kaybedilebilecek tutar bulundu mu?
+
+eksik için kurallar:
+- ad: kullanılmamış yeni ad (e1, e2, ...). ifade içinde önceki adları kullanabilirsin.
+- aciklama: sonucun ne olduğunu söyleyen kısa Türkçe ad.
+- ifade: yalnızca metinde yazan sayılar, önceki adlar, + - * / ve parantez. Binlik ayırıcı kullanma, ondalık için nokta kullan. Yüzde için 100'e böl.
+- birim: TL, adet, gün, ay, saat, kişi, % gibi.
+
+Durum:
+"""
+${fenceUntrusted(text)}
+"""
+
+Kurulan hesaplar (ad | açıklama | ifade | birim):
+"""
+${fenceUntrusted(done)}
+"""`;
+}
+
+export const calculationReviewSchema = {
+  type: "object",
+  properties: { yanlis: { type: "array", maxItems: MAX_MODEL_CALCULATIONS, items: TEXT }, eksik: list(MAX_MISSING_CALCULATIONS) },
+  required: ["yanlis", "eksik"],
 };
 
 /** Liste değilse `null`; alanı eksik satır atlanır. */
 export function parseProposedCalculations(value: unknown): ProposedCalculation[] | null {
-  const list = (value as { hesaplar?: unknown } | null)?.hesaplar;
-  if (!Array.isArray(list)) return null;
-  return list.flatMap((item) => {
+  return parseList((value as { hesaplar?: unknown } | null)?.hesaplar);
+}
+
+export function parseCalculationReview(value: unknown): CalculationReview | null {
+  const { yanlis, eksik } = (value ?? {}) as { yanlis?: unknown; eksik?: unknown };
+  const missing = parseList(eksik);
+  if (!Array.isArray(yanlis) || !missing) return null;
+  return { wrong: yanlis.filter((name): name is string => typeof name === "string"), missing };
+}
+
+function parseList(rows: unknown): ProposedCalculation[] | null {
+  if (!Array.isArray(rows)) return null;
+  return rows.flatMap((item) => {
     const { ad, aciklama, ifade, birim } = (item ?? {}) as Record<string, unknown>;
     return typeof ad === "string" && typeof aciklama === "string" && typeof ifade === "string"
       ? [{ name: ad, label: aciklama, expression: ifade, unit: typeof birim === "string" ? birim : "" }]

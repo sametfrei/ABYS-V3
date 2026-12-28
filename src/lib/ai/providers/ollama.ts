@@ -6,8 +6,15 @@ import {
   safetyInstructions,
   safetyVerdictSchema,
 } from "../safety-prompt";
-import { buildCalculationPrompt, calculationSchema, parseProposedCalculations } from "../calculation-prompt";
-import type { ProposedCalculation } from "../../model-calculations";
+import {
+  buildCalculationPrompt,
+  buildCalculationReviewPrompt,
+  calculationReviewSchema,
+  calculationSchema,
+  parseCalculationReview,
+  parseProposedCalculations,
+} from "../calculation-prompt";
+import type { CalculationReview, ProposedCalculation } from "../../model-calculations";
 import type { SafetyHazard } from "@/lib/safety-hazards";
 import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
 import type {
@@ -477,6 +484,13 @@ async function proposeCalculations(text: string): Promise<ProposedCalculation[]>
   return proposed;
 }
 
+async function reviewCalculations(text: string, proposed: readonly ProposedCalculation[]): Promise<CalculationReview> {
+  const prompt = buildCalculationReviewPrompt(text, proposed);
+  const review = parseCalculationReview(parseJson<unknown>(await chat({ prompt, schema: calculationReviewSchema, maxTokens: 700, temperature: 0 })));
+  if (!review) throw new Error("Yerel AI hesap denetimine geçerli cevap vermedi.");
+  return review;
+}
+
 async function answerGroundedQuestion(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer> {
   if (params.evidence.length === 0) {
     throw new Error("Ask ABYS LLM sentezi için doğrulanmış kanıt bulunamadı.");
@@ -511,6 +525,9 @@ export const ollamaProvider: AiProvider = {
   classifySafety,
   get proposeCalculations() {
     return CALCULATION_MODELS.includes(MODEL()) ? proposeCalculations : undefined;
+  },
+  get reviewCalculations() {
+    return CALCULATION_MODELS.includes(MODEL()) ? reviewCalculations : undefined;
   },
   answerGroundedQuestion,
   generateExecutiveBriefing,

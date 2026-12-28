@@ -151,6 +151,28 @@ export function withModelRunLogging(
     };
   }
 
+  if (provider.reviewCalculations) {
+    const original = provider.reviewCalculations.bind(provider);
+    wrapped.reviewCalculations = async (text, proposed) => {
+      const started = now();
+      const outcome = await collectAiUsage(() => original(text, proposed));
+      await logger({
+        orgId: context.orgId,
+        taskType: "calculation_review",
+        provider: provider.id,
+        model: modelForProvider(provider.id),
+        policy: activePolicy(),
+        latencyMs: Math.max(0, now() - started),
+        outputValid: outcome.ok,
+        resultCount: outcome.ok ? outcome.value.missing.length : undefined,
+        actor: context.actor,
+        usage: outcome.usage,
+      }).catch(() => {});
+      if (!outcome.ok) throw outcome.error;
+      return outcome.value;
+    };
+  }
+
   if (provider.answerGroundedQuestion) {
     const original = provider.answerGroundedQuestion.bind(provider);
     wrapped.answerGroundedQuestion = async (params) => {
@@ -207,7 +229,7 @@ export function withModelRunLogging(
  */
 export function withAiGate(provider: AiProvider, context: { orgId: string }, deps: AiGateDeps): AiProvider {
   const gated = { ...provider } as AiProvider;
-  const methods = [...Object.keys(TASK_TYPES), "classifySafety", "proposeCalculations", "answerGroundedQuestion", "generateExecutiveBriefing"] as const;
+  const methods = [...Object.keys(TASK_TYPES), "classifySafety", "proposeCalculations", "reviewCalculations", "answerGroundedQuestion", "generateExecutiveBriefing"] as const;
   for (const method of methods) {
     const original = (provider as unknown as Record<string, unknown>)[method];
     if (typeof original !== "function") continue;

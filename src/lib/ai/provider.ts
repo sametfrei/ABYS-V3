@@ -1,5 +1,5 @@
 import type { SafetyHazard } from "../safety-hazards";
-import type { ModelCalculations, ProposedCalculation } from "../model-calculations";
+import type { CalculationReview, ModelCalculations, ProposedCalculation } from "../model-calculations";
 import type { TextCalculation } from "../text-calculations";
 
 export interface Briefing {
@@ -161,6 +161,8 @@ export interface AiProvider {
   classifySafety?(text: string): Promise<SafetyHazard[]>;
   /** İsteğe bağlı: hangi işlemler gerekiyor? Sonucu model değil kod bulur. */
   proposeCalculations?(text: string): Promise<ProposedCalculation[]>;
+  /** İsteğe bağlı ikinci bakış: yanlış kurulan ve eksik kalan hesaplar. */
+  reviewCalculations?(text: string, proposed: readonly ProposedCalculation[]): Promise<CalculationReview>;
   /** Optional evidence-bound natural-language synthesis (no new data retrieval). */
   answerGroundedQuestion?(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer>;
   /**
