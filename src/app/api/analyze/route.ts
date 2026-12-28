@@ -3,6 +3,7 @@ import { z } from "zod";
 import { markAiDraft } from "@/lib/ai/provenance";
 import { numbersMissingFromSource } from "@/lib/ai/number-claims";
 import { detectSafetyHazards } from "@/lib/safety-hazards";
+import { calculateFromText, calculationsForPrompt } from "@/lib/text-calculations";
 import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumented";
 import { getRole } from "@/lib/roles";
 import { cookies } from "next/headers";
@@ -79,21 +80,25 @@ export async function POST(req: NextRequest) {
     const provider = session
       ? await getLoggedProvider({ orgId: session.orgId, actor: session.displayName })
       : await getGatedAnonymousProvider();
+    // Hesabı kod yapar; model hazır değeri görür ve yalnızca açıklar.
+    const calculations = calculateFromText(scenario);
+    const source = [scenario, calculationsForPrompt(calculations)].filter(Boolean).join("\n\n");
     const briefing = await provider.generateBriefing({
       roleLabel: role.label,
       roleFocus: role.focus,
-      scenario,
+      scenario: source,
       locale: parsed.data.locale ?? "tr",
     });
     // WP8: senaryo brifingi kayıtlı veriye dayanmaz; AI taslağı olarak işaretlenir.
     // Sayı ve can güvenliği uyarıları modelden değil, sunucunun kendi kontrolünden gelir.
     const checked = {
       ...briefing,
-      numbersToCheck: numbersMissingFromSource([briefing.status, briefing.problem, briefing.action], [scenario], {
+      numbersToCheck: numbersMissingFromSource([briefing.status, briefing.problem, briefing.action], [source], {
         locale: parsed.data.locale ?? "tr",
         sourceLocale: parsed.data.locale ?? "tr",
       }),
       safetyHazards: detectSafetyHazards(scenario),
+      calculations,
     };
     return NextResponse.json(markAiDraft(checked, provider.id));
   } catch (err) {

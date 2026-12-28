@@ -8,6 +8,7 @@
 
 import { hasPermission, type Permission } from "@/lib/auth/permissions";
 import type { KpiTitleParts } from "@/lib/signal-title";
+import { SAFETY_HAZARDS, type SafetyHazard } from "@/lib/safety-hazards";
 import type { RiskApiItem } from "@/lib/risk/response";
 import type { AreaRiskScore } from "@/lib/risk/score";
 
@@ -17,6 +18,8 @@ export interface Brief {
   businessImpact: string;
   nextDevelopment: string;
   recommendedAction: string;
+  /** Doluysa öneri gösterilmez, sabit can güvenliği uyarısı çıkar. */
+  safetyHazards?: SafetyHazard[];
   confidence: number;
   confidenceRationale: string;
   topEvidence: { fact: string; reliability: string }[];
@@ -279,6 +282,8 @@ function isBrief(value: unknown): value is Brief {
     isString(value.businessImpact) &&
     isString(value.nextDevelopment) &&
     isString(value.recommendedAction) &&
+    (value.safetyHazards === undefined ||
+      (Array.isArray(value.safetyHazards) && value.safetyHazards.every((h) => SAFETY_HAZARDS.includes(h as SafetyHazard)))) &&
     isNumber(value.confidence) &&
     isString(value.confidenceRationale) &&
     Array.isArray(value.topEvidence) &&

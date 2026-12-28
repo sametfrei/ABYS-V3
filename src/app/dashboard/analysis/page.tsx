@@ -4,7 +4,9 @@ import { clientErrorMessage } from "@/lib/client-error-message";
 import { useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { SafetyAlert, SafetyNote } from "@/components/AiSafety";
+import { TextCalculations } from "@/components/TextCalculations";
 import { detectSafetyHazards, type SafetyHazard } from "@/lib/safety-hazards";
+import { calculateFromText, calculationLine, type TextCalculation } from "@/lib/text-calculations";
 import type { AbysProfile } from "@/lib/profile";
 import type { RoleId } from "@/lib/roles";
 import type { SectorId } from "@/lib/sectors";
@@ -120,11 +122,13 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
     action: string;
     numbersToCheck?: string[];
     safetyHazards?: SafetyHazard[];
+    calculations?: TextCalculation[];
   } | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const role = profile ? getRole(profile.roleId) : null;
+  const calculations = calculateFromText(scenario);
   // Kullanıcı yazarken görünür; cevap gelince o cevabın girdisindeki tehlike de korunur.
   const hazards = [...new Set([...detectSafetyHazards(scenario), ...(result?.safetyHazards ?? [])])];
 
@@ -165,6 +169,9 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
           `${t(locale, "analysis.result.status")}: ${result.status}`,
           `${t(locale, "analysis.result.problem")}: ${result.problem}`,
           `${t(locale, "analysis.result.action")}: ${result.action}`,
+          ...(result.calculations?.length
+            ? [`${t(locale, "calc.title")}: ${result.calculations.map((c) => calculationLine(c, locale)).join(" ")}`]
+            : []),
           ...(result.safetyHazards?.length ? [`${t(locale, "aiSafety.alertTitle")}. ${t(locale, "aiSafety.alertBody")}`] : []),
           t(locale, "aiSafety.note"),
           t(locale, "aiSafety.checkNumbers"),
@@ -204,6 +211,11 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
       {hazards.length > 0 && (
         <div className="mb-4">
           <SafetyAlert hazards={hazards} locale={locale} />
+        </div>
+      )}
+      {calculations.length > 0 && (
+        <div className="mb-4">
+          <TextCalculations calculations={calculations} locale={locale} />
         </div>
       )}
 

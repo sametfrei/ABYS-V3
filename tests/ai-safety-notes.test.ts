@@ -3,6 +3,7 @@ import { numbersMissingFromSource } from "@/lib/ai/number-claims";
 import { NO_CONSTRAINTS_TEXT, verifyDecisionCases } from "@/lib/ai/verify-cases";
 import { localizeServerText } from "@/lib/server-text-i18n";
 import type { AiDecisionCase } from "@/lib/ai/provider";
+import { calculateFromText } from "@/lib/text-calculations";
 import { shellKeys, t } from "@/lib/i18n";
 import { SAFETY_HAZARDS } from "@/lib/safety-hazards";
 
@@ -44,12 +45,33 @@ describe("karar vakası uyarıları", () => {
   it("model tehlikeyi hiç anmasa da uyarı kullanıcının metninden gelir", () => {
     const result = verify("Lityum pil paletinden ince duman çıkıyor, 11 kişi içeride.");
     expect(result.safetyHazards).toEqual(["fire"]);
+    expect(result.severity).toBe("critical");
     expect(result.numbersToCheck).toEqual(["10.000"]);
+  });
+  it("model önemsiz dese de tehlikeli vaka kritik sayılır; olağan vakada modelin derecesi kalır", () => {
+    const run = (data: string) =>
+      verifyDecisionCases([{ ...AI_CASE, severity: "info" }], { data, constraints: "", domainKnowledge: "", decisionMemory: "" }).cases[0].severity;
+    expect(run("Mutfakta gaz kokusu var.")).toBe("critical");
+    expect(run("Bordroyu yapan kişi ayrılıyor.")).toBe("info");
   });
   it("günlük işte tehlike uyarısı yoktur, sayı alanı yine yazılır", () => {
     const result = verify("Depoda 10.000 TL değerinde fazla stok var.");
     expect(result.safetyHazards).toEqual([]);
     expect(result.numbersToCheck).toEqual([]);
+  });
+});
+
+describe("ABYS'in kendi hesabı", () => {
+  const data = "Kasada 180 bin TL var. Cuma 240 bin TL maaş ödenecek.";
+  const run = (businessImpact: string) =>
+    verifyDecisionCases([{ ...AI_CASE, businessImpact }], { data, constraints: "", domainKnowledge: "", decisionMemory: "" }, {
+      calculations: calculateFromText(data),
+    }).cases[0];
+  it("kaynakta yok diye cezalandırılmaz", () => {
+    expect(run("Kasadaki 180.000 TL, 240.000 TL için 60.000 TL eksik.").confidenceRationale).not.toMatch(/Otomatik doğrulama/);
+  });
+  it("modelin uydurduğu sayı yine yakalanır", () => {
+    expect(run("Kasada 75.000 TL eksik var.").confidenceRationale).toMatch(/Otomatik doğrulama/);
   });
 });
 

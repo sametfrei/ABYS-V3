@@ -113,6 +113,13 @@ describe("Executive Overview modülü", () => {
     expect(content.calibration).toBeNull();
   });
 
+  it("can güvenliği alanını tanır, bilinmeyen değeri reddeder", () => {
+    const withHazards = (safetyHazards: unknown) => ({ ...data, brief: { ...data.brief, safetyHazards } });
+    expect(isCommandData(withHazards(["chemical"]))).toBe(true);
+    expect(isCommandData(withHazards([]))).toBe(true);
+    expect(isCommandData(withHazards(["bilinmeyen"]))).toBe(false);
+  });
+
   it("açık brifing yoksa boş içerik döndürür", () => {
     expect(selectExecutiveOverview(emptyData)).toEqual({ brief: null, calibration: null });
   });

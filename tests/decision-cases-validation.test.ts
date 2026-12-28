@@ -193,6 +193,15 @@ describe("POST /api/analyze — girdi doğrulaması", () => {
     });
   });
 
+  it("AI Analiz de hazır hesabı modele verir ve yanıta ekler", async () => {
+    const res = await analyzePOST(
+      post("/api/analyze", { roleId: "ceo", scenario: "Stok 1.200 adet, günlük satış 85 adet." })
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.generateBriefing.mock.lastCall?.[0].scenario).toContain("14,1 gün yeter");
+    expect((await res.json()).calculations).toHaveLength(1);
+  });
+
   it("İngilizce arayüz dilini sağlayıcıya taşır", async () => {
     const res = await analyzePOST(
       post("/api/analyze", { roleId: "ceo", scenario: "Revenue is falling", locale: "en" })
@@ -286,6 +295,18 @@ describe("POST /api/decision-cases — girdi doğrulaması", () => {
       expect.anything(),
       expect.anything()
     );
+  });
+
+  it("hesabı kod yapar: modele hazır değer gider ve vakaya yazılır", async () => {
+    const res = await decisionCasesPOST(
+      post("/api/decision-cases", { data: "Stok 1.200 adet, günlük satış 85 adet." })
+    );
+    expect(res.status).toBe(200);
+    const params = mocks.analyzeDecisionCases.mock.lastCall?.[0];
+    expect(params.data).toBe("Stok 1.200 adet, günlük satış 85 adet.");
+    expect(params.domainKnowledge).toMatch(/^REFERANS HESAPLAR[^\n]*\n- Stok yaklaşık 14,1 gün yeter/);
+    const saved = mocks.insertCases.mock.lastCall?.[2];
+    expect(saved[0].calculations).toEqual([{ kind: "stockCover", values: { stock: 1200, daily: 85, days: 14.1 } }]);
   });
 
   it("oturum varsa istemci decisionMemory'si yok sayılır", async () => {

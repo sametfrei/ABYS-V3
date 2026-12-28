@@ -7,7 +7,9 @@ import { useDialogFocus } from "@/lib/use-dialog-focus";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { SafetyAlert, SafetyNote } from "@/components/AiSafety";
+import { TextCalculations } from "@/components/TextCalculations";
 import { detectSafetyHazards } from "@/lib/safety-hazards";
+import { calculateFromText } from "@/lib/text-calculations";
 import { DecisionIntelligencePanel } from "@/components/DecisionIntelligencePanel";
 import { useSession } from "@/lib/use-session";
 import { getSector, type Sector } from "@/lib/sectors";
@@ -409,8 +411,9 @@ function Analyzer({ sector, onDone }: { sector: Sector; onDone: () => void }) {
           placeholder={t(locale, "decisions.analyzer.dataPlaceholder")}
           className="w-full text-sm rounded-lg border border-abys-cream-border bg-white/70 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-abys-accent font-mono"
         />
-        <div className="mt-2">
+        <div className="mt-2 space-y-2">
           <SafetyAlert hazards={detectSafetyHazards(data)} locale={locale} />
+          <TextCalculations calculations={calculateFromText(data)} locale={locale} />
         </div>
       </div>
 
@@ -519,6 +522,7 @@ function toDecisionCase(sectorId: string, ai: AiDecisionCase): DecisionCase {
     recommendedOptionId: recommended?.id ?? "",
     numbersToCheck: ai.numbersToCheck,
     safetyHazards: ai.safetyHazards,
+    calculations: ai.calculations,
     status: "open",
   };
 }
@@ -588,7 +592,7 @@ function CaseCard({
             )}
             {recommended && (
               <p className="text-xs mt-2">
-                <span className="text-abys-muted">{t(locale, "decisions.recommended")}{" "}</span>
+                <span className="text-abys-muted">{t(locale, c.safetyHazards?.length ? "aiSafety.recommendedLater" : "decisions.recommended")}{" "}</span>
                 <span className="text-abys-navy font-medium">{localizeServerText(recommendedTitle, locale)}</span>
               </p>
             )}
@@ -604,7 +608,8 @@ function CaseCard({
 
       {/* Alan yalnızca yapay zekâ önerisinde vardır; kurallarla üretilen KPI vakasında not çıkmaz. */}
       {c.numbersToCheck && (
-        <div className="px-5 pb-4">
+        <div className="px-5 pb-4 space-y-2">
+          <TextCalculations calculations={c.calculations} locale={locale} />
           <SafetyNote numbers={c.numbersToCheck} locale={locale} />
         </div>
       )}
@@ -620,7 +625,7 @@ function CaseCard({
           <ConfidencePanel c={c} calibration={calibration} />
           <EvidencePanel c={c} defaultOpen={detailByDefault} />
           <CounterfactualPanel c={c} />
-          {serverMode && <DecisionIntelligencePanel caseId={c.id} />}
+          {serverMode && <DecisionIntelligencePanel caseId={c.id} hideRecommendation={!!c.safetyHazards?.length} />}
           <CausalPanel c={c} serverMode={serverMode} />
           <OptionsPanel c={c} onDecided={onDecided} />
         </div>
@@ -1468,7 +1473,9 @@ function OptionsPanel({
 
   const feasible = c.options.filter((o) => o.feasible);
   const infeasible = c.options.filter((o) => !o.feasible);
-  const recommended = c.options.find((o) => o.id === c.recommendedOptionId);
+  // Can güvenliği tehlikesinde modelin sıralaması "ABYS önerisi" diye öne çıkarılmaz ve tek tuşla kabul edilmez.
+  const recommendedId = c.safetyHazards?.length ? null : c.recommendedOptionId;
+  const recommended = c.options.find((o) => o.id === recommendedId);
 
   /** Opsiyonel beklenen ekonomik etki — doldurulmuşsa doğrular, yoksa null. */
   function buildExpectedImpact() {
@@ -1555,7 +1562,7 @@ function OptionsPanel({
           <OptionRow
             key={o.id}
             o={o}
-            recommended={o.id === c.recommendedOptionId}
+            recommended={o.id === recommendedId}
             selectable
             onSelect={() =>
               setChoosing({ mode: o.id === c.recommendedOptionId ? "accepted" : "modified", option: o })

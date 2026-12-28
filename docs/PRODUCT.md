@@ -14,7 +14,8 @@ yerine geçmez. Sektörden bağımsızdır; havacılık desteklenen sektörlerde
    mevcut bir karttan dikkat çalmaktır.
 2. **Her iddianın kanıtı var.** Kaynak, tarih ve hesap yolu bir tık uzaktadır.
 3. **Sayıyı kod hesaplar, model açıklar.** Model çıktısındaki sayı doğrulanamıyorsa gösterilmez.
-   Karar vakası ve AI Analiz metninde ise, kaynakta geçmeyen sayılar ayrıca listelenir ve her öneride
+   Kullanıcının metnindeki sık hesapları (stok kaç gün yeter, fiyat farkı, fire maliyeti, kasa) `src/lib/text-calculations.ts`
+   yapar; emin olmadığında hesap göstermez. Karar vakası ve AI Analiz metninde ise, kaynakta geçmeyen sayılar ayrıca listelenir ve her öneride
    "rakamları kontrol edin" notu durur.
 4. **Bilmiyorsa söyler.** Veri yoksa sıfır, örnek veya tahmin gösterilmez; "veri yetersiz" ve ne yapılacağı yazılır.
 5. **Korelasyon neden değildir.** Gözlenen ilişki, kanıtlanmış neden gibi sunulmaz.
