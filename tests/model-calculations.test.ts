@@ -61,6 +61,22 @@ describe("işlemi kod hesaplar", () => {
     expect(results(used, step("a", "72000 / 365"), step("b", "72000 / 45"))).toEqual([1600]);
     expect(results("Teknenin yıllık masrafı 73.000 TL, 45 gün bozuk kaldı.", step("a", "73000 / 365"))).toEqual([200]);
   });
+  it("kalan zaten yazıyorsa alınandan çıkarılıp 'kalan' diye gösterilmez", () => {
+    const stock = "Bayram için 300 kutu şeker aldık, 70 tanesi duruyor. Kutusu 90 TL.";
+    const run = (label: string) => runModelCalculations([step("a", "300 - 70", "kutu", label), step("b", "a * 90")], stock).items.map((item) => item.result);
+    expect(run("Kalan kutu")).toEqual([]);
+    expect(run("Satılan kutu")).toEqual([230, 20_700]);
+    expect(namedResults([step("a", "300 - 70", "kutu", "Kalan kutu")], stock)).toBe("");
+    const order = "300 kutu lazım, depoda 70 kutu kaldı.";
+    expect(runModelCalculations([step("a", "300 - 70", "kutu", "Eksik kalan kutu")], order).items.map((item) => item.result)).toEqual([230]);
+  });
+  it("kasadaki aynı para iki kez harcanmış gibi karşılaştırılmaz", () => {
+    const cash = "Kasada 40.000 TL var. Bugün 33.000 TL fatura, yarın 12.000 TL mal parası ödenecek.";
+    expect(results(cash, step("a", "40000 - 33000"), step("b", "40000 - 12000"), step("c", "a - b"), step("d", "a - 12000"))).toEqual([7000, 28_000, -5000]);
+    // Aynı cirodan iki teklifin kârı karşılaştırılabilir; ciro kasadaki para değildir.
+    const offers = "Ciro 40.000 TL. Birinci teklifte gider 33.000 TL, ikincide 12.000 TL.";
+    expect(results(offers, step("a", "40000 - 33000"), step("b", "40000 - 12000"), step("c", "b - a"))).toEqual([7000, 28_000, 21_000]);
+  });
   it("aynı sonuç iki kez yazılmaz", () => {
     expect(results(SALE, step("a", "90000 - 35000"), step("b", "35000 - 90000"))).toEqual([55_000]);
   });

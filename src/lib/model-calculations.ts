@@ -61,6 +61,10 @@ const lower = (text: string) => text.toLocaleLowerCase("tr-TR");
 /** Elimizde duran emanet para: "elimizde 24.000 TL depozitosu var". Bizim alacağımız gibi toplanmaz. */
 const HELD = /(?<!\p{L})(?:elimizde|bizde)(?!\p{L})[^.!?\n\d]{0,30}(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar))?\s*(?:tl|₺|lira)\p{L}*\s+(?:depozito|kapora|avans|emanet)(?:su|sı|ları|u|ı)?(?!\p{L})/gu;
 const AFTERNOON = /(?<!\p{L})(?:öğlen|öğleden sonra|akşam|akşamüstü)\s+(?:saat\s+)?(\d{1,2})(?![\d.,]*\d)(?=\s*['’]|\s*(?:ile|ve|-|–)\s*\d|[.:]\d{2})/gu;
+/** "70 tanesi duruyor", "70 kaldı": kalan zaten yazılı. Alınandan bunu çıkarmak satılanı verir. */
+const REMAINING = /(?<![\d.,])(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar)(?!\p{L}))?\s+(?:\p{L}+\s+){0,2}(?:duruyor|kaldı|satılmadı)(?!\p{L})/gu;
+/** "kasada 40.000 TL var": aynı para iki ayrı ödemeden sonra ayrı ayrı kalmış gibi karşılaştırılamaz. */
+const CASH = /(?<!\p{L})(?:kasada|kasamızda|hesapta|hesabımızda|bankada|elimizde)(?!\p{L})[^.!?\n\d]{0,20}(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar))?\s*(?:tl|₺|lira)/gu;
 /** "6 alana 1 bedava": bir takım 7 adettir. */
 const FREE_WITH = /(?<![\d.,])(\d{1,4})\s*(?:\p{L}+\s+)?alana\s+(\d{1,3})\s*(?:\p{L}+\s+)?(?:bedava|hediye|ücretsiz)/gu;
 /** "yılda 45 gün kullanıyoruz": yıllık masraf 365'e değil, kullanılan güne bölünür. */
@@ -72,6 +76,8 @@ interface Source {
   /** Metinde rakamla yazan sayılar; sabitler dahil değildir. */
   stated: Set<number>;
   held: Set<number>;
+  remaining: Set<number>;
+  cash: Set<number>;
   amounts: number[];
   count: number;
 }
@@ -79,11 +85,14 @@ interface Source {
 function readSource(source: string): Source {
   const text = lower(source);
   const stated = new Set<number>();
-  const held = new Set<number>();
-  for (const match of text.matchAll(HELD)) {
-    const plain = parseLocaleNumber(match[1], "tr");
-    if (plain !== null) held.add(plain * (SCALE[match[2]] ?? 1));
-  }
+  const matched = (pattern: RegExp) =>
+    new Set(
+      [...text.matchAll(pattern)].flatMap((match) => {
+        const plain = parseLocaleNumber(match[1], "tr");
+        return plain === null ? [] : [plain * (SCALE[match[2]] ?? 1)];
+      })
+    );
+  const held = matched(HELD);
   const allowed = new Set([1, 100]);
   const amounts: number[] = [];
   let count = 0;
@@ -110,17 +119,17 @@ function readSource(source: string): Source {
   for (const match of text.matchAll(FREE_WITH)) allowed.add(Number(match[1]) + Number(match[2]));
   if (DAYS_USED.test(text) && !stated.has(365)) allowed.delete(365);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
-  return { allowed, stated, held, amounts, count };
+  return { allowed, stated, held, remaining: matched(REMAINING), cash: matched(CASH), amounts, count };
 }
 
 /** Hesap sorusu sormaya değer mi: en az iki sayı olmalı. */
 export const hasNumbersToCalculate = (source: string) => readSource(source).count >= 2;
 
-interface Value { value: number; unit: string | null; held?: boolean; timeConstant?: boolean }
+interface Value { value: number; unit: string | null; held?: boolean; timeConstant?: boolean; leftOf?: number }
 interface Named extends Value { used: Set<number> }
 
 /** Yalnızca sayı, önceki ad, + - * / ve parantez. Tanınmayan her şey hatadır; `eval` yoktur. */
-function evaluate(expression: string, { allowed, stated, held }: Source, names: ReadonlyMap<string, Named>) {
+function evaluate(expression: string, { allowed, stated, held, cash }: Source, names: ReadonlyMap<string, Named>) {
   const tokens = expression.match(/\d+(?:\.\d+)?|[\p{L}_][\p{L}\d_]*|[+\-*/()]|\S/gu) ?? [];
   if (tokens.length === 0 || tokens.length > 40) throw new Error("uzunluk");
   const used = new Set<number>();
@@ -157,7 +166,7 @@ function evaluate(expression: string, { allowed, stated, held }: Source, names: 
     named.used.forEach((value) => used.add(value));
     const value = clean(named.value);
     shown.push(value < 0 ? `(${value})` : String(value));
-    return { value: named.value, unit: named.unit };
+    return { value: named.value, unit: named.unit, leftOf: named.leftOf };
   }
 
   function product(): Value {
@@ -192,6 +201,8 @@ function evaluate(expression: string, { allowed, stated, held }: Source, names: 
       // TL ile adet, aylık ile tek seferlik toplanmaz.
       if (left.unit && right.unit && left.unit !== right.unit) throw new Error("birim");
       if (operator === "+" && (left.held || right.held) && left.value > 0 && right.value > 0) throw new Error("emanet para");
+      // "3.000 kaldı − 25.000 kaldı": ikisi de aynı kasadan; fark ne açık ne de kalan paradır.
+      if (operator === "-" && left.leftOf !== undefined && left.leftOf === right.leftOf) throw new Error("aynı para");
       left = { value: operator === "+" ? left.value + right.value : left.value - right.value, unit: left.unit ?? right.unit };
     }
     return left;
@@ -199,7 +210,16 @@ function evaluate(expression: string, { allowed, stated, held }: Source, names: 
 
   const { value } = sum();
   if (at !== tokens.length || !Number.isFinite(value) || Math.abs(value) > 1e12) throw new Error("geçersiz");
-  return { value, used, operations, expression: shown.join(" ").replace(/\( /g, "(").replace(/ \)/g, ")") };
+  const written = shown.join(" ").replace(/\( /g, "(").replace(/ \)/g, ")");
+  const base = Number(written.match(/^(\d+(?:\.\d+)?) - /)?.[1]);
+  return { value, used, operations, expression: written, leftOf: cash.has(base) ? base : undefined };
+}
+
+/** "Kalan adet: 300 − 70" yanlış addır: 70 zaten kalandır. "Eksik kalan" ve "gereken" başka şeydir. */
+function mislabelsRemaining(label: string, expression: string, remaining: ReadonlySet<number>): boolean {
+  const name = lower(label);
+  if (!/(?<!\p{L})(?:kalan|elde|duran|mevcut)/u.test(name) || /eksik|gerek|ihtiya|açık|lazım/u.test(name)) return false;
+  return [...expression.matchAll(/ - (\d+(?:\.\d+)?)/g)].some((match) => remaining.has(Number(match[1])));
 }
 
 function cleanLabel(label: string, allowed: ReadonlySet<number>): string | null {
@@ -240,9 +260,10 @@ export function runModelCalculations(
     taken.add(name);
     try {
       const run = evaluate(entry.expression, facts, names);
+      if (mislabelsRemaining(entry.label, run.expression, facts.remaining)) continue;
       const unit = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
       if (unit === "%" && !/(?<!\d)100(?!\d)/.test(entry.expression)) continue;
-      names.set(name, { value: run.value, unit: lower(unit) || null, used: run.used });
+      names.set(name, { value: run.value, unit: lower(unit) || null, used: run.used, leftOf: run.leftOf });
       const label = cleanLabel(entry.label, allowed);
       const result = clean(run.value);
       if (run.operations === 0 || !unit || !label || already.has(Math.abs(result))) continue;
@@ -299,8 +320,8 @@ export function namedResults(proposed: readonly ProposedCalculation[], source: s
     try {
       const run = evaluate(entry.expression, facts, names);
       const label = cleanLabel(entry.label, facts.allowed);
-      if (names.has(name) || !label) return [];
-      names.set(name, { value: run.value, unit: lower(entry.unit.trim()) || null, used: run.used });
+      if (names.has(name) || !label || mislabelsRemaining(entry.label, run.expression, facts.remaining)) return [];
+      names.set(name, { value: run.value, unit: lower(entry.unit.trim()) || null, used: run.used, leftOf: run.leftOf });
       return [`${name} | ${label} | ${entry.expression} = ${clean(run.value)} ${entry.unit}`];
     } catch {
       return [];
