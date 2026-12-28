@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOptionsPrompt, type AiDiagnosis } from "../src/lib/ai/decision-prompt";
+import { buildOptionsPrompt, DECISION_RULE, type AiDiagnosis } from "../src/lib/ai/decision-prompt";
 import type { AnalyzeCasesParams } from "../src/lib/ai/provider";
 
 function baseParams(overrides: Partial<AnalyzeCasesParams> = {}): AnalyzeCasesParams {
@@ -55,6 +55,13 @@ describe("buildOptionsPrompt", () => {
     expect(() => buildOptionsPrompt(baseParams(), diagnosis)).not.toThrow();
     const prompt = buildOptionsPrompt(baseParams(), diagnosis);
     expect(prompt).toContain("bilinmiyor");
+  });
+
+  it("sayıyı karara çevirme kuralı seçenek aşamasına veri bloğundan önce girer", () => {
+    const prompt = buildOptionsPrompt(baseParams({ data: "OPERASYONEL METİN" }), {} as AiDiagnosis);
+    expect(prompt).toContain(DECISION_RULE);
+    expect(prompt.indexOf(DECISION_RULE)).toBeLessThan(prompt.indexOf("OPERASYONEL METİN"));
+    expect(DECISION_RULE).toMatch(/Yapmamak, almamak, ertelemek/);
   });
 
   it("kanıtlanmamış şube, kanal, depo, ekip veya tedarikçi varsayımıyla aksiyon üretmeyi engeller", () => {
