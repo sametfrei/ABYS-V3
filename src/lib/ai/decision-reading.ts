@@ -51,7 +51,7 @@ Kararın yönü:
 - Sahibi bir şeyi yapıp yapmamayı soruyor ve hesap iyi sonuç veriyorsa sorun uydurma: yap.
 - "İyi mi?" diye soruyor ama karşılaştıracak önceki dönem yoksa: once_bilgi_al. Müşterinin gelmemesi ya da azalması iyi sonuç değildir.
 - Taksitli ödemede bu ay yalnızca bu ayın taksiti çıkar; toplamı bugün ödenmiş sayma.
-- Yetişmeyecekse saati son andan geriye say; daha erken başlat.
+- Yetişmeyecekse saati son andan geriye say; daha erken başlat. En geç başlama saati açılıştan önceyse o gün yetişmez: önceki günden hazırla ya da karşı tarafa yeni saati bildir.
 - Kesinti, suçlama ve işten çıkarma öncesinde nedenini öğrenmek gerekir: once_bilgi_al.
 - Hesabın sonucu doğrudur ama adı yanlış konmuş olabilir. Ad metinle çelişiyorsa metne uy: "duruyor, kaldı, ödenmedi" gibi sözler esastır.
 - Metinde ve hesaplarda olmayan sayı yazma.

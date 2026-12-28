@@ -181,6 +181,17 @@ describe("modele soru", () => {
     expect(needsCompletion([step("h1", "24000 * 15 / 100")], share)).toBe(false);
     expect(needsCompletion([step("h1", "24000 * 0.15")], share)).toBe(false);
   });
+  it("eksi saat gösterilmez; açılıştan önceye düşen saat işaretlenir", () => {
+    const text = "Öğlen 12'de teslim sözü verdik. Hazırlık 3 saat, yol 2 saat sürüyor. Dükkân sabah 8'de açılıyor.";
+    const line = (label: string, expression: string) => runModelCalculations([step("a", expression, "saat", label)], text).items.map((item) => modelCalculationLine(item, "tr"));
+    expect(line("En geç başlama saati", "12 - 3 - 2")).toEqual(["En geç başlama saati (açılış saati 8, ondan önce): 12 − 3 − 2 = 7 saat"]);
+    expect(line("En geç başlama saati", "12 - 3")).toEqual(["En geç başlama saati: 12 − 3 = 9 saat"]);
+    expect(line("En geç başlanması gereken saat", "3 - 12")).toEqual([]);
+    expect(line("Başlama saati", "8 - 12")).toEqual([]);
+    // Süre farkı eksi çıkabilir; saat adı taşımıyorsa kalır.
+    expect(line("Kalan süre", "3 - 12")).toEqual(["Kalan süre: 3 − 12 = −9 saat"]);
+    expect(needsCompletion([step("a", "3 - 12", "saat", "En geç çıkış saati")], text)).toBe(true);
+  });
   it("adı 'açık' olan eksi sonuç tarafsız yazılır; artı sonuç ve kâr satırı adını korur", () => {
     const text = "Üç fırıncı günde 7'şer saat fırın kullanıyor, dört fırın günde 6 saat açık. Kasada 12.000 TL var, 55.000 TL ödenecek.";
     const line = (label: string, expression: string, unit: string) => modelCalculationLine(runModelCalculations([step("a", expression, unit, label)], text).items[0], "tr");

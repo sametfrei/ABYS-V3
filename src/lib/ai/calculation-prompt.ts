@@ -55,7 +55,7 @@ Yalnızca duruma uyan soruya bak:
 - Bozulacak ya da mevsimi geçecek mal: süre bitene kadar satılan düşülünce ne kadarı elde kalıyor?
 - Pahalı alım: aylık kazanç onu kaç ayda karşılıyor?
 - Farklı uzunlukta dönemler: her birinin aylık ya da günlük ortalaması ne?
-- Saat: söz verilen ya da kapanış saatinden bütün süreleri çıkar; en geç kaçta başlanmalı?
+- Saat: söz verilen ya da kapanış saatinden bütün süreleri çıkar; en geç kaçta başlanmalı? Şu an planlanan başlama saatini bu işleme katma.
 - Elimizdeki depozito ya da kapora: karşı tarafın bütün borçlarını topla, depozitodan çıkar; ne iade edilir?
 - Bugünkü ödeme: kasadaki para ile bugün gelecek para toplamından bugünkü ve yarınki ödemeleri çıkar.
 - Yılın bir bölümünde kullanılan şey: yıllık masrafı kullanılan güne böl, kiralama günlüğüyle karşılaştır.

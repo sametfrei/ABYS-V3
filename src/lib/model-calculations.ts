@@ -63,6 +63,10 @@ const HELD = /(?<!\p{L})(?:elimizde|bizde)(?!\p{L})[^.!?\n\d]{0,30}(\d+(?:[.,]\d
 const AFTERNOON = /(?<!\p{L})(?:öğlen|öğleden sonra|akşam|akşamüstü)\s+(?:saat\s+)?(\d{1,2})(?![\d.,]*\d)(?=\s*['’]|\s*(?:ile|ve|-|–)\s*\d|[.:]\d{2})/gu;
 /** "70 tanesi duruyor", "70 kaldı": kalan zaten yazılı. Alınandan bunu çıkarmak satılanı verir. */
 const REMAINING = /(?<![\d.,])(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar)(?!\p{L}))?\s+(?!(?:gün|hafta|ay|yıl|saat|dakika)(?!\p{L}))(?:\p{L}+\s+){0,2}(?:duruyor|kaldı|satılmadı)(?!\p{L})/gu;
+/** "dükkân sabah 8'de açılıyor" */
+const OPENING = /(?<![\d.,])(\d{1,2})\s*['’]?\s*(?:de|da|te|ta)\s+(?:açılıyor|açılır|açılacak|açıyor|açıyoruz)(?!\p{L})/u;
+/** Süre değil, günün saatini anlatan adlar: "en geç başlama saati", "bitiş saati". */
+const CLOCK_LABEL = /(?<!\p{L})(?:en geç|en erken|(?:başla|bitiş|bitme|çıkış|varış|teslim|kalkış|hareket)\p{L}*\s+(?:gereken\s+)?saat)/u;
 /** Hesaba girmesi beklenmeyen sayı: geçmiş süre ("20 gün geçti") ve takvim günü ("14 Şubat"). */
 const NOT_FOR_CALCULATION =
   /^\s*(?:(?:gün|hafta|ay|yıl|saat)\s+(?:geçti|gecikti|gecikmiş|önce|oldu)|ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)(?!\p{L})/u;
@@ -82,6 +86,8 @@ interface Source {
   remaining: Set<number>;
   cash: Set<number>;
   amounts: number[];
+  /** Metinde yazan açılış saati. */
+  opening: number | null;
   /** Hesaba girmesi beklenen her sayı; yüzdeler için kabul edilen karşılıklarıyla. */
   expected: number[][];
   count: number;
@@ -124,10 +130,11 @@ function readSource(source: string): Source {
   }
   // "öğlen 1'de çıkıyor" 13'tür; "akşam 5" 17'dir.
   for (const match of text.matchAll(AFTERNOON)) if (Number(match[1]) < 12) allowed.add(Number(match[1]) + 12);
+  const opening = text.match(OPENING)?.[1];
   for (const match of text.matchAll(FREE_WITH)) allowed.add(Number(match[1]) + Number(match[2]));
   if (DAYS_USED.test(text) && !stated.has(365)) allowed.delete(365);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
-  return { allowed, stated, held, remaining: matched(REMAINING), cash: matched(CASH), amounts, expected, count };
+  return { allowed, stated, held, remaining: matched(REMAINING), cash: matched(CASH), opening: opening ? Number(opening) : null, amounts, expected, count };
 }
 
 /** Hesap sorusu sormaya değer mi: en az iki sayı olmalı. */
@@ -255,6 +262,15 @@ function neutralShortage(label: string, result: number): string {
   return result < 0 && shortage && !/(?<!\p{L})(?:fazla|k[aâ]r)/u.test(name) ? "Fark" : label;
 }
 
+const isClock = (label: string, unit: string) => lower(unit.trim()) === "saat" && CLOCK_LABEL.test(lower(label));
+
+/** "En geç çıkış saati: 17 − (13 + 5) = −1" saat değildir; yanlış kurulmuş işlemdir. */
+const impossibleClock = (entry: ProposedCalculation, result: number) => isClock(entry.label, entry.unit) && (result < 0 || result > 24);
+
+/** Yer açılmadan başlamak gerekiyorsa bunu kod söyler; model "3'te başla" deyip geçebiliyor. */
+const clockNote = (entry: ProposedCalculation, result: number, opening: number | null) =>
+  opening !== null && isClock(entry.label, entry.unit) && lower(entry.label).includes("en geç") && result < opening ? ` (açılış saati ${opening}, ondan önce)` : "";
+
 /** Güvenilir olmayan işlem ve ona dayanan bütün işlemler elenir; hiçbiri kalmazsa boş döner. */
 export function runModelCalculations(
   proposed: readonly ProposedCalculation[],
@@ -285,7 +301,7 @@ function compute(proposed: readonly ProposedCalculation[], facts: Source, known:
     taken.add(name);
     try {
       const run = evaluate(entry.expression, facts, names);
-      if (mislabelsRemaining(entry.label, run.expression, facts.remaining)) continue;
+      if (mislabelsRemaining(entry.label, run.expression, facts.remaining) || impossibleClock(entry, run.value)) continue;
       const unit = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
       if (unit === "%" && !/(?<!\d)100(?!\d)/.test(entry.expression)) continue;
       names.set(name, { value: run.value, unit: lower(unit) || null, used: run.used, leftOf: run.leftOf });
@@ -293,7 +309,7 @@ function compute(proposed: readonly ProposedCalculation[], facts: Source, known:
       const result = clean(run.value);
       if (run.operations === 0 || !unit || !label || already.has(Math.abs(result))) continue;
       if (items.some((item) => item.expression === run.expression || (Math.abs(item.result) === Math.abs(result) && lower(item.unit) === lower(unit)))) continue;
-      items.push({ label: neutralShortage(label, result), expression: run.expression, result, unit });
+      items.push({ label: neutralShortage(label, result) + clockNote(entry, result, facts.opening), expression: run.expression, result, unit });
       run.used.forEach((value) => used.add(value));
     } catch {
       // Ad tanımsız kalır; ona dayanan işlemler de elenir.
@@ -353,7 +369,7 @@ export function namedResults(proposed: readonly ProposedCalculation[], source: s
     try {
       const run = evaluate(entry.expression, facts, names);
       const label = cleanLabel(entry.label, facts.allowed);
-      if (names.has(name) || !label || mislabelsRemaining(entry.label, run.expression, facts.remaining)) return [];
+      if (names.has(name) || !label || mislabelsRemaining(entry.label, run.expression, facts.remaining) || impossibleClock(entry, run.value)) return [];
       names.set(name, { value: run.value, unit: lower(entry.unit.trim()) || null, used: run.used, leftOf: run.leftOf });
       return [`${name} | ${label} | ${entry.expression} = ${clean(run.value)} ${entry.unit}`];
     } catch {
