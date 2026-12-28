@@ -164,4 +164,21 @@ describe("kalibrasyon KPI sinyal vakalarının güvenini gerçekten değiştirir
     expect(high.withOutcome).toBe(6);
     expect(mid.withOutcome).toBe(0);
   });
+
+  it("can güvenliği kartının sabit güveni kalibrasyona girmez", async () => {
+    const org = "org-calib-safety";
+    await getDb().query("INSERT INTO organizations (id, name, sector_id) VALUES ($1, $1, 'other')", [org]);
+    await seedHistory(org, 5, "worsened");
+    const samples = async () => (await getConfidenceCalibration(org)).buckets.reduce((sum, b) => sum + b.withOutcome, 0);
+    expect(await samples()).toBe(5);
+    await getDb().query(
+      `UPDATE decision_cases SET payload = '{"safetyHazards":["fire"]}'::jsonb WHERE org_id = $1 AND id = $2`,
+      [org, `hist-${org}-0`]
+    );
+    await getDb().query(
+      `UPDATE decision_cases SET payload = '{"safetyHazards":[]}'::jsonb WHERE org_id = $1 AND id = $2`,
+      [org, `hist-${org}-1`]
+    );
+    expect(await samples()).toBe(4);
+  });
 });

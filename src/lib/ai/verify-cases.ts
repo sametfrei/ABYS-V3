@@ -1,5 +1,5 @@
 import type { AiDecisionCase } from "./provider";
-import { detectSafetyHazards, SAFETY_HAZARDS, type SafetyHazard } from "../safety-hazards";
+import { detectSafetyHazards } from "../safety-hazards";
 import { fixedSafetyOption } from "../safety-steps";
 import type { TextCalculation } from "../text-calculations";
 import { buildNumberContext, numbersMissingFromSource, unsupportedClaims, withoutEmergencyNumber, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
@@ -99,7 +99,7 @@ export interface VerificationResult {
 export function verifyDecisionCases(
   cases: AiDecisionCase[],
   sources: VerificationSources,
-  options: { labels?: readonly KpiLabel[]; locale?: NumberLocale; calculations?: readonly TextCalculation[]; safetyHazards?: readonly SafetyHazard[] } = {}
+  options: { labels?: readonly KpiLabel[]; locale?: NumberLocale; calculations?: readonly TextCalculation[] } = {}
 ): VerificationResult {
   const sourceText = [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory].join("\n");
   const locale = options.locale ?? "tr";
@@ -115,8 +115,7 @@ export function verifyDecisionCases(
   );
   const unsupportedCounts: number[] = [];
   // Tehlike kullanıcının kendi metninden okunur: model onu özetten düşürse de uyarı kalır.
-  const seen = new Set([...detectSafetyHazards(sources.data), ...(options.safetyHazards ?? [])]);
-  const safetyHazards = SAFETY_HAZARDS.filter((h) => seen.has(h));
+  const safetyHazards = detectSafetyHazards(sources.data);
   const sourceTexts = [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory];
 
   const verified = cases.map((raw) => {
@@ -133,7 +132,7 @@ export function verifyDecisionCases(
         `${raw.categoryLabel ?? "Operasyonel"} vakası`,
       evidence: raw.evidence ?? [],
       assumptions: raw.assumptions ?? [],
-      // Tehlikede modelin seçenekleri atılır; yerine insan eliyle yazılmış tek adım konur.
+      // Tehlikede modelin seçenekleri atılır; yerine sabit adım konur (rota tehlikede modeli hiç çağırmaz; bu ikinci settir).
       options: safetyHazards.length > 0 ? [fixedSafetyOption(safetyHazards)] : raw.options ?? [],
       historicalComparison: raw.historicalComparison ?? "Geçmiş veri sağlanmadı.",
       counterfactual: raw.counterfactual ?? { narrative: "", projectedImpact: "", timeHorizon: "" },

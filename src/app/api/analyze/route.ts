@@ -3,7 +3,7 @@ import { z } from "zod";
 import { markAiDraft } from "@/lib/ai/provenance";
 import { numbersMissingFromSource } from "@/lib/ai/number-claims";
 import { assessSafety } from "@/lib/ai/assess-safety";
-import { fixedSafetyAction } from "@/lib/safety-steps";
+import { fixedSafetyBriefing } from "@/lib/safety-steps";
 import { calculateFromText, calculationsForPrompt } from "@/lib/text-calculations";
 import { getLoggedProvider, getGatedAnonymousProvider } from "@/lib/ai/instrumented";
 import { getRole } from "@/lib/roles";
@@ -85,17 +85,17 @@ export async function POST(req: NextRequest) {
     const calculations = calculateFromText(scenario);
     const source = [scenario, calculationsForPrompt(calculations)].filter(Boolean).join("\n\n");
     const safetyHazards = await assessSafety(provider, scenario);
-    const draft = await provider.generateBriefing({
+    if (safetyHazards.length > 0) {
+      // Can güvenliğinde metni model yazmaz; AI taslağı işareti de konmaz.
+      const fixed = fixedSafetyBriefing(scenario, safetyHazards, parsed.data.locale ?? "tr");
+      return NextResponse.json({ ...fixed, numbersToCheck: [], safetyHazards, calculations: [] });
+    }
+    const briefing = await provider.generateBriefing({
       roleLabel: role.label,
       roleFocus: role.focus,
       scenario: source,
       locale: parsed.data.locale ?? "tr",
     });
-    // Tehlikede "ne yapılmalı" satırını model değil sabit metin söyler.
-    const briefing =
-      safetyHazards.length > 0
-        ? { ...draft, action: fixedSafetyAction(safetyHazards, parsed.data.locale ?? "tr") }
-        : draft;
     // WP8: senaryo brifingi kayıtlı veriye dayanmaz; AI taslağı olarak işaretlenir.
     // Sayı ve can güvenliği uyarıları modelden değil, sunucunun kendi kontrolünden gelir.
     const checked = {

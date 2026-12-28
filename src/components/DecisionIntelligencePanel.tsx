@@ -143,7 +143,7 @@ function fill(template: string, params: Record<string, string | number>): string
  * Karar Zekâsı paneli — `/api/decision-cases/[id]/intelligence` çıktısını
  * gösterir. Veri yoksa panel boş durum metni gösterir; sahte içerik üretmez.
  */
-export function DecisionIntelligencePanel({ caseId, hideRecommendation = false }: { caseId: string; hideRecommendation?: boolean }) {
+export function DecisionIntelligencePanel({ caseId }: { caseId: string }) {
   const session = useSession();
   const locale: Locale = useSyncExternalStore(subscribeLocale, readLocale, () => DEFAULT_LOCALE);
   const L = TEXT[locale];
@@ -306,7 +306,7 @@ export function DecisionIntelligencePanel({ caseId, hideRecommendation = false }
       <p className="text-sm text-abys-ink mt-1">{tx(brief.whyItMatters)}</p>
       <p className="text-sm text-abys-muted mt-1">{tx(brief.whatNext)}</p>
 
-      {brief.recommendation && !hideRecommendation && (
+      {brief.recommendation && (
         <div className="mt-3 rounded-lg bg-abys-cream px-3 py-2">
           <p className="text-[11px] text-abys-muted font-semibold">{L.recommended}</p>
           <p className="text-sm text-abys-navy font-medium">{tx(brief.recommendation.label)}</p>

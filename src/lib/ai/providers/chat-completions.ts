@@ -759,7 +759,7 @@ OPERASYONEL VERİ:
 ${fenceUntrusted(data)}
 """
 
-${safetyInstructions(params.data, params.safetyHazards)}
+${safetyInstructions(params.data)}
 
 SADECE options ve recommendedOptionRank içeren JSON üret.
 Kurallar:

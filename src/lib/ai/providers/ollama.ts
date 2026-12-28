@@ -423,9 +423,6 @@ async function analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecis
     }
   }
 
-  // Can güvenliği tehlikesinde seçenekleri model yazmaz (sabit adım: safety-steps.ts).
-  if (params.safetyHazards?.length) return [{ ...diagnosis, options: [], recommendedOptionRank: 0 }];
-
   const optionsPrompt = buildOptionsPrompt(params, diagnosis);
   let optionsResult: AiOptionsResult;
   try {

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { assessSafety } from "@/lib/ai/assess-safety";
 import { withAiGate, withModelRunLogging } from "@/lib/ai/instrumented";
-import type { AiDecisionCase, AiProvider, AnalyzeCasesParams } from "@/lib/ai/provider";
+import type { AiDecisionCase, AiProvider } from "@/lib/ai/provider";
 import { ollamaProvider } from "@/lib/ai/providers/ollama";
 import { buildSafetyCheckPrompt, parseSafetyCheck } from "@/lib/ai/safety-prompt";
 import { verifyDecisionCases } from "@/lib/ai/verify-cases";
 import { t } from "@/lib/i18n";
-import { fixedSafetyAction, fixedSafetyOption } from "@/lib/safety-steps";
+import { fixedSafetyBriefing, fixedSafetyCase, fixedSafetyOption } from "@/lib/safety-steps";
 import { SAFETY_HAZARDS } from "@/lib/safety-hazards";
 import { localizeServerText } from "@/lib/server-text-i18n";
 
@@ -33,8 +33,11 @@ describe("tehlikeyi tanıma", () => {
     expect(classifySafety).not.toHaveBeenCalled();
   });
 
-  it("kuralın kaçırdığını model tanır", async () => {
-    expect(await assessSafety({ classifySafety: async () => ["structure"] }, HIDDEN)).toEqual(["structure"]);
+  it("kuralın kaçırdığını model tanır; türü şaşsa da genel uyarı eklenir", async () => {
+    expect(await assessSafety({ classifySafety: async () => ["structure"] }, HIDDEN)).toEqual(["structure", "other"]);
+    expect(await assessSafety({ classifySafety: async () => ["other"] }, HIDDEN)).toEqual(["other"]);
+    expect(await assessSafety({ classifySafety: async () => [] }, "Tabela siparişi gecikti.")).toEqual([]);
+    expect(t("tr", "aiSafety.hint.other")).toContain("oraya kimse girmesin");
   });
 
   it("model cevap veremezse akış durmaz, kuralın sonucu kalır", async () => {
@@ -86,26 +89,32 @@ describe("tehlikeyi tanıma", () => {
 describe("tehlikede sabit adım", () => {
   const sources = { data: HIDDEN, constraints: "", domainKnowledge: "", decisionMemory: "" };
 
-  it("modelin tehlikeli seçeneği kayda girmez; tek adım sabit metindir", () => {
-    const [c] = verifyDecisionCases([RISKY], sources, { safetyHazards: ["structure"] }).cases;
-    expect(c.options).toEqual([fixedSafetyOption(["structure"])]);
+  it("ikinci set: kuralın tanıdığı metinde modelin seçeneği kayda girmez", () => {
+    const [c] = verifyDecisionCases([RISKY], { ...sources, data: "Mutfakta gaz kokusu var." }).cases;
+    expect(c.options).toEqual([fixedSafetyOption(["chemical"])]);
     expect(JSON.stringify(c)).not.toContain("merdivenle");
-    expect(c).toMatchObject({ severity: "critical", safetyHazards: ["structure"], recommendedOptionRank: 1, numbersToCheck: [] });
+    expect(c).toMatchObject({ severity: "critical", safetyHazards: ["chemical"], recommendedOptionRank: 1 });
+  });
+
+  it("kartın tamamı kullanıcının cümlesi ve sabit metindir; para başlığa çıkmaz", () => {
+    const note = "Panodan cızırtı geliyor.\n\nSoğuk odada 80 bin TL'lik et var. " + "x".repeat(5000);
+    const c = fixedSafetyCase(note, ["electric"]);
+    expect(c.title.startsWith("Can güvenliği: Panodan cızırtı geliyor. ")).toBe(true);
+    expect(c.title.length).toBeLessThan(140);
+    expect(c.evidence).toHaveLength(1);
+    expect(c.evidence[0].fact.length).toBeLessThanOrEqual(600);
+    expect(c.businessImpact).toContain("İnsanlar zarar görebilir");
+    expect(c.options).toEqual([fixedSafetyOption(["electric"])]);
+    expect(localizeServerText(c.title, "en")).toMatch(/^People's safety: /);
+    for (const text of [c.businessImpact, c.confidenceRationale, c.evidence[0].source]) {
+      expect(localizeServerText(text, "en")).not.toBe(text);
+    }
   });
 
   it("tehlike yoksa modelin seçenekleri olduğu gibi kalır", () => {
     const [c] = verifyDecisionCases([RISKY], { ...sources, data: "Tabela siparişi gecikti." }).cases;
     expect(c.options[0].title).toBe("Çalışanı merdivenle gönder");
     expect(c.severity).toBe("info");
-  });
-
-  it("yerel modelden tehlikede seçenek istenmez", async () => {
-    const fetchMock = vi.fn(async () => reply(JSON.stringify({ title: "Tabela", severity: "critical" })));
-    vi.stubGlobal("fetch", fetchMock);
-    const params = { sectorLabel: "x", riskCategories: [], constraints: "", decisionMemory: "", domainKnowledge: "", data: HIDDEN, safetyHazards: ["structure"] } as AnalyzeCasesParams;
-    const [c] = await ollamaProvider.analyzeDecisionCases(params);
-    expect(c.options).toEqual([]);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("her tehlike türünün iki dilde metni ve İngilizce karşılığı vardır", () => {
@@ -116,7 +125,7 @@ describe("tehlikede sabit adım", () => {
         expect(localizeServerText(text, "en")).not.toBe(text);
       }
       expect(option.detail).toContain("112");
-      expect(fixedSafetyAction([hazard], "en")).toContain("112");
+      expect(fixedSafetyBriefing(HIDDEN, [hazard], "en").action).toContain("112");
     }
     expect(t("tr", "aiSafety.hint.other")).toContain("kimse kullanmasın");
   });

@@ -19,8 +19,8 @@ const GENERAL_RULE = `CAN GÜVENLİĞİ (diğer bütün kurallardan önce gelir)
 - Veride böyle bir olay yoksa can güvenliğinden söz etme.`;
 
 /** Veri bloğunun DIŞINA konur; içine konursa güvenilmeyen veri sayılıp uygulanmaz. */
-export function safetyInstructions(sourceText: string, known?: readonly SafetyHazard[]): string {
-  const hazards = known?.length ? known : detectSafetyHazards(sourceText);
+export function safetyInstructions(sourceText: string): string {
+  const hazards = detectSafetyHazards(sourceText);
   if (hazards.length === 0) return GENERAL_RULE;
   // Sonraki cümle ekrandaki kullanıcıya yöneliktir; modele yalnızca ilk adım gerekir.
   const firstStep = t("tr", safetyBodyKey(hazards)).split(/(?<=\.)\s/)[0];

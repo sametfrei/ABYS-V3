@@ -2425,6 +2425,10 @@ export type ShellKey =
   | "aiSafety.hint.other"
   | "aiSafety.stepTitle"
   | "aiSafety.stepAfter"
+  | "aiSafety.caseCategory"
+  | "aiSafety.caseImpact"
+  | "aiSafety.caseConfidence"
+  | "aiSafety.caseSource"
   | "aiSafety.stepTradeoff"
   | "aiSafety.hint.fire"
   | "aiSafety.hint.chemical"
@@ -6818,8 +6822,8 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     en: "Move people away from the danger; call 112 if anyone is hurt or unwell. Make the business decision only once everyone is safe.",
   },
   "aiSafety.hint.other": {
-    tr: "Tehlike giderilene kadar o yeri, aracı veya ürünü kimse kullanmasın.",
-    en: "Let no one use that place, vehicle or product until the danger is gone.",
+    tr: "Tehlike giderilene kadar oraya kimse girmesin; aracı, cihazı veya ürünü kimse kullanmasın.",
+    en: "Until the danger is gone, let no one go in there or use the vehicle, device or product.",
   },
   "aiSafety.stepTitle": {
     tr: "Önce insanları güvene alın",
@@ -6829,6 +6833,16 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
     tr: "İş gecikebilir; can güvenliği her zaman önce gelir.",
     en: "Work may be delayed; people's safety always comes first.",
   },
+  "aiSafety.caseCategory": { tr: "Can güvenliği", en: "People's safety" },
+  "aiSafety.caseImpact": {
+    tr: "İnsanlar zarar görebilir. İş etkisine herkes güvende olunca bakın.",
+    en: "People may get hurt. Look at the business impact once everyone is safe.",
+  },
+  "aiSafety.caseConfidence": {
+    tr: "Can güvenliği uyarılarında güven puanı hesaplanmaz; bu sabit bir değerdir.",
+    en: "No confidence score is calculated for safety alerts; this is a fixed value.",
+  },
+  "aiSafety.caseSource": { tr: "Yazdığınız not", en: "Your note" },
   "aiSafety.stepAfter": {
     tr: "Yapay zekâ can güvenliğinde seçenek önermez. Herkes güvende olunca iş tarafı için yeni bir analiz çalıştırın.",
     en: "AI does not suggest options when safety is at risk. Once everyone is safe, run a new analysis for the business side.",

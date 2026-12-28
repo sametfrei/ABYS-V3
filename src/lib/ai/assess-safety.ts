@@ -16,7 +16,10 @@ export async function assessSafety(
   const byRule = detectSafetyHazards(text);
   if (byRule.length > 0 || !provider.classifySafety) return byRule;
   try {
-    return await provider.classifySafety(text);
+    const byModel = await provider.classifySafety(text);
+    // Model tehlikeyi tanıyor ama türünü karıştırabiliyor (karbonmonoksit → "yaralı",
+    // bozuk motosiklet → "yapı"). Bu yüzden her türde doğru olan genel uyarı da eklenir.
+    return byModel.length > 0 ? [...new Set<SafetyHazard>([...byModel, "other"])] : [];
   } catch (err) {
     logSafeServerError("ai-safety-check", err);
     return [];
