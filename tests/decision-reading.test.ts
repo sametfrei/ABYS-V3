@@ -53,6 +53,10 @@ describe("öneriden önceki karar okuması", () => {
       expect(decisionReadingForPrompt({ ...reading, direction })).toMatch(/Karar: \p{L}/u);
     }
   });
+  it("yön kodu cümleye sızarsa Türkçesi yazılır", () => {
+    const row = { a_durum: "Kasa eksik.", b_karsi_taraf: "yok", c_karar: "once_bilgi_al", d_ilk_adim: "Fark hakkında once_bilgi_al." };
+    expect(parseDecisionReading(row)?.firstStep).toBe("Fark hakkında önce eksik bilgiyi öğren.");
+  });
   it("yalnızca ölçülen modelde açıktır", () => {
     vi.stubEnv("OLLAMA_MODEL", "qwen3:14b");
     expect(ollamaProvider.readDecision).toBeUndefined();

@@ -50,7 +50,7 @@ export function buildMissingCalculationPrompt(text: string, done: string): strin
   return `Bir işletme sahibinin yazdığı durum için aşağıdaki hesaplar yapıldı. Kararı belirleyen son sayı bunların arasında yoksa onu bulan işlemi yaz. Varsa boş liste ver. Sonucu sen bulma; yalnızca işlemi yaz, sonucu program hesaplayacak.
 
 Yalnızca duruma uyan soruya bak:
-- Gereken ile eldeki: ne kadarı artıyor ya da eksik kalıyor? (gereken - karşılanan)
+- Eldeki gerekene yetiyor mu? Önce toplam gerekeni, sonra toplam eldekini bul; fark her zaman (eldeki - gereken) olsun. Süre ve makine için de böyle yap.
 - Kazanç: malzeme, ek ücret ve komisyon çıkınca elde ne kalıyor?
 - Bozulacak ya da mevsimi geçecek mal: süre bitene kadar satılan düşülünce ne kadarı elde kalıyor?
 - Pahalı alım: aylık kazanç onu kaç ayda karşılıyor?

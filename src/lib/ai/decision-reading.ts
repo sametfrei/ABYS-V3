@@ -1,6 +1,7 @@
 import type { AiProvider } from "@/lib/ai/provider";
 import { numbersMissingFromSource } from "@/lib/ai/number-claims";
 import { logSafeServerError } from "@/lib/server-diagnostics";
+import { MONEY_DIRECTION_RULE } from "./safety-prompt";
 import { fenceUntrusted } from "./untrusted";
 
 /**
@@ -43,7 +44,10 @@ Kararın yönü:
 - Hesap zarar, sıfır kazanç ya da cezadan küçük tasarruf gösteriyorsa: yapma.
 - Bozulan, kaçan ya da her gün zarar yazan bir şey varsa: hemen_duzelt. Miktar fazlaysa: kucuk_yap.
 - ertele yalnızca beklenen belli bir gün ya da para varsa seçilir; neyin beklendiğini d_ilk_adim içinde yaz.
-- Eldeki yetiyorsa yenisini aldırma. Elde fazla kalacak malı yeniden sipariş ettirme.
+- Eldeki, gerekene eşitse ya da ondan büyükse yetiyor demektir: yenisini aldırma, isteği reddet. Eksi çıkan fark tek başına açık demek değildir; işlemdeki iki sayıya bak.
+- Mevsimi ya da ömrü dolacak mal elde kaldıysa ilk adım onu hızla satmaktır; yeniden sipariş vermemek tek başına adım değildir.
+- ${MONEY_DIRECTION_RULE}
+- Yanlışlıkla gönderilen para gönderenindir: bize geldiyse biz iade ederiz, biz gönderdiysek geri isteriz.
 - Sahibi bir şeyi yapıp yapmamayı soruyor ve hesap iyi sonuç veriyorsa sorun uydurma: yap.
 - "İyi mi?" diye soruyor ama karşılaştıracak önceki dönem yoksa: once_bilgi_al. Müşterinin gelmemesi ya da azalması iyi sonuç değildir.
 - Taksitli ödemede bu ay yalnızca bu ayın taksiti çıkar; toplamı bugün ödenmiş sayma.
@@ -77,11 +81,15 @@ export const decisionReadingSchema = {
 
 const cleanText = (value: string) => value.replace(/[\p{C}"`<>#*|]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 240);
 
+/** Model yön kodunu cümleye de yazabiliyor ("once_bilgi_al"); karta Türkçesi gider. */
+const plain = (value: string) =>
+  cleanText(DECISION_DIRECTIONS.filter((code) => code.includes("_")).reduce((text, code) => text.replaceAll(code, DIRECTION_TEXT[code]), value));
+
 export function parseDecisionReading(value: unknown): DecisionReading | null {
   const { a_durum, b_karsi_taraf, c_karar, d_ilk_adim } = (value ?? {}) as Record<string, unknown>;
   if (typeof a_durum !== "string" || typeof b_karsi_taraf !== "string" || typeof d_ilk_adim !== "string") return null;
   const direction = DECISION_DIRECTIONS.find((item) => item === c_karar);
-  const reading = { situation: cleanText(a_durum), otherParty: cleanText(b_karsi_taraf), firstStep: cleanText(d_ilk_adim) };
+  const reading = { situation: plain(a_durum), otherParty: plain(b_karsi_taraf), firstStep: plain(d_ilk_adim) };
   if (!direction || !reading.situation || !reading.firstStep) return null;
   return { ...reading, direction };
 }

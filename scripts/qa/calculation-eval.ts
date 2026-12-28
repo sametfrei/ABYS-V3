@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { decisionReadingForPrompt, readDecision, type DecisionReading } from "../../src/lib/ai/decision-reading";
 import { ollamaProvider } from "../../src/lib/ai/providers/ollama";
 import {
-  hasNumbersToCalculate, modelCalculationLine, modelCalculationsForPrompt, namedResults, NO_MODEL_CALCULATIONS, runModelCalculations, withMissing,
+  hasNumbersToCalculate, modelCalculationLine, modelCalculationsForPrompt, namedResults, needsCompletion, NO_MODEL_CALCULATIONS, runModelCalculations, withMissing,
   type ModelCalculations, type ProposedCalculation,
 } from "../../src/lib/model-calculations";
 import { calculateFromText, calculationLine, calculationsForPrompt } from "../../src/lib/text-calculations";
@@ -32,10 +32,11 @@ async function main() {
     try {
       if (!hasNumbersToCalculate(data)) throw new Error("sayı yok, hesap sorulmadı");
       const proposed = await ollamaProvider.proposeCalculations(data);
-      const missing = await ollamaProvider.completeCalculations(data, namedResults(proposed, data));
+      const asked = needsCompletion(proposed, data);
+      const missing = asked ? await ollamaProvider.completeCalculations(data, namedResults(proposed, data)) : [];
       last = runModelCalculations(withMissing(proposed, missing), data, known);
       console.log(`  model   : ${raw(proposed)}\n  ilk kart: ${shown(runModelCalculations(proposed, data, known))}`);
-      console.log(`  eksik   : ${raw(missing)}\n  son kart: ${shown(last)}`);
+      console.log(`  eksik   : ${asked ? raw(missing) : "sorulmadı"}\n  son kart: ${shown(last)}`);
       if (last.unusedAmounts.length > 0) console.log(`  dışarıda: ${last.unusedAmounts.join(", ")} TL`);
     } catch (err) {
       if (hasNumbersToCalculate(data)) failed += 1;

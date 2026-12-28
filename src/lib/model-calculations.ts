@@ -62,7 +62,10 @@ const lower = (text: string) => text.toLocaleLowerCase("tr-TR");
 const HELD = /(?<!\p{L})(?:elimizde|bizde)(?!\p{L})[^.!?\n\d]{0,30}(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar))?\s*(?:tl|₺|lira)\p{L}*\s+(?:depozito|kapora|avans|emanet)(?:su|sı|ları|u|ı)?(?!\p{L})/gu;
 const AFTERNOON = /(?<!\p{L})(?:öğlen|öğleden sonra|akşam|akşamüstü)\s+(?:saat\s+)?(\d{1,2})(?![\d.,]*\d)(?=\s*['’]|\s*(?:ile|ve|-|–)\s*\d|[.:]\d{2})/gu;
 /** "70 tanesi duruyor", "70 kaldı": kalan zaten yazılı. Alınandan bunu çıkarmak satılanı verir. */
-const REMAINING = /(?<![\d.,])(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar)(?!\p{L}))?\s+(?:\p{L}+\s+){0,2}(?:duruyor|kaldı|satılmadı)(?!\p{L})/gu;
+const REMAINING = /(?<![\d.,])(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar)(?!\p{L}))?\s+(?!(?:gün|hafta|ay|yıl|saat|dakika)(?!\p{L}))(?:\p{L}+\s+){0,2}(?:duruyor|kaldı|satılmadı)(?!\p{L})/gu;
+/** Hesaba girmesi beklenmeyen sayı: geçmiş süre ("20 gün geçti") ve takvim günü ("14 Şubat"). */
+const NOT_FOR_CALCULATION =
+  /^\s*(?:(?:gün|hafta|ay|yıl|saat)\s+(?:geçti|gecikti|gecikmiş|önce|oldu)|ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)(?!\p{L})/u;
 /** "kasada 40.000 TL var": aynı para iki ayrı ödemeden sonra ayrı ayrı kalmış gibi karşılaştırılamaz. */
 const CASH = /(?<!\p{L})(?:kasada|kasamızda|hesapta|hesabımızda|bankada|elimizde)(?!\p{L})[^.!?\n\d]{0,20}(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar))?\s*(?:tl|₺|lira)/gu;
 /** "6 alana 1 bedava": bir takım 7 adettir. */
@@ -79,6 +82,8 @@ interface Source {
   remaining: Set<number>;
   cash: Set<number>;
   amounts: number[];
+  /** Hesaba girmesi beklenen her sayı; yüzdeler için kabul edilen karşılıklarıyla. */
+  expected: number[][];
   count: number;
 }
 
@@ -95,6 +100,7 @@ function readSource(source: string): Source {
   const held = matched(HELD);
   const allowed = new Set([1, 100]);
   const amounts: number[] = [];
+  const expected: number[][] = [];
   let count = 0;
   for (const match of text.matchAll(NUMBER)) {
     const plain = parseLocaleNumber(match[1], "tr");
@@ -105,8 +111,10 @@ function readSource(source: string): Source {
     stated.add(value);
     if (match[3] && !amounts.includes(value)) amounts.push(value);
     if (/(?:%|yüzde)\s*$/u.test(text.slice(0, match.index)) || text[(match.index ?? 0) + match[0].length] === "%") {
-      for (const share of [plain / 100, 1 - plain / 100, 1 + plain / 100]) allowed.add(clean4(share));
-    }
+      const shares = [plain / 100, 1 - plain / 100, 1 + plain / 100].map(clean4);
+      shares.forEach((share) => allowed.add(share));
+      expected.push([value, ...shares]);
+    } else if (!NOT_FOR_CALCULATION.test(text.slice((match.index ?? 0) + match[0].length))) expected.push([value]);
   }
   for (const [pattern, values] of CONSTANTS) if (pattern.test(text)) values.forEach((value) => allowed.add(value));
   for (const [pattern, value] of DIGIT_WORDS) {
@@ -119,7 +127,7 @@ function readSource(source: string): Source {
   for (const match of text.matchAll(FREE_WITH)) allowed.add(Number(match[1]) + Number(match[2]));
   if (DAYS_USED.test(text) && !stated.has(365)) allowed.delete(365);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
-  return { allowed, stated, held, remaining: matched(REMAINING), cash: matched(CASH), amounts, count };
+  return { allowed, stated, held, remaining: matched(REMAINING), cash: matched(CASH), amounts, expected, count };
 }
 
 /** Hesap sorusu sormaya değer mi: en az iki sayı olmalı. */
@@ -237,6 +245,16 @@ function cleanLabel(label: string, allowed: ReadonlySet<number>): string | null 
   return text;
 }
 
+/**
+ * "Kapasite açığı: 21 − 24 = −3" fazlalık, "Nakit açığı: 12.000 − 55.000 = −43.000" açıktır. İşaretin
+ * anlamı işlemin sırasına bağlı ve kod bunu bilemez; bu yüzden ad tarafsız yazılır, işlem yanında durur.
+ */
+function neutralShortage(label: string, result: number): string {
+  const name = lower(label);
+  const shortage = /(?<!\p{L})(?:açık|açığı|eksik|eksiği|yetersizlik|yetersizliği)(?!\p{L})/u.test(name);
+  return result < 0 && shortage && !/(?<!\p{L})(?:fazla|k[aâ]r)/u.test(name) ? "Fark" : label;
+}
+
 /** Güvenilir olmayan işlem ve ona dayanan bütün işlemler elenir; hiçbiri kalmazsa boş döner. */
 export function runModelCalculations(
   proposed: readonly ProposedCalculation[],
@@ -244,7 +262,14 @@ export function runModelCalculations(
   known: readonly TextCalculation[] = []
 ): ModelCalculations {
   const facts = readSource(source);
-  const { allowed, amounts } = facts;
+  const { items, used } = compute(proposed, facts, known);
+  if (items.length === 0) return NO_MODEL_CALCULATIONS;
+  known.forEach((calculation) => Object.values(calculation.values).forEach((value) => used.add(value)));
+  return { items, unusedAmounts: facts.amounts.filter((amount) => !used.has(amount)) };
+}
+
+function compute(proposed: readonly ProposedCalculation[], facts: Source, known: readonly TextCalculation[]) {
+  const { allowed } = facts;
   const already = new Set(known.flatMap((calculation) => Object.values(calculation.values)));
   const names = new Map<string, Named>();
   const taken = new Set<string>();
@@ -268,15 +293,13 @@ export function runModelCalculations(
       const result = clean(run.value);
       if (run.operations === 0 || !unit || !label || already.has(Math.abs(result))) continue;
       if (items.some((item) => item.expression === run.expression || (Math.abs(item.result) === Math.abs(result) && lower(item.unit) === lower(unit)))) continue;
-      items.push({ label, expression: run.expression, result, unit });
+      items.push({ label: neutralShortage(label, result), expression: run.expression, result, unit });
       run.used.forEach((value) => used.add(value));
     } catch {
       // Ad tanımsız kalır; ona dayanan işlemler de elenir.
     }
   }
-  if (items.length === 0) return NO_MODEL_CALCULATIONS;
-  known.forEach((calculation) => Object.values(calculation.values).forEach((value) => used.add(value)));
-  return { items, unusedAmounts: amounts.filter((amount) => !used.has(amount)) };
+  return { items, used };
 }
 
 export function formatAmount(value: number, locale: Locale): string {
@@ -309,6 +332,16 @@ export function withMissing(proposed: readonly ProposedCalculation[], missing: r
   const names = new Set(first.map((entry) => entry.name.trim()));
   // Aynı adla gelen ek hesap ilkini geçersiz kılmasın.
   return [...first, ...missing.slice(0, MAX_MISSING_CALCULATIONS).filter((entry) => !names.has(entry.name.trim()))];
+}
+
+/**
+ * İkinci soru yalnızca ilk hesap boş kaldıysa ya da metindeki bir sayı (tutar, adet, saat) hiçbir işleme girmediyse sorulur.
+ * Denemede ilk hesap yeterliyken eklenenlerin çoğu kararı bulandırdı (Aralık 2026).
+ */
+export function needsCompletion(proposed: readonly ProposedCalculation[], source: string): boolean {
+  const facts = readSource(source);
+  const { items, used } = compute(proposed, facts, []);
+  return items.length === 0 || facts.expected.some((values) => !values.some((value) => used.has(value)));
 }
 
 /** İkinci soruya giden liste: yalnızca koddan geçen hesaplar, adı ve sonucuyla. */

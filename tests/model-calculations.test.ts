@@ -5,7 +5,7 @@ import { withAiGate, withModelRunLogging } from "@/lib/ai/instrumented";
 import type { AiProvider } from "@/lib/ai/provider";
 import { ollamaProvider } from "@/lib/ai/providers/ollama";
 import {
-  hasNumbersToCalculate, namedResults, withMissing, modelCalculationLine, modelCalculationsForPrompt, NO_MODEL_CALCULATIONS, runModelCalculations,
+  hasNumbersToCalculate, namedResults, needsCompletion, withMissing, modelCalculationLine, modelCalculationsForPrompt, NO_MODEL_CALCULATIONS, runModelCalculations,
 } from "@/lib/model-calculations";
 import { calculateFromText } from "@/lib/text-calculations";
 
@@ -122,7 +122,7 @@ describe("şüpheli işlem elenir", () => {
   it("adın içindeki uydurma sayı ve ters yazılabilen eksi açıklaması gösterilmez", () => {
     expect(results(SALE, step("a", "90000 - 35000", "TL", "Kalan 77.000 TL"))).toEqual([]);
     const [item] = runModelCalculations([step("a", "4000 - 35000", "TL", "Stok açığı (eksiyse yeterli)")], SALE).items;
-    expect(modelCalculationLine(item, "tr")).toBe("Stok açığı: 4.000 − 35.000 = −31.000 TL");
+    expect(modelCalculationLine(item, "tr")).toBe("Fark: 4.000 − 35.000 = −31.000 TL");
   });
   it("ay ile gün karışınca hesap gösterilmez", () => {
     const text = "Aylık 450 TL tasarruf için 8.100 TL'lik cihaz alacağız.";
@@ -150,6 +150,7 @@ describe("şüpheli işlem elenir", () => {
 
 describe("modele soru", () => {
   it("eksik hesap eklenir; var olan hesap silinemez ve aynı adla ezilemez", async () => {
+    // 4.000 TL hiçbir işleme girmedi: ikinci soru sorulur.
     const proposed = [step("h1", "90000 - 35000")];
     const missing = [step("e1", "h1 - 4000"), step("h1", "4000 - 35000")];
     expect(results(SALE, ...withMissing(proposed, missing))).toEqual([55_000, 51_000]);
@@ -158,6 +159,35 @@ describe("modele soru", () => {
     const provider = { proposeCalculations: async () => proposed, completeCalculations };
     expect((await assessCalculations(provider, SALE, [])).items.map((item) => item.result)).toEqual([55_000]);
     expect((await assessCalculations(provider, SALE, [])).items.map((item) => item.result)).toEqual([55_000, 51_000]);
+  });
+  it("ilk hesap yeterliyse ikinci soru sorulmaz; boşsa ya da tutar dışarıda kaldıysa sorulur", async () => {
+    const text = "Tezgâh kirası ayda 3.000 TL, satın alırsak 48.000 TL.";
+    expect(needsCompletion([step("h1", "48000 / 3000", "ay")], text)).toBe(false);
+    expect(needsCompletion([step("h1", "3000 * 12")], text)).toBe(true);
+    expect(needsCompletion([], text)).toBe(true);
+    const completeCalculations = vi.fn(async () => []);
+    await assessCalculations({ proposeCalculations: async () => [step("h1", "48000 / 3000", "ay")], completeCalculations }, text, []);
+    expect(completeCalculations).not.toHaveBeenCalled();
+  });
+  it("ikinci soru adet ve saat eksiğini de yakalar; geçmiş süre, tarih ve yüzde boşuna soru açmaz", () => {
+    const stock = "450 şişe ayranımız var, 6 gün kaldı. Günde 55 şişe satıyoruz.";
+    const sold = step("h1", "55 * 6", "şişe");
+    expect(needsCompletion([sold], stock)).toBe(true);
+    expect(needsCompletion([sold, step("h2", "450 - h1", "şişe")], stock)).toBe(false);
+    // "6 gün kaldı" kalan mal değildir.
+    expect(results(stock, step("a", "450 / 55", "gün", "Kalan süre"), step("b", "a - 6", "gün", "Kalan fark"))).toHaveLength(2);
+    expect(needsCompletion([step("h1", "18000 + 7000")], "18.000 TL borcunun vadesi 20 gün geçti, 14 Şubat için 7.000 TL'lik sipariş verdi.")).toBe(false);
+    const share = "24.000 TL'lik işte %15 komisyon var.";
+    expect(needsCompletion([step("h1", "24000 * 15 / 100")], share)).toBe(false);
+    expect(needsCompletion([step("h1", "24000 * 0.15")], share)).toBe(false);
+  });
+  it("adı 'açık' olan eksi sonuç tarafsız yazılır; artı sonuç ve kâr satırı adını korur", () => {
+    const text = "Üç fırıncı günde 7'şer saat fırın kullanıyor, dört fırın günde 6 saat açık. Kasada 12.000 TL var, 55.000 TL ödenecek.";
+    const line = (label: string, expression: string, unit: string) => modelCalculationLine(runModelCalculations([step("a", expression, unit, label)], text).items[0], "tr");
+    expect(line("Günlük kapasite açığı", "3 * 7 - 4 * 6", "saat")).toBe("Fark: 3 × 7 − 4 × 6 = −3 saat");
+    expect(line("Nakit açığı", "12000 - 55000", "TL")).toBe("Fark: 12.000 − 55.000 = −43.000 TL");
+    expect(line("Nakit açığı", "55000 - 12000", "TL")).toBe("Nakit açığı: 55.000 − 12.000 = 43.000 TL");
+    expect(line("Kalan para", "12000 - 55000", "TL")).toContain("Kalan para:");
   });
   it("ikinci soruya yalnızca koddan geçen hesap, sonucuyla gider", () => {
     expect(namedResults([step("h1", "90000 - 35000"), step("h2", "90000 - 77"), step("h3", "h2 + 1")], SALE)).toBe("h1 | Sonuç h | 90000 - 35000 = 55000 TL");
