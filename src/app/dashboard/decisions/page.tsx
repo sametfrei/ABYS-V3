@@ -523,6 +523,7 @@ function toDecisionCase(sectorId: string, ai: AiDecisionCase): DecisionCase {
     numbersToCheck: ai.numbersToCheck,
     safetyHazards: ai.safetyHazards,
     calculations: ai.calculations,
+    modelCalculations: ai.modelCalculations,
     status: "open",
   };
 }
@@ -609,7 +610,7 @@ function CaseCard({
       {/* Alan yalnızca yapay zekâ önerisinde vardır; kurallarla üretilen KPI vakasında not çıkmaz. */}
       {c.numbersToCheck && (
         <div className="px-5 pb-4 space-y-2">
-          <TextCalculations calculations={c.calculations} locale={locale} />
+          <TextCalculations calculations={c.calculations} model={c.modelCalculations} locale={locale} />
           <SafetyNote numbers={c.numbersToCheck} locale={locale} />
         </div>
       )}

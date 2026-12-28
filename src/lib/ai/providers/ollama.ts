@@ -6,6 +6,8 @@ import {
   safetyInstructions,
   safetyVerdictSchema,
 } from "../safety-prompt";
+import { buildCalculationPrompt, calculationSchema, parseProposedCalculations } from "../calculation-prompt";
+import type { ProposedCalculation } from "../../model-calculations";
 import type { SafetyHazard } from "@/lib/safety-hazards";
 import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
 import type {
@@ -62,9 +64,11 @@ interface ChatOptions {
   prompt: string;
   schema?: object;
   maxTokens?: number;
+  /** Aynı girdiye aynı cevap gereken sorular için 0. */
+  temperature?: number;
 }
 
-async function chat({ prompt, schema, maxTokens }: ChatOptions): Promise<string> {
+async function chat({ prompt, schema, maxTokens, temperature }: ChatOptions): Promise<string> {
   let res: Response;
   try {
     // stream: true şart — Node fetch (undici) yanıt başlıklarını 300 sn içinde
@@ -92,7 +96,8 @@ async function chat({ prompt, schema, maxTokens }: ChatOptions): Promise<string>
         think: false,
         keep_alive: "30m",
         options: {
-          temperature: 0.2,
+          temperature: temperature ?? 0.2,
+          ...(temperature === 0 ? { seed: 1 } : {}),
           num_ctx: 8192,
           num_predict: maxTokens ?? 4096,
         },
@@ -458,6 +463,20 @@ async function classifySafety(text: string): Promise<SafetyHazard[]> {
   throw new Error("Yerel AI güvenlik sorusuna geçerli cevap vermedi.");
 }
 
+/**
+ * İşlem kurdurulan modeller: yalnızca kör ölçümden geçenler. Kod sonucu doğru hesaplar ama işlemin
+ * ANLAMINI denetleyemez; qwen3:4b-instruct aynı istemle "aylık ödeme farkı: 35.000 − 55.000" yazdı.
+ * Ölçülmemiş model listeye eklenmez.
+ */
+const CALCULATION_MODELS: readonly string[] = ["gemma4:26b"];
+
+async function proposeCalculations(text: string): Promise<ProposedCalculation[]> {
+  const raw = await chat({ prompt: buildCalculationPrompt(text), schema: calculationSchema, maxTokens: 900, temperature: 0 });
+  const proposed = parseProposedCalculations(parseJson<unknown>(raw));
+  if (!proposed) throw new Error("Yerel AI hesap sorusuna geçerli cevap vermedi.");
+  return proposed;
+}
+
 async function answerGroundedQuestion(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer> {
   if (params.evidence.length === 0) {
     throw new Error("Ask ABYS LLM sentezi için doğrulanmış kanıt bulunamadı.");
@@ -490,6 +509,9 @@ export const ollamaProvider: AiProvider = {
   assessRisk,
   analyzeDecisionCases,
   classifySafety,
+  get proposeCalculations() {
+    return CALCULATION_MODELS.includes(MODEL()) ? proposeCalculations : undefined;
+  },
   answerGroundedQuestion,
   generateExecutiveBriefing,
 };
