@@ -238,6 +238,15 @@ describe("politika: veri doğruluğu ve LLM güvenliği", () => {
     expect(result.statements.find((s) => s.slot === "followup")?.text).toMatch(/sektör paketi güncellemesini \(onaylı v1, katalog v2\)/);
   });
 
+  it("puanı olmayan can güvenliği vakasında uydurma güven yazılmaz", () => {
+    const p = params();
+    p.facts.organization.topCase = { ...p.facts.organization.topCase!, confidence: null, businessImpact: "İnsanlar zarar görebilir." };
+    const texts = finalizeExecutiveBriefing(composeExecutiveBriefingDraft(p), p).statements.map((s) => s.text).join("\n");
+    expect(texts).toContain("En kritik açık karar vakası");
+    expect(texts).toContain("İnsanlar zarar görebilir");
+    expect(texts).not.toMatch(/güven %|null/);
+  });
+
   it("sektör önceliği eşleşmesi kelime düzeyindedir ve yanlış eşleşme üretmez", () => {
     const priorities = sectorSummary.focus!.priorities;
     expect(matchSectorPriority("Hat duruşu süresi", priorities)?.id).toBe("C-oee");

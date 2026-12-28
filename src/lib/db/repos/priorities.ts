@@ -19,6 +19,7 @@ import {
   type PriorityItem,
   type PriorityKind,
 } from "@/lib/priorities";
+import { shownConfidenceSql } from "./decisions";
 
 export interface PriorityQueue {
   method: typeof PRIORITY_METHOD;
@@ -61,8 +62,8 @@ export async function buildPriorityQueue(params: {
   const canApproveKpi = hasPermission(params.role, "approve_kpi_definition");
 
   const [cases, signals, actions, reviews, policy] = await Promise.all([
-    db.query<{ id: string; title: string; severity: string; confidence: number; created_at: string | Date; assignee_id: string | null; assignee_name: string | null; decide_by: string | Date | null }>(
-      `SELECT id, title, severity, confidence, created_at, assignee_id, assignee_name, decide_by FROM decision_cases
+    db.query<{ id: string; title: string; severity: string; confidence: number | null; created_at: string | Date; assignee_id: string | null; assignee_name: string | null; decide_by: string | Date | null }>(
+      `SELECT id, title, severity, ${shownConfidenceSql("decision_cases")} AS confidence, created_at, assignee_id, assignee_name, decide_by FROM decision_cases
         WHERE org_id = $1 AND status = 'open' ORDER BY created_at ASC LIMIT 300`,
       [org]
     ),

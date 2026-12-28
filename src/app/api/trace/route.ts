@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth/core";
 import { hasPermission } from "@/lib/auth/permissions";
 import { SESSION_COOKIE } from "@/lib/auth/core";
 import { localizedError, permissionDenied } from "@/lib/api-i18n";
+import { shownConfidenceSql } from "@/lib/db/repos/decisions";
 
 /**
  * İzlenebilirlik ucu (master plan md.8/18): bir karar vakasının TÜM köken
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
     };
     created_at: string;
   }>(
-    `SELECT id, sector_id, severity, title, confidence, status, payload, created_at
+    `SELECT id, sector_id, severity, title, ${shownConfidenceSql("decision_cases")} AS confidence, status, payload, created_at
      FROM decision_cases WHERE id = $1 AND org_id = $2`,
     [caseId, org]
   );

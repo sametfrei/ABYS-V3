@@ -139,3 +139,9 @@ describe("diğer sektörler değişmedi", () => {
     expect(buildKnowledgeBlock("aviation")).toContain("Maliyet katsayıları");
   });
 });
+
+describe("sektörü seçilmemiş kurum", () => {
+  it("modele kaynaksız ceza veya doluluk oranı verilmez", () => {
+    expect(buildKnowledgeBlock("other")).not.toMatch(/%\s?\d|Cezalı|doluluğu/);
+  });
+});

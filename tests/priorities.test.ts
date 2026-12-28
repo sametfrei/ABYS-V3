@@ -79,6 +79,14 @@ describe("kural tabanlı puanlama (saf)", () => {
     expect(P.scoreKpiApproval({ id: "k", title: "x", waitingSince: day(-3) }, NOW).score).toBe(33);
   });
 
+  it("can güvenliği vakası güven puanı taşımaz ve 100 puanlık eski işlerin de önündedir", () => {
+    const emergency = P.scoreCase({ id: "z", title: "Gaz kokusu", severity: "critical", confidence: null, createdAt: NOW }, NOW);
+    expect(emergency.factors.map((f) => f.code)).toEqual(["case_critical", "life_safety"]);
+    const old = P.scoreAction({ id: "a", title: "x", owner: "o", dueAt: day(-40), createdAt: day(-50), blockedSince: day(-30) }, NOW)!;
+    expect(old.score).toBe(100);
+    expect(P.rankPriorities([old, emergency]).map((i) => i.refId)).toEqual(["z", "a"]);
+  });
+
   it("sıralama: puan azalan, eşitlikte eski önce, sonra kimlik; sınır", () => {
     const mk = (id: string, score: number, at: number) => ({ id, kind: "signal" as const, refId: id, title: id, kpi: null, score, factors: [], href: "/", occurredAt: day(at).toISOString(), dueAt: null, owner: null, rawScore: score });
     expect(P.rankPriorities([mk("b", 50, -1), mk("a", 50, -1), mk("c", 50, -3), mk("d", 90, 0)]).map((i) => i.id)).toEqual(["d", "c", "a", "b"]);

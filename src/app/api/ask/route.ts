@@ -18,6 +18,7 @@ import { answerBusinessQuestion } from "@/lib/ai/ask-business";
 import { enforceAiRate } from "@/lib/ai/rate";
 import { AiGateError } from "@/lib/ai/gate";
 import { localizeServerMessage } from "@/lib/server-messages";
+import { shownConfidenceSql } from "@/lib/db/repos/decisions";
 
 /**
  * Ask ABYS (master plan md.15): yetki-farkındalıklı yönetici asistanı.
@@ -125,9 +126,9 @@ export async function POST(req: NextRequest) {
 
   // --- Kararlar: "hangi karar bekliyor / onayım"
   if (!answer && asks("karar", "onay", "bekleyen", "vaka")) {
-    const cases = await db.query<{ id: string; title: string; severity: string; confidence: number }>(
-      `SELECT id, title, severity, confidence FROM decision_cases WHERE org_id = $1 AND status = 'open'
-       ORDER BY confidence DESC LIMIT 5`,
+    const cases = await db.query<{ id: string; title: string; severity: string; shown_confidence: number | null }>(
+      `SELECT id, title, severity, ${shownConfidenceSql("decision_cases")} AS shown_confidence FROM decision_cases WHERE org_id = $1 AND status = 'open'
+       ORDER BY shown_confidence DESC NULLS FIRST LIMIT 5`,
       [org]
     );
     if (cases.rows.length > 0) {
@@ -135,7 +136,7 @@ export async function POST(req: NextRequest) {
       for (const c of cases.rows) {
         statements.push({
           label: "fact",
-          text: `${c.title} (kritiklik: ${c.severity}, güven: %${c.confidence})`,
+          text: `${c.title} (kritiklik: ${c.severity}${c.shown_confidence === null ? "" : `, güven: %${c.shown_confidence}`})`,
           source: `vaka:${c.id.slice(0, 8)}`,
         });
         sources.push({ kind: "case", ref: c.id, title: c.title });

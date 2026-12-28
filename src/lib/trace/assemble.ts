@@ -156,7 +156,8 @@ export interface DecisionTrace {
       severity: string;
       sectorId: string;
       status: string;
-      confidence: number;
+      /** Can güvenliği kartında null: puan hesaplanmaz. */
+      confidence: number | null;
       rawConfidence: number | null;
       confidenceCalibration: Record<string, unknown> | null;
       confidenceRationale: string | null;
@@ -305,13 +306,14 @@ export function assembleDecisionTrace(raw: TraceRaw, now: Date = new Date()): De
     : missing("no_forecast");
 
   // 4) Vaka
+  const lifeSafety = Array.isArray(c.payload.safetyHazards) && c.payload.safetyHazards.length > 0;
   const caseStep: DecisionTrace["steps"]["case"] = present({
     id: c.id,
     title: c.title,
     severity: c.severity,
     sectorId: c.sectorId,
     status: c.status,
-    confidence: c.confidence,
+    confidence: lifeSafety ? null : c.confidence,
     rawConfidence: num(c.payload.rawConfidence),
     confidenceCalibration: rec(c.payload.confidenceCalibration),
     confidenceRationale: str(c.payload.confidenceRationale),
@@ -428,7 +430,7 @@ export function assembleDecisionTrace(raw: TraceRaw, now: Date = new Date()): De
   // 8) Kalibrasyon etkisi
   const cc = rec(c.payload.confidenceCalibration);
   const rawConf = num(c.payload.rawConfidence) ?? c.confidence;
-  const bucket = raw.calibration ? calibrationForConfidence(rawConf, raw.calibration) : null;
+  const bucket = raw.calibration && !lifeSafety ? calibrationForConfidence(rawConf, raw.calibration) : null;
   const calibrationStep: DecisionTrace["steps"]["calibration"] =
     cc || bucket
       ? present({

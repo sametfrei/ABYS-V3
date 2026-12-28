@@ -44,6 +44,7 @@ export type FactorCode =
   | "waiting_days"
   | "age_days"
   | "confidence"
+  | "life_safety"
   | "assigned_to_you"
   | "decide_by_overdue"
   | "decide_by_soon"
@@ -134,7 +135,7 @@ export interface CaseOwnership {
 }
 
 export function scoreCase(
-  row: { id: string; title: string; severity: string; confidence: number; createdAt: Date; ownership?: CaseOwnership | null },
+  row: { id: string; title: string; severity: string; confidence: number | null; createdAt: Date; ownership?: CaseOwnership | null },
   now: Date
 ): PriorityItem {
   const severity: FactorCode = row.severity === "critical" ? "case_critical" : row.severity === "warning" ? "case_warning" : "case_info";
@@ -145,7 +146,9 @@ export function scoreCase(
   const factors: PriorityFactor[] = [
     { code: severity, points: severityPoints },
     { code: "age_days", points: Math.min(15, age), value: age },
-    { code: "confidence", points: Math.min(10, Math.round(confidence / 10)), value: confidence },
+    row.confidence === null
+      ? { code: "life_safety", points: 45 }
+      : { code: "confidence", points: Math.min(10, Math.round(confidence / 10)), value: confidence },
   ];
   if (own?.assignedToViewer) factors.push({ code: "assigned_to_you", points: 10 });
   if (own?.decideByDays !== null && own?.decideByDays !== undefined) {
@@ -292,7 +295,9 @@ export function scoreFinding(finding: Finding, title: string, monthlyRevenue: nu
 
 /** Puan azalan; eşitlikte daha eski kayıt önce; sonra kimlik (kararlı sıra). */
 export function rankPriorities(items: PriorityItem[], limit = PRIORITY_MAX_ITEMS): PriorityItem[] {
+  // Puan 100'de kesildiği için sıra puana bırakılmaz: can güvenliği her işin önündedir.
+  const lifeSafety = (item: PriorityItem) => Number(item.factors.some((factor) => factor.code === "life_safety"));
   return [...items]
-    .sort((a, b) => b.score - a.score || a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id))
+    .sort((a, b) => lifeSafety(b) - lifeSafety(a) || b.score - a.score || a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id))
     .slice(0, limit);
 }

@@ -17,6 +17,7 @@ export const CALCULATION_KINDS = [
   "priceUp", "priceDown", "offerSaves", "offerAboveNew", "offerAboveOld",
   "scrapUp", "scrapDown", "scrapCostUp", "scrapCostDown",
   "discount", "cashGap", "cashLeft", "cashAfterGap", "cashAfterLeft",
+  "cashExpectedGap", "cashExpectedLeft",
 ] as const;
 export type CalculationKind = (typeof CALCULATION_KINDS)[number];
 
@@ -46,6 +47,9 @@ const NOT_LEVEL = new RegExp(
     "|\\s*(?:[-–/]|ila|ile)\\s*\\d|\\s*(?:düş|azal|art[ıtm]|arttı|eksil|eksik|fazla|gerid|gecik|geç(?!\\p{L})|erken|açık|açığ|fark|hedef|sonra|önce|vardı|idi|kaybett))",
   "u"
 );
+/** Kasaya girecek para. "Gelecek hafta" bir tarih, "gelmeyecek" ise giriş değildir. */
+const INCOMING_WORD = "(?:tahsilat(?!\\p{L}*(?: \\p{L}+)? (?:yok|gelme|gecik|iptal))|gelecek(?!ti| hafta| ay| yıl| sene| pazar| salı| çarş| perş| cuma)|gelir(?! vergi)(?!\\p{L})|girecek(?!ti)|yatacak(?!tı))";
+const INCOMING = new RegExp(`(?:tl|₺|lira) (?:\\p{L}+ ){0,2}${INCOMING_WORD}`, "u");
 const NOT_CURRENT = /hedef|geçen|eski|önceki|planlan|tahmin/u;
 
 interface Found { value: number; at: number; unit: string | null }
@@ -198,6 +202,16 @@ function cashCalculations(text: string, out: TextCalculation[]) {
     `${NUM}${TL} (?:\\p{L}+ ){0,2}(?:ödenecek(?!ti)|ödeyeceğiz|ödememiz|ödemem|ödemesi var|ödemek zorunda)`,
   ]);
   if (!cash || !due || !near(cash, due)) return;
+  // Kasaya girecek başka para yazılmışsa onu saymayan "eksik" yanıltır: 22.000 + 9.500 varken
+  // 37.200 için açık 15.200 değil 5.700'dür. Zamanı bilinmediği için cümle koşullu kurulur.
+  if (INCOMING.test(text)) {
+    const expected = single(text, [`${NUM}${TL} (?:\\p{L}+ ){0,2}${INCOMING_WORD}`]);
+    if (!expected || expected.at === due.at || expected.at === cash.at || !near(cash, due, expected)) return;
+    const total = clean(cash.value + expected.value);
+    const after = clean(total - due.value);
+    out.push({ kind: after < 0 ? "cashExpectedGap" : "cashExpectedLeft", values: { cash: cash.value, expected: expected.value, total, due: due.value, left: Math.abs(after) } });
+    return;
+  }
   const left = clean(cash.value - due.value);
   out.push({ kind: left < 0 ? "cashGap" : "cashLeft", values: { cash: cash.value, due: due.value, left: Math.abs(left) } });
   if (net && receivable && near(cash, due, net)) {

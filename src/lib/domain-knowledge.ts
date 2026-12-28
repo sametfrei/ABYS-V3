@@ -234,12 +234,13 @@ const PACKS: Partial<Record<SectorId, KnowledgePack>> = {
     norms: ["Gece vardiyası yalnızca aydınlatmalı makinelerle planlanabilir."],
   },
   other: {
+    // Kaynaksız genel kural konmaz: "%5 gecikme cezası" ve "%90 doluluk" kira, iade ve kur
+    // sorularının cevabına olgu diye sızdı (40 soruluk kör deneme, Aralık 2026).
     thresholds: [
-      "Cezalı teslimde gecikme maliyeti tipik sözleşme bedelinin %5'i mertebesindedir.",
-      "Ekip doluluğu %90 üzerindeyken yeni taahhüt, mevcut teslim tarihlerini riske atar.",
+      "Bu kurum için tanımlı eşik, ceza oranı veya maliyet katsayısı yoktur; yalnızca operasyonel verideki sayılar kullanılır.",
     ],
     costFactors: [],
-    norms: ["Ortak bileşen içeren projelerde önce ortak bileşen tamamlanır (iki teslimi birden açar)."],
+    norms: [],
   },
 };
 

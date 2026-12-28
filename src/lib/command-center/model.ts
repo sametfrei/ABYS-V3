@@ -20,7 +20,8 @@ export interface Brief {
   recommendedAction: string;
   /** Doluysa öneri gösterilmez, sabit can güvenliği uyarısı çıkar. */
   safetyHazards?: SafetyHazard[];
-  confidence: number;
+  /** Can güvenliği kartında null: puan hesaplanmaz. */
+  confidence: number | null;
   confidenceRationale: string;
   topEvidence: { fact: string; reliability: string }[];
 }
@@ -48,7 +49,8 @@ export interface DecisionItem {
   id: string;
   title: string;
   severity: string;
-  confidence: number;
+  /** Can güvenliği kartında null: puan hesaplanmaz. */
+  confidence: number | null;
 }
 
 export interface SignalItem {
@@ -284,7 +286,7 @@ function isBrief(value: unknown): value is Brief {
     isString(value.recommendedAction) &&
     (value.safetyHazards === undefined ||
       (Array.isArray(value.safetyHazards) && value.safetyHazards.every((h) => SAFETY_HAZARDS.includes(h as SafetyHazard)))) &&
-    isNumber(value.confidence) &&
+    (value.confidence === null || isNumber(value.confidence)) &&
     isString(value.confidenceRationale) &&
     Array.isArray(value.topEvidence) &&
     value.topEvidence.every(
@@ -330,7 +332,7 @@ function isDecision(value: unknown): value is DecisionItem {
     isString(value.id) &&
     isString(value.title) &&
     isString(value.severity) &&
-    isNumber(value.confidence)
+    (value.confidence === null || isNumber(value.confidence))
   );
 }
 

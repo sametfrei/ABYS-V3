@@ -201,11 +201,13 @@ export default function OrganizationPage() {
                           >
                             {severityLabel(locale, decision.severity)}
                           </span>
+                          {decision.confidence !== null && (
                           <span className="text-abys-muted">
                             {formatMessage(locale, "organization.confidence", {
                               value: decision.confidence,
                             })}
                           </span>
+                          )}
                         </div>
                       </div>
                       <p className="text-xs text-abys-muted mt-1">{decision.orgName}</p>

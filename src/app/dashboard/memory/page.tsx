@@ -48,6 +48,7 @@ interface ServerCase {
     categoryLabel: string;
     severity: Severity;
     confidence: number;
+    safetyHazards?: string[];
   };
 }
 
@@ -278,7 +279,7 @@ function CaseRow({ r }: { r: ServerCase }) {
           <p className="text-sm font-medium text-abys-ink">{r.case.title}</p>
           <p className="text-xs text-abys-muted mt-1">
             {r.case.categoryLabel} · {new Date(r.createdAt).toLocaleDateString(locale)} ·{" "}
-            {formatMessage(locale, "memory.row.confidence", { value: r.case.confidence })} ·{" "}
+            {!r.case.safetyHazards?.length && `${formatMessage(locale, "memory.row.confidence", { value: r.case.confidence })} · `}
             {r.status === "decided" ? tx(locale, "statusDecided") : tx(locale, "statusOpen")}
           </p>
         </div>
