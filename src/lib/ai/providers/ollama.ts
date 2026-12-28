@@ -1,3 +1,4 @@
+import { MONEY_DIRECTION_RULE, safetyInstructions } from "../safety-prompt";
 import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
 import type {
   AiProvider,
@@ -254,6 +255,9 @@ Aşağıda bu rolün girdiği ham durum/senaryo açıklaması var. Buna dayanara
 - action: şimdi ne yapılmalı (tek cümle, uygulanabilir, spesifik)
 
 Genel geçer laf kalabalığı yapma, girdide verilen bilgiye sadık kal. ${locale === "en" ? "Write the status, problem and action in English." : "Türkçe yaz."}
+${MONEY_DIRECTION_RULE}
+
+${safetyInstructions(scenario)}
 
 Senaryo:
 """
@@ -358,6 +362,8 @@ Aşağıdaki risk kategorileri ve her birinin dayandığı KPI'lar tanımlı:
 ${categoriesDesc}
 
 Aşağıda gerçek, güncel operasyonel veri var. Bu veriye dayanarak YUKARIDAKİ HER KATEGORİ İÇİN bir değerlendirme üret: severity (critical/warning/info/healthy), açıklama (verideki somut sayılara referansla) ve önerilen aksiyon. Veride bir kategoriyle ilgili yeterli bilgi yoksa severity "info" ver ve bunu açıklamada belirt. Uydurma sayı kullanma. Türkçe yaz.
+
+${safetyInstructions(data)}
 
 Veri:
 """

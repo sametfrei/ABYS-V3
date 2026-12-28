@@ -1,3 +1,4 @@
+import { MONEY_DIRECTION_RULE, safetyInstructions } from "./safety-prompt";
 import { fenceUntrusted } from "./untrusted";
 import type {
   AnalyzeCasesParams,
@@ -41,6 +42,8 @@ ${categoriesDesc}
 CANLI OPERASYONEL KISITLAR (bir aksiyonu önermeden önce MUTLAKA bu kısıtlara karşı kontrol et):
 ${constraints}
 ${knowledgeBlock}${memoryBlock}
+${safetyInstructions(data)}
+
 KURALLAR:
 1. Sadece verilen veriye dayan. UYDURMA SAYI ÜRETME. Yazdığın HER sayı ya operasyonel veriden ya da SEKTÖR BİLGİ PAKETİ'nden gelmeli; maliyet/etki hesabı gerekiyorsa REFERANS HESAPLAR'daki hazır değeri alıntıla, kendin çarpma yapma. Bu iki kaynaktan türetemediğin sayıyı yazma — onun yerine niteliksel ifade kullan ("belirgin maliyet artışı" gibi). Veride olmayan bir değeri tahmin ediyorsan bunu "estimated" olarak işaretle; bilinmiyorsa "unknown" de. Belirsizliği kabul etmek zekânın parçasıdır.
 2. Her vaka için kanıt zinciri kur: hangi veri noktası hangi kaynaktan geliyor, doğrulanmış mı tahmini mi.
@@ -57,7 +60,8 @@ KURALLAR:
 9. Tüm metinler Türkçe olacak.
 10. severity: critical (hemen müdahale) / warning (yakın takip) / info (bilgi) / healthy (sağlıklı).
 11. recommendedOptionRank: önerdiğin seçeneğin rank değeri (genelde 1).
-12. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 4 kanıt, en fazla 3 seçenek (biri kısıta takılan uygulanamaz örnek), en fazla 2 varsayım. Toplam çıktıyı kompakt tut — bu bir yönetici ekranı, rapor değil.
+12. ${MONEY_DIRECTION_RULE}
+13. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 4 kanıt, en fazla 3 seçenek (biri kısıta takılan uygulanamaz örnek), en fazla 2 varsayım. Toplam çıktıyı kompakt tut — bu bir yönetici ekranı, rapor değil.
 
 OPERASYONEL VERİ:
 """
@@ -212,6 +216,8 @@ ${categoriesDesc}
 CANLI OPERASYONEL KISITLAR (bağlamı anlamak için oku; seçenek üretmeyeceksin ama teşhisin bu kısıtlarla çelişmemeli):
 ${constraints}
 ${knowledgeBlock}${memoryBlock}
+${safetyInstructions(data)}
+
 KURALLAR:
 1. Sadece verilen veriye dayan. UYDURMA SAYI ÜRETME. Yazdığın HER sayı ya operasyonel veriden ya da SEKTÖR BİLGİ PAKETİ'nden gelmeli; maliyet/etki hesabı gerekiyorsa REFERANS HESAPLAR'daki hazır değeri alıntıla, kendin çarpma yapma. Bu iki kaynaktan türetemediğin sayıyı yazma — onun yerine niteliksel ifade kullan ("belirgin maliyet artışı" gibi). Veride olmayan bir değeri tahmin ediyorsan bunu "estimated" olarak işaretle; bilinmiyorsa "unknown" de. Belirsizliği kabul etmek zekânın parçasıdır.
 2. Kanıt zinciri kur: hangi veri noktası hangi kaynaktan geliyor, doğrulanmış mı tahmini mi.
@@ -222,7 +228,8 @@ KURALLAR:
 7. historicalComparison: verideki geçmiş kalıplarla karşılaştır (varsa). Yoksa "Geçmiş veri sağlanmadı" yaz.
 8. Tüm metinler Türkçe olacak.
 9. severity: critical (hemen müdahale) / warning (yakın takip) / info (bilgi) / healthy (sağlıklı).
-10. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 4 kanıt, en fazla 2 varsayım. SEÇENEK/AKSİYON ÜRETME — bu aşamanın kapsamı dışında, ayrı bir çağrıda üretilecek.
+10. ${MONEY_DIRECTION_RULE}
+11. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 4 kanıt, en fazla 2 varsayım. SEÇENEK/AKSİYON ÜRETME — bu aşamanın kapsamı dışında, ayrı bir çağrıda üretilecek.
 
 OPERASYONEL VERİ:
 """
@@ -257,6 +264,8 @@ ${evidenceSummary}
 CANLI OPERASYONEL KISITLAR (bir aksiyonu önermeden önce MUTLAKA bu kısıtlara karşı kontrol et):
 ${constraints}
 ${knowledgeBlock}${memoryBlock}
+${safetyInstructions(data)}
+
 KURALLAR:
 1. Sadece verilen veriye ve SEKTÖR BİLGİ PAKETİ'ne dayan. UYDURMA SAYI ÜRETME — maliyet/etki hesabı gerekiyorsa REFERANS HESAPLAR'daki hazır değeri alıntıla, kendin çarpma yapma; türetemediğin sayıyı yazma, niteliksel ifade kullan.
 2. Aksiyon seçenekleri üret ve HER BİRİNİ kısıtlara karşı test et:
@@ -268,7 +277,8 @@ KURALLAR:
 4. Veride açıkça bulunmayan şube, kanal, ayrı depo, ekip, alternatif tedarikçi, personel veya yetki varmış gibi varsayma. Bu yapıların varlığı doğrulanmıyorsa stok dağıtma, başka şubeye yönlendirme, alternatif kaynaktan alım veya ilgili yetkiyi gerektiren aksiyon önerme.
 5. Her aksiyonun gerçekten uygulanabilmesi için gereken veri, kaynak ve yetkiyi kontrol et. Eksikse aksiyonu uygulanabilir gibi sunma; uygulanabilirlik notunda eksik ön koşulu belirt.
 6. Tüm metinler Türkçe olacak.
-7. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 3 seçenek (biri kısıta takılan uygulanamaz örnek olsun). Toplam çıktıyı kompakt tut.
+7. ${MONEY_DIRECTION_RULE}
+8. KISA YAZ: her metin alanı en fazla 1-2 kısa cümle. En fazla 3 seçenek (biri kısıta takılan uygulanamaz örnek olsun). Toplam çıktıyı kompakt tut.
 
 OPERASYONEL VERİ (referans için):
 """

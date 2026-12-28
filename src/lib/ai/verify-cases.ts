@@ -1,11 +1,11 @@
 import type { AiDecisionCase } from "./provider";
 import { detectSafetyHazards } from "../safety-hazards";
 import type { TextCalculation } from "../text-calculations";
-import { buildNumberContext, numbersMissingFromSource, unsupportedClaims, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
+import { buildNumberContext, numbersMissingFromSource, unsupportedClaims, withoutEmergencyNumber, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
 
 /** Kısıt girilmediğinde modele verilen yönerge; model bunu bazen gerekçe diye geri yazar. */
 export const NO_CONSTRAINTS_TEXT = "Kısıt bildirilmedi — seçenekleri genel operasyonel makullük içinde değerlendir.";
-const PROMPT_LEAK = /kısıt bildirilmedi|genel operasyonel makullük/iu;
+const PROMPT_LEAK = /kısıt bildirilmedi|genel operasyonel makullük|varmış gibi varsay/iu;
 
 /**
  * Deterministik çıktı doğrulayıcı: "uydurma sayı yasak" kuralını koda taşır.
@@ -38,7 +38,7 @@ function textNumbersUnsupported(
   text: string | undefined, context: NumberContext, locale: NumberLocale, calculated: ReadonlySet<number>
 ): number {
   if (!text) return 0;
-  const bad = unsupportedClaims(text, context, locale).filter((claim) => claim.value === null || !calculated.has(claim.value));
+  const bad = unsupportedClaims(withoutEmergencyNumber(text), context, locale).filter((claim) => claim.value === null || !calculated.has(claim.value));
   return new Set(bad.map((claim) => `${claim.value ?? claim.raw}|${claim.unit ?? ""}`)).size;
 }
 

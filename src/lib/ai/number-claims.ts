@@ -644,6 +644,17 @@ function plainValues(text: string, locale: NumberLocale): { shown: string; value
 }
 
 /**
+ * "112'yi arayın": acil numara bir ölçüm değildir, "kaynakta olmayan sayı" diye
+ * işaretlenmez. Yalnızca arama/haber verme bağlamında; "112 adet" sayı kalır.
+ */
+export function withoutEmergencyNumber(text: string): string {
+  return text.replace(
+    /(?<![\d.,])112(?=['’]\p{L}+\s[^.!?\n]{0,25}?(?:ara(?:y|n|m|\s*$|[.!])|haber|çağır|bildir)|\s+(?:acil|aray|aran|arama))/giu,
+    "acil numara"
+  );
+}
+
+/**
  * Kullanıcıya "bunları kontrol edin" diye gösterilecek sayılar: çıktıda olup
  * kaynakların HİÇBİR yerinde geçmeyen değerler. `unsupportedClaims`ten bilerek
  * daha gevşektir (KPI bağı ve birim aranmaz): burada söylenen tek şey "bu sayı
@@ -661,7 +672,7 @@ export function numbersMissingFromSource(
   const missing = new Map<number, string>();
   for (const text of texts) {
     if (!text) continue;
-    for (const item of plainValues(text, options.locale ?? "tr")) {
+    for (const item of plainValues(withoutEmergencyNumber(text), options.locale ?? "tr")) {
       if (!item.skip && !known.has(item.scaled) && !missing.has(item.scaled)) missing.set(item.scaled, item.shown);
     }
   }
