@@ -3,25 +3,31 @@ import { fenceUntrusted } from "./untrusted";
 
 /**
  * Model yalnızca hangi işlemin gerektiğini yazar; sonucu kod bulur (`model-calculations.ts`).
- * Metin 28 Aralık 2026 kör ölçümünde dondurulan istemdir; değiştirilirse yeniden ölçülür.
+ * Önce her sayının ne anlattığını ve karar sayısını yazar: doğrudan işlem istenince kârı satış fiyatı sanıyordu.
+ * 29 Aralık 2026 ölçümünde (92 görülmüş soru) beklenen sayıyı 68 yerine 74 soruda buldu.
  */
 export function buildCalculationPrompt(text: string): string {
-  return `Bir işletme sahibi aşağıdaki durumu yazdı. Doğru karar için hangi hesaplar gerekiyorsa onları listele. Sonucu sen bulma; yalnızca işlemi yaz, sonucu program hesaplayacak.
+  return `Bir işletme sahibi aşağıdaki durumu yazdı. Karar için gereken hesabı kur. Sonucu sen bulma; yalnızca işlemi yaz, sonucu program hesaplayacak.
 
-Kurallar:
-- ad: kısa değişken adı (h1, h2, ...). Sonraki işlemde önceki adı kullanabilirsin.
-- aciklama: sonucun ne olduğunu söyleyen kısa Türkçe ad. Sonucu ya da yorumu yazma.
-- ifade: yalnızca sayılar, önceki adlar, + - * / ve parantez. Binlik ayırıcı kullanma, ondalık için nokta kullan. Yüzde için 100'e böl.
-- birim: TL, adet, gün, ay, % gibi.
-- Yalnızca metinde yazan sayıları kullan. Metinde olmayan bir değer gerekiyorsa o hesabı yazma.
-- Paranın yönüne dikkat et: bize gelecek para eklenir, bizim ödeyeceğimiz para çıkarılır. Karardan önce gelecek parayı da kat.
-- Elimizde zaten duran para (alınmış depozito, kapora, avans) yeni gelir değildir; ilgili borçtan ya da alacaktan düşülür.
-- Her ay tekrarlanan tutarı tek seferlik tutarla doğrudan toplama. Önce aylık farkı bul; tek seferlik tutarı aylık farka bölerek kaç ayda karşılandığını yaz.
-- Aylık taksit ya da gider, aylık elde kalan parayla karşılaştırılır; aylık farkı yaz.
-- Farklı uzunlukta dönemler karşılaştırılacaksa her dönemin günlük ortalamasını yaz.
-- Seçenekler karşılaştırılacaksa her birini aynı koşulda hesapla ve aradaki farkı yaz.
-- Sonuç eksi çıkabilecekse aciklama iki durumu da söylesin, örneğin "kâr (eksiyse zarar)" ya da "kalan para (eksiyse açık)".
-- Hesaplanacak bir şey yoksa boş liste ver.
+Sırayla doldur:
+- a_sayilar: metindeki her sayı neyi anlatıyor? Kimin parası, alış mı satış mı, kâr mı ciro mu, bir kez mi her ay mı, bizde var mı yok mu, kaç kişi ya da kaç gün için?
+- b_karar_sayisi: Sahibi neyi bilirse karar verebilir? Tek cümle.
+- c_hesaplar: O sayıya götüren en az sayıda işlem. Son işlem b_karar_sayisi'nı bulmalı.
+
+İşlem kuralları:
+- a_ad: h1, h2, ... Sonraki işlemde önceki adı kullanabilirsin.
+- b_aciklama: sonucun ne olduğunu söyleyen kısa Türkçe ad.
+- c_ifade: yalnızca metindeki sayılar, önceki adlar, + - * / ve parantez. Binlik ayırıcı yok, ondalık için nokta. Yüzde için 100'e böl.
+- d_birim: TL, adet, gün, ay, saat, kişi, % gibi.
+- Yalnızca biri seçilecek teklifleri ya da ödeme yollarını toplama; farklarını bul.
+- Metinde olmayan bir değeri uydurma. Gereken değer yoksa ya da hesaplanacak bir şey yoksa c_hesaplar boş kalsın.
+
+Örnek 1: "Bir bisikletten bize 900 TL kalıyor. Kuryeyle gönderirsek 120 TL ödüyoruz."
+900 = bir satıştan kalan kâr, satış fiyatı değil; 120 = satış başına ek masraf. Karar sayısı: kuryeyle satınca kalan kâr. h1 = 900 - 120.
+Örnek 2: "Ön büroda 4 kişi günde 52 dosyaya, arka büroda 6 kişi 60 dosyaya bakıyor."
+Karar sayısı: hangi büroda kişi başına daha çok iş düşüyor. h1 = 52 / 4, h2 = 60 / 6. Büyük çıkan daha yoğundur.
+Örnek 3: "70 metre kablo lazım, depoda 25 metrelik iki top var."
+Karar sayısı: kablo yetiyor mu. h1 = 2 * 25, h2 = h1 - 70 (eksi çıkarsa o kadar eksik).
 
 Durum:
 """
@@ -30,20 +36,14 @@ ${fenceUntrusted(text)}
 }
 
 const TEXT = { type: "string" };
-const list = (maxItems: number) => ({
-  type: "array",
-  maxItems,
-  items: {
-    type: "object",
-    properties: { ad: TEXT, aciklama: TEXT, ifade: TEXT, birim: TEXT },
-    required: ["ad", "aciklama", "ifade", "birim"],
-  },
+const row = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties) });
+
+// Alan adları alfabetik: önce sayıların anlamı, sonra karar sayısı, en son işlemler üretilsin.
+export const calculationSchema = row({
+  a_sayilar: { type: "array", maxItems: 8, items: row({ a_sayi: TEXT, b_anlami: { type: "string", maxLength: 90 } }) },
+  b_karar_sayisi: { type: "string", maxLength: 160 },
+  c_hesaplar: { type: "array", maxItems: MAX_MODEL_CALCULATIONS, items: row({ a_ad: TEXT, b_aciklama: TEXT, c_ifade: TEXT, d_birim: TEXT }) },
 });
-export const calculationSchema = {
-  type: "object",
-  properties: { hesaplar: list(MAX_MODEL_CALCULATIONS) },
-  required: ["hesaplar"],
-};
 
 /** İkinci soru: karar için eksik kalan son sayı var mı? Var olan hesabı silemez, değiştiremez. */
 export function buildMissingCalculationPrompt(text: string, done: string): string {
@@ -81,18 +81,22 @@ ${fenceUntrusted(done) || "(yok)"}
 
 export const missingCalculationSchema = {
   type: "object",
-  properties: { hesaplar: list(MAX_MISSING_CALCULATIONS) },
+  properties: {
+    hesaplar: { type: "array", maxItems: MAX_MISSING_CALCULATIONS, items: row({ ad: TEXT, aciklama: TEXT, ifade: TEXT, birim: TEXT }) },
+  },
   required: ["hesaplar"],
 };
 
-/** Liste değilse `null`; alanı eksik satır atlanır. */
+/** İki sorunun cevabını da okur. Liste değilse `null`; alanı eksik satır atlanır. */
 export function parseProposedCalculations(value: unknown): ProposedCalculation[] | null {
-  const rows = (value as { hesaplar?: unknown } | null)?.hesaplar;
+  const { hesaplar, c_hesaplar } = (value ?? {}) as Record<string, unknown>;
+  const rows = c_hesaplar ?? hesaplar;
   if (!Array.isArray(rows)) return null;
   return rows.flatMap((item) => {
-    const { ad, aciklama, ifade, birim } = (item ?? {}) as Record<string, unknown>;
-    return typeof ad === "string" && typeof aciklama === "string" && typeof ifade === "string"
-      ? [{ name: ad, label: aciklama, expression: ifade, unit: typeof birim === "string" ? birim : "" }]
+    const cells = (item ?? {}) as Record<string, unknown>;
+    const [name, label, expression, unit] = [cells.a_ad ?? cells.ad, cells.b_aciklama ?? cells.aciklama, cells.c_ifade ?? cells.ifade, cells.d_birim ?? cells.birim];
+    return typeof name === "string" && typeof label === "string" && typeof expression === "string"
+      ? [{ name, label, expression, unit: typeof unit === "string" ? unit : "" }]
       : [];
   });
 }

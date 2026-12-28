@@ -478,7 +478,7 @@ async function classifySafety(text: string): Promise<SafetyHazard[]> {
 const CALCULATION_MODELS: readonly string[] = ["gemma4:26b"];
 
 async function proposeCalculations(text: string): Promise<ProposedCalculation[]> {
-  const raw = await chat({ prompt: buildCalculationPrompt(text), schema: calculationSchema, maxTokens: 900, temperature: 0 });
+  const raw = await chat({ prompt: buildCalculationPrompt(text), schema: calculationSchema, maxTokens: 1200, temperature: 0 });
   const proposed = parseProposedCalculations(parseJson<unknown>(raw));
   if (!proposed) throw new Error("Yerel AI hesap sorusuna geçerli cevap vermedi.");
   return proposed;
@@ -493,7 +493,7 @@ async function completeCalculations(text: string, done: string): Promise<Propose
 
 async function readDecision(text: string, results: string): Promise<DecisionReading> {
   const prompt = buildDecisionReadingPrompt(text, results);
-  const reading = parseDecisionReading(parseJson<unknown>(await chat({ prompt, schema: decisionReadingSchema, maxTokens: 400, temperature: 0 })));
+  const reading = parseDecisionReading(parseJson<unknown>(await chat({ prompt, schema: decisionReadingSchema, maxTokens: 500, temperature: 0 })));
   if (!reading) throw new Error("Yerel AI karar okumasına geçerli cevap vermedi.");
   return reading;
 }

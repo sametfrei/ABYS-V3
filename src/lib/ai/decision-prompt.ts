@@ -288,7 +288,10 @@ KURALLAR:
    - Amaç teorik olarak mükemmel aksiyon değil, bugün GERÇEKTEN başlanabilecek en iyi aksiyondur.
 3. recommendedOptionRank: önerdiğin seçeneğin rank değeri (genelde 1, en iyi uygulanabilir seçenek).
 4. Veride açıkça bulunmayan şube, kanal, ayrı depo, ekip, alternatif tedarikçi, personel veya yetki varmış gibi varsayma. Bu yapıların varlığı doğrulanmıyorsa stok dağıtma, başka şubeye yönlendirme, alternatif kaynaktan alım veya ilgili yetkiyi gerektiren aksiyon önerme.
-5. Her aksiyonun gerçekten uygulanabilmesi için gereken veri, kaynak ve yetkiyi kontrol et. Eksikse aksiyonu uygulanabilir gibi sunma; uygulanabilirlik notunda eksik ön koşulu belirt.
+5. Gerçek engel ile eksik bilgiyi ayır:
+   - feasible=false yalnızca seçenek yazılı bir kısıta takılıyorsa ya da 4. maddedeki gibi varlığı doğrulanmamış bir kaynak istiyorsa kullanılır; notta takıldığı kısıtı ya da eksik ön koşulu yaz.
+   - Kendi fiyatını değiştirmek, az miktarla denemek, verideki tekliflerden birini ya da birkaçını seçmek, karşı tarafla pazarlık etmek veri sahibinin yetkisindedir; bunlara "yetki yok" ya da "veri yok" deme.
+   - Yalnızca bir bilgi eksikse seçenek uygulanabilir kalır; notta önce neyin öğrenileceğini yaz.
 6. Tüm metinler Türkçe olacak.
 7. ${MONEY_DIRECTION_RULE}
 8. ${DECISION_RULE}
