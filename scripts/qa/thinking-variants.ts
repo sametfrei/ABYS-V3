@@ -3,6 +3,7 @@
  *   A: üründeki hesap sorusu, düşünmeden.   B: aynı soru, düşünerek.
  *   C: tek soruda hesap + durum + karar + ilk adım, düşünerek.   D: C sorusu, düşünmeden.
  *   E: önce kısa serbest çözüm (düşünme kapalı), sonra C formu.   F: önce sınırlı düşünme, sonra C formu.
+ *   G: E'nin çözümü, sonra üründeki hesap sorusu.   H: F'nin düşünmesi, sonra üründeki hesap sorusu.
  * B ve C'de düşünme bütçeyi bitirip formu boş bırakabiliyor; F'de yarım kalan düşünme de not olarak forma geçer.
  *
  *   OLLAMA_MODEL=gemma4:26b npx tsx scripts/qa/thinking-variants.ts sorular.json A,B,C [cikti.jsonl]
@@ -63,7 +64,11 @@ Form (kısa, günlük Türkçe; yabancı kelime yok):
 Durum:
 """
 ${fenceUntrusted(text)}
-"""${notes ? `\n\nÇözüm notları (yarım kalmış olabilir; metinle çelişirse metne uy, sayıları sen yeniden kontrol et):\n"""\n${fenceUntrusted(notes)}\n"""` : ""}`;
+"""${notesBlock(notes)}`;
+}
+
+function notesBlock(notes: string): string {
+  return notes ? `\n\nÇözüm notları (yarım kalmış olabilir; metinle çelişirse metne uy, sayıları sen yeniden kontrol et):\n"""\n${fenceUntrusted(notes)}\n"""` : "";
 }
 
 interface Reply { content: string; thinking: string; tokens: number; reason: string; ms: number }
@@ -104,10 +109,12 @@ async function ask(prompt: string, schema: object | undefined, think: boolean, b
 }
 
 /** Önce çözüm, sonra form. Formun süresi ve jetonu toplama katılır; `neden` formun bitişidir. */
-async function inTwoSteps(data: string, think: boolean, budget: number): Promise<Reply> {
+async function inTwoSteps(data: string, think: boolean, budget: number, onlyCalculations = false): Promise<Reply> {
   const work = await ask(workPrompt(data), undefined, think, budget);
   const notes = work.content.trim() || work.thinking.trim().slice(-9000);
-  const form = await ask(solutionPrompt(data, notes), solutionSchema, false);
+  const form = onlyCalculations
+    ? await ask(`${buildCalculationPrompt(data)}${notesBlock(notes)}\n\nNotlardaki karar bir sonuca dayanıyorsa o sonucu veren işlem c_hesaplar içinde mutlaka bulunsun.`, calculationSchema, false)
+    : await ask(solutionPrompt(data, notes), solutionSchema, false);
   return { ...form, thinking: work.thinking + work.content, tokens: work.tokens + form.tokens, ms: work.ms + form.ms };
 }
 
@@ -118,6 +125,8 @@ const VARIANTS: Record<string, (data: string) => Promise<Reply>> = {
   D: (data) => ask(solutionPrompt(data), solutionSchema, false),
   E: (data) => inTwoSteps(data, false, 900),
   F: (data) => inTwoSteps(data, true, 3000),
+  G: (data) => inTwoSteps(data, false, 900, true),
+  H: (data) => inTwoSteps(data, true, 3000, true),
 };
 
 /** Beklenen sayı %1 payla sonuçlarda ya da kural hesabında var mı? */
