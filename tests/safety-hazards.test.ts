@@ -89,6 +89,11 @@ const ORDINARY = [
   "Tedarikçi elini çekti, sevkiyatı kesti.",
   "We will fire the campaign on Monday; smoke test passed.",
   "The injured party clause in the contract was revised.",
+  // Fiil başka bir sözcüğün içinde: "yakıyor" akıyor, "veriyor" eriyor, "dayandı" yandı değildir.
+  "Kamyonet yılda 60.000 TL mazot yakıyor.",
+  "Jeneratör günde 12 litre benzin yakıyor.",
+  "Kablo satıcısı üç ay vade veriyor.",
+  "Rakibin eli güçlü, fiyat 80 TL'ye dayandı.",
   "",
 ];
 

@@ -22,11 +22,13 @@ const TURKISH: Record<string, string> = { ı: "[ıi]", ş: "[şs]", ç: "[çc]",
  * Kalıp Türkçe harflerle yazılır; Türkçe klavyesi olmayan yazımı da ("yangin")
  * kabul eder. Tersi geçerli değildir: "kustu" kalıbı "küstü" ile eşleşmez.
  * `~` aynı cümle içinde en çok 45 karakterlik ara, `_` sözcüğün kalan ekidir.
+ * Aradan sonraki kalıp sözcük başında aranır: yoksa "yakıyor" içinde "akıyor",
+ * "veriyor" içinde "eriyor" bulunur ve sıradan iş notu 112 uyarısı çıkarır.
  */
 function rule(pattern: string): RegExp {
   const source = pattern
     .replace(/[ışçğöü]/g, (letter) => TURKISH[letter])
-    .replace(/~/g, "[^.!?\\n]{0,45}?")
+    .replace(/~/g, "[^.!?\\n]{0,45}?(?<!\\p{L})")
     .replace(/_/g, "\\p{L}*");
   return new RegExp(`(?<!\\p{L})(?:${source})`, "gu");
 }
