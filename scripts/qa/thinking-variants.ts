@@ -2,6 +2,8 @@
  * Yerel modele cevaptan önce düşünme payı vermek işe yarıyor mu? Ürün davranışını değiştirmez, hiçbir şey kaydetmez.
  *   A: üründeki hesap sorusu, düşünmeden.   B: aynı soru, düşünerek.
  *   C: tek soruda hesap + durum + karar + ilk adım, düşünerek.   D: C sorusu, düşünmeden.
+ *   E: önce kısa serbest çözüm (düşünme kapalı), sonra C formu.   F: önce sınırlı düşünme, sonra C formu.
+ * B ve C'de düşünme bütçeyi bitirip formu boş bırakabiliyor; F'de yarım kalan düşünme de not olarak forma geçer.
  *
  *   OLLAMA_MODEL=gemma4:26b npx tsx scripts/qa/thinking-variants.ts sorular.json A,B,C [cikti.jsonl]
  *
@@ -27,16 +29,29 @@ const solutionSchema = row({
   e_kontrol: TEXT(200),
 });
 
-function solutionPrompt(text: string): string {
-  return `Küçük bir işletmenin sahibi aşağıdaki durumu yazdı. Tecrübeli bir esnaf gibi çöz, sonra formu doldur.
-
-Çözerken sırayla bak:
+const STEPS = `Çözerken sırayla bak:
 1. Kim kime ne veriyor? Parayı alan kim, ödeyen kim? Mal kimde, kimde eksik?
 2. Her sayı neyi anlatıyor: kâr mı ciro mu, bir kez mi her ay mı, bir kişi mi hepsi mi, kalan mı giden mi?
 3. Sahibi neye karar verecek? Bunu yapmazsa ne olur? Kazancı ya da zararı o duruma göre ölç; boş duran şey zaten para getirmiyordur.
 4. Bir kerelik masraf kaç ayda ya da kaç kullanımda çıkar? Tek aya ya da tek sezona bakıp zarar deme.
 5. Süre, saat, yer ve kişi sınırlarına sığıyor mu? Seçilen işlerin toplamını kontrol et; birden çok yol varsa hepsini karşılaştır.
-6. Bulduğun sonucu metne geri koyup dene: mantıklı mı?
+6. Bulduğun sonucu metne geri koyup dene: mantıklı mı?`;
+
+function workPrompt(text: string): string {
+  return `Küçük bir işletmenin sahibi aşağıdaki durumu yazdı. Tecrübeli bir esnaf gibi çöz. En çok 12 kısa satır yaz; sonunda kararı ve bugün atılacak ilk adımı söyle. Metinde olmayan sayı uydurma.
+
+${STEPS}
+
+Durum:
+"""
+${fenceUntrusted(text)}
+"""`;
+}
+
+function solutionPrompt(text: string, notes = ""): string {
+  return `Küçük bir işletmenin sahibi aşağıdaki durumu yazdı. Tecrübeli bir esnaf gibi çöz, sonra formu doldur.
+
+${STEPS}
 
 Form (kısa, günlük Türkçe; yabancı kelime yok):
 - a_durum: ne oluyor, tek cümle.
@@ -48,12 +63,12 @@ Form (kısa, günlük Türkçe; yabancı kelime yok):
 Durum:
 """
 ${fenceUntrusted(text)}
-"""`;
+"""${notes ? `\n\nÇözüm notları (yarım kalmış olabilir; metinle çelişirse metne uy, sayıları sen yeniden kontrol et):\n"""\n${fenceUntrusted(notes)}\n"""` : ""}`;
 }
 
 interface Reply { content: string; thinking: string; tokens: number; reason: string; ms: number }
 
-async function ask(prompt: string, schema: object, think: boolean): Promise<Reply> {
+async function ask(prompt: string, schema: object | undefined, think: boolean, budget = think ? 5000 : 1200): Promise<Reply> {
   const started = Date.now();
   const res = await fetch(`${URL}/api/chat`, {
     method: "POST",
@@ -61,7 +76,7 @@ async function ask(prompt: string, schema: object, think: boolean): Promise<Repl
     body: JSON.stringify({
       model: MODEL, stream: true, format: schema, think, keep_alive: "30m",
       messages: [{ role: "system", content: UNTRUSTED_DATA_RULE }, { role: "user", content: prompt }],
-      options: { temperature: 0, seed: 1, num_ctx: 8192, num_predict: think ? 5000 : 1200 },
+      options: { temperature: 0, seed: 1, num_ctx: 8192, num_predict: budget },
     }),
     signal: AbortSignal.timeout(600_000),
   });
@@ -88,11 +103,21 @@ async function ask(prompt: string, schema: object, think: boolean): Promise<Repl
   return { ...reply, ms: Date.now() - started };
 }
 
+/** Önce çözüm, sonra form. Formun süresi ve jetonu toplama katılır; `neden` formun bitişidir. */
+async function inTwoSteps(data: string, think: boolean, budget: number): Promise<Reply> {
+  const work = await ask(workPrompt(data), undefined, think, budget);
+  const notes = work.content.trim() || work.thinking.trim().slice(-9000);
+  const form = await ask(solutionPrompt(data, notes), solutionSchema, false);
+  return { ...form, thinking: work.thinking + work.content, tokens: work.tokens + form.tokens, ms: work.ms + form.ms };
+}
+
 const VARIANTS: Record<string, (data: string) => Promise<Reply>> = {
   A: (data) => ask(buildCalculationPrompt(data), calculationSchema, false),
   B: (data) => ask(buildCalculationPrompt(data), calculationSchema, true),
   C: (data) => ask(solutionPrompt(data), solutionSchema, true),
   D: (data) => ask(solutionPrompt(data), solutionSchema, false),
+  E: (data) => inTwoSteps(data, false, 900),
+  F: (data) => inTwoSteps(data, true, 3000),
 };
 
 /** Beklenen sayı %1 payla sonuçlarda ya da kural hesabında var mı? */
