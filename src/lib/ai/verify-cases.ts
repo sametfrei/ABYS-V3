@@ -1,6 +1,7 @@
 import type { AiDecisionCase } from "./provider";
 import { detectSafetyHazards } from "../safety-hazards";
 import { fixedSafetyOption } from "../safety-steps";
+import { withoutForeignTerms } from "../plain-turkish";
 import type { TextCalculation } from "../text-calculations";
 import { buildNumberContext, numbersMissingFromSource, unsupportedClaims, withoutEmergencyNumber, type KpiLabel, type NumberContext, type NumberLocale } from "./number-claims";
 
@@ -118,7 +119,18 @@ export function verifyDecisionCases(
   const safetyHazards = detectSafetyHazards(sources.data);
   const sourceTexts = [sources.data, sources.constraints, sources.domainKnowledge, sources.decisionMemory];
 
-  const verified = cases.map((raw) => {
+  const plain = (text: string) => (locale === "tr" ? withoutForeignTerms(text, sources.data) : text);
+
+  const verified = cases.map((written) => {
+    const raw: AiDecisionCase = {
+      ...written,
+      title: plain(written.title ?? ""),
+      businessImpact: plain(written.businessImpact ?? ""),
+      options: written.options?.map((o) => ({
+        ...o, title: plain(o.title ?? ""), detail: plain(o.detail ?? ""), feasibilityNote: plain(o.feasibilityNote ?? ""),
+        tradeoffs: plain(o.tradeoffs ?? ""), expectedOutcome: plain(o.expectedOutcome ?? ""),
+      })),
+    };
     // Yapısal tamamlama: token limitinde kesilip onarılan JSON'da alfabetik
     // sırada sona kalan alanlar (severity, title...) düşmüş olabilir.
     const validSeverities = ["critical", "warning", "info", "healthy"] as const;

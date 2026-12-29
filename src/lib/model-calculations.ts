@@ -1,5 +1,6 @@
 import { parseLocaleNumber } from "@/lib/ai/number-claims";
 import type { Locale } from "@/lib/i18n";
+import { withTurkishLetters } from "@/lib/plain-turkish";
 import type { TextCalculation } from "@/lib/text-calculations";
 
 /**
@@ -241,7 +242,7 @@ function cleanLabel(label: string, allowed: ReadonlySet<number>): string | null 
   // "(eksiyse zarar)" açıklamasını model ters yazabiliyor; işaret zaten sonuçta görünür.
   const words = label.replace(/\([^)]*(?:eksi|pozitif|negatif|değilse)[^)]*\)?/giu, "").replace(/[\p{C}"`<>#*|_]/gu, " ").replace(/\s+/g, " ").trim();
   // Uzun ad kesilince kapanmayan parantez kalmasın; model bazen adı değişken gibi yazar.
-  const cut = words.slice(0, 80).replace(/\s*\([^)]*$/u, "").trim();
+  const cut = withTurkishLetters(words.slice(0, 80).replace(/\s*\([^)]*$/u, "").trim());
   const text = cut.charAt(0).toLocaleUpperCase("tr-TR") + cut.slice(1);
   if (!text) return null;
   // Adın içine metinde olmayan sayı (ör. modelin kendi tahmini) yazılamaz.
