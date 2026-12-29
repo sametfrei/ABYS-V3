@@ -258,8 +258,8 @@ describe("ilk açılış sağlık kabulü (taze kurulum kilitlenmesi yok)", () =
 describe("Electron paketleme arşiv bağımlılığı", () => {
   it("güvenlik yamalı tar sürümünün Electron Builder create/extract API sözleşmesini korur", async () => {
     const lock = JSON.parse(read("package-lock.json")) as { packages: Record<string, { version?: string }> };
-    expect(pkg.overrides?.tar).toBe("8.1.3");
-    expect(lock.packages["node_modules/tar"]?.version).toBe("8.1.3");
+    expect(pkg.overrides?.tar).toBe("8.2.3");
+    expect(lock.packages["node_modules/tar"]?.version).toBe("8.2.3");
 
     const tar = require("tar") as {
       create: (options: Record<string, unknown>, files: string[]) => Promise<void>;
