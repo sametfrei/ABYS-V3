@@ -24,6 +24,7 @@ async function main() {
   if (!ollamaProvider.proposeCalculations || !ollamaProvider.completeCalculations) throw new Error("Bu modelde hesap adımı kapalı.");
   const times: number[] = [];
   let failed = 0;
+  let unused = 0;
   for (const { id, data } of rows) {
     const known = calculateFromText(data);
     console.log(`\n[${id}] ${data}\n  kural   : ${known.map((item) => calculationLine(item, "tr")).join(" ") || "-"}`);
@@ -45,12 +46,15 @@ async function main() {
     const results = [calculationsForPrompt(known), modelCalculationsForPrompt(last)].filter(Boolean).join("\n\n");
     let answer: DecisionReading | null = null;
     const capture = async (text: string, known: string) => (answer = await ollamaProvider.readDecision!(text, known));
-    const block = decisionReadingForPrompt(await readDecision({ readDecision: capture }, data, results));
+    const checked = await readDecision({ readDecision: capture }, data, results);
+    const block = decisionReadingForPrompt(checked?.reading ?? null);
+    if (!checked) unused += 1;
+    if (checked?.added.length) console.log(`  eklenen : ${shown({ items: checked.added, unusedAmounts: [] })}`);
     console.log(`  okuma   : ${block.split("\n").slice(2, -1).join(" / ") || `kullanılmadı: ${answer ? JSON.stringify(answer) : "geçersiz cevap"}`}`);
     times.push(Date.now() - started);
   }
   times.sort((a, b) => a - b);
-  console.log(`\n${JSON.stringify({ model: process.env.OLLAMA_MODEL, soru: rows.length, hata: failed, ortancaMs: times[times.length >> 1] })}`);
+  console.log(`\n${JSON.stringify({ model: process.env.OLLAMA_MODEL, soru: rows.length, hata: failed, okumaKullanilmadi: unused, ortancaMs: times[times.length >> 1] })}`);
 }
 
 void main();

@@ -13,7 +13,7 @@ import {
   missingCalculationSchema,
   parseProposedCalculations,
 } from "../calculation-prompt";
-import { buildDecisionReadingPrompt, decisionReadingSchema, parseDecisionReading, type DecisionReading } from "../decision-reading";
+import { buildDecisionReadingPrompt, buildSolutionPrompt, decisionReadingSchema, parseDecisionReading, type DecisionReading } from "../decision-reading";
 import type { ProposedCalculation } from "../../model-calculations";
 import type { SafetyHazard } from "@/lib/safety-hazards";
 import { fenceUntrusted, UNTRUSTED_DATA_RULE } from "../untrusted";
@@ -491,9 +491,11 @@ async function completeCalculations(text: string, done: string): Promise<Propose
   return missing;
 }
 
+/** Önce serbest çözüm, sonra form. Çözüm yarım kalsa da nottur; formu model metne bakarak doldurur. */
 async function readDecision(text: string, results: string): Promise<DecisionReading> {
-  const prompt = buildDecisionReadingPrompt(text, results);
-  const reading = parseDecisionReading(parseJson<unknown>(await chat({ prompt, schema: decisionReadingSchema, maxTokens: 400, temperature: 0 })));
+  const notes = await chat({ prompt: buildSolutionPrompt(text, results), maxTokens: 900, temperature: 0 });
+  const prompt = buildDecisionReadingPrompt(text, results, notes);
+  const reading = parseDecisionReading(parseJson<unknown>(await chat({ prompt, schema: decisionReadingSchema, maxTokens: 1200, temperature: 0 })));
   if (!reading) throw new Error("Yerel AI karar okumasına geçerli cevap vermedi.");
   return reading;
 }

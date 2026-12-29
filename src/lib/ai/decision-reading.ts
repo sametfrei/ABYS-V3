@@ -1,110 +1,119 @@
 import type { AiProvider } from "@/lib/ai/provider";
 import { numbersMissingFromSource } from "@/lib/ai/number-claims";
+import { supportingCalculations, modelCalculationsForPrompt, type ModelCalculation, type ProposedCalculation } from "@/lib/model-calculations";
 import { logSafeServerError } from "@/lib/server-diagnostics";
+import { parseProposedCalculations } from "./calculation-prompt";
 import { MONEY_DIRECTION_RULE } from "./safety-prompt";
 import { fenceUntrusted } from "./untrusted";
 
 /**
- * Öneriden önce tek kısa soru: durum ne, karar hangi yönde?
+ * Öneriden önce kısa bir çözüm: model durumu önce serbestçe çözer, sonra sonucu forma yazar.
  *
- * Neden: kör okumalarda hata çoğu kez teşhiste başlıyordu. Model elde kalan malı "bitecek" sanıyor,
- * yeten makineye yenisini aldırıyordu; seçenek istemine eklenen uzun kurallar bunu düzeltmedi.
+ * Neden: doğrudan form isteyince kör sınavlarda boş saati "gelir kaybı", ikinci sezonda çıkacak alımı "zarar"
+ * sandı ve sığmayan işleri seçti. Aynı sorularda önce çözüp sonra yazınca çoğunu doğru okudu (30 Aralık 2026).
  */
-export const DECISION_DIRECTIONS = [
-  "yap", "yapma", "sartla_yap", "kucuk_yap", "hemen_duzelt", "ertele", "once_bilgi_al", "karsi_tarafla_gorus",
-] as const;
-
 export interface DecisionReading {
   situation: string;
-  otherParty: string;
-  direction: (typeof DECISION_DIRECTIONS)[number];
+  calculations: ProposedCalculation[];
+  result: string;
   firstStep: string;
+  check: string;
 }
 
-const DIRECTION_TEXT: Record<DecisionReading["direction"], string> = {
-  yap: "yap",
-  yapma: "yapma",
-  sartla_yap: "şu şartla yap",
-  kucuk_yap: "daha küçük ya da sınırlı yap",
-  hemen_duzelt: "sorunu hemen düzelt",
-  ertele: "ertele",
-  once_bilgi_al: "önce eksik bilgiyi öğren",
-  karsi_tarafla_gorus: "önce karşı tarafla görüş",
-};
+export interface CheckedReading {
+  reading: DecisionReading;
+  /** Okumadaki sayının dayanağı olup ilk hesapta bulunmayan işlemler; karta eklenir. */
+  added: ModelCalculation[];
+}
 
-export function buildDecisionReadingPrompt(text: string, results: string): string {
-  return `Bir işletme sahibi aşağıdaki durumu yazdı. Öneri yazma; yalnızca durumu doğru oku ve kararın yönünü söyle.
+const STEPS = `Çözerken sırayla bak:
+1. Kim kime ne veriyor? Parayı alan kim, ödeyen kim? Mal kimde, kimde eksik?
+2. Her sayı neyi anlatıyor: kâr mı ciro mu, bir kez mi her ay mı, bir kişi mi hepsi mi, kalan mı giden mi?
+3. Sahibi neye karar verecek? Bunu yapmazsa ne olur? Kazancı ya da zararı o duruma göre ölç; boş duran şey zaten para getirmiyordur.
+4. Bir kerelik masraf kaç ayda ya da kaç kullanımda çıkar? Tek aya ya da tek sezona bakıp zarar deme.
+5. Süre, saat, yer ve kişi sınırlarına sığıyor mu? Seçilen işlerin toplamını kontrol et; birden çok yol varsa hepsini karşılaştır.
+6. Bulduğun sonucu metne geri koyup dene: mantıklı mı?`;
 
-- a_durum: Ne oluyor, sahibinin önündeki karar ne? Tek kısa cümle. Neyin elde kalacağını ya da biteceğini, neyin yettiğini ya da yetmediğini, kimin kime borçlu olduğunu hesap sonuçlarına bakarak yaz.
-- b_karsi_taraf: Kiminle ne konuşulmalı? Para, mal veya imza el değiştirmeden önce alınacak şart ya da izin; söz tutulamayacaksa verilecek haber; geri istenecek mal ya da para. Karşı taraf yoksa "yok" yaz.
-- c_karar: ${DECISION_DIRECTIONS.join(" | ")}
-- d_ilk_adim: Bugün atılacak ilk adım, tek cümle. Kararı belirleyen sayıyı içinde yaz.
-
-Kararın yönü:
-- Hesap zarar, sıfır kazanç ya da cezadan küçük tasarruf gösteriyorsa: yapma.
-- Bozulan, kaçan ya da her gün zarar yazan bir şey varsa: hemen_duzelt. Miktar fazlaysa: kucuk_yap.
-- ertele yalnızca beklenen belli bir gün ya da para varsa seçilir; neyin beklendiğini d_ilk_adim içinde yaz.
-- Eldeki, gerekene eşitse ya da ondan büyükse yetiyor demektir: yenisini aldırma, isteği reddet. Eksi çıkan fark tek başına açık demek değildir; işlemdeki iki sayıya bak.
-- Mevsimi ya da ömrü dolacak mal elde kaldıysa ilk adım onu hızla satmaktır; yeniden sipariş vermemek tek başına adım değildir.
-- ${MONEY_DIRECTION_RULE}
-- Yanlışlıkla gönderilen para gönderenindir: bize geldiyse biz iade ederiz, biz gönderdiysek geri isteriz.
-- Sahibi bir şeyi yapıp yapmamayı soruyor ve hesap iyi sonuç veriyorsa sorun uydurma: yap.
-- "İyi mi?" diye soruyor ama karşılaştıracak önceki dönem yoksa: once_bilgi_al. Müşterinin gelmemesi ya da azalması iyi sonuç değildir.
-- Taksitli ödemede bu ay yalnızca bu ayın taksiti çıkar; toplamı bugün ödenmiş sayma.
-- Yetişmeyecekse saati son andan geriye say; daha erken başlat. En geç başlama saati açılıştan önceyse o gün yetişmez: önceki günden hazırla ya da karşı tarafa yeni saati bildir.
-- Kesinti, suçlama ve işten çıkarma öncesinde nedenini öğrenmek gerekir: once_bilgi_al.
-- Hesabın sonucu doğrudur ama adı yanlış konmuş olabilir. Ad metinle çelişiyorsa metne uy: "duruyor, kaldı, ödenmedi" gibi sözler esastır.
-- Metinde ve hesaplarda olmayan sayı yazma.
-
-Durum:
+const blocks = (text: string, results: string) => `Durum:
 """
 ${fenceUntrusted(text)}
 """
 
-Programın hesapladığı sonuçlar:
+Programın hesapladığı sonuçlar (işlem doğrudur; adı metinle çelişiyorsa metne uy):
 """
 ${fenceUntrusted(results) || "(hesap yok)"}
 """`;
+
+export function buildSolutionPrompt(text: string, results: string): string {
+  return `Küçük bir işletmenin sahibi aşağıdaki durumu yazdı. Tecrübeli bir esnaf gibi çöz. En çok 12 kısa satır yaz; sonunda kararı ve bugün atılacak ilk adımı söyle. Metinde olmayan sayı uydurma.
+
+${STEPS}
+${MONEY_DIRECTION_RULE}
+
+${blocks(text, results)}`;
 }
 
-// Alan adları alfabetik: bazı sürümler alanları bu sırayla üretiyor, okuma karardan önce gelmeli.
-export const decisionReadingSchema = {
-  type: "object",
-  properties: {
-    a_durum: { type: "string", maxLength: 240 },
-    b_karsi_taraf: { type: "string", maxLength: 200 },
-    c_karar: { type: "string", enum: [...DECISION_DIRECTIONS] },
-    d_ilk_adim: { type: "string", maxLength: 240 },
-  },
-  required: ["a_durum", "b_karsi_taraf", "c_karar", "d_ilk_adim"],
-};
+export function buildDecisionReadingPrompt(text: string, results: string, notes: string): string {
+  return `Küçük bir işletmenin sahibi aşağıdaki durumu yazdı. Çözüm notlarını metinle karşılaştırıp formu doldur.
 
-const cleanText = (value: string) => value.replace(/[\p{C}"`<>#*|]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 240);
+${STEPS}
+${MONEY_DIRECTION_RULE}
 
-/** Model yön kodunu cümleye de yazabiliyor ("once_bilgi_al"); karta Türkçesi gider. */
-const plain = (value: string) =>
-  cleanText(DECISION_DIRECTIONS.filter((code) => code.includes("_")).reduce((text, code) => text.replaceAll(code, DIRECTION_TEXT[code]), value));
+Form (kısa, günlük Türkçe; yabancı kelime yok):
+- a_durum: ne oluyor, tek cümle.
+- b_hesaplar: c_sonuc içindeki sayıyı bulan işlemler. a_ad h1, h2, ...; b_aciklama sonucun Türkçe adı; c_ifade yalnızca metindeki sayılar, önceki adlar, + - * / ve parantez (binlik ayırıcı yok, yüzde için 100'e böl); d_birim. Hesap yoksa boş liste.
+- c_sonuc: kararı belirleyen sonuç, sayısıyla ve anlamıyla. Hesap yoksa bilinmeyen ne, onu yaz; sayı uydurma.
+- d_ilk_adim: bugün atılacak ilk adım, kiminle ne konuşulacağıyla.
+- e_kontrol: karardan önce doğrulanacak tek şey ya da alınacak yazılı şart.
+
+${blocks(text, results)}
+
+Çözüm notları (yarım kalmış olabilir; metinle çelişirse metne uy, sayıları sen yeniden kontrol et):
+"""
+${fenceUntrusted(notes)}
+"""`;
+}
+
+const TEXT = (maxLength: number) => ({ type: "string", maxLength });
+const row = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties) });
+
+// Alan adları alfabetik: bazı sürümler alanları bu sırayla üretiyor, hesap sonuçtan önce gelmeli.
+export const decisionReadingSchema = row({
+  a_durum: TEXT(240),
+  b_hesaplar: { type: "array", maxItems: 6, items: row({ a_ad: TEXT(20), b_aciklama: TEXT(80), c_ifade: TEXT(120), d_birim: TEXT(12) }) },
+  c_sonuc: TEXT(240),
+  d_ilk_adim: TEXT(240),
+  e_kontrol: TEXT(200),
+});
+
+const cleanText = (value: unknown) =>
+  typeof value === "string" ? value.replace(/[\p{C}"`<>#*|]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 240) : "";
 
 export function parseDecisionReading(value: unknown): DecisionReading | null {
-  const { a_durum, b_karsi_taraf, c_karar, d_ilk_adim } = (value ?? {}) as Record<string, unknown>;
-  if (typeof a_durum !== "string" || typeof b_karsi_taraf !== "string" || typeof d_ilk_adim !== "string") return null;
-  const direction = DECISION_DIRECTIONS.find((item) => item === c_karar);
-  const reading = { situation: plain(a_durum), otherParty: plain(b_karsi_taraf), firstStep: plain(d_ilk_adim) };
-  if (!direction || !reading.situation || !reading.firstStep) return null;
-  return { ...reading, direction };
+  const { a_durum, b_hesaplar, c_sonuc, d_ilk_adim, e_kontrol } = (value ?? {}) as Record<string, unknown>;
+  const reading = {
+    situation: cleanText(a_durum),
+    calculations: parseProposedCalculations({ hesaplar: b_hesaplar }) ?? [],
+    result: cleanText(c_sonuc),
+    firstStep: cleanText(d_ilk_adim),
+    check: cleanText(e_kontrol),
+  };
+  return reading.situation && reading.result && reading.firstStep ? reading : null;
 }
 
-/** Okuma model metnidir: uydurma sayı içeriyorsa kullanılmaz, istemde veri olarak durur. */
+/** Okuma model metnidir: dayanağı bulunamayan sayı içeriyorsa kullanılmaz, istemde veri olarak durur. */
 export async function readDecision(
   provider: Pick<AiProvider, "readDecision">,
   text: string,
   results: string
-): Promise<DecisionReading | null> {
+): Promise<CheckedReading | null> {
   if (!provider.readDecision) return null;
   try {
     const reading = await provider.readDecision(text, results);
-    const claimed = [reading.situation, reading.otherParty, reading.firstStep];
-    return numbersMissingFromSource(claimed, [text, results]).length > 0 ? null : reading;
+    const claimed = [reading.situation, reading.result, reading.firstStep, reading.check];
+    const added = supportingCalculations(claimed, numbersMissingFromSource(claimed, [text, results]), reading.calculations, text, results);
+    const lines = modelCalculationsForPrompt({ items: added, unusedAmounts: [] });
+    return numbersMissingFromSource(claimed, [text, results, lines]).length > 0 ? null : { reading, added };
   } catch (err) {
     logSafeServerError("ai-decision-reading", err);
     return null;
@@ -113,11 +122,10 @@ export async function readDecision(
 
 export function decisionReadingForPrompt(reading: DecisionReading | null): string {
   if (!reading) return "";
-  const other = /^yok\.?$/iu.test(reading.otherParty) ? "" : reading.otherParty;
-  return `ÖN OKUMA (durum ve kararın yönü; teşhis bununla çelişmesin, 1. seçenek bu yönde olsun. Operasyonel veri ya da REFERANS HESAPLAR ile çelişirse onlar geçerlidir):
+  return `ÖN OKUMA (durum ve karar; teşhis bununla çelişmesin, 1. seçenek ilk adımı anlatsın. Operasyonel veri ile çelişirse veri geçerlidir):
 """
 Durum: ${reading.situation}
-Karar: ${DIRECTION_TEXT[reading.direction]}
-İlk adım: ${reading.firstStep}${other ? `\nKarşı taraf: ${other}` : ""}
+Sonuç: ${reading.result}
+İlk adım: ${reading.firstStep}${reading.check ? `\nÖnce doğrula: ${reading.check}` : ""}
 """`;
 }
