@@ -49,6 +49,8 @@ const CONSTANTS: [RegExp, number[]][] = [
   // "yarın" bir tarihtir, "yarısı" ikiye bölmektir.
   [/(?<!\p{L})yarı(?:sı\p{L}*|ya|yı)?(?!\p{L})/u, [2, 0.5]],
   [/(?<!\p{L})çeyre[kğ]/u, [4, 0.25]],
+  [/(?<!\p{L})(?:yarım|buçuk)(?!\p{L})/u, [0.5]],
+  [/(?<!\p{L})(?:dakika|dk)/u, [60]],
 ];
 /** "üçü", "ikişer", "beşinin" sayıdır; "altında", "ondan" değildir. */
 const DIGIT_WORDS = ["iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"].map(
@@ -146,7 +148,8 @@ interface Named extends Value { used: Set<number> }
 
 /** Yalnızca sayı, önceki ad, + - * / ve parantez. Tanınmayan her şey hatadır; `eval` yoktur. */
 function evaluate(expression: string, { allowed, stated, held, cash }: Source, names: ReadonlyMap<string, Named>) {
-  const tokens = expression.match(/\d+(?:\.\d+)?|[\p{L}_][\p{L}\d_]*|[+\-*/()]|\S/gu) ?? [];
+  // "1,5 * 60": üç haneli olmayan virgül ondalıktır; "1,500" belirsizdir ve reddedilir.
+  const tokens = expression.replace(/(?<![\d.,])(\d+),(\d{1,2})(?![\d.,])/g, "$1.$2").match(/\d+(?:\.\d+)?|[\p{L}_][\p{L}\d_]*|[+\-*/()]|\S/gu) ?? [];
   if (tokens.length === 0 || tokens.length > 40) throw new Error("uzunluk");
   const used = new Set<number>();
   const shown: string[] = [];
@@ -172,7 +175,14 @@ function evaluate(expression: string, { allowed, stated, held, cash }: Source, n
       // "30.000" otuz mu otuz bin mi belli değil; kural binlik ayırıcıyı yasaklar.
       if (/\.\d{3}$/.test(token)) throw new Error("ayırıcı");
       const value = Number(token);
-      if (!allowed.has(value)) throw new Error("metinde yok");
+      if (!allowed.has(value)) {
+        // Model önceki sonucun adı yerine kendisini yazabiliyor: h1 = 45 * 380, h2 = 17100 - 22000.
+        const same = [...names.values()].filter((named) => clean(named.value) === value);
+        if (same.length !== 1) throw new Error("metinde yok");
+        same[0].used.forEach((source) => used.add(source));
+        shown.push(token);
+        return { value: same[0].value, unit: same[0].unit, leftOf: same[0].leftOf };
+      }
       used.add(value);
       shown.push(token);
       return { value, unit: null, held: held.has(value), timeConstant: TIME_CONSTANTS.includes(value) && !stated.has(value) };
