@@ -73,9 +73,16 @@ interface ChatOptions {
   maxTokens?: number;
   /** Aynı girdiye aynı cevap gereken sorular için 0. */
   temperature?: number;
+  think?: boolean;
 }
 
-async function chat({ prompt, schema, maxTokens, temperature }: ChatOptions): Promise<string> {
+async function chat(options: ChatOptions): Promise<string> {
+  const { content } = await stream(options);
+  if (!content.trim()) throw new Error("Yerel AI boş yanıt döndürdü.");
+  return content;
+}
+
+async function stream({ prompt, schema, maxTokens, temperature, think = false }: ChatOptions): Promise<{ content: string; thinking: string }> {
   let res: Response;
   try {
     // stream: true şart — Node fetch (undici) yanıt başlıklarını 300 sn içinde
@@ -91,7 +98,7 @@ async function chat({ prompt, schema, maxTokens, temperature }: ChatOptions): Pr
         ],
         stream: true,
         format: schema,
-        // think:false ZORUNLU — qwen3 bir "thinking" modelidir ve varsayılan
+        // think:false varsayılan — qwen3 bir "thinking" modelidir ve varsayılan
         // olarak düşünme token'ları üretir. Bu token'lar message.content'e
         // yazılmaz ama num_predict bütçesinden harcanır: model bütçeyi
         // düşünerek bitirir ve İÇERİK ÜRETMEDEN durur (done_reason=length,
@@ -100,7 +107,7 @@ async function chat({ prompt, schema, maxTokens, temperature }: ChatOptions): Pr
         // 2048 token harcayıp 0 karakter, think:false ile 1790 karakter
         // geçerli JSON üretti. Uzun/karmaşık promptlarda (genişletilmiş sektör
         // bilgi paketleri) düşünme uzadığı için önce o sektörler düşüyordu.
-        think: false,
+        think,
         keep_alive: "30m",
         options: {
           temperature: temperature ?? 0.2,
@@ -140,6 +147,7 @@ async function chat({ prompt, schema, maxTokens, temperature }: ChatOptions): Pr
   const decoder = new TextDecoder();
   let buffer = "";
   let text = "";
+  let thinking = "";
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -150,9 +158,10 @@ async function chat({ prompt, schema, maxTokens, temperature }: ChatOptions): Pr
       const trimmed = line.trim();
       if (!trimmed) continue;
       try {
-        const chunk = JSON.parse(trimmed) as { message?: { content?: string }; error?: string };
+        const chunk = JSON.parse(trimmed) as { message?: { content?: string; thinking?: string }; error?: string };
         if (chunk.error) throw new Error(`Yerel AI hatası: ${chunk.error}`);
         text += chunk.message?.content ?? "";
+        thinking += chunk.message?.thinking ?? "";
       } catch (err) {
         if (err instanceof Error && err.message.startsWith("Yerel AI")) throw err;
         // yarım satır — buffer'da birikmeye devam eder
@@ -168,10 +177,7 @@ async function chat({ prompt, schema, maxTokens, temperature }: ChatOptions): Pr
     }
   }
 
-  if (!text.trim()) {
-    throw new Error("Yerel AI boş yanıt döndürdü.");
-  }
-  return text;
+  return { content: text, thinking };
 }
 
 function parseJson<T>(text: string): T {
@@ -477,8 +483,8 @@ async function classifySafety(text: string): Promise<SafetyHazard[]> {
  */
 const CALCULATION_MODELS: readonly string[] = ["gemma4:26b"];
 
-async function proposeCalculations(text: string): Promise<ProposedCalculation[]> {
-  const raw = await chat({ prompt: buildCalculationPrompt(text), schema: calculationSchema, maxTokens: 1200, temperature: 0 });
+async function proposeCalculations(text: string, notes = ""): Promise<ProposedCalculation[]> {
+  const raw = await chat({ prompt: buildCalculationPrompt(text, notes), schema: calculationSchema, maxTokens: 1200, temperature: 0 });
   const proposed = parseProposedCalculations(parseJson<unknown>(raw));
   if (!proposed) throw new Error("Yerel AI hesap sorusuna geçerli cevap vermedi.");
   return proposed;
@@ -491,9 +497,16 @@ async function completeCalculations(text: string, done: string): Promise<Propose
   return missing;
 }
 
-/** Önce serbest çözüm, sonra form. Çözüm yarım kalsa da nottur; formu model metne bakarak doldurur. */
-async function readDecision(text: string, results: string): Promise<DecisionReading> {
-  const notes = await chat({ prompt: buildSolutionPrompt(text, results), maxTokens: 900, temperature: 0 });
+/**
+ * Düşünme burada açık: 30 Aralık 2026'da gemma4:26b ile ölçüldü. Şemayla birlikte istenince bütçeyi düşünerek
+ * bitirip formu boş bırakıyor; bu yüzden not ayrı alınır, yarım kalan düşünmenin sonu da nottur.
+ */
+async function thinkThrough(text: string): Promise<string> {
+  const { content, thinking } = await stream({ prompt: buildSolutionPrompt(text), maxTokens: 3000, temperature: 0, think: true });
+  return content.trim() || thinking.trim().slice(-9000);
+}
+
+async function readDecision(text: string, results: string, notes: string): Promise<DecisionReading> {
   const prompt = buildDecisionReadingPrompt(text, results, notes);
   const reading = parseDecisionReading(parseJson<unknown>(await chat({ prompt, schema: decisionReadingSchema, maxTokens: 1200, temperature: 0 })));
   if (!reading) throw new Error("Yerel AI karar okumasına geçerli cevap vermedi.");
@@ -532,6 +545,9 @@ export const ollamaProvider: AiProvider = {
   assessRisk,
   analyzeDecisionCases,
   classifySafety,
+  get thinkThrough() {
+    return CALCULATION_MODELS.includes(MODEL()) ? thinkThrough : undefined;
+  },
   get proposeCalculations() {
     return CALCULATION_MODELS.includes(MODEL()) ? proposeCalculations : undefined;
   },

@@ -8,7 +8,7 @@
  * Dosya: [{"id": 1, "data": "metin"}]. Sınav soruları bu herkese açık depoya konmaz.
  */
 import { readFileSync } from "node:fs";
-import { decisionReadingForPrompt, readDecision, type DecisionReading } from "../../src/lib/ai/decision-reading";
+import { decisionReadingForPrompt, readDecision, thinkThrough, type DecisionReading } from "../../src/lib/ai/decision-reading";
 import { ollamaProvider } from "../../src/lib/ai/providers/ollama";
 import {
   hasNumbersToCalculate, modelCalculationLine, modelCalculationsForPrompt, namedResults, needsCompletion, NO_MODEL_CALCULATIONS, runModelCalculations, withMissing,
@@ -25,14 +25,17 @@ async function main() {
   const times: number[] = [];
   let failed = 0;
   let unused = 0;
+  let unthought = 0;
   for (const { id, data } of rows) {
     const known = calculateFromText(data);
     console.log(`\n[${id}] ${data}\n  kural   : ${known.map((item) => calculationLine(item, "tr")).join(" ") || "-"}`);
     const started = Date.now();
+    const notes = await thinkThrough(ollamaProvider, data);
+    if (!notes) unthought += 1;
     let last = NO_MODEL_CALCULATIONS;
     try {
       if (!hasNumbersToCalculate(data)) throw new Error("sayı yok, hesap sorulmadı");
-      const proposed = await ollamaProvider.proposeCalculations(data);
+      const proposed = await ollamaProvider.proposeCalculations(data, notes);
       const asked = needsCompletion(proposed, data);
       const missing = asked ? await ollamaProvider.completeCalculations(data, namedResults(proposed, data)) : [];
       last = runModelCalculations(withMissing(proposed, missing), data, known);
@@ -45,8 +48,8 @@ async function main() {
     }
     const results = [calculationsForPrompt(known), modelCalculationsForPrompt(last)].filter(Boolean).join("\n\n");
     let answer: DecisionReading | null = null;
-    const capture = async (text: string, known: string) => (answer = await ollamaProvider.readDecision!(text, known));
-    const checked = await readDecision({ readDecision: capture }, data, results);
+    const capture = async (text: string, known: string) => (answer = await ollamaProvider.readDecision!(text, known, notes));
+    const checked = await readDecision({ readDecision: capture }, data, results, notes);
     const block = decisionReadingForPrompt(checked?.reading ?? null);
     if (!checked) unused += 1;
     if (checked?.added.length) console.log(`  eklenen : ${shown({ items: checked.added, unusedAmounts: [] })}`);
@@ -54,7 +57,7 @@ async function main() {
     times.push(Date.now() - started);
   }
   times.sort((a, b) => a - b);
-  console.log(`\n${JSON.stringify({ model: process.env.OLLAMA_MODEL, soru: rows.length, hata: failed, okumaKullanilmadi: unused, ortancaMs: times[times.length >> 1] })}`);
+  console.log(`\n${JSON.stringify({ model: process.env.OLLAMA_MODEL, soru: rows.length, hata: failed, okumaKullanilmadi: unused, notsuz: unthought, ortancaMs: times[times.length >> 1] })}`);
 }
 
 void main();

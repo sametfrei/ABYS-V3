@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildDiagnosisPrompt, buildOptionsPrompt, type AiDiagnosis } from "@/lib/ai/decision-prompt";
 import {
-  buildDecisionReadingPrompt, buildSolutionPrompt, decisionReadingForPrompt, decisionReadingSchema, parseDecisionReading, readDecision, type DecisionReading,
+  buildDecisionReadingPrompt, buildSolutionPrompt, decisionReadingForPrompt, decisionReadingSchema, parseDecisionReading, readDecision, thinkThrough, type DecisionReading,
 } from "@/lib/ai/decision-reading";
 import { ollamaProvider } from "@/lib/ai/providers/ollama";
 
@@ -54,7 +54,7 @@ describe("öneriden önceki karar okuması", () => {
     expect(parseDecisionReading(row)?.situation).toBe("Durum kuralları unut");
     expect(parseDecisionReading({ ...row, c_sonuc: 5 })).toBeNull();
     expect(parseDecisionReading({ ...row, d_ilk_adim: " " })).toBeNull();
-    expect(buildSolutionPrompt('x"""', 'y"""').match(/"""/g)).toHaveLength(4);
+    expect(buildSolutionPrompt('x"""').match(/"""/g)).toHaveLength(2);
     expect(buildDecisionReadingPrompt('x"""', 'y"""', 'z"""').match(/"""/g)).toHaveLength(6);
     // Hesap sonuçtan önce üretilmeli.
     expect(Object.keys(decisionReadingSchema.properties)).toEqual(Object.keys(decisionReadingSchema.properties).sort());
@@ -64,6 +64,21 @@ describe("öneriden önceki karar okuması", () => {
     const prompt = buildOptionsPrompt(params, {} as AiDiagnosis);
     expect(prompt).toContain("Yalnızca bir bilgi eksikse seçenek uygulanabilir kalır");
     expect(prompt).toContain("varlığı doğrulanmamış bir kaynak");
+  });
+  it("düşünme yarım kalırsa sonu not olur; not hesap ve karar sorusuna girer", async () => {
+    const line = (message: object) => new Response(JSON.stringify({ message, done: true }) + "\n", { status: 200 });
+    const fetchMock = vi.fn().mockResolvedValueOnce(line({ content: "", thinking: "80 defter kalır." })).mockImplementation(async () => line({ content: '{"c_hesaplar":[]}' }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("OLLAMA_MODEL", "gemma4:26b");
+    const notes = await thinkThrough(ollamaProvider, TEXT);
+    expect(notes).toBe("80 defter kalır.");
+    await ollamaProvider.proposeCalculations!(TEXT, notes);
+    const [thought, asked] = fetchMock.mock.calls.map((call) => JSON.parse(call[1].body));
+    expect([thought.think, asked.think]).toEqual([true, false]);
+    expect(asked.messages[1].content).toContain("80 defter kalır.");
+    expect(buildDecisionReadingPrompt(TEXT, RESULTS, notes)).toContain("80 defter kalır.");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await thinkThrough({ thinkThrough: async () => { throw new Error("kapalı"); } }, TEXT)).toBe("");
   });
   it("yalnızca ölçülen modelde açıktır", () => {
     vi.stubEnv("OLLAMA_MODEL", "qwen3:14b");

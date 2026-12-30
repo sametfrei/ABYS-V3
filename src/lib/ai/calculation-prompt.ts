@@ -1,12 +1,13 @@
 import { MAX_MISSING_CALCULATIONS, MAX_MODEL_CALCULATIONS, type ProposedCalculation } from "@/lib/model-calculations";
-import { fenceUntrusted } from "./untrusted";
+import { fenceUntrusted, notesBlock } from "./untrusted";
 
 /**
  * Model yalnızca hangi işlemin gerektiğini yazar; sonucu kod bulur (`model-calculations.ts`).
  * Önce her sayının ne anlattığını ve karar sayısını yazar: doğrudan işlem istenince kârı satış fiyatı sanıyordu.
  * 29 Aralık 2026 ölçümünde (92 görülmüş soru) beklenen sayıyı 68 yerine 74 soruda buldu.
+ * Önceden düşünülmüş not da verilince 132 görülmüş soruda 105 yerine 118 oldu (30 Aralık 2026).
  */
-export function buildCalculationPrompt(text: string): string {
+export function buildCalculationPrompt(text: string, notes = ""): string {
   return `Bir işletme sahibi aşağıdaki durumu yazdı. Karar için gereken hesabı kur. Sonucu sen bulma; yalnızca işlemi yaz, sonucu program hesaplayacak.
 
 Sırayla doldur:
@@ -32,7 +33,7 @@ Karar sayısı: kablo yetiyor mu. h1 = 2 * 25, h2 = h1 - 70 (eksi çıkarsa o ka
 Durum:
 """
 ${fenceUntrusted(text)}
-"""`;
+"""${notesBlock(notes)}${notes ? "\n\nNotlardaki karar bir sonuca dayanıyorsa o sonucu veren işlem c_hesaplar içinde mutlaka bulunsun." : ""}`;
 }
 
 const TEXT = { type: "string" };

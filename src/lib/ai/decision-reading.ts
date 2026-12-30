@@ -4,10 +4,10 @@ import { supportingCalculations, modelCalculationsForPrompt, type ModelCalculati
 import { logSafeServerError } from "@/lib/server-diagnostics";
 import { parseProposedCalculations } from "./calculation-prompt";
 import { MONEY_DIRECTION_RULE } from "./safety-prompt";
-import { fenceUntrusted } from "./untrusted";
+import { fenceUntrusted, notesBlock } from "./untrusted";
 
 /**
- * Öneriden önce kısa bir çözüm: model durumu önce serbestçe çözer, sonra sonucu forma yazar.
+ * Öneriden önce çözüm: model durumu önce serbestçe düşünür, sonra sonucu forma yazar. Aynı not hesap sorusuna da girer.
  *
  * Neden: doğrudan form isteyince kör sınavlarda boş saati "gelir kaybı", ikinci sezonda çıkacak alımı "zarar"
  * sandı ve sığmayan işleri seçti. Aynı sorularda önce çözüp sonra yazınca çoğunu doğru okudu (30 Aralık 2026).
@@ -44,13 +44,15 @@ Programın hesapladığı sonuçlar (işlem doğrudur; adı metinle çelişiyors
 ${fenceUntrusted(results) || "(hesap yok)"}
 """`;
 
-export function buildSolutionPrompt(text: string, results: string): string {
+export function buildSolutionPrompt(text: string): string {
   return `Küçük bir işletmenin sahibi aşağıdaki durumu yazdı. Tecrübeli bir esnaf gibi çöz. En çok 12 kısa satır yaz; sonunda kararı ve bugün atılacak ilk adımı söyle. Metinde olmayan sayı uydurma.
 
 ${STEPS}
-${MONEY_DIRECTION_RULE}
 
-${blocks(text, results)}`;
+Durum:
+"""
+${fenceUntrusted(text)}
+"""`;
 }
 
 export function buildDecisionReadingPrompt(text: string, results: string, notes: string): string {
@@ -66,12 +68,7 @@ Form (kısa, günlük Türkçe; yabancı kelime yok):
 - d_ilk_adim: bugün atılacak ilk adım, kiminle ne konuşulacağıyla.
 - e_kontrol: karardan önce doğrulanacak tek şey ya da alınacak yazılı şart.
 
-${blocks(text, results)}
-
-Çözüm notları (yarım kalmış olabilir; metinle çelişirse metne uy, sayıları sen yeniden kontrol et):
-"""
-${fenceUntrusted(notes)}
-"""`;
+${blocks(text, results)}${notesBlock(notes)}`;
 }
 
 const TEXT = (maxLength: number) => ({ type: "string", maxLength });
@@ -101,15 +98,27 @@ export function parseDecisionReading(value: unknown): DecisionReading | null {
   return reading.situation && reading.result && reading.firstStep ? reading : null;
 }
 
+/** Not alınamazsa hesap ve karar soruları notsuz sorulur. */
+export async function thinkThrough(provider: Pick<AiProvider, "thinkThrough">, text: string): Promise<string> {
+  if (!provider.thinkThrough) return "";
+  try {
+    return await provider.thinkThrough(text);
+  } catch (err) {
+    logSafeServerError("ai-case-thinking", err);
+    return "";
+  }
+}
+
 /** Okuma model metnidir: dayanağı bulunamayan sayı içeriyorsa kullanılmaz, istemde veri olarak durur. */
 export async function readDecision(
   provider: Pick<AiProvider, "readDecision">,
   text: string,
-  results: string
+  results: string,
+  notes = ""
 ): Promise<CheckedReading | null> {
   if (!provider.readDecision) return null;
   try {
-    const reading = await provider.readDecision(text, results);
+    const reading = await provider.readDecision(text, results, notes);
     const claimed = [reading.situation, reading.result, reading.firstStep, reading.check];
     const added = supportingCalculations(claimed, numbersMissingFromSource(claimed, [text, results]), reading.calculations, text, results);
     const lines = modelCalculationsForPrompt({ items: added, unusedAmounts: [] });

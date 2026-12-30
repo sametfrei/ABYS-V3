@@ -21,3 +21,10 @@ export function fenceUntrusted(text: string | null | undefined): string {
   if (!text) return "";
   return String(text).replace(/"{3,}/g, (match) => "'".repeat(match.length));
 }
+
+/** Modelin kendi çözüm notu da güvenilmeyen veridir: kullanıcının metninden türer. */
+export function notesBlock(notes: string): string {
+  return notes
+    ? `\n\nÇözüm notları (yarım kalmış olabilir; metinle çelişirse metne uy, sayıları sen yeniden kontrol et):\n"""\n${fenceUntrusted(notes)}\n"""`
+    : "";
+}

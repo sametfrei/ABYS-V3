@@ -13,7 +13,7 @@ import { kpiLabelsForDefinitions } from "@/lib/ai/definition-labels";
 import type { KpiLabel } from "@/lib/ai/number-claims";
 import { assessCalculations } from "@/lib/ai/assess-calculations";
 import { customerRoleForPrompt } from "@/lib/customer-role";
-import { decisionReadingForPrompt, readDecision } from "@/lib/ai/decision-reading";
+import { decisionReadingForPrompt, readDecision, thinkThrough } from "@/lib/ai/decision-reading";
 import { modelCalculationsForPrompt, type ModelCalculations } from "@/lib/model-calculations";
 import { calculateFromText, calculationsForPrompt } from "@/lib/text-calculations";
 import { getSession } from "@/lib/auth/core";
@@ -192,11 +192,12 @@ export async function POST(req: NextRequest) {
       if (session) await insertCases(session.orgId, sector.id, cases);
       return { cases, providerId: provider.id, persisted: !!session };
     }
-    const firstCalculations = await assessCalculations(provider, data, calculations);
+    const notes = await thinkThrough(provider, data);
+    const firstCalculations = await assessCalculations(provider, data, calculations, notes);
     const resultsWith = (model: ModelCalculations) =>
       [customerRoleForPrompt(data), calculationsForPrompt(calculations), modelCalculationsForPrompt(model)].filter(Boolean).join("\n\n");
     // Okuma model metnidir; sayı denetiminin kaynakları (domainKnowledge) arasına konmaz. Dayandığı işlem ise kodun hesabıdır.
-    const checked = await readDecision(provider, data, resultsWith(firstCalculations));
+    const checked = await readDecision(provider, data, resultsWith(firstCalculations), notes);
     const modelCalculations = checked?.added.length
       ? { ...firstCalculations, items: [...firstCalculations.items, ...checked.added] }
       : firstCalculations;

@@ -129,11 +129,33 @@ export function withModelRunLogging(
     };
   }
 
-  if (provider.proposeCalculations) {
-    const original = provider.proposeCalculations.bind(provider);
-    wrapped.proposeCalculations = async (text) => {
+  if (provider.thinkThrough) {
+    const original = provider.thinkThrough.bind(provider);
+    wrapped.thinkThrough = async (text) => {
       const started = now();
       const outcome = await collectAiUsage(() => original(text));
+      await logger({
+        orgId: context.orgId,
+        taskType: "case_thinking",
+        provider: provider.id,
+        model: modelForProvider(provider.id),
+        policy: activePolicy(),
+        latencyMs: Math.max(0, now() - started),
+        outputValid: outcome.ok,
+        resultCount: outcome.ok ? 1 : undefined,
+        actor: context.actor,
+        usage: outcome.usage,
+      }).catch(() => {});
+      if (!outcome.ok) throw outcome.error;
+      return outcome.value;
+    };
+  }
+
+  if (provider.proposeCalculations) {
+    const original = provider.proposeCalculations.bind(provider);
+    wrapped.proposeCalculations = async (text, notes) => {
+      const started = now();
+      const outcome = await collectAiUsage(() => original(text, notes));
       await logger({
         orgId: context.orgId,
         taskType: "calculation_plan",
@@ -175,9 +197,9 @@ export function withModelRunLogging(
 
   if (provider.readDecision) {
     const original = provider.readDecision.bind(provider);
-    wrapped.readDecision = async (text, results) => {
+    wrapped.readDecision = async (text, results, notes) => {
       const started = now();
-      const outcome = await collectAiUsage(() => original(text, results));
+      const outcome = await collectAiUsage(() => original(text, results, notes));
       await logger({
         orgId: context.orgId,
         taskType: "decision_reading",
@@ -251,7 +273,7 @@ export function withModelRunLogging(
  */
 export function withAiGate(provider: AiProvider, context: { orgId: string }, deps: AiGateDeps): AiProvider {
   const gated = { ...provider } as AiProvider;
-  const methods = [...Object.keys(TASK_TYPES), "classifySafety", "proposeCalculations", "completeCalculations", "readDecision", "answerGroundedQuestion", "generateExecutiveBriefing"] as const;
+  const methods = [...Object.keys(TASK_TYPES), "classifySafety", "thinkThrough", "proposeCalculations", "completeCalculations", "readDecision", "answerGroundedQuestion", "generateExecutiveBriefing"] as const;
   for (const method of methods) {
     const original = (provider as unknown as Record<string, unknown>)[method];
     if (typeof original !== "function") continue;

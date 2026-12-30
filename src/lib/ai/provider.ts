@@ -162,12 +162,14 @@ export interface AiProvider {
   analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecisionCase[]>;
   /** İsteğe bağlı: metinde insan için tehlike var mı? Yalnızca tanır, tavsiye vermez. */
   classifySafety?(text: string): Promise<SafetyHazard[]>;
+  /** İsteğe bağlı: durumu serbestçe düşünür. Not yalnızca sonraki soruların istemine girer, kullanıcıya gösterilmez. */
+  thinkThrough?(text: string): Promise<string>;
   /** İsteğe bağlı: hangi işlemler gerekiyor? Sonucu model değil kod bulur. */
-  proposeCalculations?(text: string): Promise<ProposedCalculation[]>;
+  proposeCalculations?(text: string, notes?: string): Promise<ProposedCalculation[]>;
   /** İsteğe bağlı ikinci soru: karar için eksik kalan hesaplar. Var olanı silemez. */
   completeCalculations?(text: string, done: string): Promise<ProposedCalculation[]>;
   /** İsteğe bağlı: durumun kısa okuması ve kararın yönü. */
-  readDecision?(text: string, results: string): Promise<DecisionReading>;
+  readDecision?(text: string, results: string, notes: string): Promise<DecisionReading>;
   /** Optional evidence-bound natural-language synthesis (no new data retrieval). */
   answerGroundedQuestion?(params: GroundedQuestionParams): Promise<GroundedQuestionAnswer>;
   /**
