@@ -23,7 +23,9 @@ export function withoutForeignTerms(text: string, source = ""): string {
       if (keep(term)) return match;
       const turkish = FOREIGN[term.toLowerCase()];
       return /^\p{Lu}\p{Ll}/u.test(term) ? turkish.charAt(0).toLocaleUpperCase("tr-TR") + turkish.slice(1) : turkish;
-    });
+    })
+    // "müşteri kaybı ('churn')" çevrilince aynı söz iki kez kalıyordu.
+    .replace(/(?<!\p{L})(\p{L}+(?: \p{L}+){0,3}) \(\1\)/giu, "$1");
 }
 
 const ASCII: Record<string, string> = Object.fromEntries(

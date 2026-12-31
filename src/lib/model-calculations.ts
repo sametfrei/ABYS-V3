@@ -57,6 +57,10 @@ const DIGIT_WORDS = ["iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "
   (word, index) => [new RegExp(`(?<!\\p{L})${word.replace(/t$/, "[td]")}(?:ş?[ae]r|[td][ae]|s[iı]|[iıuü](?:n[iıuü]n?)?)?(?!\\p{L})`, "u"), index + 2] as const
 );
 
+/** "iki hafta" 14 gün, "3 yıl" 36 aydır; model çarpımı çoğu kez kendisi yapıp yazar. */
+const SPAN = /(?<![\p{L}\d.,])(\d{1,2}|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on)\s+(hafta|yıl|sene)(?!\p{L}*[ıi]nc[ıi])/gu;
+const SPAN_WORDS = ["iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz", "on"];
+
 const clean = (value: number) => Number(value.toFixed(2));
 const clean4 = (value: number) => Number(value.toFixed(4));
 const lower = (text: string) => text.toLocaleLowerCase("tr-TR");
@@ -135,6 +139,10 @@ function readSource(source: string): Source {
   for (const match of text.matchAll(AFTERNOON)) if (Number(match[1]) < 12) allowed.add(Number(match[1]) + 12);
   const opening = text.match(OPENING)?.[1];
   for (const match of text.matchAll(FREE_WITH)) allowed.add(Number(match[1]) + Number(match[2]));
+  for (const [, amount, period] of text.matchAll(SPAN)) {
+    const times = SPAN_WORDS.includes(amount) ? SPAN_WORDS.indexOf(amount) + 2 : Number(amount);
+    allowed.add(times * (period === "hafta" ? 7 : 12));
+  }
   if (DAYS_USED.test(text) && !stated.has(365)) allowed.delete(365);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
   return { allowed, stated, held, remaining: matched(REMAINING), cash: matched(CASH), opening: opening ? Number(opening) : null, amounts, expected, count };

@@ -54,7 +54,7 @@ Yalnızca duruma uyan soruya bak:
 - Eldeki gerekene yetiyor mu? Önce toplam gerekeni, sonra toplam eldekini bul; fark her zaman (eldeki - gereken) olsun. Süre ve makine için de böyle yap.
 - Kazanç: malzeme, ek ücret ve komisyon çıkınca elde ne kalıyor?
 - Bozulacak ya da mevsimi geçecek mal: süre bitene kadar satılan düşülünce ne kadarı elde kalıyor?
-- Pahalı alım: aylık kazanç onu kaç ayda karşılıyor?
+- Pahalı alım: aylık kazanç onu kaç ayda karşılıyor? Kazanç yalnızca bir mevsimdeyse bir mevsimin kazancı onu kaç mevsimde karşılıyor?
 - Farklı uzunlukta dönemler: her birinin aylık ya da günlük ortalaması ne?
 - Saat: söz verilen ya da kapanış saatinden bütün süreleri çıkar; en geç kaçta başlanmalı? Şu an planlanan başlama saatini bu işleme katma.
 - Elimizdeki depozito ya da kapora: karşı tarafın bütün borçlarını topla, depozitodan çıkar; ne iade edilir?

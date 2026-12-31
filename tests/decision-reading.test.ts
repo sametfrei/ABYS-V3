@@ -33,6 +33,10 @@ describe("öneriden önceki karar okuması", () => {
   it("uydurma sayı içeren okuma kullanılmaz", async () => {
     expect(await readDecision({ readDecision: async () => ({ ...reading, firstStep: "95 defteri iade et." }) }, TEXT, RESULTS)).toBeNull();
   });
+  it("dayanaksız sayı yalnızca doğrulama satırındaysa o satır atılır, karar kalır", async () => {
+    const checked = await readDecision({ readDecision: async () => ({ ...reading, check: "Satış 95 adedin altına iniyor mu?" }) }, TEXT, RESULTS);
+    expect(checked?.reading).toEqual({ ...reading, check: "" });
+  });
   it("model yoksa ya da hata verirse öneri okumasız sürer", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await readDecision({}, TEXT, RESULTS)).toBeNull();

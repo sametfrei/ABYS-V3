@@ -193,7 +193,7 @@ export const DECISION_RULE = `1. seçenek sayının söylediği KARAR olmalı:
    - Kararı belirleyen sayıyı aksiyonun içinde yaz.
    - İşin içinde müşteri, tedarikçi, çalışan veya kiraya veren varsa aksiyon kiminle neyin konuşulacağını söylesin: teslimden önce ödeme şartı, gereken izin, gecikme haberi, geri verilecek mal ya da para. Önemli anlaşmayı yazılı al.
    - Çözümü sorunun olduğu saat, gün ve miktarla sınırla.
-   - Kesinti, suçlama veya sözleşme feshi gibi geri dönüşü zor adımdan önce nedenini ve belgesini kontrol ettir.`;
+   - Kesinti, suçlama veya sözleşme feshi gibi geri dönüşü zor adımdan önce nedenini ve belgesini kontrol ettir. Dava, ihtarname veya işten çıkarma 1. seçenek olmasın; önce konuşmayı ve bugün işi koruyacak adımı öner.`;
 
 /** İki aşamalı üretimin 1. adımı: teşhis (seçenekler İSTENMEZ). */
 export interface AiDiagnosis {

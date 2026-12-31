@@ -49,6 +49,12 @@ describe("işlemi kod hesaplar", () => {
     expect(results("Akşam 5.000 TL ciro, 300 TL masraf", step("a", "17 + 300"))).toEqual([]);
   });
 
+  it("hafta ve yıl, gün ve ay karşılığıyla da yazılabilir", () => {
+    expect(results("Günde 45 kg yem gidiyor, depoda 700 kg var, kamyon üç hafta sonra gelecek.", step("a", "45 * 21", "kg"), step("b", "700 - a", "kg"))).toEqual([945, -245]);
+    expect(results("Kira ayda 9.000 TL, sözleşme 2 yıl.", step("a", "9000 * 24"))).toEqual([216_000]);
+    expect(results("Günde 45 kg yem gidiyor, üçüncü hafta kamyon gelecek.", step("a", "45 * 21", "kg"))).toEqual([]);
+  });
+
   it("üçte bir, dörtte bir gibi paylar hesaba girer; sıfır sonuç da yazılır", () => {
     const text = "Akşam 7.500 TL satış olur, üçte biri malzeme, 5.000 TL ek ücret veririz.";
     expect(results(text, step("a", "7500 / 3"), step("b", "7500 - a - 5000"))).toEqual([2500, 0]);

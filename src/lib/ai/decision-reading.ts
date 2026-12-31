@@ -30,8 +30,8 @@ const STEPS = `Çözerken sırayla bak:
 1. Kim kime ne veriyor? Parayı alan kim, ödeyen kim? Mal kimde, kimde eksik?
 2. Her sayı neyi anlatıyor: kâr mı ciro mu, bir kez mi her ay mı, bir kişi mi hepsi mi, kalan mı giden mi?
 3. Sahibi neye karar verecek? Bunu yapmazsa ne olur? Kazancı ya da zararı o duruma göre ölç; boş duran şey zaten para getirmiyordur.
-4. Bir kerelik masraf kaç ayda ya da kaç kullanımda çıkar? Önce aylık kazançtan bu işin getirdiği yeni aylık giderleri düş, sonra böl. Tek aya ya da tek sezona bakıp zarar deme.
-5. Süre, saat, yer ve kişi sınırlarına sığıyor mu? Seçilen işlerin toplamını kontrol et; birden çok yol varsa hepsini karşılaştır.
+4. Bir kerelik masraf kaç ayda ya da kaç kullanımda çıkar? Önce aylık kazançtan bu işin getirdiği yeni aylık giderleri düş, sonra böl. Kazanç her yıl ya da her sezon tekrarlanıyorsa masrafı bir sezonun kazancına böl ve kaç sezonda çıktığını yaz; tek sezona bakıp zarar deme.
+5. Süre, saat, yer ve kişi sınırlarına sığıyor mu? Seçilen işlerin toplamını kontrol et; birden çok yol varsa hepsini karşılaştır. Eldeki para ucuz yola yetiyorsa pahalı yolu ancak metinde o paraya başka bir ihtiyaç yazıyorsa seç.
 6. Bulduğun sonucu metne geri koyup dene: mantıklı mı? Metinde yazmayan bir tahmin hesabın gösterdiği kararı tersine çevirmez; doğrulanacak şey olarak yazılır.`;
 
 const blocks = (text: string, results: string) => `Durum:
@@ -119,16 +119,22 @@ export async function readDecision(
   if (!provider.readDecision) return null;
   try {
     const reading = await provider.readDecision(text, results, notes);
-    const claimed = [reading.situation, reading.result, reading.firstStep, reading.check];
-    const added = supportingCalculations(claimed, numbersMissingFromSource(claimed, [text, results]), reading.calculations, text, results)
-      .filter((item, index, all) => all.findIndex((other) => other.expression === item.expression) === index);
-    const lines = modelCalculationsForPrompt({ items: added, unusedAmounts: [] });
-    const unsupported = numbersMissingFromSource(claimed, [text, results, lines]).filter((shown) => !roundedFromResults(shown, `${results}\n${lines}`));
-    return unsupported.length > 0 ? null : { reading, added };
+    const checked = checkReading(reading, text, results);
+    // Dayanaksız sayı yalnızca doğrulama satırındaysa karar değil, o satır atılır.
+    return checked ?? (reading.check ? checkReading({ ...reading, check: "" }, text, results) : null);
   } catch (err) {
     logSafeServerError("ai-decision-reading", err);
     return null;
   }
+}
+
+function checkReading(reading: DecisionReading, text: string, results: string): CheckedReading | null {
+  const claimed = [reading.situation, reading.result, reading.firstStep, reading.check];
+  const added = supportingCalculations(claimed, numbersMissingFromSource(claimed, [text, results]), reading.calculations, text, results)
+    .filter((item, index, all) => all.findIndex((other) => other.expression === item.expression) === index);
+  const lines = modelCalculationsForPrompt({ items: added, unusedAmounts: [] });
+  const unsupported = numbersMissingFromSource(claimed, [text, results, lines]).filter((shown) => !roundedFromResults(shown, `${results}\n${lines}`));
+  return unsupported.length > 0 ? null : { reading, added };
 }
 
 export function decisionReadingForPrompt(reading: DecisionReading | null): string {
