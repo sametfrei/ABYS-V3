@@ -70,6 +70,8 @@ const HELD = /(?<!\p{L})(?:elimizde|bizde)(?!\p{L})[^.!?\n\d]{0,30}(\d+(?:[.,]\d
 const AFTERNOON = /(?<!\p{L})(?:öğlen|öğleden sonra|akşam|akşamüstü)\s+(?:saat\s+)?(\d{1,2})(?![\d.,]*\d)(?=\s*['’]|\s*(?:ile|ve|-|–)\s*\d|[.:]\d{2})/gu;
 /** "70 tanesi duruyor", "70 kaldı": kalan zaten yazılı. Alınandan bunu çıkarmak satılanı verir. */
 const REMAINING = /(?<![\d.,])(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar)(?!\p{L}))?\s+(?!(?:gün|hafta|ay|yıl|saat|dakika)(?!\p{L}))(?:\p{L}+\s+){0,2}(?:duruyor|kaldı|satılmadı)(?!\p{L})/gu;
+/** "12 tanesi bayatlıyor": bozulan zaten yazılı. Toplamdan bunu çıkarmak sağlam kalanı verir. */
+const SPOILED = /(?<![\d.,])(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar)(?!\p{L}))?\s+(?!(?:gün|hafta|ay|yıl|saat|dakika)(?!\p{L}))(?:\p{L}+\s+){0,2}(?:bayatl|bozul|çöpe|çürü|kırıl|ziyan)\p{L}*/gu;
 /** "dükkân sabah 8'de açılıyor" */
 const OPENING = /(?<![\d.,])(\d{1,2})\s*['’]?\s*(?:de|da|te|ta)\s+(?:açılıyor|açılır|açılacak|açıyor|açıyoruz)(?!\p{L})/u;
 /** Süre değil, günün saatini anlatan adlar: "en geç başlama saati", "bitiş saati". */
@@ -100,6 +102,7 @@ interface Source {
   stated: Set<number>;
   held: Set<number>;
   remaining: Set<number>;
+  spoiled: Set<number>;
   cash: Set<number>;
   /** "5 ay boyunca" gibi süreler ve mevsimin adı. */
   months: Set<number>;
@@ -161,7 +164,7 @@ function readSource(source: string): Source {
   }
   if (DAYS_USED.test(text) && !stated.has(365)) allowed.delete(365);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
-  return { allowed, stated, held, remaining: matched(REMAINING), lateHours, cash: matched(CASH), months: matched(MONTHS), season: SEASONS.find(([pattern]) => pattern.test(text))?.[1] ?? "dönem", opening: opening ? Number(opening) : null, amounts, expected, count };
+  return { allowed, stated, held, remaining: matched(REMAINING), spoiled: matched(SPOILED), lateHours, cash: matched(CASH), months: matched(MONTHS), season: SEASONS.find(([pattern]) => pattern.test(text))?.[1] ?? "dönem", opening: opening ? Number(opening) : null, amounts, expected, count };
 }
 
 /** Hesap sorusu sormaya değer mi: en az iki sayı olmalı. */
@@ -271,8 +274,9 @@ function evaluate(expression: string, { allowed, stated, held, cash, months }: S
 }
 
 /** "Kalan adet: 300 − 70" yanlış addır: 70 zaten kalandır. "Eksik kalan" ve "gereken" başka şeydir. */
-function mislabelsRemaining(label: string, expression: string, remaining: ReadonlySet<number>): boolean {
+function mislabelsRemaining(label: string, expression: string, { remaining, spoiled }: Pick<Source, "remaining" | "spoiled">): boolean {
   const name = lower(label);
+  if (/(?<!\p{L})(?:bozul|bayat|çöpe|çürü|kırıl|ziyan)(?!\p{L}*(?:ma[dy]an|me[dy]en))/u.test(name) && /^\d+(?:\.\d+)? - \d+(?:\.\d+)?$/.test(expression) && spoiled.has(Number(expression.split(" - ")[1]))) return true;
   if (!/(?<!\p{L})(?:kalan|elde|duran|mevcut)/u.test(name) || /eksik|gerek|ihtiya|açık|lazım/u.test(name)) return false;
   return [...expression.matchAll(/ - (\d+(?:\.\d+)?)/g)].some((match) => remaining.has(Number(match[1])));
 }
@@ -351,7 +355,7 @@ function compute(proposed: readonly ProposedCalculation[], facts: Source, known:
     taken.add(name);
     try {
       const run = asPercent(evaluate(entry.expression, facts, names), entry.unit);
-      if (mislabelsRemaining(entry.label, run.expression, facts.remaining) || impossibleClock(entry, run.value) || mixesClocks(entry, run.expression, facts.lateHours)) continue;
+      if (mislabelsRemaining(entry.label, run.expression, facts) || impossibleClock(entry, run.value) || mixesClocks(entry, run.expression, facts.lateHours)) continue;
       const written = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
       const unit = run.seasons && lower(written) === "ay" ? facts.season : written;
       if (unit === "%" && run.unit !== "%" && !/(?<!\d)100(?!\d)/.test(run.expression)) continue;
@@ -472,7 +476,7 @@ export function namedResults(proposed: readonly ProposedCalculation[], source: s
     try {
       const run = asPercent(evaluate(entry.expression, facts, names), entry.unit);
       const label = cleanLabel(entry.label, facts.allowed);
-      if (names.has(name) || !label || mislabelsRemaining(entry.label, run.expression, facts.remaining) || impossibleClock(entry, run.value)) return [];
+      if (names.has(name) || !label || mislabelsRemaining(entry.label, run.expression, facts) || impossibleClock(entry, run.value)) return [];
       names.set(name, { value: run.value, unit: lower(entry.unit.trim()) || null, used: run.used, leftOf: run.leftOf });
       return [`${name} | ${label} | ${entry.expression} = ${clean(run.value)} ${entry.unit}`];
     } catch {

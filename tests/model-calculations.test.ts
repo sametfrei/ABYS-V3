@@ -102,6 +102,13 @@ describe("işlemi kod hesaplar", () => {
     const order = "300 kutu lazım, depoda 70 kutu kaldı.";
     expect(runModelCalculations([step("a", "300 - 70", "kutu", "Eksik kalan kutu")], order).items.map((item) => item.result)).toEqual([230]);
   });
+  it("bozulan zaten yazıyorsa sağlam kalana 'bozulacak' denmez", () => {
+    const text = "Günde 180 poğaça alıyoruz, 22 tanesi bayatlayıp çöpe gidiyor.";
+    const rows = (label: string) => runModelCalculations([step("a", "180 - 22", "adet", label)], text).items.map((item) => item.result);
+    expect(rows("Bozulacak poğaça")).toEqual([]);
+    expect(rows("Satılan poğaça")).toEqual([158]);
+    expect(rows("Bozulmadan satılan")).toEqual([158]);
+  });
   it("kasadaki aynı para iki kez harcanmış gibi karşılaştırılmaz", () => {
     const cash = "Kasada 40.000 TL var. Bugün 33.000 TL fatura, yarın 12.000 TL mal parası ödenecek.";
     expect(results(cash, step("a", "40000 - 33000"), step("b", "40000 - 12000"), step("c", "a - b"), step("d", "a - 12000"))).toEqual([7000, 28_000, -5000]);
