@@ -172,6 +172,10 @@ export const hasNumbersToCalculate = (source: string) => readSource(source).coun
 
 interface Value { months?: boolean; seasonTotal?: boolean; seasons?: boolean; value: number; unit: string | null; held?: boolean; timeConstant?: boolean; leftOf?: number }
 interface Named extends Value { used: Set<number> }
+/** Yarım sefer olmaz: 3,2 sefer 4 kez gidip gelmektir. Ortalama ise kesirli kalır. */
+const wholeTrips = (entry: ProposedCalculation, value: number) =>
+  (/^(?:sefer|tur)$/u.test(lower(entry.unit.trim())) || /(?<!\p{L})sefer sayısı/u.test(lower(entry.label))) &&
+  !/ortalama|başına|günde|günlük/u.test(lower(entry.label)) && value > 0 ? Math.ceil(clean4(value)) : value;
 
 /** Yalnızca sayı, önceki ad, + - * / ve parantez. Tanınmayan her şey hatadır; `eval` yoktur. */
 function evaluate(expression: string, { allowed, stated, held, cash, months }: Source, names: ReadonlyMap<string, Named>) {
@@ -359,12 +363,12 @@ function compute(proposed: readonly ProposedCalculation[], facts: Source, known:
       const written = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
       const unit = run.seasons && lower(written) === "ay" ? facts.season : written;
       if (unit === "%" && run.unit !== "%" && !/(?<!\d)100(?!\d)/.test(run.expression)) continue;
-      names.set(name, { value: run.value, unit: lower(unit) || null, used: run.used, leftOf: run.leftOf, seasonTotal: run.seasonTotal });
+      names.set(name, { value: wholeTrips(entry, run.value), unit: lower(unit) || null, used: run.used, leftOf: run.leftOf, seasonTotal: run.seasonTotal });
       const label = cleanLabel(unit === written ? entry.label : entry.label.replace(/\s*\(ay\)/iu, ""), allowed);
       const result = clean(run.value);
       if (run.operations === 0 || !unit || !label || already.has(Math.abs(result))) continue;
       if (items.some((item) => item.expression === run.expression || (Math.abs(item.result) === Math.abs(result) && lower(item.unit) === lower(unit)))) continue;
-      items.push({ label: neutralShortage(label, result) + clockNote(entry, result, facts.opening), expression: run.expression, result, unit });
+      items.push({ label: neutralShortage(label, result) + clockNote(entry, result, facts.opening) + (wholeTrips(entry, result) === result ? "" : ` (${wholeTrips(entry, result)} sefer gerekir)`), expression: run.expression, result, unit });
       run.used.forEach((value) => used.add(value));
     } catch {
       // Ad tanımsız kalır; ona dayanan işlemler de elenir.
@@ -477,7 +481,7 @@ export function namedResults(proposed: readonly ProposedCalculation[], source: s
       const run = asPercent(evaluate(entry.expression, facts, names), entry.unit);
       const label = cleanLabel(entry.label, facts.allowed);
       if (names.has(name) || !label || mislabelsRemaining(entry.label, run.expression, facts) || impossibleClock(entry, run.value)) return [];
-      names.set(name, { value: run.value, unit: lower(entry.unit.trim()) || null, used: run.used, leftOf: run.leftOf });
+      names.set(name, { value: wholeTrips(entry, run.value), unit: lower(entry.unit.trim()) || null, used: run.used, leftOf: run.leftOf });
       return [`${name} | ${label} | ${entry.expression} = ${clean(run.value)} ${entry.unit}`];
     } catch {
       return [];

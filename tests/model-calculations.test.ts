@@ -102,6 +102,12 @@ describe("işlemi kod hesaplar", () => {
     const order = "300 kutu lazım, depoda 70 kutu kaldı.";
     expect(runModelCalculations([step("a", "300 - 70", "kutu", "Eksik kalan kutu")], order).items.map((item) => item.result)).toEqual([230]);
   });
+  it("yarım sefer olmaz; süre tam sefer sayısıyla çarpılır, ortalama kesirli kalır", () => {
+    const text = "250 koliyi taşıyacağız, araç 60 koli alıyor, gidiş dönüş 40 dakika. Haftada 6 gün 15 sefer yapıyoruz.";
+    const run = runModelCalculations([step("a", "250 / 60", "sefer", "Sefer sayısı"), step("b", "a * 40", "dakika")], text).items;
+    expect(run.map((item) => modelCalculationLine(item, "tr"))).toEqual(["Sefer sayısı (5 sefer gerekir): 250 ÷ 60 = 4,17 sefer", "Sonuç b: 5 × 40 = 200 dakika"]);
+    expect(results(text, step("a", "15 / 6", "sefer", "Günlük ortalama sefer"), step("b", "a * 40", "dakika"))).toEqual([2.5, 100]);
+  });
   it("bozulan zaten yazıyorsa sağlam kalana 'bozulacak' denmez", () => {
     const text = "Günde 180 poğaça alıyoruz, 22 tanesi bayatlayıp çöpe gidiyor.";
     const rows = (label: string) => runModelCalculations([step("a", "180 - 22", "adet", label)], text).items.map((item) => item.result);

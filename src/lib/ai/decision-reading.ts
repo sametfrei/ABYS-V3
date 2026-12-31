@@ -30,9 +30,9 @@ export interface CheckedReading {
 const STEPS = `Çözerken sırayla bak:
 1. Kim kime ne veriyor? Parayı alan kim, ödeyen kim? Mal kimde, kimde eksik?
 2. Her sayı neyi anlatıyor: kâr mı ciro mu, bir kez mi her ay mı, bir kişi mi hepsi mi, kalan mı giden mi?
-3. Sahibi neye karar verecek? Bunu yapmazsa ne olur? Kazancı ya da zararı o duruma göre ölç; boş duran şey zaten para getirmiyordur.
+3. Sahibi neye karar verecek? Bunu yapmazsa ne olur? Kazancı ya da zararı o duruma göre ölç; boş duran şey zaten para getirmiyordur. Henüz başlanmamış iş zarar gösteriyorsa karar "başlama"dır; daha çok satma umuduyla başlatma.
 4. Bir kerelik masraf kaç ayda ya da kaç kullanımda çıkar? Önce aylık kazançtan bu işin getirdiği yeni aylık giderleri düş, sonra böl. Kazanç her yıl ya da her sezon tekrarlanıyorsa masrafı bir sezonun kazancına böl ve kaç sezonda çıktığını yaz; tek sezona bakıp zarar deme.
-5. Süre, saat, yer ve kişi sınırlarına sığıyor mu? Seçilen işlerin toplamını kontrol et; birden çok yol varsa hepsini karşılaştır. Eldeki para ucuz yola yetiyorsa pahalı yolu ancak metinde o paraya başka bir ihtiyaç yazıyorsa seç.
+5. Süre, saat, yer ve kişi sınırlarına sığıyor mu? Makine ya da kişi belli bir saatte boşalıyorsa iş ondan önce başlayamaz; yetişmiyorsa karşı tarafa haber ver, yetişen kısmı söyle. Seçilen işlerin toplamını kontrol et; birden çok yol varsa hepsini karşılaştır. Eldeki para ucuz yola yetiyorsa pahalı yolu ancak metinde o paraya başka bir ihtiyaç yazıyorsa seç.
 6. Bulduğun sonucu metne geri koyup dene: mantıklı mı? Metinde yazmayan bir tahmin hesabın gösterdiği kararı tersine çevirmez; doğrulanacak şey olarak yazılır.`;
 
 const blocks = (text: string, results: string) => `Durum:

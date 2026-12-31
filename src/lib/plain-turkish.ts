@@ -5,7 +5,7 @@
  */
 const FOREIGN: Record<string, string> = {
   churn: "müşteri kaybı", unknown: "bilinmiyor", verified: "doğrulanmış", estimated: "tahmini",
-  tco: "toplam maliyet", chargeback: "ters ibraz", recall: "geri çağırma",
+  tco: "toplam maliyet", outsourcing: "dışarıya yaptırma", input: "giriş", chargeback: "ters ibraz", recall: "geri çağırma",
   "conversion rate": "dönüşüm oranı", "cash flow": "nakit akışı", "root cause": "kök neden",
   "break-even": "başa baş", "trade-off": "ödünleşim", feedback: "geri bildirim", deadline: "son tarih",
 };
@@ -13,11 +13,15 @@ const TERMS = Object.keys(FOREIGN).sort((a, b) => b.length - a.length).join("|")
 const IN_BRACKETS = new RegExp(`\\s*\\((?:${TERMS})\\)`, "giu");
 const ALONE = new RegExp(`(?<!\\p{L})['"“]?(${TERMS})['"”]?(?![\\p{L}'’])`, "giu");
 
+/** İstemdeki bölüm adları kaynak gösterir gibi karta yazılıyordu: "9.000 TL (Operasyonel Veri)". */
+const INTERNAL = /\s*\((?:operasyonel veri|referans hesap(?:lar)?|sektör bilgi paketi|ön okuma|teşhis)\)/giu;
+
 /** `source`: kullanıcının metni. */
 export function withoutForeignTerms(text: string, source = ""): string {
   const own = source.toLowerCase();
   const keep = (term: string) => own.includes(term.toLowerCase());
   return text
+    .replace(INTERNAL, "")
     .replace(IN_BRACKETS, (match) => (keep(match.trim().slice(1, -1)) ? match : ""))
     .replace(ALONE, (match, term: string) => {
       if (keep(term)) return match;

@@ -21,6 +21,7 @@ Sırayla doldur:
 - b_aciklama: sonucun ne olduğunu söyleyen kısa Türkçe ad.
 - c_ifade: yalnızca metindeki sayılar, önceki adlar, + - * / ve parantez. Binlik ayırıcı yok, ondalık için nokta. Yüzde için 100'e böl.
 - d_birim: TL, adet, gün, ay, saat, kişi, % gibi.
+- Sefer sayısını ayrı işlemde bul, birimini "sefer" yaz; süreyi o adla çarp. Program yarım seferi tama çıkarır.
 - Yalnızca biri seçilecek teklifleri ya da ödeme yollarını toplama; farklarını bul.
 - Metinde olmayan bir değeri uydurma. Gereken değer yoksa ya da hesaplanacak bir şey yoksa c_hesaplar boş kalsın.
 
