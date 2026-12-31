@@ -383,7 +383,8 @@ export function supportingCalculations(
     if (!wanted) return [];
     const same = (value: number) => Math.abs(Math.abs(value) - wanted) <= Math.max(0.005, wanted * 0.002);
     const known = own.find((item) => same(item.result)) ?? own.find((item) => isRounding(wanted, item.result));
-    if (known) return [known];
+    // Aynı sonuç kartta zaten varsa ikinci kez yazılmaz.
+    if (known) return resultsIn(results).some((result) => Math.abs(result) === Math.abs(known.result)) ? [] : [known];
     const at = claims.map((claim) => claim.split(shown)[1]).find((rest) => rest !== undefined) ?? "";
     const unit = lower(at).match(/^\s*(tl|adet|gün|ay|saat|kilo|kg|litre|metre|kişi)(?!\p{L})/u)?.[1];
     if (!unit) return [];
