@@ -83,6 +83,13 @@ const CASH = /(?<!\p{L})(?:kasada|kasamızda|hesapta|hesabımızda|bankada|elimi
 const FREE_WITH = /(?<![\d.,])(\d{1,4})\s*(?:\p{L}+\s+)?alana\s+(\d{1,3})\s*(?:\p{L}+\s+)?(?:bedava|hediye|ücretsiz)/gu;
 /** "yılda 45 gün kullanıyoruz": yıllık masraf 365'e değil, kullanılan güne bölünür. */
 const DAYS_USED = /(?<!\p{L})(?:yılda|senede)\s+(?:yaklaşık\s+|toplam\s+)?\d{1,3}\s+gün/u;
+/** "5 ay boyunca ayda 8.000 TL": çarpımı bir mevsimin toplamıdır; masraf buna bölününce sonuç ay değil, mevsimdir. */
+const MONTHS = /(?<![\d.,])(\d{1,2})\s+ay(?!\p{L})/gu;
+const SEASONS: [RegExp, string][] = [
+  [/(?<!\p{L})kış(?:ın|ları|lık)?(?!\p{L})/u, "kış"],
+  [/(?<!\p{L})(?:yazın|yazları|yaz (?:boyu|ay|sezon)\p{L}*)(?!\p{L})/u, "yaz"],
+  [/(?<!\p{L})(?:sezon|mevsim)/u, "sezon"],
+];
 const TIME_CONSTANTS = [7, 12, 28, 29, 30, 31, 365];
 
 interface Source {
@@ -92,6 +99,9 @@ interface Source {
   held: Set<number>;
   remaining: Set<number>;
   cash: Set<number>;
+  /** "5 ay boyunca" gibi süreler ve mevsimin adı. */
+  months: Set<number>;
+  season: string;
   amounts: number[];
   /** Metinde yazan açılış saati. */
   opening: number | null;
@@ -145,17 +155,17 @@ function readSource(source: string): Source {
   }
   if (DAYS_USED.test(text) && !stated.has(365)) allowed.delete(365);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
-  return { allowed, stated, held, remaining: matched(REMAINING), cash: matched(CASH), opening: opening ? Number(opening) : null, amounts, expected, count };
+  return { allowed, stated, held, remaining: matched(REMAINING), cash: matched(CASH), months: matched(MONTHS), season: SEASONS.find(([pattern]) => pattern.test(text))?.[1] ?? "dönem", opening: opening ? Number(opening) : null, amounts, expected, count };
 }
 
 /** Hesap sorusu sormaya değer mi: en az iki sayı olmalı. */
 export const hasNumbersToCalculate = (source: string) => readSource(source).count >= 2;
 
-interface Value { value: number; unit: string | null; held?: boolean; timeConstant?: boolean; leftOf?: number }
+interface Value { months?: boolean; seasonTotal?: boolean; seasons?: boolean; value: number; unit: string | null; held?: boolean; timeConstant?: boolean; leftOf?: number }
 interface Named extends Value { used: Set<number> }
 
 /** Yalnızca sayı, önceki ad, + - * / ve parantez. Tanınmayan her şey hatadır; `eval` yoktur. */
-function evaluate(expression: string, { allowed, stated, held, cash }: Source, names: ReadonlyMap<string, Named>) {
+function evaluate(expression: string, { allowed, stated, held, cash, months }: Source, names: ReadonlyMap<string, Named>) {
   // "1,5 * 60": üç haneli olmayan virgül ondalıktır; "1,500" belirsizdir ve reddedilir.
   const tokens = expression.replace(/(?<![\d.,])(\d+),(\d{1,2})(?![\d.,])/g, "$1.$2").match(/\d+(?:\.\d+)?|[\p{L}_][\p{L}\d_]*|[+\-*/()]|\S/gu) ?? [];
   if (tokens.length === 0 || tokens.length > 40) throw new Error("uzunluk");
@@ -189,18 +199,18 @@ function evaluate(expression: string, { allowed, stated, held, cash }: Source, n
         if (same.length !== 1) throw new Error("metinde yok");
         same[0].used.forEach((source) => used.add(source));
         shown.push(token);
-        return { value: same[0].value, unit: same[0].unit, leftOf: same[0].leftOf };
+        return { value: same[0].value, unit: same[0].unit, leftOf: same[0].leftOf, seasonTotal: same[0].seasonTotal };
       }
       used.add(value);
       shown.push(token);
-      return { value, unit: null, held: held.has(value), timeConstant: TIME_CONSTANTS.includes(value) && !stated.has(value) };
+      return { value, unit: null, months: months.has(value), held: held.has(value), timeConstant: TIME_CONSTANTS.includes(value) && !stated.has(value) };
     }
     const named = names.get(token);
     if (!named) throw new Error("tanımsız ad");
     named.used.forEach((value) => used.add(value));
     const value = clean(named.value);
     shown.push(value < 0 ? `(${value})` : String(value));
-    return { value: named.value, unit: named.unit, leftOf: named.leftOf };
+    return { value: named.value, unit: named.unit, leftOf: named.leftOf, seasonTotal: named.seasonTotal };
   }
 
   function product(): Value {
@@ -220,7 +230,12 @@ function evaluate(expression: string, { allowed, stated, held, cash }: Source, n
         timeDivision ||= right.timeConstant === true;
       }
       if (divisions > 1 && timeDivision) throw new Error("çift bölme");
-      left = { value: operator === "*" ? left.value * right.value : left.value / right.value, unit: null };
+      left = {
+        value: operator === "*" ? left.value * right.value : left.value / right.value,
+        unit: null,
+        seasonTotal: operator === "*" && [left, right].some((side) => side.months || side.seasonTotal),
+        seasons: operator === "/" && right.seasonTotal,
+      };
     }
     return left;
   }
@@ -237,16 +252,16 @@ function evaluate(expression: string, { allowed, stated, held, cash }: Source, n
       if (operator === "+" && (left.held || right.held) && left.value > 0 && right.value > 0) throw new Error("emanet para");
       // "3.000 kaldı − 25.000 kaldı": ikisi de aynı kasadan; fark ne açık ne de kalan paradır.
       if (operator === "-" && left.leftOf !== undefined && left.leftOf === right.leftOf) throw new Error("aynı para");
-      left = { value: operator === "+" ? left.value + right.value : left.value - right.value, unit: left.unit ?? right.unit };
+      left = { value: operator === "+" ? left.value + right.value : left.value - right.value, unit: left.unit ?? right.unit, seasonTotal: left.seasonTotal || right.seasonTotal };
     }
     return left;
   }
 
-  const { value } = sum();
+  const { value, seasonTotal, seasons } = sum();
   if (at !== tokens.length || !Number.isFinite(value) || Math.abs(value) > 1e12) throw new Error("geçersiz");
   const written = shown.join(" ").replace(/\( /g, "(").replace(/ \)/g, ")");
   const base = Number(written.match(/^(\d+(?:\.\d+)?) - /)?.[1]);
-  return { value, used, operations, expression: written, leftOf: cash.has(base) ? base : undefined };
+  return { value, used, operations, expression: written, leftOf: cash.has(base) ? base : undefined, seasonTotal, seasons };
 }
 
 /** "Kalan adet: 300 − 70" yanlış addır: 70 zaten kalandır. "Eksik kalan" ve "gereken" başka şeydir. */
@@ -321,10 +336,11 @@ function compute(proposed: readonly ProposedCalculation[], facts: Source, known:
     try {
       const run = evaluate(entry.expression, facts, names);
       if (mislabelsRemaining(entry.label, run.expression, facts.remaining) || impossibleClock(entry, run.value)) continue;
-      const unit = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
+      const written = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
+      const unit = run.seasons && lower(written) === "ay" ? facts.season : written;
       if (unit === "%" && !/(?<!\d)100(?!\d)/.test(entry.expression)) continue;
-      names.set(name, { value: run.value, unit: lower(unit) || null, used: run.used, leftOf: run.leftOf });
-      const label = cleanLabel(entry.label, allowed);
+      names.set(name, { value: run.value, unit: lower(unit) || null, used: run.used, leftOf: run.leftOf, seasonTotal: run.seasonTotal });
+      const label = cleanLabel(unit === written ? entry.label : entry.label.replace(/\s*\(ay\)/iu, ""), allowed);
       const result = clean(run.value);
       if (run.operations === 0 || !unit || !label || already.has(Math.abs(result))) continue;
       if (items.some((item) => item.expression === run.expression || (Math.abs(item.result) === Math.abs(result) && lower(item.unit) === lower(unit)))) continue;
@@ -402,6 +418,12 @@ export function supportingCalculations(
     })).filter(([, value]) => same(value));
     return ways.length === 1 ? [{ label: "Karara esas sonuç", expression: ways[0][0], result: clean(ways[0][1]), unit: unit === "tl" ? "TL" : unit }] : [];
   });
+}
+
+/** Okumanın dayandığı işlemler karta eklenir; içlerinde geçen tutar artık "hesaba girmedi" sayılmaz. */
+export function withAdded(calculations: ModelCalculations, added: readonly ModelCalculation[]): ModelCalculations {
+  const used = new Set(added.flatMap((item) => (item.expression.match(/\d+(?:\.\d+)?/g) ?? []).map(Number)));
+  return { items: [...calculations.items, ...added], unusedAmounts: calculations.unusedAmounts.filter((amount) => !used.has(amount)) };
 }
 
 /**

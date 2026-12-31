@@ -5,7 +5,7 @@ import { withAiGate, withModelRunLogging } from "@/lib/ai/instrumented";
 import type { AiProvider } from "@/lib/ai/provider";
 import { ollamaProvider } from "@/lib/ai/providers/ollama";
 import {
-  hasNumbersToCalculate, namedResults, needsCompletion, withMissing, modelCalculationLine, modelCalculationsForPrompt, NO_MODEL_CALCULATIONS, runModelCalculations,
+  hasNumbersToCalculate, namedResults, needsCompletion, withAdded, withMissing, modelCalculationLine, modelCalculationsForPrompt, NO_MODEL_CALCULATIONS, runModelCalculations,
 } from "@/lib/model-calculations";
 import { calculateFromText } from "@/lib/text-calculations";
 
@@ -53,6 +53,21 @@ describe("işlemi kod hesaplar", () => {
     expect(results("Günde 45 kg yem gidiyor, depoda 700 kg var, kamyon üç hafta sonra gelecek.", step("a", "45 * 21", "kg"), step("b", "700 - a", "kg"))).toEqual([945, -245]);
     expect(results("Kira ayda 9.000 TL, sözleşme 2 yıl.", step("a", "9000 * 24"))).toEqual([216_000]);
     expect(results("Günde 45 kg yem gidiyor, üçüncü hafta kamyon gelecek.", step("a", "45 * 21", "kg"))).toEqual([]);
+  });
+
+  it("masraf mevsimlik kazanca bölünürse sonuç ay değil mevsimdir", () => {
+    const text = "Gölgelik 60.000 TL. Yazın 4 ay boyunca ayda 5.000 TL daha çok satarız.";
+    const lines = (...steps: ReturnType<typeof step>[]) => runModelCalculations(steps, text).items.map((item) => modelCalculationLine(item, "tr"));
+    expect(lines(step("a", "60000 / (5000 * 4)", "ay", "Kendini ödeme süresi (ay)"))).toEqual(["Kendini ödeme süresi: 60.000 ÷ (5.000 × 4) = 3 yaz"]);
+    expect(lines(step("a", "4 * 5000", "TL", "Yazlık kazanç"), step("b", "60000 / a", "ay", "Ödeme süresi"))[1]).toBe("Ödeme süresi: 60.000 ÷ 20.000 = 3 yaz");
+    expect(lines(step("a", "60000 / 5000", "ay", "Ödeme süresi"))).toEqual(["Ödeme süresi: 60.000 ÷ 5.000 = 12 ay"]);
+  });
+
+  it("karta eklenen işlemdeki tutar 'hesaba girmedi' diye gösterilmez", () => {
+    const first = runModelCalculations([step("a", "90000 - 35000")], SALE);
+    expect(first.unusedAmounts).toEqual([4000]);
+    expect(withAdded(first, [{ label: "Kalan", expression: "55000 - 4000", result: 51000, unit: "TL" }]).unusedAmounts).toEqual([]);
+    expect(withAdded(first, [])).toEqual(first);
   });
 
   it("üçte bir, dörtte bir gibi paylar hesaba girer; sıfır sonuç da yazılır", () => {
