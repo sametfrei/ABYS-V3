@@ -6,11 +6,15 @@ describe("alan taraf başkasıysa satan biziz", () => {
     "Bir çay bahçesi her ay 3.500 TL'lik bardak alıp parasını sonra veriyor.",
     "Bir veteriner tabela yaptırdı, 5.100 TL bekliyor.",
     "Komşu büfe geçen salı 12 kasa su götürdü. Parası gelmedi.",
+    "Bir spor salonunun minderlerini diktik, 14.200 TL'nin 6.000 TL'sini verdi.",
+    "Kreşe 80 örtü yıkadık. Kreş üçü yırtık deyip 5.100 TL yatırdı.",
     "BİR DÜKKÂN İKİ VİTRİN KİRALADI, 7.250 TL kaldı.",
   ])("müşteri: %s", (text) => {
     expect(customerRoleForPrompt(text)).toContain("bizim ALACAĞIMIZDIR");
   });
   it.each([
+    "Dükkânı boyadık, ortağım 10.000 TL verdi.",
+    "Depoya raf taktık, 7.000 TL tuttu.",
     "Bir toptancıdan her hafta 4.500 TL'lik süt alıyoruz.",
     "Bir firma bize 9.000 TL'lik teklif verdi, işi alıp yapacak.",
     "Bir tedarikçi bozuk malı geri aldı.",

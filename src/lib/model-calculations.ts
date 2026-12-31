@@ -81,6 +81,8 @@ const NOT_FOR_CALCULATION =
 const CASH = /(?<!\p{L})(?:kasada|kasamızda|hesapta|hesabımızda|bankada|elimizde)(?!\p{L})[^.!?\n\d]{0,20}(\d+(?:[.,]\d+)*)(?:\s*(bin|milyon|milyar))?\s*(?:tl|₺|lira)/gu;
 /** "6 alana 1 bedava": bir takım 7 adettir. */
 const FREE_WITH = /(?<![\d.,])(\d{1,4})\s*(?:\p{L}+\s+)?alana\s+(\d{1,3})\s*(?:\p{L}+\s+)?(?:bedava|hediye|ücretsiz)/gu;
+/** "müşteri saat 4'te gelecek": iş saatinde 16'dır. Sabah ya da gece yazıyorsa olduğu gibi kalır. */
+const LATE_HOUR = /(?<!(?:sabah|gece)\s)(?<!\p{L})saat\s+([1-6])\s*['’]?\s*(?:de|da|te|ta|e|a|ye|ya)(?!\p{L})/gu;
 /** "yılda 45 gün kullanıyoruz": yıllık masraf 365'e değil, kullanılan güne bölünür. */
 const DAYS_USED = /(?<!\p{L})(?:yılda|senede)\s+(?:yaklaşık\s+|toplam\s+)?\d{1,3}\s+gün/u;
 /** "5 ay boyunca ayda 8.000 TL": çarpımı bir mevsimin toplamıdır; masraf buna bölününce sonuç ay değil, mevsimdir. */
@@ -103,6 +105,8 @@ interface Source {
   months: Set<number>;
   season: string;
   amounts: number[];
+  /** Öğleden sonra olduğu yazılmamış saatler: "saat 4". */
+  lateHours: Set<number>;
   /** Metinde yazan açılış saati. */
   opening: number | null;
   /** Hesaba girmesi beklenen her sayı; yüzdeler için kabul edilen karşılıklarıyla. */
@@ -147,6 +151,8 @@ function readSource(source: string): Source {
   }
   // "öğlen 1'de çıkıyor" 13'tür; "akşam 5" 17'dir.
   for (const match of text.matchAll(AFTERNOON)) if (Number(match[1]) < 12) allowed.add(Number(match[1]) + 12);
+  const lateHours = matched(LATE_HOUR);
+  lateHours.forEach((hour) => allowed.add(hour + 12));
   const opening = text.match(OPENING)?.[1];
   for (const match of text.matchAll(FREE_WITH)) allowed.add(Number(match[1]) + Number(match[2]));
   for (const [, amount, period] of text.matchAll(SPAN)) {
@@ -155,7 +161,7 @@ function readSource(source: string): Source {
   }
   if (DAYS_USED.test(text) && !stated.has(365)) allowed.delete(365);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
-  return { allowed, stated, held, remaining: matched(REMAINING), cash: matched(CASH), months: matched(MONTHS), season: SEASONS.find(([pattern]) => pattern.test(text))?.[1] ?? "dönem", opening: opening ? Number(opening) : null, amounts, expected, count };
+  return { allowed, stated, held, remaining: matched(REMAINING), lateHours, cash: matched(CASH), months: matched(MONTHS), season: SEASONS.find(([pattern]) => pattern.test(text))?.[1] ?? "dönem", opening: opening ? Number(opening) : null, amounts, expected, count };
 }
 
 /** Hesap sorusu sormaya değer mi: en az iki sayı olmalı. */
@@ -257,11 +263,11 @@ function evaluate(expression: string, { allowed, stated, held, cash, months }: S
     return left;
   }
 
-  const { value, seasonTotal, seasons } = sum();
+  const { value, unit, seasonTotal, seasons } = sum();
   if (at !== tokens.length || !Number.isFinite(value) || Math.abs(value) > 1e12) throw new Error("geçersiz");
   const written = shown.join(" ").replace(/\( /g, "(").replace(/ \)/g, ")");
   const base = Number(written.match(/^(\d+(?:\.\d+)?) - /)?.[1]);
-  return { value, used, operations, expression: written, leftOf: cash.has(base) ? base : undefined, seasonTotal, seasons };
+  return { value, unit, used, operations, expression: written, leftOf: cash.has(base) ? base : undefined, seasonTotal, seasons };
 }
 
 /** "Kalan adet: 300 − 70" yanlış addır: 70 zaten kalandır. "Eksik kalan" ve "gereken" başka şeydir. */
@@ -301,6 +307,16 @@ const isClock = (label: string, unit: string) => lower(unit.trim()) === "saat" &
 /** "En geç çıkış saati: 17 − (13 + 5) = −1" saat değildir; yanlış kurulmuş işlemdir. */
 const impossibleClock = (entry: ProposedCalculation, result: number) => isClock(entry.label, entry.unit) && (result < 0 || result > 24);
 
+/** "Gecikme: 17 − 4 = 13 saat": 4 aslında 16'dır. */
+const mixesClocks = (entry: ProposedCalculation, expression: string, lateHours: ReadonlySet<number>) =>
+  lower(entry.unit.trim()) === "saat" && [...expression.matchAll(/^(\d+(?:\.\d+)?) - (\d+)$/g)].some(([, left, right]) => Number(left) >= 12 && Number(left) <= 24 && lateHours.has(Number(right)));
+
+/** "45 / 300" birimi % yazılmışsa oranın kendisi doğrudur, 100 ile çarpmak unutulmuştur. */
+function asPercent<Run extends { value: number; expression: string; operations: number }>(run: Run, unit: string): Run {
+  if (unit.trim() !== "%" || !/^\d+(?:\.\d+)? \/ \d+(?:\.\d+)?$/.test(run.expression) || run.expression.endsWith("/ 100")) return run;
+  return { ...run, value: run.value * 100, expression: `${run.expression} * 100`, operations: run.operations + 1 };
+}
+
 /** Yer açılmadan başlamak gerekiyorsa bunu kod söyler; model "3'te başla" deyip geçebiliyor. */
 const clockNote = (entry: ProposedCalculation, result: number, opening: number | null) =>
   opening !== null && isClock(entry.label, entry.unit) && lower(entry.label).includes("en geç") && result < opening ? ` (açılış saati ${opening}, ondan önce)` : "";
@@ -334,11 +350,11 @@ function compute(proposed: readonly ProposedCalculation[], facts: Source, known:
     }
     taken.add(name);
     try {
-      const run = evaluate(entry.expression, facts, names);
-      if (mislabelsRemaining(entry.label, run.expression, facts.remaining) || impossibleClock(entry, run.value)) continue;
+      const run = asPercent(evaluate(entry.expression, facts, names), entry.unit);
+      if (mislabelsRemaining(entry.label, run.expression, facts.remaining) || impossibleClock(entry, run.value) || mixesClocks(entry, run.expression, facts.lateHours)) continue;
       const written = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
       const unit = run.seasons && lower(written) === "ay" ? facts.season : written;
-      if (unit === "%" && !/(?<!\d)100(?!\d)/.test(entry.expression)) continue;
+      if (unit === "%" && run.unit !== "%" && !/(?<!\d)100(?!\d)/.test(run.expression)) continue;
       names.set(name, { value: run.value, unit: lower(unit) || null, used: run.used, leftOf: run.leftOf, seasonTotal: run.seasonTotal });
       const label = cleanLabel(unit === written ? entry.label : entry.label.replace(/\s*\(ay\)/iu, ""), allowed);
       const result = clean(run.value);
@@ -454,7 +470,7 @@ export function namedResults(proposed: readonly ProposedCalculation[], source: s
   return proposed.slice(0, MAX_MODEL_CALCULATIONS).flatMap((entry) => {
     const name = entry.name.trim();
     try {
-      const run = evaluate(entry.expression, facts, names);
+      const run = asPercent(evaluate(entry.expression, facts, names), entry.unit);
       const label = cleanLabel(entry.label, facts.allowed);
       if (names.has(name) || !label || mislabelsRemaining(entry.label, run.expression, facts.remaining) || impossibleClock(entry, run.value)) return [];
       names.set(name, { value: run.value, unit: lower(entry.unit.trim()) || null, used: run.used, leftOf: run.leftOf });

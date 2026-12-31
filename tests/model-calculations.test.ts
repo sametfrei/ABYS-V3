@@ -63,6 +63,17 @@ describe("işlemi kod hesaplar", () => {
     expect(lines(step("a", "60000 / 5000", "ay", "Ödeme süresi"))).toEqual(["Ödeme süresi: 60.000 ÷ 5.000 = 12 ay"]);
   });
 
+  it("birimi yüzde yazılan oran 100 ile çarpılır; oranların farkı da yüzde kalır", () => {
+    const text = "Geçen ay 300 teklif verdik, 45'i tuttu. Bu ay 400 teklif verdik, 48'i tuttu.";
+    expect(results(text, step("a", "45 / 300", "%"), step("b", "48 / 400", "%"), step("c", "a - b", "%", "Oran farkı"))).toEqual([15, 12, 3]);
+  });
+
+  it("öğleden sonraki saat, 24 saatlik saatten çıkarılıp gecikme diye gösterilmez", () => {
+    const text = "Kurye saat 3'te gelecek. Paketleme 4 saat sürüyor, usta 12'de başlıyor.";
+    expect(results(text, step("a", "12 + 4", "saat"), step("b", "a - 3", "saat"))).toEqual([16]);
+    expect(results(text, step("a", "12 + 4", "saat"), step("b", "a - 15", "saat"))).toEqual([16, 1]);
+  });
+
   it("karta eklenen işlemdeki tutar 'hesaba girmedi' diye gösterilmez", () => {
     const first = runModelCalculations([step("a", "90000 - 35000")], SALE);
     expect(first.unusedAmounts).toEqual([4000]);

@@ -3,6 +3,7 @@ import { numbersMissingFromSource } from "@/lib/ai/number-claims";
 import { roundedFromResults, supportingCalculations, modelCalculationsForPrompt, type ModelCalculation, type ProposedCalculation } from "@/lib/model-calculations";
 import { logSafeServerError } from "@/lib/server-diagnostics";
 import { parseProposedCalculations } from "./calculation-prompt";
+import { customerRoleForPrompt } from "@/lib/customer-role";
 import { MONEY_DIRECTION_RULE } from "./safety-prompt";
 import { fenceUntrusted, notesBlock } from "./untrusted";
 
@@ -44,6 +45,11 @@ Programın hesapladığı sonuçlar (işlem doğrudur; adı metinle çelişiyors
 ${fenceUntrusted(results) || "(hesap yok)"}
 """`;
 
+const roleBlock = (text: string) => {
+  const role = customerRoleForPrompt(text);
+  return role && `\n\n${role}`;
+};
+
 export function buildSolutionPrompt(text: string): string {
   return `Küçük bir işletmenin sahibi aşağıdaki durumu yazdı. Tecrübeli bir esnaf gibi çöz. En çok 12 kısa satır yaz; sonunda kararı ve bugün atılacak ilk adımı söyle. Metinde olmayan sayı uydurma.
 
@@ -52,7 +58,7 @@ ${STEPS}
 Durum:
 """
 ${fenceUntrusted(text)}
-"""`;
+"""${roleBlock(text)}`;
 }
 
 export function buildDecisionReadingPrompt(text: string, results: string, notes: string): string {

@@ -1,4 +1,5 @@
 import { MAX_MISSING_CALCULATIONS, MAX_MODEL_CALCULATIONS, type ProposedCalculation } from "@/lib/model-calculations";
+import { customerRoleForPrompt } from "@/lib/customer-role";
 import { fenceUntrusted, notesBlock } from "./untrusted";
 
 /**
@@ -33,7 +34,7 @@ Karar sayısı: kablo yetiyor mu. h1 = 2 * 25, h2 = h1 - 70 (eksi çıkarsa o ka
 Durum:
 """
 ${fenceUntrusted(text)}
-"""${notesBlock(notes)}${notes ? "\n\nNotlardaki karar bir sonuca dayanıyorsa o sonucu veren işlem c_hesaplar içinde mutlaka bulunsun." : ""}`;
+"""${[customerRoleForPrompt(text)].filter(Boolean).map((role) => `\n\n${role}`).join("")}${notesBlock(notes)}${notes ? "\n\nNotlardaki karar bir sonuca dayanıyorsa o sonucu veren işlem c_hesaplar içinde mutlaka bulunsun." : ""}`;
 }
 
 const TEXT = { type: "string" };
