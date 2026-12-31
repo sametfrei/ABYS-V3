@@ -1,6 +1,6 @@
 import type { AiProvider } from "@/lib/ai/provider";
 import { numbersMissingFromSource } from "@/lib/ai/number-claims";
-import { supportingCalculations, modelCalculationsForPrompt, type ModelCalculation, type ProposedCalculation } from "@/lib/model-calculations";
+import { roundedFromResults, supportingCalculations, modelCalculationsForPrompt, type ModelCalculation, type ProposedCalculation } from "@/lib/model-calculations";
 import { logSafeServerError } from "@/lib/server-diagnostics";
 import { parseProposedCalculations } from "./calculation-prompt";
 import { MONEY_DIRECTION_RULE } from "./safety-prompt";
@@ -120,9 +120,11 @@ export async function readDecision(
   try {
     const reading = await provider.readDecision(text, results, notes);
     const claimed = [reading.situation, reading.result, reading.firstStep, reading.check];
-    const added = supportingCalculations(claimed, numbersMissingFromSource(claimed, [text, results]), reading.calculations, text, results);
+    const added = supportingCalculations(claimed, numbersMissingFromSource(claimed, [text, results]), reading.calculations, text, results)
+      .filter((item, index, all) => all.findIndex((other) => other.expression === item.expression) === index);
     const lines = modelCalculationsForPrompt({ items: added, unusedAmounts: [] });
-    return numbersMissingFromSource(claimed, [text, results, lines]).length > 0 ? null : { reading, added };
+    const unsupported = numbersMissingFromSource(claimed, [text, results, lines]).filter((shown) => !roundedFromResults(shown, `${results}\n${lines}`));
+    return unsupported.length > 0 ? null : { reading, added };
   } catch (err) {
     logSafeServerError("ai-decision-reading", err);
     return null;

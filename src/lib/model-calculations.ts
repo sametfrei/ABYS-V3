@@ -350,6 +350,21 @@ export function modelCalculationsForPrompt(calculations: ModelCalculations): str
   );
 }
 
+const shownNumber = (shown: string) => parseLocaleNumber(shown.replace(/[^\d.,]/g, ""), "tr");
+const resultsIn = (text: string) => [...text.matchAll(/ = (?:%)?(-?)([\d.]+(?:,\d+)?)/g)].flatMap(([, sign, digits]) => {
+  const value = parseLocaleNumber(digits, "tr");
+  return value === null ? [] : [sign ? -value : value];
+});
+/** 21,27 ay için "21-22 ay", 488,89 adet için "489 adet" uydurma değildir. Küçük sayıda yuvarlama anlamı değiştirir. */
+const isRounding = (whole: number, exact: number) =>
+  Number.isInteger(whole) && !Number.isInteger(exact) && Math.abs(exact) >= 10 && Math.abs(whole - Math.abs(exact)) < 1;
+
+/** Sayı, yapılmış bir hesabın tam sayıya yuvarlanmış hâli mi? */
+export function roundedFromResults(shown: string, results: string): boolean {
+  const whole = shownNumber(shown);
+  return whole !== null && resultsIn(results).some((exact) => isRounding(whole, exact));
+}
+
 /**
  * Karar cümlesindeki sayının işlemi. Önce okumanın kendi hesaplarına bakılır; yoksa metindeki ve önceki
  * sonuçlardaki iki sayının tek işlemi aranır. Yalnızca tek bir işlem bu sayıyı veriyorsa ve birimi yazılıysa kabul edilir.
@@ -362,12 +377,12 @@ export function supportingCalculations(
   results: string
 ): ModelCalculation[] {
   const own = runModelCalculations(proposed, source).items;
-  const pool = [...new Set([...readSource(source).stated, ...[...results.matchAll(/ = (?:%)?(-?[\d.]+(?:,\d+)?)/g)].flatMap((match) => parseLocaleNumber(match[1], "tr") ?? [])])];
+  const pool = [...new Set([...readSource(source).stated, ...resultsIn(results).map(Math.abs)])];
   return missing.flatMap((shown) => {
-    const wanted = parseLocaleNumber(shown.replace(/[^\d.,]/g, ""), "tr");
+    const wanted = shownNumber(shown);
     if (!wanted) return [];
     const same = (value: number) => Math.abs(Math.abs(value) - wanted) <= Math.max(0.005, wanted * 0.002);
-    const known = own.find((item) => same(item.result));
+    const known = own.find((item) => same(item.result)) ?? own.find((item) => isRounding(wanted, item.result));
     if (known) return [known];
     const at = claims.map((claim) => claim.split(shown)[1]).find((rest) => rest !== undefined) ?? "";
     const unit = lower(at).match(/^\s*(tl|adet|gün|ay|saat|kilo|kg|litre|metre|kişi)(?!\p{L})/u)?.[1];
