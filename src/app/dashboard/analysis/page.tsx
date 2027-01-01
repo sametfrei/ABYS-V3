@@ -3,7 +3,7 @@
 import { clientErrorMessage } from "@/lib/client-error-message";
 import { useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
-import { SafetyAlert, SafetyNote } from "@/components/AiSafety";
+import { SafetyAlert, SafetyDefectNote, SafetyNote } from "@/components/AiSafety";
 import { TextCalculations } from "@/components/TextCalculations";
 import { detectSafetyHazards, type SafetyHazard } from "@/lib/safety-hazards";
 import { modelCalculationLine, type ModelCalculations } from "@/lib/model-calculations";
@@ -123,6 +123,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
     action: string;
     numbersToCheck?: string[];
     safetyHazards?: SafetyHazard[];
+    safetyDefect?: boolean;
     calculations?: TextCalculation[];
     modelCalculations?: ModelCalculations;
   } | null>(null);
@@ -178,6 +179,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
             ? [`${t(locale, "calc.modelTitle")}: ${result.modelCalculations.items.map((c) => modelCalculationLine(c, locale)).join("; ")}. ${t(locale, "calc.modelNote")}`]
             : []),
           ...(result.safetyHazards?.length ? [t(locale, "aiSafety.alertTitle")] : []),
+          ...(result.safetyDefect ? [t(locale, "aiSafety.defect")] : []),
           t(locale, "aiSafety.note"),
           t(locale, "aiSafety.checkNumbers"),
           ...(result.numbersToCheck?.length
@@ -216,6 +218,7 @@ function AiAnalysisTab({ profile }: { profile: AbysProfile | null }) {
       {hazards.length > 0 && (
         <div className="mb-4">
           <SafetyAlert hazards={hazards} locale={locale} />
+          {result?.safetyDefect && <SafetyDefectNote locale={locale} />}
         </div>
       )}
       {(calculations.length > 0 || (result?.modelCalculations?.items.length ?? 0) > 0) && (

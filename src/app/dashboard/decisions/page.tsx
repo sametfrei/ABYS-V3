@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
-import { SafetyAlert, SafetyNote } from "@/components/AiSafety";
+import { SafetyAlert, SafetyDefectNote, SafetyNote } from "@/components/AiSafety";
 import { TextCalculations } from "@/components/TextCalculations";
 import { detectSafetyHazards } from "@/lib/safety-hazards";
 import { calculateFromText } from "@/lib/text-calculations";
@@ -522,6 +522,7 @@ function toDecisionCase(sectorId: string, ai: AiDecisionCase): DecisionCase {
     recommendedOptionId: recommended?.id ?? "",
     numbersToCheck: ai.numbersToCheck,
     safetyHazards: ai.safetyHazards,
+    safetyDefect: ai.safetyDefect,
     calculations: ai.calculations,
     modelCalculations: ai.modelCalculations,
     status: "open",
@@ -561,6 +562,11 @@ function CaseCard({
       {(c.safetyHazards?.length ?? 0) > 0 && (
         <div className="px-5 pt-4">
           <SafetyAlert hazards={c.safetyHazards} locale={locale} />
+        </div>
+      )}
+      {c.safetyDefect && (
+        <div className="px-5 pt-4">
+          <SafetyDefectNote locale={locale} />
         </div>
       )}
       {/* 3 saniye ekranı */}

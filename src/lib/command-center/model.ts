@@ -20,6 +20,8 @@ export interface Brief {
   recommendedAction: string;
   /** Doluysa öneri gösterilmez, sabit can güvenliği uyarısı çıkar. */
   safetyHazards?: SafetyHazard[];
+  /** Acil olmayan kusur: öneri durur, üstünde sabit uyarı çıkar. */
+  safetyDefect?: boolean;
   /** Can güvenliği kartında null: puan hesaplanmaz. */
   confidence: number | null;
   confidenceRationale: string;
@@ -286,6 +288,7 @@ function isBrief(value: unknown): value is Brief {
     isString(value.recommendedAction) &&
     (value.safetyHazards === undefined ||
       (Array.isArray(value.safetyHazards) && value.safetyHazards.every((h) => SAFETY_HAZARDS.includes(h as SafetyHazard)))) &&
+    (value.safetyDefect === undefined || typeof value.safetyDefect === "boolean") &&
     (value.confidence === null || isNumber(value.confidence)) &&
     isString(value.confidenceRationale) &&
     Array.isArray(value.topEvidence) &&

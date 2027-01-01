@@ -66,6 +66,7 @@ export async function GET() {
       options?: { title: string; rank: number; feasible: boolean }[];
       recommendedOptionRank?: number;
       safetyHazards?: SafetyHazard[];
+      safetyDefect?: boolean;
     };
     created_at: string;
   }>(
@@ -94,6 +95,7 @@ export async function GET() {
         // Can güvenliği tehlikesinde model önerisi ana ekrana taşınmaz; yerine sabit uyarı çıkar.
         recommendedAction: hazards.length > 0 ? "" : recommended?.title ?? "",
         safetyHazards: hazards,
+        ...(top.payload?.safetyDefect ? { safetyDefect: true } : {}),
         confidence: top.shown_confidence,
         confidenceRationale: hazards.length > 0 ? "" : top.payload?.confidenceRationale ?? "",
         topEvidence: (top.payload?.evidence ?? []).slice(0, 3),

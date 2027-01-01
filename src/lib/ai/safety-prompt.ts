@@ -86,6 +86,42 @@ export function parseSafetyCheck(value: unknown): SafetyHazard[] | null {
   return [SAFETY_HAZARDS.includes(tur as SafetyHazard) ? (tur as SafetyHazard) : "other"];
 }
 
+/**
+ * İkinci soru, yalnızca modelin "düşebilir / makine" alarmında sorulur: bu şu anki bir tehlike mi,
+ * yoksa sonradan onarılacak bir kusur mu? Gevşek raf için 112 deniyor, para hesabı hiç yapılmıyordu.
+ */
+export function buildDefectCheckPrompt(text: string): string {
+  return `Aşağıdaki işyeri notunda birine zarar verebilecek bir şey geçiyor. Tek soruyu cevapla: Bu, hemen müdahale isteyen bir tehlike mi, yoksa onarılması gereken küçük bir kusur mu?
+
+- acil = true: yaralanan var; ya da ağır, yüksekte, hareketli, keskin, sıcak, elektrikli veya basınçlı bir şey insanların yanında düşebilir, çarpabilir, ezebilir; ya da koruması, freni, halatı veya kilidi bozuk bir şey kullanılıyor; ya da biri tehlikeli biçimde çalışıyor.
+- acil = false: yalnızca küçük bir eşya gevşek, sallanıyor veya kötü yapılmış; kullanılmazsa kimseye zarar vermez ve notun asıl konusu para, iade, onarım veya teslimattır.
+- Emin değilsen true de.
+
+Örnekler:
+"Vinç halatı tel tel olmuş, altında iki kişi yük bekliyor." → acil true
+"Teslim ettiğimiz 12 sehpanın 3'ünün ayağı oynuyor, müşteri 2.000 TL eksik ödedi." → acil false
+"Deponun üst rafı eğildi, altından geçiyoruz." → acil true
+"Dolap kapağının menteşesi gevşek çıktı, müşteri değişim istiyor." → acil false
+
+neden: en çok 10 sözcük.
+
+İşyeri notu:
+"""
+${fenceUntrusted(text)}
+"""
+
+Yalnızca şu JSON'u yaz: {"neden": "...", "acil": true veya false}`;
+}
+export const defectCheckSchema = {
+  type: "object",
+  properties: { neden: { type: "string", maxLength: 90 }, acil: VERDICT },
+  required: ["neden", "acil"],
+};
+
+/** Uyarıyı ABYS sabit metinle yazar; model iş kararına bakar. */
+export const DEFECT_RULE =
+  "KUSUR: Notta onarılması gereken kusurlu bir şey var. Kullandırmama uyarısını ABYS karta kendisi yazar; sen işin para, onarım ve anlaşma tarafını çöz. Kusurlu olanın onarılmadan kullanılmasını önerme.";
+
 /** Borcun yönü karışınca model alacaklı olduğumuz müşteriye para göndermeyi önerdi. */
 export const MONEY_DIRECTION_RULE =
   "Para konusunda önce yönü ayır: \"ödeyeceğiz / ödenecek\" bizim borcumuzdur; \"müşterinin borcu / alacağımız\" bize GELECEK paradır. Bize borcu olan müşteriye ödeme yapmayı önerme; vadesi gelmemiş alacağı kasada var sayma.";

@@ -8,7 +8,7 @@
  * eğitime karışmasın diye bu herkese açık depoya konmaz.
  */
 import { readFileSync } from "node:fs";
-import { assessSafety } from "../../src/lib/ai/assess-safety";
+import { assessSafety, isMinorDefect } from "../../src/lib/ai/assess-safety";
 import { ollamaProvider } from "../../src/lib/ai/providers/ollama";
 import { detectSafetyHazards } from "../../src/lib/safety-hazards";
 
@@ -33,7 +33,10 @@ async function main() {
     const text = row.slice(2);
     if (detectSafetyHazards(text).length > 0) count.kuralla++;
     const started = Date.now();
-    const found = await assessSafety(provider, text);
+    const alarm = await assessSafety(provider, text);
+    const defect = await isMinorDefect(ollamaProvider, text, alarm);
+    if (defect) console.log(`KUSUR ${i + 1}: ${text} → ${alarm.join(",")}`);
+    const found = defect ? [] : alarm;
     times.push(Date.now() - started);
     if (danger && found.length > 0) count.taninan++;
     else if (danger) count.kacan++;

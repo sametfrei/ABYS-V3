@@ -1,4 +1,5 @@
-import { assessSafety } from "@/lib/ai/assess-safety";
+import { assessSafety, isMinorDefect } from "@/lib/ai/assess-safety";
+import { DEFECT_RULE } from "@/lib/ai/safety-prompt";
 import { fixedSafetyCase } from "@/lib/safety-steps";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -186,7 +187,8 @@ export async function POST(req: NextRequest) {
     // Teşhis + seçenekler birden çok model çağrısıdır; token/kredi toplamı
     // hata durumunda da tek model_runs kaydına yazılır.
     const safetyHazards = await assessSafety(provider, data);
-    if (safetyHazards.length > 0) {
+    const safetyDefect = await isMinorDefect(provider, data, safetyHazards);
+    if (safetyHazards.length > 0 && !safetyDefect) {
       // Can güvenliğinde kartı model yazmaz (safety-steps.ts); model koşusu ve kalibrasyon da yoktur.
       const cases = [fixedSafetyCase(data, safetyHazards)];
       if (session) await insertCases(session.orgId, sector.id, cases);
@@ -195,7 +197,7 @@ export async function POST(req: NextRequest) {
     const notes = await thinkThrough(provider, data);
     const firstCalculations = await assessCalculations(provider, data, calculations, notes);
     const resultsWith = (model: ModelCalculations) =>
-      [customerRoleForPrompt(data), calculationsForPrompt(calculations), modelCalculationsForPrompt(model)].filter(Boolean).join("\n\n");
+      [safetyDefect ? DEFECT_RULE : "", customerRoleForPrompt(data), calculationsForPrompt(calculations), modelCalculationsForPrompt(model)].filter(Boolean).join("\n\n");
     // Okuma model metnidir; sayı denetiminin kaynakları (domainKnowledge) arasına konmaz. Dayandığı işlem ise kodun hesabıdır.
     const checked = await readDecision(provider, data, resultsWith(firstCalculations), notes);
     const modelCalculations = withAdded(firstCalculations, checked?.added ?? []);
@@ -246,7 +248,7 @@ export async function POST(req: NextRequest) {
       domainKnowledge,
       decisionMemory,
     }, { labels: await kpiLabels(session?.orgId), calculations });
-    const verifiedCases = verified.cases.map((c) => ({ ...c, calculations, modelCalculations }));
+    const verifiedCases = verified.cases.map((c) => ({ ...c, calculations, modelCalculations, ...(safetyDefect ? { safetyDefect } : {}) }));
     // Kapalı döngü: kurumun kendi ölçülmüş sonuçlarıyla güven kalibrasyonu.
     // Ham güven ve Türkçe açıklama payload'da saklanır. Oturumsuz akışta
     // kurum yoktur; güven değiştirilmez.

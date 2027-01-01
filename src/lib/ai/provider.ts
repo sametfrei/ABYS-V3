@@ -97,6 +97,8 @@ export interface AiDecisionCase {
   numbersToCheck?: string[];
   /** Sunucu yazar (model değil): kullanıcının girdisinde kuralla tanınan can güvenliği tehlikeleri. */
   safetyHazards?: SafetyHazard[];
+  /** Sunucu yazar: acil olmayan kusur. Kartın başında sabit "kullandırmayın" uyarısı çıkar. */
+  safetyDefect?: boolean;
   /** Sunucu yazar (model değil): kullanıcının metnindeki sayılardan kodun yaptığı hesaplar. */
   calculations?: TextCalculation[];
   /** Sunucu yazar: işlemi model kurdu, sonucu kod hesapladı. */
@@ -162,6 +164,8 @@ export interface AiProvider {
   analyzeDecisionCases(params: AnalyzeCasesParams): Promise<AiDecisionCase[]>;
   /** İsteğe bağlı: metinde insan için tehlike var mı? Yalnızca tanır, tavsiye vermez. */
   classifySafety?(text: string): Promise<SafetyHazard[]>;
+  /** İsteğe bağlı: modelin tanıdığı tehlike, hemen müdahale istemeyen bir kusur mu? Yalnızca açık "evet" kusurdur. */
+  isMinorDefect?(text: string): Promise<boolean>;
   /** İsteğe bağlı: durumu serbestçe düşünür. Not yalnızca sonraki soruların istemine girer, kullanıcıya gösterilmez. */
   thinkThrough?(text: string): Promise<string>;
   /** İsteğe bağlı: hangi işlemler gerekiyor? Sonucu model değil kod bulur. */

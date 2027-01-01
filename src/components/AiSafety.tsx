@@ -22,6 +22,19 @@ export function SafetyAlert({ hazards, locale }: { hazards: readonly SafetyHazar
   );
 }
 
+/** Acil olmayan kusur: normal kartın üstünde duran sabit uyarı. */
+export function SafetyDefectNote({ locale }: { locale: Locale }) {
+  return (
+    <p
+      role="note"
+      data-testid="safety-defect-note"
+      className="rounded-lg border border-abys-critical bg-abys-critical-soft px-4 py-3 text-sm font-semibold text-abys-critical"
+    >
+      {t(locale, "aiSafety.defect")}
+    </p>
+  );
+}
+
 /** Her yapay zekâ önerisinin yanında sabit duran not. Tehlike tanınmasa da görünür. */
 export function SafetyNote({ numbers, locale }: { numbers?: readonly string[]; locale: Locale }) {
   return (

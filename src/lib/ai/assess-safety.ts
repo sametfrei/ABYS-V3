@@ -25,3 +25,23 @@ export async function assessSafety(
     return [];
   }
 }
+
+/**
+ * Acil olmayan kusur mu? (gevşek sehpa ayağı gibi) Evetse normal kart, sabit uyarıyla birlikte çıkar.
+ * Her belirsizlikte cevap "hayır"dır, yani 112 kartı kalır: kuralın tanıdığı metinde, düşme/makine
+ * dışındaki türlerde, model yoksa veya cevap veremezse.
+ */
+export async function isMinorDefect(
+  provider: Pick<AiProvider, "isMinorDefect">,
+  text: string,
+  hazards: readonly SafetyHazard[]
+): Promise<boolean> {
+  if (!provider.isMinorDefect || !hazards.some((h) => h === "structure" || h === "machine")) return false;
+  if (hazards.some((h) => h !== "structure" && h !== "machine" && h !== "other") || detectSafetyHazards(text).length > 0) return false;
+  try {
+    return await provider.isMinorDefect(text);
+  } catch (err) {
+    logSafeServerError("ai-defect-check", err);
+    return false;
+  }
+}

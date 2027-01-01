@@ -61,6 +61,7 @@ export interface DecisionCase extends Entity {
   /** Yalnızca yapay zekâ önerisinde vardır (boş olabilir): kaynakta geçmeyen sayılar. */
   numbersToCheck?: string[];
   safetyHazards?: SafetyHazard[];
+  safetyDefect?: boolean;
   calculations?: TextCalculation[];
   modelCalculations?: ModelCalculations;
   status: "open" | "decided";

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { markAiDraft } from "@/lib/ai/provenance";
 import { numbersMissingFromSource } from "@/lib/ai/number-claims";
-import { assessSafety } from "@/lib/ai/assess-safety";
+import { assessSafety, isMinorDefect } from "@/lib/ai/assess-safety";
+import { DEFECT_RULE } from "@/lib/ai/safety-prompt";
 import { fixedSafetyBriefing } from "@/lib/safety-steps";
 import { assessCalculations } from "@/lib/ai/assess-calculations";
 import { modelCalculationsForPrompt } from "@/lib/model-calculations";
@@ -86,13 +87,14 @@ export async function POST(req: NextRequest) {
     // Hesabı kod yapar; model hazır değeri görür ve yalnızca açıklar.
     const calculations = calculateFromText(scenario);
     const safetyHazards = await assessSafety(provider, scenario);
-    if (safetyHazards.length > 0) {
+    const safetyDefect = await isMinorDefect(provider, scenario, safetyHazards);
+    if (safetyHazards.length > 0 && !safetyDefect) {
       // Can güvenliğinde metni model yazmaz; AI taslağı işareti de konmaz.
       const fixed = fixedSafetyBriefing(scenario, safetyHazards, parsed.data.locale ?? "tr");
       return NextResponse.json({ ...fixed, numbersToCheck: [], safetyHazards, calculations: [] });
     }
     const modelCalculations = await assessCalculations(provider, scenario, calculations);
-    const source = [scenario, calculationsForPrompt(calculations), modelCalculationsForPrompt(modelCalculations)]
+    const source = [scenario, safetyDefect ? DEFECT_RULE : "", calculationsForPrompt(calculations), modelCalculationsForPrompt(modelCalculations)]
       .filter(Boolean).join("\n\n");
     const briefing = await provider.generateBriefing({
       roleLabel: role.label,
@@ -108,7 +110,8 @@ export async function POST(req: NextRequest) {
         locale: parsed.data.locale ?? "tr",
         sourceLocale: parsed.data.locale ?? "tr",
       }),
-      safetyHazards,
+      safetyHazards: [],
+      ...(safetyDefect ? { safetyDefect } : {}),
       calculations,
       modelCalculations,
     };

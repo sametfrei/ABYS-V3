@@ -1,5 +1,5 @@
 import {
-  buildSafetyCheckPrompt,
+  buildDefectCheckPrompt, buildSafetyCheckPrompt, defectCheckSchema,
   MONEY_DIRECTION_RULE,
   parseSafetyCheck,
   safetyCheckSchema,
@@ -476,6 +476,11 @@ async function classifySafety(text: string): Promise<SafetyHazard[]> {
   throw new Error("Yerel AI güvenlik sorusuna geçerli cevap vermedi.");
 }
 
+async function isMinorDefect(text: string): Promise<boolean> {
+  const answer = parseJson<{ acil?: unknown }>(await chat({ prompt: buildDefectCheckPrompt(text), schema: defectCheckSchema, maxTokens: 200 }));
+  return answer?.acil === false;
+}
+
 /**
  * İşlem kurdurulan modeller: yalnızca kör ölçümden geçenler. Kod sonucu doğru hesaplar ama işlemin
  * ANLAMINI denetleyemez; qwen3:4b-instruct aynı istemle "aylık ödeme farkı: 35.000 − 55.000" yazdı.
@@ -545,6 +550,9 @@ export const ollamaProvider: AiProvider = {
   assessRisk,
   analyzeDecisionCases,
   classifySafety,
+  get isMinorDefect() {
+    return CALCULATION_MODELS.includes(MODEL()) ? isMinorDefect : undefined;
+  },
   get thinkThrough() {
     return CALCULATION_MODELS.includes(MODEL()) ? thinkThrough : undefined;
   },

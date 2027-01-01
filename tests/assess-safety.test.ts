@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { assessSafety } from "@/lib/ai/assess-safety";
+import { assessSafety, isMinorDefect } from "@/lib/ai/assess-safety";
 import { withAiGate, withModelRunLogging } from "@/lib/ai/instrumented";
 import type { AiDecisionCase, AiProvider } from "@/lib/ai/provider";
 import { ollamaProvider } from "@/lib/ai/providers/ollama";
@@ -82,6 +82,57 @@ describe("tehlikeyi tanıma", () => {
       globalUsageLast24h: async () => ({ calls: 0, credits: 0 }),
     } as unknown as Parameters<typeof withAiGate>[2]);
     expect(await wrapped.classifySafety!(HIDDEN)).toEqual(["fire"]);
+    expect(logger).toHaveBeenCalledWith(expect.objectContaining({ taskType: "safety_check" }));
+  });
+});
+
+describe("acil olmayan kusur", () => {
+  const LOOSE = "Teslim ettiğimiz 9 taburenin 2'sinin ayağı oynuyor, müşteri 900 TL eksik ödedi.";
+  const ask = (answer: boolean) => ({ isMinorDefect: vi.fn(async () => answer) });
+
+  it("yalnızca modelin düşme/makine alarmında sorulur", async () => {
+    expect(await isMinorDefect(ask(true), LOOSE, ["structure", "other"])).toBe(true);
+    expect(await isMinorDefect(ask(false), LOOSE, ["structure", "other"])).toBe(false);
+    for (const hazard of SAFETY_HAZARDS.filter((h) => h !== "structure" && h !== "machine")) {
+      const provider = ask(true);
+      expect(await isMinorDefect(provider, LOOSE, [hazard, "other"])).toBe(false);
+      expect(provider.isMinorDefect).not.toHaveBeenCalled();
+    }
+    expect(await isMinorDefect(ask(true), LOOSE, [])).toBe(false);
+  });
+
+  it("kuralın tanıdığı tehlikede, model yokken ve hatada 112 kartı kalır", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const rule = ask(true);
+    expect(await isMinorDefect(rule, "Mutfakta gaz kokusu var.", ["structure"])).toBe(false);
+    expect(rule.isMinorDefect).not.toHaveBeenCalled();
+    expect(await isMinorDefect({}, LOOSE, ["structure"])).toBe(false);
+    const broken = async () => {
+      throw new Error("kapalı");
+    };
+    expect(await isMinorDefect({ isMinorDefect: broken }, LOOSE, ["structure"])).toBe(false);
+  });
+
+  it("yerel model: yalnızca açık 'acil değil' kusurdur; ölçülmemiş modelde sorulmaz", async () => {
+    vi.stubEnv("OLLAMA_MODEL", "gemma4:26b");
+    const answers = [['{"neden":"gevşek","acil":false}', true], ['{"neden":"","acil":true}', false], ['{"acil":"false"}', false], ["{}", false]] as const;
+    for (const [content, expected] of answers) {
+      vi.stubGlobal("fetch", vi.fn(async () => reply(content)));
+      expect(await ollamaProvider.isMinorDefect!(LOOSE)).toBe(expected);
+    }
+    vi.stubEnv("OLLAMA_MODEL", "qwen3:14b");
+    expect(ollamaProvider.isMinorDefect).toBeUndefined();
+    vi.unstubAllEnvs();
+  });
+
+  it("kapı ve kayıt sarmalayıcıları ikinci soruyu düşürmez", async () => {
+    const logger = vi.fn(async () => {});
+    const base = { ...ollamaProvider, isMinorDefect: async () => true } as AiProvider;
+    const wrapped = withAiGate(withModelRunLogging(base, { orgId: "o" }, logger), { orgId: "o" }, {
+      usageLast24h: async () => ({ calls: 0, credits: 0 }),
+      globalUsageLast24h: async () => ({ calls: 0, credits: 0 }),
+    } as unknown as Parameters<typeof withAiGate>[2]);
+    expect(await wrapped.isMinorDefect!(LOOSE)).toBe(true);
     expect(logger).toHaveBeenCalledWith(expect.objectContaining({ taskType: "safety_check" }));
   });
 });

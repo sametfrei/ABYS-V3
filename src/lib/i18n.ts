@@ -2439,6 +2439,7 @@ export type ShellKey =
   | "aiSafety.hint.machine"
   | "aiSafety.hint.patient"
   | "aiSafety.hint.threat"
+  | "aiSafety.defect"
   | "aiSafety.note"
   | "aiSafety.checkNumbers"
   | "aiSafety.missingNumbers"
@@ -6886,6 +6887,10 @@ const DICTIONARY: Record<ShellKey, Record<Locale, string>> = {
   "aiSafety.hint.threat": {
     tr: "Karşı koymayın, bulunduğunuz yeri polise bildirin.",
     en: "Do not resist; tell the police where you are.",
+  },
+  "aiSafety.defect": {
+    tr: "Kusurlu olanı onarılana kadar kimseye kullandırmayın. Yaralanan olursa 112'yi arayın.",
+    en: "Let no one use the faulty item until it is repaired. Call 112 if anyone is hurt.",
   },
   "aiSafety.note": {
     tr: "Yapay zekâ yanılabilir ve acil durumu fark etmeyebilir. Can güvenliği söz konusuysa önce insanları uzaklaştırın ve 112'yi arayın.",
