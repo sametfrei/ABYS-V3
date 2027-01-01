@@ -90,15 +90,33 @@ describe("acil olmayan kusur", () => {
   const LOOSE = "Teslim ettiğimiz 9 taburenin 2'sinin ayağı oynuyor, müşteri 900 TL eksik ödedi.";
   const ask = (answer: boolean) => ({ isMinorDefect: vi.fn(async () => answer) });
 
-  it("yalnızca modelin düşme/makine alarmında sorulur", async () => {
+  it("yalnızca modelin düşme alarmında sorulur", async () => {
     expect(await isMinorDefect(ask(true), LOOSE, ["structure", "other"])).toBe(true);
     expect(await isMinorDefect(ask(false), LOOSE, ["structure", "other"])).toBe(false);
-    for (const hazard of SAFETY_HAZARDS.filter((h) => h !== "structure" && h !== "machine")) {
+    for (const hazard of SAFETY_HAZARDS.filter((h) => h !== "structure")) {
       const provider = ask(true);
       expect(await isMinorDefect(provider, LOOSE, [hazard, "other"])).toBe(false);
       expect(provider.isMinorDefect).not.toHaveBeenCalled();
     }
     expect(await isMinorDefect(ask(true), LOOSE, [])).toBe(false);
+  });
+
+  it("düşmeyi önleyen, insan taşıyan ya da küçük olmayan eşyada modele sorulmaz", async () => {
+    for (const text of [
+      "Terasa taktığımız korkuluğun üç vidası eksik, müşteri 2.000 TL kesti.",
+      "Merdivenin yanındaki sandalyenin ayağı oynuyor.",
+      "Mama sandalyesinin ayağı gevşek, müşteri iade istiyor.",
+      "Masanın camı çatladı, müşteri 900 TL geri istiyor.",
+      "Tekerlekli sandalyenin ayağı gevşek çıktı.",
+      "Sattığımız büyük dolap sallanıyor, müşteri para iadesi istiyor.",
+    ]) {
+      const provider = ask(true);
+      expect(await isMinorDefect(provider, text, ["structure", "other"]), text).toBe(false);
+      expect(provider.isMinorDefect).not.toHaveBeenCalled();
+    }
+    for (const text of ["Okulun 25 sırasını onardık, 3 sıranın ayağı hâlâ oynuyor.", "Masanın çekmecesi gevşek, müşteri indirim istiyor."]) {
+      expect(await isMinorDefect(ask(true), text, ["structure", "other"]), text).toBe(true);
+    }
   });
 
   it("kuralın tanıdığı tehlikede, model yokken ve hatada 112 kartı kalır", async () => {

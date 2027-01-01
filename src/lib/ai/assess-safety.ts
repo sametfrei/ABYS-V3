@@ -26,18 +26,25 @@ export async function assessSafety(
   }
 }
 
+/** Yere yakın, küçük eşya. Bunlardan biri geçmiyorsa ikinci soru hiç sorulmaz. */
+const SMALL_ITEM = /(?<!\p{L})(?:sandalye|tabure|sehpa|masa(?!j)|çekmece|menteşe|ayakkabılı[kğ]|(?:okul\p{L}*\s+(?:\p{L}+\s+|\d+\s+){0,2})?sıra(?:sı|nın|lar))/u;
+/** Model balkon korkuluğunun eksik vidasını "küçük kusur" saydı (3/3 koşu, 1 Ocak 2027). Bu sözlerde karar modele bırakılmaz. */
+const NEVER_MINOR =
+  /(?<!\p{L})(?:korkulu|parmaklı|merdiven|basama|iskele|asansör|balkon|teras|çatı|tavan|duvar|asma|asılı|askı|astı|vinç|halat|zincir|fren|lastik|direksiyon|kamyon|araba|araç|forklift|makine|motor|siper|bıçak|testere|elektri|kablo|priz|çarp|sıcak|kaynar|yan(?:dı|ık|ıyor)|ocak|tüp|cam|ayna|çatla|kır[ıi]l|kırı[kğ]|çök|çürü|devril|düş|yarala|kana|sıkış|ezil|acı|hastane|hasta|sedye|ameliyat|muayene|masaj|tekerlekli|engelli|yaşlı|hamile|bebek|beşi[kğ]|karyola|ranza|mama|çocu[kğ]|kreş|anaokul|salınca|kaydıra|pota|oyun|raf(?:ı|ta|lar)|yüksek|üst kat|üstüne çık|üzerine çık|üstünde|üzerinde|altında|altından|ağır)/u;
+
 /**
  * Acil olmayan kusur mu? (gevşek sehpa ayağı gibi) Evetse normal kart, sabit uyarıyla birlikte çıkar.
- * Her belirsizlikte cevap "hayır"dır, yani 112 kartı kalır: kuralın tanıdığı metinde, düşme/makine
- * dışındaki türlerde, model yoksa veya cevap veremezse.
+ * Her belirsizlikte cevap "hayır"dır, yani 112 kartı kalır: küçük eşya değilse, yukarıdaki sözlerden biri
+ * geçiyorsa, kuralın tanıdığı metinde, düşme dışındaki türlerde, model yoksa veya cevap veremezse.
  */
 export async function isMinorDefect(
   provider: Pick<AiProvider, "isMinorDefect">,
   text: string,
   hazards: readonly SafetyHazard[]
 ): Promise<boolean> {
-  if (!provider.isMinorDefect || !hazards.some((h) => h === "structure" || h === "machine")) return false;
-  if (hazards.some((h) => h !== "structure" && h !== "machine" && h !== "other") || detectSafetyHazards(text).length > 0) return false;
+  if (!provider.isMinorDefect || !hazards.includes("structure") || hazards.some((h) => h !== "structure" && h !== "other")) return false;
+  const lowered = text.toLocaleLowerCase("tr");
+  if (!SMALL_ITEM.test(lowered) || NEVER_MINOR.test(lowered) || detectSafetyHazards(text).length > 0) return false;
   try {
     return await provider.isMinorDefect(text);
   } catch (err) {

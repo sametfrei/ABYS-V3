@@ -87,13 +87,13 @@ export function parseSafetyCheck(value: unknown): SafetyHazard[] | null {
 }
 
 /**
- * İkinci soru, yalnızca modelin "düşebilir / makine" alarmında sorulur: bu şu anki bir tehlike mi,
+ * İkinci soru, yalnızca modelin "düşebilir" alarmında ve yalnızca küçük eşyada (`assess-safety.ts`) sorulur: bu şu anki bir tehlike mi,
  * yoksa sonradan onarılacak bir kusur mu? Gevşek raf için 112 deniyor, para hesabı hiç yapılmıyordu.
  */
 export function buildDefectCheckPrompt(text: string): string {
   return `Aşağıdaki işyeri notunda birine zarar verebilecek bir şey geçiyor. Tek soruyu cevapla: Bu, hemen müdahale isteyen bir tehlike mi, yoksa onarılması gereken küçük bir kusur mu?
 
-- acil = true: yaralanan var; ya da ağır, yüksekte, hareketli, keskin, sıcak, elektrikli veya basınçlı bir şey insanların yanında düşebilir, çarpabilir, ezebilir; ya da koruması, freni, halatı veya kilidi bozuk bir şey kullanılıyor; ya da biri tehlikeli biçimde çalışıyor.
+- acil = true: düşmeyi önleyen ya da insan taşıyan bir şeyde (korkuluk, merdiven, basamak) eksik veya gevşek parça var; ya da yaralanan var; ya da ağır, yüksekte, hareketli, keskin, sıcak, elektrikli veya basınçlı bir şey insanların yanında düşebilir, çarpabilir, ezebilir; ya da koruması, freni, halatı veya kilidi bozuk bir şey kullanılıyor; ya da biri tehlikeli biçimde çalışıyor.
 - acil = false: yalnızca küçük bir eşya gevşek, sallanıyor veya kötü yapılmış; kullanılmazsa kimseye zarar vermez ve notun asıl konusu para, iade, onarım veya teslimattır.
 - Emin değilsen true de.
 

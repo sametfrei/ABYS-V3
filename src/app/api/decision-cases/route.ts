@@ -1,5 +1,6 @@
 import { assessSafety, isMinorDefect } from "@/lib/ai/assess-safety";
 import { DEFECT_RULE } from "@/lib/ai/safety-prompt";
+import { unstartedLossForPrompt } from "@/lib/unstarted-work";
 import { fixedSafetyCase } from "@/lib/safety-steps";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -197,7 +198,7 @@ export async function POST(req: NextRequest) {
     const notes = await thinkThrough(provider, data);
     const firstCalculations = await assessCalculations(provider, data, calculations, notes);
     const resultsWith = (model: ModelCalculations) =>
-      [safetyDefect ? DEFECT_RULE : "", customerRoleForPrompt(data), calculationsForPrompt(calculations), modelCalculationsForPrompt(model)].filter(Boolean).join("\n\n");
+      [safetyDefect ? DEFECT_RULE : "", customerRoleForPrompt(data), calculationsForPrompt(calculations), modelCalculationsForPrompt(model), unstartedLossForPrompt(data, model)].filter(Boolean).join("\n\n");
     // Okuma model metnidir; sayı denetiminin kaynakları (domainKnowledge) arasına konmaz. Dayandığı işlem ise kodun hesabıdır.
     const checked = await readDecision(provider, data, resultsWith(firstCalculations), notes);
     const modelCalculations = withAdded(firstCalculations, checked?.added ?? []);
