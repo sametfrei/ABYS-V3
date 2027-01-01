@@ -108,6 +108,10 @@ describe("acil olmayan kusur", () => {
       "Mama sandalyesinin ayağı gevşek, müşteri iade istiyor.",
       "Masanın camı çatladı, müşteri 900 TL geri istiyor.",
       "Tekerlekli sandalyenin ayağı gevşek çıktı.",
+      "Sandalye oturunca yere yığılıyor, müşteri 700 TL geri istiyor.",
+      "Sandalyenin ayağı gevşek, bir müşteri belini incitti.",
+      "Tabure sallanıyor, dedem üzerine çıkıp ampul takıyor.",
+      "Sehpanın ayağı gevşek, altından çivi görünüyor.",
       "Sattığımız büyük dolap sallanıyor, müşteri para iadesi istiyor.",
     ]) {
       const provider = ask(true);
