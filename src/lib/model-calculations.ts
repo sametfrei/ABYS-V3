@@ -354,6 +354,16 @@ function nowNote(entry: ProposedCalculation, result: number, now: number | null)
   return minutes >= 0 ? ` (şimdi başlanırsa yetişir, ${minutes} dakika pay var)` : ` (şimdi başlansa da ${-minutes} dakika geç kalır)`;
 }
 
+/** Model sefer sayısını bulup sonra "(250 / 60) * 40" diye baştan yazıyor; o zaman da tam sefer çarpılır. */
+function withWholeRounds(expression: string, rounded: ReadonlyMap<string, string>): string {
+  let text = expression.replace(/\s+/g, "");
+  for (const [raw, name] of rounded) {
+    text = text.replaceAll(`(${raw})`, name);
+    if (text.startsWith(`${raw}*`)) text = name + text.slice(raw.length);
+  }
+  return text;
+}
+
 /** Güvenilir olmayan işlem ve ona dayanan bütün işlemler elenir; hiçbiri kalmazsa boş döner. */
 export function runModelCalculations(
   proposed: readonly ProposedCalculation[],
@@ -372,6 +382,7 @@ function compute(proposed: readonly ProposedCalculation[], facts: Source, known:
   const already = new Set(known.flatMap((calculation) => Object.values(calculation.values)));
   const names = new Map<string, Named>();
   const taken = new Set<string>();
+  const rounded = new Map<string, string>();
   const items: ModelCalculation[] = [];
   const used = new Set<number>();
   for (const entry of proposed.slice(0, MAX_MODEL_CALCULATIONS + MAX_MISSING_CALCULATIONS)) {
@@ -383,7 +394,8 @@ function compute(proposed: readonly ProposedCalculation[], facts: Source, known:
     }
     taken.add(name);
     try {
-      const run = asPercent(evaluate(entry.expression, facts, names), entry.unit);
+      const run = asPercent(evaluate(withWholeRounds(entry.expression, rounded), facts, names), entry.unit);
+      if (wholeRounds(entry, run.value) !== run.value) rounded.set(entry.expression.replace(/\s+/g, ""), name);
       if (mislabelsRemaining(entry.label, run.expression, facts) || impossibleClock(entry, run.value) || mixesClocks(entry, run.expression, facts.lateHours)) continue;
       const written = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
       const unit = run.seasons && lower(written) === "ay" ? facts.season : written;
@@ -515,10 +527,12 @@ export function needsCompletion(proposed: readonly ProposedCalculation[], source
 export function namedResults(proposed: readonly ProposedCalculation[], source: string): string {
   const facts = readSource(source);
   const names = new Map<string, Named>();
+  const rounded = new Map<string, string>();
   return proposed.slice(0, MAX_MODEL_CALCULATIONS).flatMap((entry) => {
     const name = entry.name.trim();
     try {
-      const run = asPercent(evaluate(entry.expression, facts, names), entry.unit);
+      const run = asPercent(evaluate(withWholeRounds(entry.expression, rounded), facts, names), entry.unit);
+      if (wholeRounds(entry, run.value) !== run.value) rounded.set(entry.expression.replace(/\s+/g, ""), name);
       const label = cleanLabel(entry.label, facts.allowed);
       if (names.has(name) || !label || mislabelsRemaining(entry.label, run.expression, facts) || impossibleClock(entry, run.value)) return [];
       names.set(name, { value: wholeRounds(entry, run.value), unit: lower(entry.unit.trim()) || null, used: run.used, leftOf: run.leftOf });

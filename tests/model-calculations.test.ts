@@ -106,6 +106,9 @@ describe("işlemi kod hesaplar", () => {
     const text = "250 koliyi taşıyacağız, araç 60 koli alıyor, gidiş dönüş 40 dakika. Haftada 6 gün 15 sefer yapıyoruz.";
     const run = runModelCalculations([step("a", "250 / 60", "sefer", "Sefer sayısı"), step("b", "a * 40", "dakika")], text).items;
     expect(run.map((item) => modelCalculationLine(item, "tr"))).toEqual(["Sefer sayısı (5 sefer gerekir): 250 ÷ 60 = 4,17 sefer", "Sonuç b: 5 × 40 = 200 dakika"]);
+    // Model önceki sonucun adını kullanmayıp işlemi baştan yazsa da tam sefer çarpılır.
+    for (const again of ["(250 / 60) * 40", "250/60*40"])
+      expect(results(text, step("a", "250 / 60", "sefer", "Sefer sayısı"), step("b", again, "dakika"))).toEqual([4.17, 200]);
     expect(results(text, step("a", "15 / 6", "sefer", "Günlük ortalama sefer"), step("b", "a * 40", "dakika"))).toEqual([2.5, 100]);
   });
   it("masa başına tur aşağı yuvarlanır ve sonraki işleme tam sayı girer", () => {
