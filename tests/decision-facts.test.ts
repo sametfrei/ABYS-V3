@@ -58,6 +58,16 @@ describe("yarıda kalan iş", () => {
 });
 
 describe("kararı belirleyen olgular", () => {
+  it("sefer sayısı bulunup süre atlanınca toplam süre eklenir ve aşım söylenir", () => {
+    const text = "250 koli taşınacak, araç 60 koli alıyor, gidiş dönüş 40 dakika. 3 saatimiz var.";
+    const trips: [string, string, string, string] = ["a", "250 / 60", "sefer", "Sefer sayısı"];
+    const short = run(text, trips, ["b", "3 * 60", "dakika", "Eldeki süre"]);
+    expect(lines(short).at(-1)).toBe("Bütün seferlerin süresi: 5 × 40 = 200 dakika");
+    expect(decisionFactsForPrompt(text, short)).toContain("süre YETMİYOR");
+    expect(run(text, trips, ["b", "a * 40", "dakika", "Toplam"]).items).toHaveLength(2);
+    const long = text.replace("3 saatimiz", "4 saatimiz");
+    expect(decisionFactsForPrompt(long, run(long, trips, ["b", "4 * 60", "dakika", "Eldeki süre"]))).toBe("");
+  });
   it("aynı anda sığmayan müşteri saatlere bölünür; hepsi sığıyorsa susar", () => {
     const facts = (booked: number) => {
       const text = `10 masa var, ${booked} masa ayrıldı. 5 saat açığız, müşteri 2 saat oturuyor.`;

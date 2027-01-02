@@ -36,6 +36,10 @@ const EACH = /(?<!\p{L})(?:her\s+)?(?:biri|tanesi)\s+(?:yaklaşık\s+)?(\d{1,3})
 const WORKED = new RegExp(`(?<![\\p{L}\\d.,])${COUNT}\\s+gün\\s+çalış(?:tı|tılar|tık|ıldı)(?!\\p{L})`, "u");
 const EXPIRED = /(?<!\p{L})(?:yılbaşı|bayram|sezon|sezonu|mevsim|mevsimi|modası)\s+(?:geçti|bitti|geçmiş)(?!\p{L})/u;
 
+/** "gidiş dönüş 40 dakika" */
+const ROUND_TRIP = /(?<!\p{L})gidiş[\s-]*(?:dönüş|geliş)\p{L}*\s+(?:yaklaşık\s+|toplam\s+)?(\d{1,3})\s*(dakika|saat)/u;
+const TRIP_TIME = "Bütün seferlerin süresi";
+
 const lowerTr = (text: string) => text.toLocaleLowerCase("tr");
 const round = (value: number) => Number(value.toFixed(2));
 const isProduct = (expression: string, left: number, right: number) => expression === `${left} * ${right}` || expression === `${right} * ${left}`;
@@ -89,10 +93,21 @@ function partlyDoneWork(text: string, items: Items): Items | null {
   ];
 }
 
+/** Model sefer sayısını bulup toplam süreyi atlayabiliyor; o zaman yetişmeyen işe "yetişir" diyor. */
+function missingTripTime(text: string, items: Items): Items | null {
+  const each = text.match(ROUND_TRIP);
+  const trips = Number(items.map((item) => item.label.match(/\((\d+) sefer gerekir\)/)?.[1]).find(Boolean));
+  if (!each || !(trips >= 2)) return null;
+  const [minutes, unit] = [Number(each[1]), each[2]];
+  const total = trips * minutes;
+  if (items.some((item) => lowerTr(item.unit) === unit && item.result === total)) return null;
+  return [...items, { label: TRIP_TIME, expression: `${trips} * ${minutes}`, result: total, unit }];
+}
+
 /** Karta girecek eksik işlemleri tamamlar, yanıltanı çıkarır. */
 export function completeWorkCalculations(source: string, calculations: ModelCalculations): ModelCalculations {
   const text = lowerTr(source);
-  const found = indivisibleWork(text, calculations.items) ?? partlyDoneWork(text, calculations.items);
+  const found = indivisibleWork(text, calculations.items) ?? partlyDoneWork(text, calculations.items) ?? missingTripTime(text, calculations.items);
   return found ? { ...calculations, items: found } : calculations;
 }
 
@@ -105,6 +120,18 @@ function seatingFact(items: Items): string {
   const expected = Number(items.map((item) => item.expression.match(new RegExp(`^${capacity?.result} - (\\d+)$`))?.[1]).find(Boolean));
   if (!capacity || !(expected > places) || expected > capacity.result) return "";
   return `Aynı anda ${places} yer var, ${expected} bekleniyor: hepsi birden SIĞMAZ. Sığması gelenleri ${rounds} ayrı saate bölmeye bağlı. 1. seçenek saatleri bölüp müşterilere haber vermek olsun; yeni müşteri almak değil.`;
+}
+
+/** Seferlerin toplamı eldeki süreyi aşıyorsa söylenir; son dönüş gerekmeyebilir, bu yüzden "kesin yetişmez" denmez. */
+function tripTimeFact(text: string, items: Items): string {
+  const each = text.match(ROUND_TRIP);
+  const trips = Number(items.map((item) => item.label.match(/\((\d+) sefer gerekir\)/)?.[1]).find(Boolean));
+  if (!each || !(trips >= 2)) return "";
+  const total = trips * Number(each[1]);
+  const limit = items.find((item) => lowerTr(item.unit) === each[2] && item.result > 0 && item.result < total && /limit|müsait|mevcut süre|eldeki|kalan süre|verilen süre/u.test(lowerTr(item.label)));
+  return limit
+    ? `${trips} sefer dönüşlerle ${total} ${each[2]} tutuyor, eldeki süre ${limit.result} ${each[2]}: süre YETMİYOR ya da ancak son dönüş sayılmazsa ucu ucuna yetiyor. Rahat yetişir deme. 1. seçenek hemen başlayıp ikinci bir araç ayarlamak olsun.`
+    : "";
 }
 
 /** Yalnızca tamirden kurtulmak için yapılan ve yıllarca kendini çıkarmayan yenileme. */
@@ -134,6 +161,7 @@ export function decisionFactsForPrompt(source: string, calculations: ModelCalcul
     items.some((item) => item.label === "Kalan işin süresi")
       ? "İşin bir kısmı YAPILDI; toplam işi değil kalan işi ve gecikmeyi yaz. 1. seçenek ayrılanın yerine birini bulmak, aynı gün müşteriye yeni tarihi bildirmek olsun." : "",
     seatingFact(items),
+    tripTimeFact(text, items),
     longPaybackFact(text, items),
     expiredStockFact(text),
   ].filter(Boolean);
