@@ -23,8 +23,6 @@ Sırayla doldur:
 - d_birim: TL, adet, gün, ay, saat, kişi, % gibi.
 - Sefer sayısını ayrı işlemde bul, birimini "sefer" yaz; süreyi o adla çarp. Program yarım seferi tama çıkarır.
 - Aynı işin iki fiyatını karşılaştırırken ikisini de aynı süreye çevir (ayda 4 hafta); son işlem aradaki fark olsun.
-- Bölünemeyen iş kişilere tam sayıyla dağılır: en çok iş düşen kişinin süresini eldeki süreyle karşılaştır, kişi sürelerini toplama.
-- İşin bir kısmı yapıldıysa yapılanı düş; kalanı kalan kişiye böl.
 - Yalnızca biri seçilecek teklifleri ya da ödeme yollarını toplama; farklarını bul.
 - Metinde olmayan bir değeri uydurma. Gereken değer yoksa ya da hesaplanacak bir şey yoksa c_hesaplar boş kalsın.
 
