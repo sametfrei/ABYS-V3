@@ -115,6 +115,12 @@ describe("işlemi kod hesaplar", () => {
     const run = runModelCalculations([step("a", "7 / 2", "tur", "Masa başına düşen tur sayısı"), step("b", "12 * a", "masa")], "12 masa var, 7 saat açığız, müşteri 2 saat oturuyor.").items;
     expect(run.map((item) => modelCalculationLine(item, "tr"))).toEqual(["Masa başına düşen tur sayısı (tam 3 tur sığar): 7 ÷ 2 = 3,5 tur", "Sonuç b: 12 × 3 = 36 masa"]);
   });
+  it("yere sığan tur, hesabın adı ve birimi ne olursa olsun tamdır", () => {
+    const text = "12 masa var, 7 saat açığız, müşteri 2 saat oturuyor.";
+    for (const [label, unit] of [["Masa başına günlük oturum", "sefer"], ["Bir masanın dönüşü", "kez"], ["Oturum sayısı", "oturum"]])
+      expect(results(text, step("a", "7 / 2", unit, label), step("b", "12 * a", "masa"))).toEqual([3.5, 36]);
+    expect(results(text, step("a", "7 / 2", "saat", "Yarım gün"), step("b", "12 * a", "saat"))).toEqual([3.5, 42]);
+  });
   it("haftalık ücret aylık teklifle karşılaştırılabilir; ay geçmiyorsa 4 hafta uydurulmaz", () => {
     const steps = [step("a", "900 * 3 * 4"), step("b", "12500 - a")];
     expect(results("Haftada 3 gün gelen kişiye günde 900 TL veriyoruz, firma ayda 12.500 TL istiyor.", ...steps)).toEqual([10_800, 1_700]);
