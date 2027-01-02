@@ -53,6 +53,9 @@ describe("doğru hesaplar", () => {
     expect(value(text, "cashExpectedLate", "left")).toBe(11_500);
     expect(calculationsForPrompt(calculateFromText(text))).toContain("ödeme günü 11.500 TL eksik kalır (elde 17.500 TL)");
     expect(kinds("Kasada 30.000 TL var, 9.000 TL tahsilat gelecek, 20.000 TL kira ödeyeceğiz.")).toEqual(["cashExpectedLeft"]);
+    // Sayılmayan ikinci bir ödeme varsa "kalır" denmez.
+    expect(kinds("Kasada 60.000 TL var. Bugün 21.000 TL kira, pazartesi 35.000 TL maaş ödenecek. Cuma 8.000 TL gelecek.")).toEqual([]);
+    expect(kinds("Kasada 45.000 TL var. Yarın 20.000 TL ödenecek, salı 31.000 TL mal parası vereceğiz.")).toEqual([]);
   });
 });
 

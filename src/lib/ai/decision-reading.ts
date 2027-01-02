@@ -33,7 +33,7 @@ const STEPS = `Çözerken sırayla bak:
 3. Sahibi neye karar verecek? Bunu yapmazsa ne olur? Kazancı ya da zararı o duruma göre ölç; boş duran şey zaten para getirmiyordur. Henüz başlanmamış iş zarar gösteriyorsa karar "başlama"dır; daha çok satma umuduyla başlatma.
 4. Bir kerelik masraf kaç ayda ya da kaç kullanımda çıkar? Önce aylık kazançtan bu işin getirdiği yeni aylık giderleri düş, sonra böl. Kazanç her yıl ya da her sezon tekrarlanıyorsa masrafı bir sezonun kazancına böl ve kaç sezonda çıktığını yaz; tek sezona bakıp zarar deme.
 5. Süre, saat, yer ve kişi sınırlarına sığıyor mu? Makine ya da kişi belli bir saatte boşalıyorsa iş ondan önce başlayamaz; yetişmiyorsa karşı tarafa haber ver, yetişen kısmı söyle. Seçilen işlerin toplamını kontrol et; birden çok yol varsa hepsini karşılaştır. Eldeki para ucuz yola yetiyorsa pahalı yolu ancak metinde o paraya başka bir ihtiyaç yazıyorsa seç.
-6. Bulduğun sonucu metne geri koyup dene: mantıklı mı? Metinde yazmayan bir tahmin hesabın gösterdiği kararı tersine çevirmez; doğrulanacak şey olarak yazılır.`;
+6. Bulduğun sonucu metne geri koyup dene: mantıklı mı? Metinde yazmayan bir tahmin hesabın gösterdiği kararı tersine çevirmez; doğrulanacak şey olarak yazılır. Hesapta zaten düşülmüş gideri bir daha düşme. Ucuz olanı rakamla karşılaştırmadan "pahalı" deme.`;
 
 const blocks = (text: string, results: string) => `Durum:
 """

@@ -5,7 +5,7 @@
  */
 const FOREIGN: Record<string, string> = {
   churn: "müşteri kaybı", unknown: "bilinmiyor", verified: "doğrulanmış", estimated: "tahmini",
-  tco: "toplam maliyet", outsourcing: "dışarıya yaptırma", input: "giriş", chargeback: "ters ibraz", recall: "geri çağırma",
+  leasing: "finansal kiralama", tco: "toplam maliyet", outsourcing: "dışarıya yaptırma", input: "giriş", chargeback: "ters ibraz", recall: "geri çağırma",
   "conversion rate": "dönüşüm oranı", "cash flow": "nakit akışı", "root cause": "kök neden",
   "break-even": "başa baş", "trade-off": "ödünleşim", feedback: "geri bildirim", deadline: "son tarih",
 };
@@ -16,12 +16,20 @@ const ALONE = new RegExp(`(?<!\\p{L})['"“]?(${TERMS})['"”]?(?![\\p{L}'’])`
 /** İstemdeki bölüm adları kaynak gösterir gibi karta yazılıyordu: "9.000 TL (Operasyonel Veri)". */
 const INTERNAL = /\s*\((?:operasyonel veri|referans hesap(?:lar)?|sektör bilgi paketi|ön okuma|teşhis)\)/giu;
 
+/** "referans hesaplardaki 40 adet" → "hesaptaki 40 adet" */
+const INTERNAL_IN_SENTENCE = /(?<!\p{L})(r)eferans hesaplar(daki|dan|a göre)(?!\p{L})/giu;
+const IN_SENTENCE: Record<string, string> = { daki: "hesaptaki", dan: "hesaptan", "a göre": "hesaba göre" };
+
 /** `source`: kullanıcının metni. */
 export function withoutForeignTerms(text: string, source = ""): string {
   const own = source.toLowerCase();
   const keep = (term: string) => own.includes(term.toLowerCase());
   return text
     .replace(INTERNAL, "")
+    .replace(INTERNAL_IN_SENTENCE, (_, first: string, ending: string) => {
+      const plain = IN_SENTENCE[ending.toLowerCase()];
+      return first === "R" ? plain.charAt(0).toUpperCase() + plain.slice(1) : plain;
+    })
     .replace(IN_BRACKETS, (match) => (keep(match.trim().slice(1, -1)) ? match : ""))
     .replace(ALONE, (match, term: string) => {
       if (keep(term)) return match;

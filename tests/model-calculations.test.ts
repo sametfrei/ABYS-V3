@@ -5,7 +5,7 @@ import { withAiGate, withModelRunLogging } from "@/lib/ai/instrumented";
 import type { AiProvider } from "@/lib/ai/provider";
 import { ollamaProvider } from "@/lib/ai/providers/ollama";
 import {
-  hasNumbersToCalculate, namedResults, needsCompletion, withAdded, withMissing, modelCalculationLine, modelCalculationsForPrompt, NO_MODEL_CALCULATIONS, runModelCalculations,
+  hasNumbersToCalculate, namedResults, needsCompletion, withAdded, withMissing, modelCalculationLine, modelCalculationsForPrompt, NO_MODEL_CALCULATIONS, runModelCalculations, supportingCalculations,
 } from "@/lib/model-calculations";
 import { calculateFromText } from "@/lib/text-calculations";
 
@@ -107,6 +107,26 @@ describe("işlemi kod hesaplar", () => {
     const run = runModelCalculations([step("a", "250 / 60", "sefer", "Sefer sayısı"), step("b", "a * 40", "dakika")], text).items;
     expect(run.map((item) => modelCalculationLine(item, "tr"))).toEqual(["Sefer sayısı (5 sefer gerekir): 250 ÷ 60 = 4,17 sefer", "Sonuç b: 5 × 40 = 200 dakika"]);
     expect(results(text, step("a", "15 / 6", "sefer", "Günlük ortalama sefer"), step("b", "a * 40", "dakika"))).toEqual([2.5, 100]);
+  });
+  it("masa başına tur aşağı yuvarlanır ve sonraki işleme tam sayı girer", () => {
+    const run = runModelCalculations([step("a", "7 / 2", "tur", "Masa başına düşen tur sayısı"), step("b", "12 * a", "masa")], "12 masa var, 7 saat açığız, müşteri 2 saat oturuyor.").items;
+    expect(run.map((item) => modelCalculationLine(item, "tr"))).toEqual(["Masa başına düşen tur sayısı (tam 3 tur sığar): 7 ÷ 2 = 3,5 tur", "Sonuç b: 12 × 3 = 36 masa"]);
+  });
+  it("haftalık ücret aylık teklifle karşılaştırılabilir; ay geçmiyorsa 4 hafta uydurulmaz", () => {
+    const steps = [step("a", "900 * 3 * 4"), step("b", "12500 - a")];
+    expect(results("Haftada 3 gün gelen kişiye günde 900 TL veriyoruz, firma ayda 12.500 TL istiyor.", ...steps)).toEqual([10_800, 1_700]);
+    expect(results("Haftada 3 gün gelen kişiye günde 900 TL veriyoruz, firma 12.500 TL istiyor.", ...steps)).toEqual([]);
+  });
+  it("en geç başlama saati şu anki saatle karşılaştırılır", () => {
+    const line = (now: string) => runModelCalculations([step("a", "6 - 4", "saat", "En geç başlama saati")], `Kargo 6'da alacak, iş 4 saat sürüyor. Şimdi saat ${now}.`).items[0].label;
+    expect(line("1 buçuk")).toBe("En geç başlama saati (şimdi başlanırsa yetişir, 30 dakika pay var)");
+    expect(line("11")).toContain("180 dakika pay");
+    expect(line("14.30")).toBe("En geç başlama saati (şimdi başlansa da 30 dakika geç kalır)");
+  });
+  it("karara eklenen işlemde TL ile adet toplanmaz", () => {
+    const text = "Kutusu 40 TL, 90 kutu hazırlayacağız, geçen yıl 75 sattık.";
+    const shown = "- Fark: 90 - 75 = 15 adet";
+    expect(supportingCalculations(["55 adet hazırla"], ["55"], [], text, shown)).toEqual([]);
   });
   it("bozulan zaten yazıyorsa sağlam kalana 'bozulacak' denmez", () => {
     const text = "Günde 180 poğaça alıyoruz, 22 tanesi bayatlayıp çöpe gidiyor.";

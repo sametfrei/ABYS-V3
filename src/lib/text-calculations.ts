@@ -202,6 +202,13 @@ function cashCalculations(text: string, out: TextCalculation[]) {
     `${NUM}${TL} (?:\\p{L}+ ){0,2}(?:ödenecek(?!ti)|ödeyeceğiz|ödememiz|ödemem|ödemesi var|ödemek zorunda)`,
   ]);
   if (!cash || !due || !near(cash, due)) return;
+  // Metinde bu hesaba girmeyen başka bir ödeme varsa "kalır" cümlesi yanlıştır: 60.000'den yalnız maaş değil kira da çıkacak.
+  const other = new RegExp(`${NUM}${TL} (?:\\p{L}+ ){0,2}(?:fatura|kira|maaş|taksit|çek|senet|vergi|stopaj|sgk|mal parası|vereceğiz|lazım)`, "gu");
+  const counted = [cash.value, due.value, amount?.value, net?.value];
+  for (const match of text.matchAll(other)) {
+    const value = parse(match[1], match[2]);
+    if (!counted.slice(0, 2).includes(value ?? undefined) && !(receivable && counted.includes(value ?? undefined))) return;
+  }
   // Kasaya girecek başka para yazılmışsa onu saymayan "eksik" yanıltır: 22.000 + 9.500 varken
   // 37.200 için açık 15.200 değil 5.700'dür. Zamanı bilinmediği için cümle koşullu kurulur.
   if (INCOMING.test(text)) {

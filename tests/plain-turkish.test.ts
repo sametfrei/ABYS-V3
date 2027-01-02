@@ -8,6 +8,7 @@ describe("karttaki yabancı terimler", () => {
     ["Durum 'unknown' olarak yazılmış.", "Durum bilinmiyor olarak yazılmış."],
     ["Potansiyel müşteri kaybı ('churn') riski.", "Potansiyel müşteri kaybı riski."],
     ["Yılda 9.000 TL (Operasyonel Veri) masraf, 2 yıl (Referans Hesaplar).", "Yılda 9.000 TL masraf, 2 yıl."],
+    ["Referans hesaplardaki 70 adete in, leasing düşünme.", "Hesaptaki 70 adete in, finansal kiralama düşünme."],
     ["Churn artabilir.", "Müşteri kaybı artabilir."],
   ])("%s", (text, expected) => expect(withoutForeignTerms(text)).toBe(expected));
 

@@ -94,6 +94,12 @@ const SEASONS: [RegExp, string][] = [
   [/(?<!\p{L})(?:yazın|yazları|yaz (?:boyu|ay|sezon)\p{L}*)(?!\p{L})/u, "yaz"],
   [/(?<!\p{L})(?:sezon|mevsim)/u, "sezon"],
 ];
+/** Haftalık ücret ile aylık teklif: "ayda 4 hafta" metinde yazmaz ama karşılaştırma onsuz kurulamaz. */
+const WEEK = /(?<!\p{L})hafta/u;
+const MONTH = /(?<!\p{L})(?:ay(?:da|lık|lığı|a|ı)?|aylığına)(?!\p{L})/u;
+const WEEKS_PER_MONTH = [4, 4.3, 4.33];
+/** "Şimdi saat 10 buçuk" */
+const NOW = /(?<!\p{L})(?:şimdi|şu an(?:da)?)\s+saat\s+(\d{1,2})(?:[.:](\d{2})|\s+(buçuk))?(?![\d.,]*\d)/u;
 const TIME_CONSTANTS = [7, 12, 28, 29, 30, 31, 365];
 
 interface Source {
@@ -110,6 +116,8 @@ interface Source {
   amounts: number[];
   /** Öğleden sonra olduğu yazılmamış saatler: "saat 4". */
   lateHours: Set<number>;
+  /** Metinde yazan şu anki saat: 10 buçuk = 10,5. */
+  now: number | null;
   /** Metinde yazan açılış saati. */
   opening: number | null;
   /** Hesaba girmesi beklenen her sayı; yüzdeler için kabul edilen karşılıklarıyla. */
@@ -162,9 +170,11 @@ function readSource(source: string): Source {
     const times = SPAN_WORDS.includes(amount) ? SPAN_WORDS.indexOf(amount) + 2 : Number(amount);
     allowed.add(times * (period === "hafta" ? 7 : 12));
   }
+  if (WEEK.test(text) && MONTH.test(text)) WEEKS_PER_MONTH.forEach((weeks) => allowed.add(weeks));
+  const now = text.match(NOW);
   if (DAYS_USED.test(text) && !stated.has(365)) allowed.delete(365);
   if (/(?<!\p{L})on(?!\p{L})/u.test(text)) allowed.add(10);
-  return { allowed, stated, held, remaining: matched(REMAINING), spoiled: matched(SPOILED), lateHours, cash: matched(CASH), months: matched(MONTHS), season: SEASONS.find(([pattern]) => pattern.test(text))?.[1] ?? "dönem", opening: opening ? Number(opening) : null, amounts, expected, count };
+  return { allowed, stated, held, remaining: matched(REMAINING), spoiled: matched(SPOILED), lateHours, cash: matched(CASH), months: matched(MONTHS), season: SEASONS.find(([pattern]) => pattern.test(text))?.[1] ?? "dönem", now: now ? Number(now[1]) + (now[3] ? 0.5 : Number(now[2] ?? 0) / 60) : null, opening: opening ? Number(opening) : null, amounts, expected, count };
 }
 
 /** Hesap sorusu sormaya değer mi: en az iki sayı olmalı. */
@@ -176,6 +186,12 @@ interface Named extends Value { used: Set<number> }
 const wholeTrips = (entry: ProposedCalculation, value: number) =>
   (/^(?:sefer|tur)$/u.test(lower(entry.unit.trim())) || /(?<!\p{L})sefer sayısı/u.test(lower(entry.label))) &&
   !/ortalama|başına|günde|günlük/u.test(lower(entry.label)) && value > 0 ? Math.ceil(clean4(value)) : value;
+
+/** Bir masaya ya da kişiye düşen tur yukarı değil aşağı yuvarlanır: yarım kalan tur kimseye yetmez. */
+const ROUNDS_EACH = /(?<!\p{L})(?:masa|kişi|usta|koltuk|makine|araç|sandalye|oda)\p{L}* başına(?!.*(?:ortalama|günlük))/u;
+const wholeRounds = (entry: ProposedCalculation, value: number) =>
+  ROUNDS_EACH.test(lower(entry.label)) && (/^(?:sefer|tur)$/u.test(lower(entry.unit.trim())) || /(?<!\p{L})(?:tur|sefer) sayısı/u.test(lower(entry.label))) && value >= 1
+    ? Math.floor(clean4(value)) : wholeTrips(entry, value);
 
 /** Yalnızca sayı, önceki ad, + - * / ve parantez. Tanınmayan her şey hatadır; `eval` yoktur. */
 function evaluate(expression: string, { allowed, stated, held, cash, months }: Source, names: ReadonlyMap<string, Named>) {
@@ -329,6 +345,15 @@ function asPercent<Run extends { value: number; expression: string; operations: 
 const clockNote = (entry: ProposedCalculation, result: number, opening: number | null) =>
   opening !== null && isClock(entry.label, entry.unit) && lower(entry.label).includes("en geç") && result < opening ? ` (açılış saati ${opening}, ondan önce)` : "";
 
+/** "En geç 2'de başla" ile "şimdi 10 buçuk" yan yana konmazsa model yetişen işe yetişmez diyebiliyor. */
+function nowNote(entry: ProposedCalculation, result: number, now: number | null): string {
+  if (now === null || !isClock(entry.label, entry.unit) || !/en geç.*başla/u.test(lower(entry.label))) return "";
+  const latest = result < 7 && now >= 7 ? result + 12 : result;
+  const minutes = Math.round((latest - now) * 60);
+  if (Math.abs(minutes) > 8 * 60) return "";
+  return minutes >= 0 ? ` (şimdi başlanırsa yetişir, ${minutes} dakika pay var)` : ` (şimdi başlansa da ${-minutes} dakika geç kalır)`;
+}
+
 /** Güvenilir olmayan işlem ve ona dayanan bütün işlemler elenir; hiçbiri kalmazsa boş döner. */
 export function runModelCalculations(
   proposed: readonly ProposedCalculation[],
@@ -363,12 +388,14 @@ function compute(proposed: readonly ProposedCalculation[], facts: Source, known:
       const written = entry.unit.replace(/[^\p{L}%₺/ ]/gu, "").trim().slice(0, 16);
       const unit = run.seasons && lower(written) === "ay" ? facts.season : written;
       if (unit === "%" && run.unit !== "%" && !/(?<!\d)100(?!\d)/.test(run.expression)) continue;
-      names.set(name, { value: wholeTrips(entry, run.value), unit: lower(unit) || null, used: run.used, leftOf: run.leftOf, seasonTotal: run.seasonTotal });
+      names.set(name, { value: wholeRounds(entry, run.value), unit: lower(unit) || null, used: run.used, leftOf: run.leftOf, seasonTotal: run.seasonTotal });
       const label = cleanLabel(unit === written ? entry.label : entry.label.replace(/\s*\(ay\)/iu, ""), allowed);
       const result = clean(run.value);
       if (run.operations === 0 || !unit || !label || already.has(Math.abs(result))) continue;
+      const whole = wholeRounds(entry, result);
+      const wholeNote = whole === result ? "" : whole < result ? ` (tam ${whole} tur sığar)` : ` (${whole} sefer gerekir)`;
       if (items.some((item) => item.expression === run.expression || (Math.abs(item.result) === Math.abs(result) && lower(item.unit) === lower(unit)))) continue;
-      items.push({ label: neutralShortage(label, result) + clockNote(entry, result, facts.opening) + (wholeTrips(entry, result) === result ? "" : ` (${wholeTrips(entry, result)} sefer gerekir)`), expression: run.expression, result, unit });
+      items.push({ label: neutralShortage(label, result) + clockNote(entry, result, facts.opening) + nowNote(entry, result, facts.now) + wholeNote, expression: run.expression, result, unit });
       run.used.forEach((value) => used.add(value));
     } catch {
       // Ad tanımsız kalır; ona dayanan işlemler de elenir.
@@ -425,7 +452,19 @@ export function supportingCalculations(
   results: string
 ): ModelCalculation[] {
   const own = runModelCalculations(proposed, source).items;
-  const pool = [...new Set([...readSource(source).stated, ...resultsIn(results).map(Math.abs)])];
+  const { stated, amounts } = readSource(source);
+  // 40 TL ile 15 adet toplanıp "55 adet" yazılmaz; birimi bilinen sayılar yalnızca kendi türüyle toplanır.
+  const money = new Set(amounts);
+  const counted = new Set([...results.matchAll(/ = (-?)([\d.]+(?:,\d+)?) (\p{L}+)/gu)].flatMap(([, , digits, unit]) => {
+    const value = parseLocaleNumber(digits, "tr");
+    if (value === null) return [];
+    if (lower(unit) !== "tl") return [value];
+    money.add(value);
+    return [];
+  }));
+  const mixed = (left: number, right: number) =>
+    (money.has(left) && counted.has(right) && !counted.has(left)) || (money.has(right) && counted.has(left) && !counted.has(right));
+  const pool = [...new Set([...stated, ...resultsIn(results).map(Math.abs)])];
   return missing.flatMap((shown) => {
     const wanted = shownNumber(shown);
     if (!wanted) return [];
@@ -438,7 +477,8 @@ export function supportingCalculations(
     if (!unit) return [];
     const ways = pool.flatMap((left, index) => pool.slice(index + 1).flatMap((right) => {
       const [big, small] = left > right ? [left, right] : [right, left];
-      return [[`${big} - ${small}`, big - small], [`${big} + ${small}`, big + small], [`${big} * ${small}`, big * small], [`${big} / ${small}`, big / small]] as [string, number][];
+      const sums = mixed(big, small) ? [] : [[`${big} - ${small}`, big - small], [`${big} + ${small}`, big + small]];
+      return [...sums, [`${big} * ${small}`, big * small], [`${big} / ${small}`, big / small]] as [string, number][];
     })).filter(([, value]) => same(value));
     return ways.length === 1 ? [{ label: "Karara esas sonuç", expression: ways[0][0], result: clean(ways[0][1]), unit: unit === "tl" ? "TL" : unit }] : [];
   });
@@ -481,7 +521,7 @@ export function namedResults(proposed: readonly ProposedCalculation[], source: s
       const run = asPercent(evaluate(entry.expression, facts, names), entry.unit);
       const label = cleanLabel(entry.label, facts.allowed);
       if (names.has(name) || !label || mislabelsRemaining(entry.label, run.expression, facts) || impossibleClock(entry, run.value)) return [];
-      names.set(name, { value: wholeTrips(entry, run.value), unit: lower(entry.unit.trim()) || null, used: run.used, leftOf: run.leftOf });
+      names.set(name, { value: wholeRounds(entry, run.value), unit: lower(entry.unit.trim()) || null, used: run.used, leftOf: run.leftOf });
       return [`${name} | ${label} | ${entry.expression} = ${clean(run.value)} ${entry.unit}`];
     } catch {
       return [];
