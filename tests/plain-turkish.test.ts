@@ -9,6 +9,9 @@ describe("karttaki yabancı terimler", () => {
     ["Potansiyel müşteri kaybı ('churn') riski.", "Potansiyel müşteri kaybı riski."],
     ["Yılda 9.000 TL (Operasyonel Veri) masraf, 2 yıl (Referans Hesaplar).", "Yılda 9.000 TL masraf, 2 yıl."],
     ["Referans hesaplardaki 70 adete in, leasing düşünme.", "Hesaptaki 70 adete in, finansal kiralama düşünme."],
+    ["5 sandalye eksik (REFERANS HESAPLAR: Fark: 30 - 25 = 5 adet; yer dar). Haber ver.", "5 sandalye eksik. Haber ver."],
+    ["REFERANS HESAPLAR: 30 adet kaldı.", "30 adet kaldı."],
+    ["Alım karar motoru tarafından ertelendi (karar bizim).", "Alım ertelendi (karar bizim)."],
     ["Churn artabilir.", "Müşteri kaybı artabilir."],
   ])("%s", (text, expected) => expect(withoutForeignTerms(text)).toBe(expected));
 

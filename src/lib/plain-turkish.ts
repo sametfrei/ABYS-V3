@@ -16,6 +16,11 @@ const ALONE = new RegExp(`(?<!\\p{L})['"“]?(${TERMS})['"”]?(?![\\p{L}'’])`
 /** İstemdeki bölüm adları kaynak gösterir gibi karta yazılıyordu: "9.000 TL (Operasyonel Veri)". */
 const INTERNAL = /\s*\((?:operasyonel veri|referans hesap(?:lar)?|sektör bilgi paketi|ön okuma|teşhis)\)/giu;
 
+/** "(REFERANS HESAPLAR: Fark: 30 - 20 = 10)": istemden kopyalanan satır, parantezin tamamıyla atılır. */
+const INTERNAL_COPY = /\s*\((?:operasyonel veri|referans hesap(?:lar)?|sektör bilgi paketi|ön okuma|karar)\s*:[^()]*\)/giu;
+const INTERNAL_HEADING = /(?<!\p{L})(?:REFERANS HESAPLAR|ÖN OKUMA|SEKTÖR BİLGİ PAKETİ|KARAR \(metinden ve hesaptan\))\s*:\s*/gu;
+const INTERNAL_ACTOR = /(?<!\p{L})karar motoru tarafından\s+/giu;
+
 /** "referans hesaplardaki 40 adet" → "hesaptaki 40 adet" */
 const INTERNAL_IN_SENTENCE = /(?<!\p{L})(r)eferans hesaplar(daki|dan|a göre)(?!\p{L})/giu;
 const IN_SENTENCE: Record<string, string> = { daki: "hesaptaki", dan: "hesaptan", "a göre": "hesaba göre" };
@@ -26,6 +31,9 @@ export function withoutForeignTerms(text: string, source = ""): string {
   const keep = (term: string) => own.includes(term.toLowerCase());
   return text
     .replace(INTERNAL, "")
+    .replace(INTERNAL_COPY, "")
+    .replace(INTERNAL_HEADING, "")
+    .replace(INTERNAL_ACTOR, "")
     .replace(INTERNAL_IN_SENTENCE, (_, first: string, ending: string) => {
       const plain = IN_SENTENCE[ending.toLowerCase()];
       return first === "R" ? plain.charAt(0).toUpperCase() + plain.slice(1) : plain;
